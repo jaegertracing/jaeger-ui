@@ -23,7 +23,7 @@ import SpanDetailSidePanel from './SpanDetailSidePanel';
 import SpanTitle from './SpanTitle';
 import TimelineHeaderRow from './TimelineHeaderRow';
 import { collapseTargets } from './generateRowStates';
-import { evaluateSpanFilter } from '../spanFilter';
+import { getSubtree } from './timeline-utils';
 import { useSpanPillsEnabled } from './spanPills';
 import useFocusSpan from './useFocusSpan';
 import useTimelineSearch from './useTimelineSearch';
@@ -84,7 +84,22 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
     ...rest
   } = props;
 
-  const searchMatchIDs = useTimelineSearch(uiFind, trace.spans, filteredOutSpanIDs, onSearchResults);
+  const focusedSubtreeSpanID = useTraceTimelineStore(s =>
+    s.traceID === trace.traceID ? s.focusedSubtreeSpanID : null
+  );
+  const focusedRoot =
+    focusedSubtreeSpanID && !filteredOutSpanIDs.has(focusedSubtreeSpanID)
+      ? trace.spanMap.get(focusedSubtreeSpanID)
+      : undefined;
+  const focusedSubtree = focusedRoot ? getSubtree(focusedRoot) : undefined;
+  const displayedSpans = focusedSubtree?.spans ?? trace.spans;
+  const searchMatchIDs = useTimelineSearch(
+    uiFind,
+    trace.spans,
+    filteredOutSpanIDs,
+    onSearchResults,
+    focusedSubtree?.spanIDs
+  );
 
   // Layout preferences are owned by Zustand. Each handler tracks before it updates the store.
   const detailPanelMode = useDisplayedLayoutStore(s => s.detailPanelMode);
@@ -100,14 +115,14 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
   const zustandCollapseOne = useTraceTimelineStore(s => s.collapseOne);
   const zustandExpandAll = useTraceTimelineStore(s => s.expandAll);
   const zustandExpandOne = useTraceTimelineStore(s => s.expandOne);
-  const spanFilter = useTraceTimelineStore(s => s.spanFilter);
+  const treeMode = useTraceTimelineStore(s => s.spanFilter.treeMode);
   // The bulk collapse actions walk the spans that have rows, at their depth in the drawn tree, so
   // that a filtered-out span cannot absorb a level of "collapse one" or "expand one" that the user never
   // sees.
-  const collapseSpans = useMemo(() => {
-    const { filteredOutSpanIDs } = evaluateSpanFilter(trace.spans, spanFilter);
-    return collapseTargets(trace.spans, filteredOutSpanIDs, spanFilter.treeMode);
-  }, [trace.spans, spanFilter]);
+  const collapseSpans = useMemo(
+    () => collapseTargets(displayedSpans, filteredOutSpanIDs, treeMode),
+    [displayedSpans, filteredOutSpanIDs, treeMode]
+  );
 
   const setSpanNameColumnWidth = useCallback(
     (width: number) => {
@@ -140,8 +155,8 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
 
   const expandAll = useCallback(() => {
     trackExpandAll();
-    zustandExpandAll();
-  }, [zustandExpandAll]);
+    zustandExpandAll(focusedRoot ? collapseSpans : undefined);
+  }, [collapseSpans, focusedRoot, zustandExpandAll]);
 
   const expandOne = useCallback(() => {
     trackExpandOne();
@@ -189,10 +204,10 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
   // leaves the panel empty.
   const sidePanelSpan = useMemo(
     () =>
-      selectedSpanID !== null
+      selectedSpanID !== null && (!focusedSubtree || focusedSubtree.spanIDs.has(selectedSpanID))
         ? trace.spanMap.get(selectedSpanID)
-        : trace.spans.find(span => !filteredOutSpanIDs.has(span.spanID)),
-    [trace, selectedSpanID, filteredOutSpanIDs]
+        : (focusedRoot ?? trace.spans.find(span => !filteredOutSpanIDs.has(span.spanID))),
+    [trace, selectedSpanID, focusedRoot, focusedSubtree, filteredOutSpanIDs]
   );
   const focusSpan = useFocusSpan(trace);
   const sidePanelTitle = sidePanelSpan && (
@@ -253,6 +268,7 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
     <VirtualizedTraceView
       {...rest}
       searchMatchIDs={searchMatchIDs}
+      focusedSubtree={focusedSubtree}
       trace={trace}
       useOtelTerms={useOtelTerms}
       currentViewRangeTime={viewRange.time.current}

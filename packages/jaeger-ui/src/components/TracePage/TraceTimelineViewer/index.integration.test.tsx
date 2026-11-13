@@ -58,6 +58,32 @@ describe('<TraceTimelineViewer> search matches without a row', () => {
     treeMode: 'lift',
   };
 
+  function renderTimeline(
+    uiFind: string,
+    filteredOutSpanIDs: ReadonlySet<string>,
+    onSearchResults = vi.fn()
+  ) {
+    return render(
+      <MemoryRouter>
+        <TraceTimelineViewerImpl
+          trace={trace}
+          filterTrace={trace}
+          uiFind={uiFind}
+          filteredOutSpanIDs={filteredOutSpanIDs}
+          onSearchResults={onSearchResults}
+          registerAccessors={vi.fn()}
+          scrollToFirstVisibleSpan={vi.fn()}
+          criticalPath={[]}
+          pageHeaderHeight={0}
+          updateNextViewRangeTime={vi.fn()}
+          updateViewRangeTime={vi.fn()}
+          viewRange={{ time: { current: [0, 1] } }}
+          useOtelTerms={false}
+        />
+      </MemoryRouter>
+    );
+  }
+
   afterEach(() => {
     useTraceTimelineStore.setState(useTraceTimelineStore.getInitialState(), true);
     useDisplayedLayoutStore.setState(useDisplayedLayoutStore.getInitialState(), true);
@@ -74,25 +100,7 @@ describe('<TraceTimelineViewer> search matches without a row', () => {
     const { filteredOutSpanIDs } = evaluateSpanFilter(trace.spans, hideLookup);
     expect([...filteredOutSpanIDs]).toEqual([trace.spans[1].spanID]);
 
-    const { container } = render(
-      <MemoryRouter>
-        <TraceTimelineViewerImpl
-          trace={trace}
-          filterTrace={trace}
-          uiFind="lookup query"
-          filteredOutSpanIDs={filteredOutSpanIDs}
-          onSearchResults={vi.fn()}
-          registerAccessors={vi.fn()}
-          scrollToFirstVisibleSpan={vi.fn()}
-          criticalPath={[]}
-          pageHeaderHeight={0}
-          updateNextViewRangeTime={vi.fn()}
-          updateViewRangeTime={vi.fn()}
-          viewRange={{ time: { current: [0, 1] } }}
-          useOtelTerms={false}
-        />
-      </MemoryRouter>
-    );
+    const { container } = renderTimeline('lookup query', filteredOutSpanIDs);
 
     // The rows are the root and the lifted leaf, which is the one match left and has the one badge.
     expect(container.querySelectorAll('.span-row')).toHaveLength(2);
@@ -107,5 +115,22 @@ describe('<TraceTimelineViewer> search matches without a row', () => {
     expect(
       screen.getByRole('img', { name: '1 search match hidden in this collapsed span' }).textContent
     ).toBe('1');
+  });
+
+  it('reports focused matches and preserves the full set for filter guards', () => {
+    const [root, mid, leaf] = trace.spans;
+    const { setTrace, setFocusedSubtreeSpanID } = useTraceTimelineStore.getState();
+    setTrace(trace);
+    setFocusedSubtreeSpanID(mid.spanID);
+    const reportSearch = vi.fn();
+    const { container } = renderTimeline('request lookup query', new Set(), reportSearch);
+
+    expect(container.querySelectorAll('.span-row')).toHaveLength(2);
+    expect(container.querySelectorAll('.span-row.is-search-match')).toHaveLength(2);
+    expect(reportSearch).toHaveBeenLastCalledWith(
+      new Set([mid.spanID, leaf.spanID]),
+      0,
+      new Set([root.spanID, mid.spanID, leaf.spanID])
+    );
   });
 });

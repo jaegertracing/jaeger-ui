@@ -209,8 +209,7 @@ function buildVisibleRows(
 function insertPrunedPlaceholders(rows: RowState[], stats: PrunedStats): RowState[] {
   const { childCounts, errorCounts } = stats;
   const result: RowState[] = [];
-  // Track the max spanIndex seen within each open subtree so placeholders
-  // get a non-decreasing spanIndex (avoids confusing ScrollManager navigation).
+  // Keep placeholder indices non-decreasing as the synthetic rows are appended.
   const openStack: Array<{ rowIndex: number; depth: number; maxSpanIndex: number }> = [];
 
   const maybeAppendPlaceholder = (entry: { rowIndex: number; maxSpanIndex: number }) => {
@@ -408,7 +407,8 @@ export default function generateRowStates(
   filteredOutSpanIDs: ReadonlySet<string>,
   detailStates: Map<string, DetailState | TNil>,
   detailPanelMode: 'inline' | 'sidepanel',
-  treeMode: TreeMode = 'remove'
+  treeMode: TreeMode = 'remove',
+  focusedRoot?: IOtelSpan
 ): RowStates {
   if (!spans) {
     return { rows: [], tree: RECORDED_TREE, spanIndexToRowIndex: NO_ROW_INDEXES };
@@ -435,7 +435,15 @@ export default function generateRowStates(
     detailPanelMode
   );
   const rows = prunedStats ? insertPrunedPlaceholders(visibleRows, prunedStats) : visibleRows;
-  return { rows, tree: RECORDED_TREE, spanIndexToRowIndex: buildSpanIndexToRowIndex(rows) };
+  const tree: VisibleTree = focusedRoot
+    ? {
+        ...RECORDED_TREE,
+        parentOf: span => (span === focusedRoot ? null : RECORDED_TREE.parentOf(span)),
+        isLastChild: span => span !== focusedRoot && RECORDED_TREE.isLastChild(span),
+        depthOf: span => span.depth - focusedRoot.depth,
+      }
+    : RECORDED_TREE;
+  return { rows, tree, spanIndexToRowIndex: buildSpanIndexToRowIndex(rows) };
 }
 
 function hasSameSpanIDs(
@@ -476,7 +484,8 @@ export function memoizedGenerateRowStates(
   filteredOutSpanIDs: ReadonlySet<string>,
   detailStates: Map<string, DetailState | TNil>,
   detailPanelMode: 'inline' | 'sidepanel',
-  treeMode: TreeMode = 'remove'
+  treeMode: TreeMode = 'remove',
+  focusedRoot?: IOtelSpan
 ): RowStates {
   return memoizedRowStatesOfStableDetailStates(
     spans,
@@ -484,6 +493,7 @@ export function memoizedGenerateRowStates(
     filteredOutSpanIDs,
     stableDetailStates(detailStates, detailPanelMode),
     detailPanelMode,
-    treeMode
+    treeMode,
+    focusedRoot
   );
 }

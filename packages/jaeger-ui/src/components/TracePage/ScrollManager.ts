@@ -3,16 +3,11 @@
 
 import { TNil } from '../../types';
 import { IOtelTrace } from '../../types/otel';
+import type { RowState } from './TraceTimelineViewer/generateRowStates';
 
 /**
- * `Accessors` is necessary because `ScrollManager` needs to be created by
- * `TracePage` so it can be passed into the keyboard shortcut manager. But,
- * `ScrollManager` needs to know about the state of `ListView` and `Positions`,
- * which are very low-level. And, storing their state info in redux or
- * `TracePage#state` would be inefficient because the state info only rarely
- * needs to be accessed (when a keyboard shortcut is triggered). `Accessors`
- * allows that state info to be accessed in a loosely coupled fashion on an
- * as-needed basis.
+ * TracePage creates the scroll manager for the keyboard shortcuts. The
+ * timeline supplies the rendered rows and their positions on demand.
  */
 export type Accessors = {
   getViewRange: () => [number, number];
@@ -21,10 +16,8 @@ export type Accessors = {
   getBottomRowIndexVisible: () => number;
   getTopRowIndexVisible: () => number;
   getRowPosition: (rowIndex: number) => { height: number; y: number };
-  // Returns undefined when the row does not exist, which happens when the filter hides every span.
-  mapRowIndexToSpanIndex: (rowIndex: number) => number | undefined;
-  // Returns undefined when the span has no row, because the filter or a collapsed ancestor hides it.
-  mapSpanIndexToRowIndex: (spanIndex: number) => number | undefined;
+  getRows: () => ReadonlyArray<RowState>;
+  getScrollTop: () => number;
 };
 
 interface IScroller {
@@ -79,65 +72,55 @@ export default class ScrollManager {
     if (!this._trace) {
       return;
     }
-    const { duration, spans, startTime: traceStartTime } = this._trace;
+    const rows = xrs.getRows();
+    const searchMatchIDs = xrs.getSearchMatchIDs();
+    if (!rows.length || searchMatchIDs?.size === 0) return;
+
+    const { duration, startTime: traceStartTime } = this._trace;
     const isUp = direction < 0;
-    let boundaryRow: number;
-    if (startRow != null) {
-      boundaryRow = startRow;
-    } else if (isUp) {
-      boundaryRow = xrs.getTopRowIndexVisible();
-    } else {
-      boundaryRow = xrs.getBottomRowIndexVisible();
-    }
-    const spanIndex = xrs.mapRowIndexToSpanIndex(boundaryRow);
-    if (spanIndex == null) {
-      return;
-    }
-    if ((spanIndex === 0 && isUp) || (spanIndex === spans.length - 1 && !isUp)) {
-      return;
-    }
-    // fullViewSpanIndex is one row inside the view window unless already at the top or bottom
-    let fullViewSpanIndex = spanIndex;
-    if (startRow != null) {
-      fullViewSpanIndex = spanIndex - direction;
-    } else if (spanIndex !== 0 && spanIndex !== spans.length - 1) {
-      fullViewSpanIndex -= direction;
+    const boundaryRow = startRow ?? (isUp ? xrs.getTopRowIndexVisible() : xrs.getBottomRowIndexVisible());
+    if (!rows[boundaryRow]) return;
+
+    // Revisit a partially visible boundary row before moving past it.
+    let firstRow = boundaryRow;
+    if (startRow == null) {
+      const position = xrs.getRowPosition(boundaryRow);
+      const viewTop = xrs.getScrollTop();
+      const viewBottom = viewTop + xrs.getViewHeight();
+      const clipped = position && (isUp ? position.y < viewTop : position.y + position.height > viewBottom);
+      if (!clipped) firstRow += direction;
     }
     const [viewStart, viewEnd] = xrs.getViewRange();
     const checkVisibility = viewStart !== 0 || viewEnd !== 1;
     // use NaN as fallback to make flow happy
     const startTime = checkVisibility ? traceStartTime + duration * viewStart : NaN;
     const endTime = checkVisibility ? traceStartTime + duration * viewEnd : NaN;
-    const searchMatchIDs = xrs.getSearchMatchIDs();
-    // A search whose every match the filter hides has nothing to go to; the fallback below would
-    // land on a span without a row.
-    if (searchMatchIDs && searchMatchIDs.size === 0) return;
-
-    const boundary = direction < 0 ? -1 : spans.length;
-    let nextRow: number | undefined;
-    for (let i = fullViewSpanIndex + direction; i !== boundary; i += direction) {
-      const span = spans[i];
+    const end = isUp ? -1 : rows.length;
+    if (firstRow === end) return;
+    for (let i = firstRow; i !== end; i += direction) {
+      const row = rows[i];
+      if (row.isDetail) continue;
+      const { span } = row;
       const { duration: spanDuration, spanID, startTime: spanStartTime } = span;
       const spanEndTime = spanStartTime + spanDuration;
       if (checkVisibility && (spanStartTime > endTime || spanEndTime < startTime)) {
         // span is not visible within the view range
         continue;
       }
-      if (searchMatchIDs && !searchMatchIDs.has(spanID)) {
+      if (searchMatchIDs && ('isPrunedPlaceholder' in row || !searchMatchIDs.has(spanID))) {
         // skip to search matches (when searching)
         continue;
       }
-      nextRow = xrs.mapSpanIndexToRowIndex(i);
-      if (nextRow !== undefined) {
-        break;
-      }
+      this._scrollPast(i, direction);
+      return;
     }
-    // Might as well scroll to the top or bottom, which is the span nearest to that end that has a row.
-    for (let i = boundary - direction; nextRow === undefined; i -= direction) {
-      if (i === -1 || i === spans.length) return;
-      nextRow = xrs.mapSpanIndexToRowIndex(i);
+    // With no more matches ahead, scroll to the last eligible row at that end of the list.
+    for (let i = end - direction; i >= 0 && i < rows.length; i -= direction) {
+      const row = rows[i];
+      if (row.isDetail || (searchMatchIDs && 'isPrunedPlaceholder' in row)) continue;
+      this._scrollPast(i, direction);
+      return;
     }
-    this._scrollPast(nextRow, direction);
   }
 
   /**

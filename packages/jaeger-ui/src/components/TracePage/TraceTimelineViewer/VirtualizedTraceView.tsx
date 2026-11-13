@@ -30,6 +30,8 @@ import {
   spanContainsErredSpan,
 } from './utils';
 import { Accessors } from '../ScrollManager';
+import { scrollTo } from '../scroll-page';
+import { getSubtree } from './timeline-utils';
 import { parseUiFind, TExtractUiFindFromStateReturn } from '../../common/UiFindInput';
 import getLinks from '../../../model/link-patterns';
 import colorGenerator from '../../../utils/color-generator';
@@ -60,6 +62,7 @@ type TVirtualizedTraceViewOwnProps = {
   scrollToFirstVisibleSpan: () => void;
   registerAccessors: (accesors: Accessors) => void;
   trace: IOtelTrace;
+  focusedSubtree?: ReturnType<typeof getSubtree>;
   filterTrace: IOtelTrace | TNil;
   criticalPath: CriticalPathSection[];
   spanPillsEnabled: boolean;
@@ -134,22 +137,30 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
   );
 
   const getRowStates = useCallback((): RowStates => {
-    const { trace, collapsedSpanIDs, filteredOutSpanIDs, detailStates, detailPanelMode, treeMode } =
-      propsRef.current;
-    return memoizedGenerateRowStates(
-      trace.spans,
+    const {
+      trace,
+      focusedSubtree,
       collapsedSpanIDs,
       filteredOutSpanIDs,
       detailStates,
       detailPanelMode,
-      treeMode
+      treeMode,
+    } = propsRef.current;
+    return memoizedGenerateRowStates(
+      focusedSubtree?.spans ?? trace.spans,
+      collapsedSpanIDs,
+      filteredOutSpanIDs,
+      detailStates,
+      detailPanelMode,
+      treeMode,
+      focusedSubtree?.root
     );
   }, []);
 
   const getCollapsedSearchMatchCounts = useCallback((): ReadonlyMap<string, number> => {
-    const { trace: currentTrace, searchMatchIDs: currentSearchMatchIDs } = propsRef.current;
+    const { trace: currentTrace, focusedSubtree, searchMatchIDs: currentSearchMatchIDs } = propsRef.current;
     return memoizedCollapsedSearchMatchCounts(
-      currentTrace.spans,
+      focusedSubtree?.spans ?? currentTrace.spans,
       getRowStates().spanIndexToRowIndex,
       currentSearchMatchIDs
     );
@@ -198,13 +209,6 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
   const getViewRange = useCallback(() => propsRef.current.currentViewRangeTime, []);
   const getSearchMatchIDs = useCallback(() => propsRef.current.searchMatchIDs, []);
 
-  const mapRowIndexToSpanIndex = useCallback((index: number) => getRows()[index]?.spanIndex, [getRows]);
-
-  const mapSpanIndexToRowIndex = useCallback(
-    (index: number) => getRowStates().spanIndexToRowIndex.get(index),
-    [getRowStates]
-  );
-
   const getAccessors = useCallback(() => {
     const lv = listViewRef.current;
     if (!lv) {
@@ -217,10 +221,10 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       getBottomRowIndexVisible: lv.getBottomVisibleIndex,
       getTopRowIndexVisible: lv.getTopVisibleIndex,
       getRowPosition: lv.getRowPosition,
-      mapRowIndexToSpanIndex,
-      mapSpanIndexToRowIndex,
+      getRows,
+      getScrollTop: () => window.scrollY,
     };
-  }, [getViewRange, getSearchMatchIDs, mapRowIndexToSpanIndex, mapSpanIndexToRowIndex]);
+  }, [getViewRange, getSearchMatchIDs, getRows]);
 
   const setListView = useCallback(
     (listView: ListViewRef | TNil) => {
@@ -320,6 +324,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
         childrenToggle,
         detailStates,
         detailToggle,
+        focusedSubtree,
         searchMatchIDs,
         nameColumnWidth,
         selectedSpanID,
@@ -333,7 +338,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
         return null;
       }
 
-      const { spans } = trace;
+      const spans = focusedSubtree?.spans ?? trace.spans;
 
       const color = colorGenerator.getColorByKey(serviceName);
       const { tree } = getRowStates();
@@ -546,6 +551,11 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       clearShouldScrollToFirstUiFindMatch();
     }
   }, [shouldScrollToFirstUiFindMatch, scrollToFirstVisibleSpan, clearShouldScrollToFirstUiFindMatch]);
+
+  const focusedRootID = props.focusedSubtree?.root.spanID;
+  useEffect(() => {
+    if (focusedRootID && window.scrollY > 0) scrollTo(0);
+  }, [focusedRootID]);
 
   return (
     <div className="VirtualizedTraceView--spans">

@@ -1,6 +1,8 @@
 // Copyright (c) 2026 The Jaeger Authors.
 // SPDX-License-Identifier: Apache-2.0
 
+import memoizeOne from 'memoize-one';
+
 import DetailState from './SpanDetail/DetailState';
 import { TNil } from '../../../types';
 import { IOtelSpan } from '../../../types/otel';
@@ -10,6 +12,21 @@ import spanAncestorIds from '../../../utils/span-ancestor-ids';
 
 /** A span as the bulk collapse actions see it: its depth and its child test in the drawn tree. */
 export type CollapseTarget = { spanID: string; depth: number; hasChildren: boolean };
+
+export const getSubtree = memoizeOne((root: IOtelSpan) => {
+  const spans: IOtelSpan[] = [];
+  const spanIDs = new Set<string>();
+  const stack = [root];
+  while (stack.length) {
+    const span = stack.pop()!;
+    spans.push(span);
+    spanIDs.add(span.spanID);
+    for (let i = span.childSpans.length - 1; i >= 0; i--) {
+      stack.push(span.childSpans[i]);
+    }
+  }
+  return { root, spans, spanIDs };
+});
 
 export function shouldDisableCollapse(
   allSpans: ReadonlyArray<CollapseTarget>,
