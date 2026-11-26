@@ -1,0 +1,40 @@
+/*
+Copyright (c) 2026 The Jaeger Authors.
+SPDX-License-Identifier: Apache-2.0
+*/
+
+.TimelineScrollbar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding: 4px 0;
+  background: var(--surface-secondary, #f5f5f5);
+  border-top: 1px solid var(--border-default, #d8d8d8);
+}
+
+.TimelineScrollbar--track {
+  position: relative;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--surface-tertiary, #e8e8e8);
+  cursor: pointer;
+}
+
+.TimelineScrollbar--thumb {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 16px;
+  border-radius: 5px;
+  background: var(--text-muted, #8c8c8c);
+  cursor: grab;
+}
+
+.TimelineScrollbar--thumb:hover {
+  background: var(--text-secondary, #595959);
+}
+
+.TimelineScrollbar--thumb:active {
+  cursor: grabbing;
+  background: var(--text-primary, #262626);
+}
