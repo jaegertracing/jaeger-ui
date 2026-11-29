@@ -2,22 +2,79 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import transformTraceData from '../../../model/transform-trace-data';
+import { specToTrace } from '../../../model/test/materializer-otlp';
 import { getColumnValues, getColumnValuesSecondDropdown } from './tableValues';
 
-import testTraceNormal from './tableValuesTestTrace/testTraceNormal.json';
 import traceSpanAmongEachOther from './tableValuesTestTrace/spansAmongEachOther.json';
 import traceSpanAmongEachOtherGrouped from './tableValuesTestTrace/spansAmongEachOtherGrouped.json';
 import traceSpanAmongEachOtherGroupedAndSpans from './tableValuesTestTrace/spanAmongEachOtherGroupedAndSpans.json';
 import traceSpanLongerAsParent from './tableValuesTestTrace/spanLongerAsParent.json';
-import traceWithOverlappingChildrenLongerThanParent from './tableValuesTestTrace/traceWithOverlappingChildrenLongerThanParent.json';
-import traceWithTwoNonOverlappingChildren from './tableValuesTestTrace/traceWithTwoNonOverlappingChildren.json';
-import traceWithOverlappingChildren from './tableValuesTestTrace/traceWithOverlappingChildren.json';
 import traceWithSingleChildLongerThanParentAndStartsAfterParent from './tableValuesTestTrace/traceWithSingleChildLongerThanParentAndStartsAfterParent.json';
-import traceWithThreeShortChildren from './tableValuesTestTrace/traceWithThreeShortChildren.json';
-import traceWithTwoChildrenStartedAtTraceStart from './tableValuesTestTrace/traceWithTwoChildrenStartedAtTraceStart.json';
-import traceWithMultipleSpansWithTheSameValueInDifferentTags from './tableValuesTestTrace/traceWithMultipleSpansWithTheSameValueInDifferentTags.json';
 
-const transformedTrace = transformTraceData(testTraceNormal).asOtelTrace();
+const databaseQueryAttributes = sql => [
+  { key: 'database', value: 'jdbc:hsqldb:mem:testdb' },
+  { key: 'sql', value: sql },
+];
+
+const transformedTrace = specToTrace({
+  traceID: '4766f1209f70a5e2e55417fc296fd101',
+  serviceName: 'api-gateway',
+  spans: [
+    {
+      spanID: '150c193cf155b46b',
+      name: 'GET /api/customer/owners/8/pets/10',
+      startTime: 1579070675083000,
+      duration: 4902,
+    },
+    {
+      spanID: '22be69e72cbcde0b',
+      name: 'GET /owners/8/pets/10',
+      parentSpanID: '150c193cf155b46b',
+      startTime: 1579070675083820,
+      duration: 2499,
+    },
+    {
+      spanID: 'e821b549888cbc3b',
+      name: 'GET /owners/8/pets/10',
+      parentSpanID: '22be69e72cbcde0b',
+      serviceName: 'customers-service',
+      startTime: 1579070675084200,
+      duration: 1739,
+    },
+    {
+      spanID: '4085dddb47429851',
+      name: 'HikariProxyPreparedStatement.executeQuery',
+      parentSpanID: 'e821b549888cbc3b',
+      serviceName: 'customers-service',
+      startTime: 1579070675085059,
+      duration: 21,
+      attributes: databaseQueryAttributes('select * from test'),
+    },
+    {
+      spanID: '622a5079b565623e',
+      name: 'HikariProxyPreparedStatement.executeQuery',
+      parentSpanID: 'e821b549888cbc3b',
+      serviceName: 'customers-service',
+      startTime: 1579070675085840,
+      duration: 52,
+      attributes: databaseQueryAttributes('select * from pet'),
+    },
+  ],
+});
+
+const traceID = '006c3cf93508f205006c3cf93508f205';
+const rootSpanID = '006c3cf93508f205';
+// The root span is in service-one, and the listed spans are its children in service-two.
+const rootWithChildrenTrace = (root, children) =>
+  specToTrace({
+    traceID,
+    serviceName: 'service-one',
+    spans: [
+      { spanID: rootSpanID, name: 'send', ...root },
+      ...children.map(child => ({ parentSpanID: rootSpanID, serviceName: 'service-two', ...child })),
+    ],
+  });
+
 const transformedTraceSpanAmongEachOthe = transformTraceData(traceSpanAmongEachOther).asOtelTrace();
 const transformedTraceSpanAmongEachOtheGrouped = transformTraceData(
   traceSpanAmongEachOtherGrouped
@@ -26,26 +83,81 @@ const transformedTraceSpanAmongEachOtheGroupedAndSpans = transformTraceData(
   traceSpanAmongEachOtherGroupedAndSpans
 ).asOtelTrace();
 const transformedTraceSpanLongerAsParent = transformTraceData(traceSpanLongerAsParent).asOtelTrace();
-const transformedTraceWithOverlappingChildrenLongerThanParent = transformTraceData(
-  traceWithOverlappingChildrenLongerThanParent
-).asOtelTrace();
-const transformedTraceWithTwoNonOverlappingChildren = transformTraceData(
-  traceWithTwoNonOverlappingChildren
-).asOtelTrace();
-const transformedTraceWithOverlappingChildren = transformTraceData(
-  traceWithOverlappingChildren
-).asOtelTrace();
+const transformedTraceWithOverlappingChildrenLongerThanParent = rootWithChildrenTrace(
+  { startTime: 100, duration: 40 },
+  [
+    { spanID: '4570ab68826f43f9', name: 'short child span', startTime: 115, duration: 10 },
+    { spanID: '2dc4b796e2127e32', name: 'async task 1', startTime: 200, duration: 300 },
+    { spanID: '5d423585b4c63d48', name: 'async task 2', startTime: 300, duration: 100 },
+  ]
+);
+const transformedTraceWithTwoNonOverlappingChildren = rootWithChildrenTrace(
+  { startTime: 100, duration: 40 },
+  [
+    { spanID: '2dc4b796e2127e32', name: 'non-overlapping child', startTime: 110, duration: 10 },
+    { spanID: '5d423585b4c63d48', name: 'async task 2', startTime: 500, duration: 100 },
+  ]
+);
+const transformedTraceWithOverlappingChildren = rootWithChildrenTrace(
+  { startTime: 1679437737490189, duration: 36 },
+  [
+    { spanID: '5d423585b4c63d48', name: 'async task 1', startTime: 1679437737490192, duration: 40 },
+    { spanID: '2dc4b796e2127e32', name: 'shorter than parent', startTime: 1679437737490194, duration: 8 },
+  ]
+);
 const transformedtraceWithSingleChildLongerThanParentAndStartsAfterParent = transformTraceData(
   traceWithSingleChildLongerThanParentAndStartsAfterParent
 ).asOtelTrace();
-const transformedTraceWithThreeShortChildren = transformTraceData(traceWithThreeShortChildren).asOtelTrace();
-const transformedTraceWithTwoChildrenStartedAtTraceStart = transformTraceData(
-  traceWithTwoChildrenStartedAtTraceStart
-).asOtelTrace();
+const transformedTraceWithThreeShortChildren = rootWithChildrenTrace(
+  { startTime: 1679437737490189, duration: 36 },
+  [
+    { spanID: '2dc4b796e2127e32', name: 'overlapping child 1', startTime: 1679437737490192, duration: 10 },
+    { spanID: '5d423585b4c63d48', name: 'overlapping child 2', startTime: 1679437737490198, duration: 8 },
+    { spanID: '4570ab68826f43f9', name: 'longer child', startTime: 1679437737490205, duration: 18 },
+  ]
+);
+const transformedTraceWithTwoChildrenStartedAtTraceStart = rootWithChildrenTrace(
+  { startTime: 1679437737490189, duration: 36 },
+  [
+    { spanID: '2dc4b796e2127e32', name: 'async task 1', startTime: 1679437737490189, duration: 79182 },
+    { spanID: '5d423585b4c63d48', name: 'async task 2', startTime: 1679437737490189, duration: 12 },
+  ]
+);
 
-const transformedTraceWithMultipleSpansWithTheSameValueInDifferentTags = transformTraceData(
-  traceWithMultipleSpansWithTheSameValueInDifferentTags
-).asOtelTrace();
+const transformedTraceWithMultipleSpansWithTheSameValueInDifferentTags = specToTrace({
+  traceID,
+  serviceName: 'service-one',
+  spans: [
+    { spanID: rootSpanID, name: 'send', startTime: 100, duration: 40 },
+    {
+      spanID: '2dc4b796e2127e32',
+      name: 'span with test',
+      startTime: 110,
+      duration: 10,
+      attributes: [
+        { key: 'app.test', value: '1' },
+        { key: 'app.test-group2', value: 'group2' },
+      ],
+    },
+    {
+      spanID: '2dc4b796e2127e33',
+      name: 'another span with test',
+      startTime: 110,
+      duration: 10,
+      attributes: [
+        { key: 'app.test', value: '1' },
+        { key: 'app.test-group3', value: 'group2' },
+      ],
+    },
+    {
+      spanID: '5d423585b4c63d48',
+      name: 'span with test1',
+      startTime: 500,
+      duration: 100,
+      attributes: [{ key: 'app.test1', value: '1' }],
+    },
+  ],
+});
 
 describe('tableValues', () => {
   it("getColumnValuesSecondDropdown doesn't return duplicated data when input contains details", () => {
