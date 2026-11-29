@@ -311,7 +311,7 @@ export function formatDurationCompact(microseconds: Microseconds): string {
 }
 
 /**
- * Formats the labels of an axis that has numTicks evenly spaced ticks from start to end.
+ * Formats the label of one tick of a duration axis whose ticks are tickDistance apart.
  *
  * formatDurationCompact() rounds a value relative to its own size, so two ticks that are
  * close together can get the same label: on a 5-minute trace zoomed to a 2-second window
@@ -322,32 +322,46 @@ export function formatDurationCompact(microseconds: Microseconds): string {
  * from its tick. Both hold only down to whole microseconds, the precision of the
  * timestamps: ticks that are less than 100μs apart are rounded to 1μs.
  *
- * A unit whose value is zero is left out, as in "1h30s".
+ * A unit whose value is zero is left out, as in "1h30s". An axis without a distance
+ * between its ticks gives no resolution, and the label is the compact form of the value.
+ *
+ * @param duration - Duration at the tick, in microseconds
+ * @param tickDistance - Distance between two neighboring ticks, in microseconds
+ */
+export function formatDurationTickLabel(duration: Microseconds, tickDistance: number): string {
+  if (!(tickDistance > 0)) {
+    return formatDurationCompact(duration);
+  }
+  const resolution = TICK_LABEL_RESOLUTIONS.find(candidate => candidate <= tickDistance / 100) ?? 1;
+  const roundedDuration = Math.round(duration / resolution) * resolution;
+  if (roundedDuration < ONE_MILLISECOND) {
+    return `${roundedDuration}μs`;
+  }
+  if (roundedDuration < ONE_SECOND) {
+    return `${roundedDuration / ONE_MILLISECOND}ms`;
+  }
+  return [
+    { value: Math.floor(roundedDuration / ONE_DAY), unit: 'd' },
+    { value: Math.floor((roundedDuration % ONE_DAY) / ONE_HOUR), unit: 'h' },
+    { value: Math.floor((roundedDuration % ONE_HOUR) / ONE_MINUTE), unit: 'm' },
+    { value: (roundedDuration % ONE_MINUTE) / ONE_SECOND, unit: 's' },
+  ]
+    .filter(({ value }) => value > 0)
+    .map(({ value, unit }) => `${value}${unit}`)
+    .join('');
+}
+
+/**
+ * Formats the labels of a duration axis that has numTicks evenly spaced ticks from start
+ * to end, each with formatDurationTickLabel().
  *
  * @param start - Duration at the first tick, in microseconds
  * @param end - Duration at the last tick, in microseconds
  * @param numTicks - Number of ticks, including the first and the last
  */
 export function formatDurationTickLabels(start: Microseconds, end: Microseconds, numTicks: number): string[] {
-  const step = numTicks > 1 ? (end - start) / (numTicks - 1) : 0;
-  const resolution = TICK_LABEL_RESOLUTIONS.find(candidate => candidate <= step / 100) ?? 1;
-
-  return Array.from({ length: numTicks }, (_, i) => {
-    const roundedDuration = Math.round((start + i * step) / resolution) * resolution;
-    if (roundedDuration < ONE_MILLISECOND) {
-      return `${roundedDuration}μs`;
-    }
-    if (roundedDuration < ONE_SECOND) {
-      return `${roundedDuration / ONE_MILLISECOND}ms`;
-    }
-    return [
-      { value: Math.floor(roundedDuration / ONE_DAY), unit: 'd' },
-      { value: Math.floor((roundedDuration % ONE_DAY) / ONE_HOUR), unit: 'h' },
-      { value: Math.floor((roundedDuration % ONE_HOUR) / ONE_MINUTE), unit: 'm' },
-      { value: (roundedDuration % ONE_MINUTE) / ONE_SECOND, unit: 's' },
-    ]
-      .filter(({ value }) => value > 0)
-      .map(({ value, unit }) => `${value}${unit}`)
-      .join('');
-  });
+  const tickDistance = numTicks > 1 ? (end - start) / (numTicks - 1) : 0;
+  return Array.from({ length: numTicks }, (_, i) =>
+    formatDurationTickLabel((start + i * tickDistance) as Microseconds, tickDistance)
+  );
 }

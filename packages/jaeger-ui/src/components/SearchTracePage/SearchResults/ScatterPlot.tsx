@@ -16,9 +16,12 @@ import {
 } from 'recharts';
 
 import { FALLBACK_TRACE_NAME } from '../../../constants';
-import { ONE_MILLISECOND, formatDurationCompact } from '../../../utils/date';
+import { Microseconds } from '../../../types/units';
+import { ONE_MILLISECOND, formatDurationTickLabel } from '../../../utils/date';
 
 import './ScatterPlot.css';
+
+const Y_TICK_COUNT = 4;
 
 type TScatterPlotPoint = {
   x: number;
@@ -63,6 +66,17 @@ export const CustomTooltip = ({
   }
   return null;
 };
+
+/**
+ * Returns the function that formats the labels of the Y axis. The chart picks round tick
+ * values that cover every duration in the data, so its ticks are at least as far apart as
+ * the distance that this function passes to formatDurationTickLabel().
+ */
+export function durationTickFormatter(data: TScatterPlotPoint[]): (duration: number) => string {
+  const durations = data.map(d => d.y);
+  const minTickDistance = (Math.max(...durations) - Math.min(...durations)) / (Y_TICK_COUNT - 1);
+  return duration => formatDurationTickLabel(duration as Microseconds, minTickDistance);
+}
 
 const RenderDot = ({ cx, cy, fill, size }: { cx?: number; cy?: number; fill?: string; size?: number }) => {
   const maxSize = Math.min(300, size || 0);
@@ -159,11 +173,11 @@ export default function ScatterPlot({
               type="number"
               dataKey="y"
               name="Duration"
-              tickFormatter={t => formatDurationCompact(t)}
+              tickFormatter={durationTickFormatter(data)}
               tick={{ fontSize: 11, dx: -5 }}
               axisLine={{ stroke: '#e6e6e9', strokeWidth: 2 }}
               tickLine={{ stroke: '#e6e6e9', strokeWidth: 1 }}
-              tickCount={4}
+              tickCount={Y_TICK_COUNT}
               allowDecimals={false}
               domain={['auto', 'auto']}
             >

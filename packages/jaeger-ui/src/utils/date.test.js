@@ -14,6 +14,7 @@ import {
   formatMillisecondTime,
   formatSecondTime,
   formatDurationCompact,
+  formatDurationTickLabel,
   formatDurationTickLabels,
 } from './date';
 
@@ -441,5 +442,16 @@ describe('formatDurationTickLabels', () => {
 
   it('formats a single tick', () => {
     expect(formatDurationTickLabels(1500, 9000, 1)).toEqual(['1.5ms']);
+  });
+});
+
+describe('formatDurationTickLabel', () => {
+  it('rounds to the resolution that the tick distance gives', () => {
+    expect(formatDurationTickLabel(1234567, 2000)).toBe('1.23457s');
+    expect(formatDurationTickLabel(1234567, 2000000)).toBe('1.23s');
+  });
+
+  it.each([0, -1, NaN, -Infinity])('uses the compact form when the tick distance is %s', tickDistance => {
+    expect(formatDurationTickLabel(1234567, tickDistance)).toBe('1.23s');
   });
 });
