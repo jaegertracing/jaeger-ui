@@ -184,6 +184,21 @@ describe('transformTraceData()', () => {
     expect(result.endTime).toBe(0);
   });
 
+  it('should give a unique ID to each span that repeats an earlier span ID', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const first = { spanID: rootSpanID, name: 'first', startTime, duration };
+    const second = { spanID: rootSpanID, name: 'second', startTime, duration };
+
+    const result = transformTraceData(specToWireLegacy({ traceID, serviceName, spans: [first, second] }))!;
+
+    expect(result.spans.map(s => [s.operationName, s.spanID])).toEqual([
+      ['first', rootSpanID],
+      ['second', `${rootSpanID}_1`],
+    ]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
   describe('asOtelTrace()', () => {
     it('should implement IOtelTrace interface and memoize the instance', () => {
       const traceData = trace(...spans, rootSpanWithoutRefs);
