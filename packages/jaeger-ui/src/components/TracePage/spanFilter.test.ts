@@ -28,8 +28,7 @@ import {
   withSetClause,
 } from './spanFilter';
 import genaiTestTrace from './TraceTimelineViewer/genaiTestTrace.json';
-import { transformOtelTrace } from '../../api/v3/parser';
-import { validateTracesData } from '../../api/v3/schemas';
+import { wireOTLPToTrace } from '../../model/test/materializer-otlp';
 import { makeAttributes } from '../../model/attributes';
 import { IAttribute, IOtelSpan, SpanKind, StatusCode } from '../../types/otel';
 
@@ -235,7 +234,7 @@ describe('evaluateSpanFilter', () => {
   });
 
   it('treats a GenAI span as hidden when a plain ancestor service is pruned', () => {
-    const trace = transformOtelTrace(validateTracesData(genaiTestTrace))!;
+    const trace = wireOTLPToTrace(genaiTestTrace);
     const nestedLlm = trace.spans.find(
       s => s.resource.serviceName === 'summarizer-agent' && s.genAIKind !== undefined
     )!;

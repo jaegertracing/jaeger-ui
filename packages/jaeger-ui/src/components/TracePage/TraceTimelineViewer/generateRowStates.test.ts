@@ -5,8 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import genaiTestTrace from './genaiTestTrace.json';
 import DetailState from './SpanDetail/DetailState';
-import { transformOtelTrace } from '../../../api/v3/parser';
-import { validateTracesData } from '../../../api/v3/schemas';
+import { wireOTLPToTrace } from '../../../model/test/materializer-otlp';
 import { IOtelSpan, StatusCode } from '../../../types/otel';
 import { makeAttributes } from '../../../model/attributes';
 import filterSpans from '../../../utils/filter-spans';
@@ -165,7 +164,7 @@ describe('generateRowStates', () => {
 // agent reached through two plain tiers (api-edge, graphql-gateway), whose tool calls fan
 // out through a plain mcp-gateway, with a nested agent below one of those calls.
 describe('service filter pruning on the GenAI sample trace', () => {
-  const trace = transformOtelTrace(validateTracesData(genaiTestTrace))!;
+  const trace = wireOTLPToTrace(genaiTestTrace);
   const PLAIN_LEAF_SERVICES = new Set([
     'auth-service',
     'metrics-backend',
@@ -474,7 +473,7 @@ describe('generateRowStates in lift mode', () => {
   });
 
   describe('the worked example of RFC 0009 on genaiTestTrace.json', () => {
-    const trace = transformOtelTrace(validateTracesData(genaiTestTrace))!;
+    const trace = wireOTLPToTrace(genaiTestTrace);
     const rowStates = (filter: ISpanFilter) =>
       generateRowStates(
         trace.spans,

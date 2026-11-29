@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { traceToTraceSummary } from '../../model/trace-summary';
-import { spanIDForWire, toOtlpTrace } from '../../model/test/materializer-otlp';
+import { spanIDForWire, specToWireOTLP } from '../../model/test/materializer-otlp';
 import { runTraceContractSuite } from '../../model/test/trace-contract-suite';
 import { SpanKind, StatusCode } from '../../types/otel';
 import { GetTraceResponseSchema, validateTracesData, type SpanWire, type TracesDataWire } from './schemas';
@@ -11,7 +11,7 @@ import capture from './v3-trace-output.json';
 
 runTraceContractSuite({
   name: 'OTLP parser',
-  materialize: toOtlpTrace,
+  materialize: specToWireOTLP,
   spanID: spanIDForWire,
   parse: (wire: TracesDataWire) => transformOtelTrace(validateTracesData(wire))!,
 });

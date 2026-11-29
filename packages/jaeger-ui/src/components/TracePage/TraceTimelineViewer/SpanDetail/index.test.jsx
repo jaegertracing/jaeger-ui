@@ -10,10 +10,8 @@ import '@testing-library/jest-dom';
 import DetailState from './DetailState';
 import SpanDetail from './index';
 import { formatDuration, formatDurationCompact, isErrorSpan } from '../utils';
-import { transformOtelTrace } from '../../../../api/v3/parser';
-import { validateTracesData } from '../../../../api/v3/schemas';
 import { makeAttributes } from '../../../../model/attributes';
-import { toOtlpTrace } from '../../../../model/test/materializer-otlp';
+import { specToTrace } from '../../../../model/test/materializer-otlp';
 
 vi.mock('./AccordionAttributes', () => {
   return mockDefault(function MockAccordionAttributes({ label, onToggle }) {
@@ -117,7 +115,7 @@ describe('<SpanDetail>', () => {
     formatDurationCompact.mockImplementation(duration => `compact:${duration}`);
     isErrorSpan.mockReset();
 
-    const trace = transformOtelTrace(validateTracesData(toOtlpTrace(traceSpec)));
+    const trace = specToTrace(traceSpec);
     [span] = trace.spans;
 
     detailState = new DetailState().toggleEvents().toggleResource().toggleLinks().toggleAttributes();
