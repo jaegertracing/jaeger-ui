@@ -451,7 +451,7 @@ describe('formatDurationTickLabel', () => {
     expect(formatDurationTickLabel(1234567, 2000000)).toBe('1.23s');
   });
 
-  it.each([0, -1, NaN, -Infinity])('uses the compact form when the tick distance is %s', tickDistance => {
-    expect(formatDurationTickLabel(1234567, tickDistance)).toBe('1.23s');
+  it.each([0, -1, NaN, -Infinity])('rounds to 1μs when the tick distance is %s', tickDistance => {
+    expect(formatDurationTickLabel(1234567, tickDistance)).toBe('1.234567s');
   });
 });

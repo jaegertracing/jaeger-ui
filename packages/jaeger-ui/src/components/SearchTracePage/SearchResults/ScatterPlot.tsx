@@ -68,9 +68,11 @@ export const CustomTooltip = ({
 };
 
 /**
- * Returns the function that formats the labels of the Y axis. The chart picks round tick
- * values that cover every duration in the data, so its ticks are at least as far apart as
- * the distance that this function passes to formatDurationTickLabel().
+ * Returns the function that formats the labels of the Y axis. The ticks of the chart span
+ * every duration in the data, so the data range divided by `Y_TICK_COUNT - 1` is a lower
+ * bound of the distance between two ticks, and it sets the resolution of the labels. When
+ * all durations are equal that bound is zero while the chart places its ticks 1μs apart,
+ * and the labels are rounded to 1μs.
  */
 export function durationTickFormatter(data: TScatterPlotPoint[]): (duration: number) => string {
   const durations = data.map(d => d.y);

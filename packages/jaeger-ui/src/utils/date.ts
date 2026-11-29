@@ -320,18 +320,16 @@ export function formatDurationCompact(microseconds: Microseconds): string {
  * hundredth of the distance between two ticks: "3m20s", "3m20.5s", "3m21s". Neighboring
  * labels therefore differ, and a label is at most half a percent of that distance away
  * from its tick. Both hold only down to whole microseconds, the precision of the
- * timestamps: ticks that are less than 100μs apart are rounded to 1μs.
+ * timestamps: ticks that are less than 100μs apart, or that have no positive distance,
+ * are rounded to 1μs.
  *
- * A unit whose value is zero is left out, as in "1h30s". An axis without a distance
- * between its ticks gives no resolution, and the label is the compact form of the value.
+ * A unit whose value is zero is left out, as in "1h30s".
  *
  * @param duration - Duration at the tick, in microseconds
- * @param tickDistance - Distance between two neighboring ticks, in microseconds
+ * @param tickDistance - Distance between two neighboring ticks, or a lower bound of it, in
+ *   microseconds
  */
 export function formatDurationTickLabel(duration: Microseconds, tickDistance: number): string {
-  if (!(tickDistance > 0)) {
-    return formatDurationCompact(duration);
-  }
   const resolution = TICK_LABEL_RESOLUTIONS.find(candidate => candidate <= tickDistance / 100) ?? 1;
   const roundedDuration = Math.round(duration / resolution) * resolution;
   if (roundedDuration < ONE_MILLISECOND) {

@@ -156,9 +156,15 @@ describe('ScatterPlot', () => {
     ]);
   });
 
-  it('formats Y axis ticks compactly when all durations are equal', () => {
-    expect(durationTickFormatter([sampleData[0]])(1234567)).toBe('1.23s');
-    expect(durationTickFormatter([])(1234567)).toBe('1.23s');
+  it('gives each Y axis tick its own label when all durations are equal', () => {
+    const formatTick = durationTickFormatter([{ ...sampleData[0], y: 1234567 }]);
+    expect([1234566, 1234567, 1234568, 1234569].map(formatTick)).toEqual([
+      '1.234566s',
+      '1.234567s',
+      '1.234568s',
+      '1.234569s',
+    ]);
+    expect(durationTickFormatter([])(1234567)).toBe('1.234567s');
   });
 
   it('should set fixed container width on initial render', () => {
