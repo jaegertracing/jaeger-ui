@@ -320,8 +320,8 @@ describe('formatDurationCompact', () => {
   describe('minutes', () => {
     it('formats values >= 60s as minutes and seconds', () => {
       expect(formatDurationCompact(60000000)).toBe('1m');
-      expect(formatDurationCompact(69000000)).toBe('1m 9s');
-      expect(formatDurationCompact(150000000)).toBe('2m 30s');
+      expect(formatDurationCompact(69000000)).toBe('1m9s');
+      expect(formatDurationCompact(150000000)).toBe('2m30s');
       expect(formatDurationCompact(600000000)).toBe('10m');
     });
   });
@@ -330,9 +330,9 @@ describe('formatDurationCompact', () => {
     it.each([
       { input: 3600000000, expected: '1h' },
       { input: 7200000000, expected: '2h' },
-      { input: 60000000000, expected: '16h 40m' }, // 1000 minutes
-      { input: 60120000000, expected: '16h 42m' },
-      { input: 104400000000, expected: '1d 5h' },
+      { input: 60000000000, expected: '16h40m' }, // 1000 minutes
+      { input: 60120000000, expected: '16h42m' },
+      { input: 104400000000, expected: '1d5h' },
       { input: 86400000000000, expected: '1000d' },
     ])('formats $input μs as $expected', ({ input, expected }) => {
       expect(formatDurationCompact(input)).toBe(expected);
@@ -341,9 +341,9 @@ describe('formatDurationCompact', () => {
     // Each pair is two inputs 1μs apart, on either side of the point where the second unit
     // rounds up into the first.
     it.each([
-      { input: 3599499999, expected: '59m 59s' },
+      { input: 3599499999, expected: '59m59s' },
       { input: 3599500000, expected: '1h' },
-      { input: 86369999999, expected: '23h 59m' },
+      { input: 86369999999, expected: '23h59m' },
       { input: 86370000000, expected: '1d' },
     ])('carries at the boundary: $input μs is $expected', ({ input, expected }) => {
       expect(formatDurationCompact(input)).toBe(expected);

@@ -260,8 +260,9 @@ export function convertToTimeUnit(microseconds: number, targetTimeUnit: string):
  * - Below 1ms the value is shown in whole microseconds: 0.4 is "0μs", 999.4 is "999μs".
  * - Below one minute it is rounded to 3 significant digits, and trailing zeros after the
  *   decimal point are dropped: 1000 is "1ms", 1835200 is "1.84s", 50000 is "50ms".
- * - From one minute up it is shown as up to two whole units, exactly as formatDuration()
- *   shows it: "1m 9s", "16h 42m", "1d 5h". A reader would have to convert a decimal
+ * - From one minute up it is shown as up to two whole units, the same values that
+ *   formatDuration() shows but without the space, so that the result is one token that
+ *   cannot wrap: "1m9s", "16h42m", "1d5h". A reader would have to convert a decimal
  *   fraction of a minute to seconds: "1.15m" is 1 minute 9 seconds.
  * - A value never shows as 1000ms or 60s. When rounding would produce that, the next unit
  *   is used: 999.5ms is "1s", 59.95s is "1m".
@@ -271,14 +272,14 @@ export function convertToTimeUnit(microseconds: number, targetTimeUnit: string):
  * the higher precision for relative offset comparisons below one minute.
  *
  * @param microseconds - Duration in microseconds
- * @returns Formatted string, e.g. "136ms", "1.84s", "1m 9s"
+ * @returns Formatted string, e.g. "136ms", "1.84s", "1m9s"
  *
  * @example
  * formatDurationCompact(123) // => "123μs"
  * formatDurationCompact(13835) // => "13.8ms"
  * formatDurationCompact(135842) // => "136ms"
  * formatDurationCompact(1835200) // => "1.84s"
- * formatDurationCompact(69000000) // => "1m 9s"
+ * formatDurationCompact(69000000) // => "1m9s"
  */
 export function formatDurationCompact(microseconds: Microseconds): string {
   const roundTo3Digits = (value: number) => Number(value.toPrecision(3));
@@ -302,5 +303,5 @@ export function formatDurationCompact(microseconds: Microseconds): string {
   }
 
   // 59.95s rounds to 60s here, but formatDuration() would show it as "59.95s".
-  return formatDuration(Math.max(microseconds, ONE_MINUTE) as Microseconds);
+  return formatDuration(Math.max(microseconds, ONE_MINUTE) as Microseconds).replace(' ', '');
 }
