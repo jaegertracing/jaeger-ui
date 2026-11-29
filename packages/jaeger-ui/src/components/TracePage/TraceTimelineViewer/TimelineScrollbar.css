@@ -20,6 +20,11 @@ SPDX-License-Identifier: Apache-2.0
   cursor: pointer;
 }
 
+.TimelineScrollbar--track:focus-visible {
+  outline: 2px solid var(--interactive-primary, #1677ff);
+  outline-offset: 2px;
+}
+
 .TimelineScrollbar--thumb {
   position: absolute;
   top: 0;
@@ -28,6 +33,7 @@ SPDX-License-Identifier: Apache-2.0
   border-radius: 5px;
   background: var(--text-muted, #8c8c8c);
   cursor: grab;
+  touch-action: pan-y;
 }
 
 .TimelineScrollbar--thumb:hover {

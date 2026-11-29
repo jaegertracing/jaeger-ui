@@ -76,6 +76,15 @@ export default function TimelineScrollbar(props: TimelineScrollbarProps) {
     window.addEventListener('pointercancel', cleanup);
   };
 
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const step = Math.max(span * 0.1, 0.01);
+    const delta = event.key === 'ArrowRight' ? step : -step;
+    const nextStart = clamp(viewStart + delta, 0, maxStart);
+    updateViewRangeTime(nextStart, nextStart + span, 'timeline-scrollbar');
+  };
+
   const valueNow = maxStart > 0 ? Math.round((viewStart / maxStart) * 100) : 0;
 
   return (
@@ -90,17 +99,19 @@ export default function TimelineScrollbar(props: TimelineScrollbarProps) {
         ref={trackRef}
         className="TimelineScrollbar--track"
         role="scrollbar"
+        tabIndex={0}
         aria-label="Timeline horizontal scrollbar"
         aria-orientation="horizontal"
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={valueNow}
         onPointerDown={handleTrackPointerDown}
+        onKeyDown={handleKeyDown}
       >
         <div
           className="TimelineScrollbar--thumb"
           style={{
-            left: `${viewStart * 100}%`,
+            left: `min(${viewStart * 100}%, calc(100% - 16px))`,
             width: `${span * 100}%`,
           }}
           onPointerDown={handleThumbPointerDown}

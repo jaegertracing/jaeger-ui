@@ -33,7 +33,7 @@ describe('<TimelineScrollbar>', () => {
     expect(scrollbar).toHaveAttribute('aria-valuenow', '33');
 
     const thumb = container.querySelector('.TimelineScrollbar--thumb') as HTMLElement;
-    expect(thumb.style.left).toBe('20%');
+    expect(thumb.style.left).toBe('min(20%, 100% - 16px)');
     expect(thumb.style.width).toBe('40%');
   });
 
@@ -92,5 +92,25 @@ describe('<TimelineScrollbar>', () => {
     vi.clearAllMocks();
     fireEvent.pointerMove(window, { clientX: 700 });
     expect(defaultProps.updateViewRangeTime).not.toHaveBeenCalled();
+  });
+
+  it('pans with ArrowLeft and ArrowRight keys', () => {
+    render(<TimelineScrollbar {...defaultProps} />);
+    const track = screen.getByRole('scrollbar');
+    expect(track).toHaveAttribute('tabindex', '0');
+
+    fireEvent.keyDown(track, { key: 'ArrowRight' });
+    expect(defaultProps.updateViewRangeTime).toHaveBeenCalledWith(
+      expect.closeTo(0.24),
+      expect.closeTo(0.64),
+      'timeline-scrollbar'
+    );
+
+    fireEvent.keyDown(track, { key: 'ArrowLeft' });
+    expect(defaultProps.updateViewRangeTime).toHaveBeenCalledWith(
+      expect.closeTo(0.16),
+      expect.closeTo(0.56),
+      'timeline-scrollbar'
+    );
   });
 });
