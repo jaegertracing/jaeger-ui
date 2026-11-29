@@ -1,7 +1,7 @@
 // Copyright (c) 2026 The Jaeger Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-import { toLegacyTrace } from './materializer-legacy';
+import { specToWireLegacy } from './materializer-legacy';
 
 it.each([
   { timing: {}, expected: { startTime: 1, duration: 1 } },
@@ -11,7 +11,7 @@ it.each([
   { timing: { startTime: NaN }, expected: { startTime: NaN, duration: 1 } },
   { timing: { duration: NaN }, expected: { startTime: 1, duration: NaN } },
 ])('materializes timing $timing as $expected', ({ timing, expected }) => {
-  const trace = toLegacyTrace({
+  const trace = specToWireLegacy({
     traceID: 'trace',
     serviceName: 'service',
     spans: [{ spanID: 'span', name: 'op', ...timing }],
@@ -23,7 +23,7 @@ it.each([
 });
 
 it('renders one process per service in first-appearance order', () => {
-  const trace = toLegacyTrace({
+  const trace = specToWireLegacy({
     traceID: 'trace',
     serviceName: 'default-service',
     resourceAttributes: [{ key: 'deployment.environment', value: 'test' }],
@@ -42,7 +42,7 @@ it('renders one process per service in first-appearance order', () => {
 });
 
 it('renders an error status as the legacy error tag', () => {
-  const trace = toLegacyTrace({
+  const trace = specToWireLegacy({
     traceID: 'trace',
     serviceName: 'service',
     spans: [{ spanID: 'span', name: 'op', kind: 'server', status: { code: 'error', message: 'boom' } }],
@@ -57,7 +57,7 @@ it('renders an error status as the legacy error tag', () => {
 });
 
 it('renders the parent as a CHILD_OF reference and links as FOLLOWS_FROM references', () => {
-  const trace = toLegacyTrace({
+  const trace = specToWireLegacy({
     traceID: 'trace',
     serviceName: 'service',
     spans: [

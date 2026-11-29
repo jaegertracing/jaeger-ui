@@ -3,10 +3,9 @@
 
 import { generateTableData } from './generateTableData';
 import testTrace from './pyroscopeTrace.json';
-import { transformOtelTrace } from '../../../api/v3/parser';
-import { validateTracesData } from '../../../api/v3/schemas';
+import { wireOTLPToTrace } from '../../../model/test/materializer-otlp';
 
-const otelTrace = transformOtelTrace(validateTracesData(testTrace))!;
+const otelTrace = wireOTLPToTrace(testTrace);
 
 describe('generateTableData', () => {
   it('returns one row per unique service:operation', () => {

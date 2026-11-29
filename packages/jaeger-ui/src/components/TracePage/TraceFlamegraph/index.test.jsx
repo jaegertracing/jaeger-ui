@@ -6,8 +6,7 @@ import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import TraceFlamegraph from './index';
 import testTrace from './pyroscopeTrace.json';
-import { transformOtelTrace } from '../../../api/v3/parser';
-import { validateTracesData } from '../../../api/v3/schemas';
+import { wireOTLPToTrace } from '../../../model/test/materializer-otlp';
 
 // Store callback references so tests can invoke them directly
 const callbacks = {
@@ -81,7 +80,7 @@ vi.mock('d3-selection', () => ({
   }),
 }));
 
-const otelTrace = transformOtelTrace(validateTracesData(testTrace));
+const otelTrace = wireOTLPToTrace(testTrace);
 
 describe('<TraceFlamegraph />', () => {
   beforeEach(() => {
@@ -367,7 +366,7 @@ describe('<TraceFlamegraph />', () => {
         startTimeUnixNano: String(childStart),
         endTimeUnixNano: String(childStart + 2_000_000n),
       });
-      const refreshed = transformOtelTrace(validateTracesData(data));
+      const refreshed = wireOTLPToTrace(data);
       expect(refreshed.traceID).toBe(otelTrace.traceID);
       rerender(<TraceFlamegraph trace={refreshed} />);
 

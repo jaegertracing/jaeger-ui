@@ -1,7 +1,9 @@
 // Copyright (c) 2026 The Jaeger Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { TracesDataWire } from '../../api/v3/schemas';
+import { transformOtelTrace } from '../../api/v3/parser';
+import { validateTracesData, type TracesDataWire } from '../../api/v3/schemas';
+import type { IOtelTrace } from '../../types/otel';
 import type { ISpecAttribute, ITraceSpec } from './trace-contract-spec';
 
 const spanKindWire = {
@@ -31,7 +33,12 @@ export function spanIDForWire(spanID: string): string {
 }
 
 /** Render contract test span specs as OTLP TracesData for transformOtelTrace(). */
-export function toOtlpTrace({ traceID, serviceName, resourceAttributes, spans }: ITraceSpec): TracesDataWire {
+export function specToWireOTLP({
+  traceID,
+  serviceName,
+  resourceAttributes,
+  spans,
+}: ITraceSpec): TracesDataWire {
   const attributeValue = (value: string | number | boolean) => {
     if (typeof value === 'string') return { stringValue: value };
     if (typeof value === 'boolean') return { boolValue: value };
@@ -134,4 +141,15 @@ export function toOtlpTrace({ traceID, serviceName, resourceAttributes, spans }:
       }),
     })),
   };
+}
+
+/** Throws when the data fails validation or holds no spans, so that a test needs no null check. */
+export function wireOTLPToTrace(wire: unknown): IOtelTrace {
+  const trace = transformOtelTrace(validateTracesData(wire));
+  if (!trace) throw new Error('wireOTLPToTrace: the OTLP data contains no spans');
+  return trace;
+}
+
+export function specToTrace(spec: ITraceSpec): IOtelTrace {
+  return wireOTLPToTrace(specToWireOTLP(spec));
 }
