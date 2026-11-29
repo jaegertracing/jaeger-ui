@@ -1,7 +1,7 @@
 // Copyright (c) 2017 Uber Technologies, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import React, { useRef, useState, useLayoutEffect } from 'react';
+import React, { useMemo, useRef, useState, useLayoutEffect } from 'react';
 import dayjs from 'dayjs';
 import {
   ScatterChart,
@@ -110,6 +110,8 @@ export default function ScatterPlot({
     return () => window.removeEventListener('resize', updateContainerWidth);
   }, [calculateContainerWidth]);
 
+  const formatDurationTick = useMemo(() => durationTickFormatter(data), [data]);
+
   const xMin = Math.min(...data.map(d => d.x));
   const xMax = Math.max(...data.map(d => d.x));
 
@@ -175,7 +177,7 @@ export default function ScatterPlot({
               type="number"
               dataKey="y"
               name="Duration"
-              tickFormatter={durationTickFormatter(data)}
+              tickFormatter={formatDurationTick}
               tick={{ fontSize: 11, dx: -5 }}
               axisLine={{ stroke: '#e6e6e9', strokeWidth: 2 }}
               tickLine={{ stroke: '#e6e6e9', strokeWidth: 1 }}
