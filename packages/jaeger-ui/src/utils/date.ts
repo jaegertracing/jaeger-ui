@@ -255,12 +255,15 @@ export function convertToTimeUnit(microseconds: number, targetTimeUnit: string):
 }
 
 /**
- * Formats a duration in microseconds to a compact string with an appropriate unit (μs, ms, s, m),
- * using at most 3 significant digits.
- * For ms, s, and m below 1000 in their selected unit, values render with up to 3 significant
- * digits and omit trailing fractional zeros while preserving meaningful integer zeros. Sub-millisecond
- * durations (including 0) and minute values of 1000 or greater round to the nearest integer, and
- * values that round up to the next unit's threshold carry over to that unit.
+ * Formats a duration in microseconds as a compact string in μs, ms, s or m.
+ *
+ * - Below 1ms the value is shown in whole microseconds: 0.4 is "0μs", 999.4 is "999μs".
+ * - Otherwise it is rounded to 3 significant digits, and trailing zeros after the decimal
+ *   point are dropped: 1000 is "1ms", 1835200 is "1.84s", 50000 is "50ms".
+ * - A value never shows as 1000ms or 60s. When rounding would produce that, the next unit
+ *   is used: 999.5ms is "1s", 59.95s is "1m".
+ * - Minutes are the largest unit, so 1000 minutes and more are shown as whole minutes.
+ *
  * Use this for all standalone latency displays: span durations, trace durations, axis
  * labels, table cells. Prefer this over `formatDuration` unless you specifically need
  * the higher precision for relative offset comparisons.
@@ -275,8 +278,6 @@ export function convertToTimeUnit(microseconds: number, targetTimeUnit: string):
  * formatDurationCompact(1835200) // => "1.84s"
  */
 export function formatDurationCompact(microseconds: Microseconds): string {
-  // Format values below 1000 with at most 3 significant digits without trailing
-  // fractional zeros; round larger values (e.g. >= 1000m) to the nearest integer.
   const render = (value: number) =>
     value < 1000 ? String(Number(value.toPrecision(3))) : String(Math.round(value));
 
@@ -298,7 +299,6 @@ export function formatDurationCompact(microseconds: Microseconds): string {
     return `${s}s`;
   }
 
-  // Seconds rounding to 60 carry over to 1m even when microseconds / ONE_MINUTE
-  // is slightly below 0.9995 (e.g. 59950000μs = 0.999166...m).
+  // 59.95s rounds to 60s, but as minutes it is 0.99917, which would render as "0.999m".
   return microseconds < ONE_MINUTE ? '1m' : `${render(microseconds / ONE_MINUTE)}m`;
 }
