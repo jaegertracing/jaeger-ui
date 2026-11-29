@@ -5,7 +5,7 @@ import { Process, SpanData, SpanReference, TraceData } from '../../types/trace';
 import { ITraceSpec } from './trace-contract-spec';
 
 /** Renders a trace spec as the legacy /api/traces JSON that transformTraceData() reads. */
-export function toLegacyTrace({
+export function specToWireLegacy({
   traceID,
   serviceName,
   resourceAttributes = [],

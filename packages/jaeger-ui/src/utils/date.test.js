@@ -14,6 +14,8 @@ import {
   formatMillisecondTime,
   formatSecondTime,
   formatDurationCompact,
+  formatDurationTickLabel,
+  formatDurationTickLabels,
 } from './date';
 
 const ONE_SECOND = 1000 * ONE_MILLISECOND;
@@ -267,6 +269,7 @@ describe('formatDurationCompact', () => {
   describe('microseconds', () => {
     it('formats values < 1μs', () => {
       expect(formatDurationCompact(0)).toBe('0μs');
+      expect(formatDurationCompact(0.4)).toBe('0μs');
       expect(formatDurationCompact(0.5)).toBe('1μs'); // rounds up
     });
 
@@ -278,15 +281,20 @@ describe('formatDurationCompact', () => {
   });
 
   describe('milliseconds', () => {
-    it('formats values 1-10ms with 2 significant digits', () => {
-      expect(formatDurationCompact(1000)).toBe('1.0ms');
+    it('formats values 1-10ms with at most 3 significant digits', () => {
+      expect(formatDurationCompact(1000)).toBe('1ms');
       expect(formatDurationCompact(1500)).toBe('1.5ms');
+      expect(formatDurationCompact(1836)).toBe('1.84ms');
+      expect(formatDurationCompact(9994)).toBe('9.99ms');
       expect(formatDurationCompact(9999)).toBe('10ms'); // rounds to 10
     });
 
-    it('formats values 10-100ms with 3 significant digits', () => {
+    it('formats values 10-100ms with at most 3 significant digits', () => {
+      expect(formatDurationCompact(10000)).toBe('10ms');
       expect(formatDurationCompact(13835)).toBe('13.8ms');
-      expect(formatDurationCompact(50000)).toBe('50.0ms');
+      expect(formatDurationCompact(50000)).toBe('50ms');
+      expect(formatDurationCompact(99949)).toBe('99.9ms');
+      expect(formatDurationCompact(99950)).toBe('100ms');
       expect(formatDurationCompact(99999)).toBe('100ms'); // rounds to 100
     });
 
@@ -298,49 +306,152 @@ describe('formatDurationCompact', () => {
   });
 
   describe('seconds', () => {
-    it('formats values 1-10s with 2 significant digits', () => {
-      expect(formatDurationCompact(1000000)).toBe('1.0s');
-      expect(formatDurationCompact(1835200)).toBe('1.8s');
+    it('formats values 1-10s with at most 3 significant digits', () => {
+      expect(formatDurationCompact(1000000)).toBe('1s');
+      expect(formatDurationCompact(1835200)).toBe('1.84s');
       expect(formatDurationCompact(9999000)).toBe('10s');
     });
 
-    it('formats values 10-60s with 3 significant digits', () => {
-      expect(formatDurationCompact(15000000)).toBe('15.0s');
+    it('formats values 10-60s with at most 3 significant digits', () => {
+      expect(formatDurationCompact(15000000)).toBe('15s');
       expect(formatDurationCompact(45678000)).toBe('45.7s');
       expect(formatDurationCompact(59900000)).toBe('59.9s');
     });
   });
 
   describe('minutes', () => {
-    it('formats values >= 60s as minutes', () => {
-      expect(formatDurationCompact(60000000)).toBe('1.0m');
-      expect(formatDurationCompact(150000000)).toBe('2.5m');
-      expect(formatDurationCompact(600000000)).toBe('10.0m'); // toPrecision(3) = "10.0"
+    it('formats values >= 60s as minutes and seconds', () => {
+      expect(formatDurationCompact(60000000)).toBe('1m');
+      expect(formatDurationCompact(69000000)).toBe('1m9s');
+      expect(formatDurationCompact(150000000)).toBe('2m30s');
+      expect(formatDurationCompact(600000000)).toBe('10m');
+    });
+  });
+
+  describe('hours and days', () => {
+    it.each([
+      { input: 3600000000, expected: '1h' },
+      { input: 7200000000, expected: '2h' },
+      { input: 60000000000, expected: '16h40m' }, // 1000 minutes
+      { input: 60120000000, expected: '16h42m' },
+      { input: 104400000000, expected: '1d5h' },
+      { input: 86400000000000, expected: '1000d' },
+    ])('formats $input μs as $expected', ({ input, expected }) => {
+      expect(formatDurationCompact(input)).toBe(expected);
     });
 
-    it('formats large minute values with appropriate precision', () => {
-      expect(formatDurationCompact(3600000000)).toBe('60.0m'); // 1 hour, toPrecision(3) = "60.0"
-      expect(formatDurationCompact(7200000000)).toBe('120m'); // 2 hours, rounds
+    // Each pair is two inputs 1μs apart, on either side of the point where the second unit
+    // rounds up into the first.
+    it.each([
+      { input: 3599499999, expected: '59m59s' },
+      { input: 3599500000, expected: '1h' },
+      { input: 86369999999, expected: '23h59m' },
+      { input: 86370000000, expected: '1d' },
+    ])('carries at the boundary: $input μs is $expected', ({ input, expected }) => {
+      expect(formatDurationCompact(input)).toBe(expected);
     });
   });
 
   describe('edge cases', () => {
     it('handles unit boundaries correctly', () => {
       expect(formatDurationCompact(999)).toBe('999μs');
-      expect(formatDurationCompact(1000)).toBe('1.0ms');
-      expect(formatDurationCompact(999999)).toBe('1.0s');
-      expect(formatDurationCompact(1000000)).toBe('1.0s');
+      expect(formatDurationCompact(999.4)).toBe('999μs');
+      expect(formatDurationCompact(999.5)).toBe('1ms');
+      expect(formatDurationCompact(1000)).toBe('1ms');
+      expect(formatDurationCompact(999999)).toBe('1s');
+      expect(formatDurationCompact(1000000)).toBe('1s');
     });
 
     // Rounding to three significant digits can reach the base of the next unit.
     // Each pair is one microsecond either side of the boundary.
     it.each([
       { input: 999499, expected: '999ms' },
-      { input: 999500, expected: '1.0s' },
+      { input: 999500, expected: '1s' },
       { input: 59949999, expected: '59.9s' },
-      { input: 59950000, expected: '1.0m' },
+      { input: 59950000, expected: '1m' },
     ])('carries at the boundary: $input μs is $expected', ({ input, expected }) => {
       expect(formatDurationCompact(input)).toBe(expected);
     });
+  });
+});
+
+describe('formatDurationTickLabels', () => {
+  it.each([
+    {
+      name: 'a 5-minute trace zoomed to a 2-second window',
+      start: 200 * ONE_SECOND,
+      end: 202 * ONE_SECOND,
+      expected: ['3m20s', '3m20.5s', '3m21s', '3m21.5s', '3m22s'],
+    },
+    {
+      name: 'a 30-second trace zoomed to a 20-millisecond window',
+      start: 12345000,
+      end: 12365000,
+      expected: ['12.345s', '12.35s', '12.355s', '12.36s', '12.365s'],
+    },
+    {
+      name: 'a 90-minute trace zoomed to a 2-minute window',
+      start: 70 * ONE_MINUTE,
+      end: 72 * ONE_MINUTE,
+      expected: ['1h10m', '1h10m30s', '1h11m', '1h11m30s', '1h12m'],
+    },
+    {
+      name: 'a 2-day trace zoomed to a 30-minute window',
+      start: 2 * ONE_DAY + 10 * ONE_MINUTE,
+      end: 2 * ONE_DAY + 40 * ONE_MINUTE,
+      expected: ['2d10m', '2d17m30s', '2d25m', '2d32m30s', '2d40m'],
+    },
+    {
+      name: 'a window of 20 microseconds',
+      start: 5000,
+      end: 5020,
+      expected: ['5ms', '5.005ms', '5.01ms', '5.015ms', '5.02ms'],
+    },
+    {
+      name: 'a whole trace of 4.2 milliseconds',
+      start: 0,
+      end: 4200,
+      expected: ['0μs', '1.05ms', '2.1ms', '3.15ms', '4.2ms'],
+    },
+    {
+      name: 'a whole trace of 10 minutes',
+      start: 0,
+      end: 10 * ONE_MINUTE,
+      expected: ['0μs', '2m30s', '5m', '7m30s', '10m'],
+    },
+    {
+      name: 'a whole trace of 2 hours',
+      start: 0,
+      end: 2 * ONE_HOUR,
+      expected: ['0μs', '30m', '1h', '1h30m', '2h'],
+    },
+    {
+      name: 'a window that starts between two round values',
+      start: 200437000,
+      end: 202437000,
+      expected: ['3m20.437s', '3m20.937s', '3m21.437s', '3m21.937s', '3m22.437s'],
+    },
+  ])('gives distinct labels for $name', ({ start, end, expected }) => {
+    expect(formatDurationTickLabels(start, end, 5)).toEqual(expected);
+  });
+
+  it('rounds a label to the largest resolution that is at most a hundredth of the tick distance', () => {
+    // The ticks are 458.8ms apart, so the labels are rounded to 1ms.
+    expect(formatDurationTickLabels(0, 1835200, 5)).toEqual(['0μs', '459ms', '918ms', '1.376s', '1.835s']);
+  });
+
+  it('formats a single tick', () => {
+    expect(formatDurationTickLabels(1500, 9000, 1)).toEqual(['1.5ms']);
+  });
+});
+
+describe('formatDurationTickLabel', () => {
+  it('rounds to the resolution that the tick distance gives', () => {
+    expect(formatDurationTickLabel(1234567, 2000)).toBe('1.23457s');
+    expect(formatDurationTickLabel(1234567, 2000000)).toBe('1.23s');
+  });
+
+  it.each([0, -1, NaN, -Infinity])('rounds to 1μs when the tick distance is %s', tickDistance => {
+    expect(formatDurationTickLabel(1234567, tickDistance)).toBe('1.234567s');
   });
 });
