@@ -14,6 +14,7 @@ import {
   formatMillisecondTime,
   formatSecondTime,
   formatDurationCompact,
+  formatDurationTickLabels,
 } from './date';
 
 const ONE_SECOND = 1000 * ONE_MILLISECOND;
@@ -370,5 +371,75 @@ describe('formatDurationCompact', () => {
     ])('carries at the boundary: $input μs is $expected', ({ input, expected }) => {
       expect(formatDurationCompact(input)).toBe(expected);
     });
+  });
+});
+
+describe('formatDurationTickLabels', () => {
+  it.each([
+    {
+      name: 'a 5-minute trace zoomed to a 2-second window',
+      start: 200 * ONE_SECOND,
+      end: 202 * ONE_SECOND,
+      expected: ['3m20s', '3m20.5s', '3m21s', '3m21.5s', '3m22s'],
+    },
+    {
+      name: 'a 30-second trace zoomed to a 20-millisecond window',
+      start: 12345000,
+      end: 12365000,
+      expected: ['12.345s', '12.35s', '12.355s', '12.36s', '12.365s'],
+    },
+    {
+      name: 'a 90-minute trace zoomed to a 2-minute window',
+      start: 70 * ONE_MINUTE,
+      end: 72 * ONE_MINUTE,
+      expected: ['1h10m', '1h10m30s', '1h11m', '1h11m30s', '1h12m'],
+    },
+    {
+      name: 'a 2-day trace zoomed to a 30-minute window',
+      start: 2 * ONE_DAY + 10 * ONE_MINUTE,
+      end: 2 * ONE_DAY + 40 * ONE_MINUTE,
+      expected: ['2d10m', '2d17m30s', '2d25m', '2d32m30s', '2d40m'],
+    },
+    {
+      name: 'a window of 20 microseconds',
+      start: 5000,
+      end: 5020,
+      expected: ['5ms', '5.005ms', '5.01ms', '5.015ms', '5.02ms'],
+    },
+    {
+      name: 'a whole trace of 4.2 milliseconds',
+      start: 0,
+      end: 4200,
+      expected: ['0μs', '1.05ms', '2.1ms', '3.15ms', '4.2ms'],
+    },
+    {
+      name: 'a whole trace of 10 minutes',
+      start: 0,
+      end: 10 * ONE_MINUTE,
+      expected: ['0μs', '2m30s', '5m', '7m30s', '10m'],
+    },
+    {
+      name: 'a whole trace of 2 hours',
+      start: 0,
+      end: 2 * ONE_HOUR,
+      expected: ['0μs', '30m', '1h', '1h30m', '2h'],
+    },
+    {
+      name: 'a window that starts between two round values',
+      start: 200437000,
+      end: 202437000,
+      expected: ['3m20.437s', '3m20.937s', '3m21.437s', '3m21.937s', '3m22.437s'],
+    },
+  ])('gives distinct labels for $name', ({ start, end, expected }) => {
+    expect(formatDurationTickLabels(start, end, 5)).toEqual(expected);
+  });
+
+  it('rounds a label to the largest resolution that is at most a hundredth of the tick distance', () => {
+    // The ticks are 458.8ms apart, so the labels are rounded to 1ms.
+    expect(formatDurationTickLabels(0, 1835200, 5)).toEqual(['0μs', '459ms', '918ms', '1.376s', '1.835s']);
+  });
+
+  it('formats a single tick', () => {
+    expect(formatDurationTickLabels(1500, 9000, 1)).toEqual(['1.5ms']);
   });
 });

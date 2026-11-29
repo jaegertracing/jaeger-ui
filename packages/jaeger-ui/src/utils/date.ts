@@ -39,6 +39,9 @@ const UNIT_STEPS: { unit: string; microseconds: number; ofPrevious: number }[] =
   { unit: 'μs', microseconds: 1, ofPrevious: 1000 },
 ];
 
+// The resolutions that a tick label can be rounded to, in microseconds, largest first.
+const TICK_LABEL_RESOLUTIONS = [ONE_HOUR, ONE_MINUTE, ONE_SECOND, 100000, 10000, 1000, 100, 10, 1];
+
 type ShortTimeUnit = 'μs' | 'ms' | 's' | 'm' | 'h' | 'd';
 type LongTimeUnit = 'microseconds' | 'milliseconds' | 'seconds' | 'minutes' | 'hours' | 'days';
 
@@ -156,7 +159,7 @@ export function formatSecondTime(duration: number): string {
  * Use this function ONLY when maximum precision matters — specifically for relative
  * offset comparisons where small differences between consecutive values are meaningful
  * (e.g., event timestamps, relative start times shown side-by-side). For standalone
- * latency measurements (span durations, trace durations, axis labels), use
+ * latency measurements (span durations, trace durations), use
  * `formatDurationCompact` instead.
  *
  * @param duration - Duration in microseconds
@@ -267,8 +270,9 @@ export function convertToTimeUnit(microseconds: number, targetTimeUnit: string):
  * - A value never shows as 1000ms or 60s. When rounding would produce that, the next unit
  *   is used: 999.5ms is "1s", 59.95s is "1m".
  *
- * Use this for all standalone latency displays: span durations, trace durations, axis
- * labels, table cells. Prefer this over `formatDuration` unless you specifically need
+ * Use this for all standalone latency displays: span durations, trace durations, table
+ * cells. For the labels of an axis use `formatDurationTickLabels`. Prefer this over
+ * `formatDuration` unless you specifically need
  * the higher precision for relative offset comparisons below one minute.
  *
  * @param microseconds - Duration in microseconds
@@ -304,4 +308,46 @@ export function formatDurationCompact(microseconds: Microseconds): string {
 
   // 59.95s rounds to 60s here, but formatDuration() would show it as "59.95s".
   return formatDuration(Math.max(microseconds, ONE_MINUTE) as Microseconds).replace(' ', '');
+}
+
+/**
+ * Formats the labels of an axis that has numTicks evenly spaced ticks from start to end.
+ *
+ * formatDurationCompact() rounds a value relative to its own size, so two ticks that are
+ * close together can get the same label: on a 5-minute trace zoomed to a 2-second window
+ * it gives "3m20s", "3m21s", "3m21s". This function rounds every label of the axis to the
+ * same resolution, the largest of 1h, 1m, 1s, 0.1s and so on down to 1μs that is at most a
+ * hundredth of the distance between two ticks: "3m20s", "3m20.5s", "3m21s". Neighboring
+ * labels therefore differ, and a label is at most half a percent of that distance away
+ * from its tick. Both hold only down to whole microseconds, the precision of the
+ * timestamps: ticks that are less than 100μs apart are rounded to 1μs.
+ *
+ * A unit whose value is zero is left out, as in "1h30s".
+ *
+ * @param start - Duration at the first tick, in microseconds
+ * @param end - Duration at the last tick, in microseconds
+ * @param numTicks - Number of ticks, including the first and the last
+ */
+export function formatDurationTickLabels(start: Microseconds, end: Microseconds, numTicks: number): string[] {
+  const step = numTicks > 1 ? (end - start) / (numTicks - 1) : 0;
+  const resolution = TICK_LABEL_RESOLUTIONS.find(candidate => candidate <= step / 100) ?? 1;
+
+  return Array.from({ length: numTicks }, (_, i) => {
+    const roundedDuration = Math.round((start + i * step) / resolution) * resolution;
+    if (roundedDuration < ONE_MILLISECOND) {
+      return `${roundedDuration}μs`;
+    }
+    if (roundedDuration < ONE_SECOND) {
+      return `${roundedDuration / ONE_MILLISECOND}ms`;
+    }
+    return [
+      { value: Math.floor(roundedDuration / ONE_DAY), unit: 'd' },
+      { value: Math.floor((roundedDuration % ONE_DAY) / ONE_HOUR), unit: 'h' },
+      { value: Math.floor((roundedDuration % ONE_HOUR) / ONE_MINUTE), unit: 'm' },
+      { value: (roundedDuration % ONE_MINUTE) / ONE_SECOND, unit: 's' },
+    ]
+      .filter(({ value }) => value > 0)
+      .map(({ value, unit }) => `${value}${unit}`)
+      .join('');
+  });
 }
