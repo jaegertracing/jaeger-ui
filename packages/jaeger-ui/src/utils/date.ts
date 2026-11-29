@@ -255,50 +255,52 @@ export function convertToTimeUnit(microseconds: number, targetTimeUnit: string):
 }
 
 /**
- * Formats a duration in microseconds as a compact string in μs, ms, s or m.
+ * Formats a duration in microseconds as a compact string.
  *
  * - Below 1ms the value is shown in whole microseconds: 0.4 is "0μs", 999.4 is "999μs".
- * - Otherwise it is rounded to 3 significant digits, and trailing zeros after the decimal
- *   point are dropped: 1000 is "1ms", 1835200 is "1.84s", 50000 is "50ms".
+ * - Below one minute it is rounded to 3 significant digits, and trailing zeros after the
+ *   decimal point are dropped: 1000 is "1ms", 1835200 is "1.84s", 50000 is "50ms".
+ * - From one minute up it is shown as up to two whole units, exactly as formatDuration()
+ *   shows it: "1m 9s", "16h 42m", "1d 5h". A reader would have to convert a decimal
+ *   fraction of a minute to seconds: "1.15m" is 1 minute 9 seconds.
  * - A value never shows as 1000ms or 60s. When rounding would produce that, the next unit
  *   is used: 999.5ms is "1s", 59.95s is "1m".
- * - Minutes are the largest unit, so 1000 minutes and more are shown as whole minutes.
  *
  * Use this for all standalone latency displays: span durations, trace durations, axis
  * labels, table cells. Prefer this over `formatDuration` unless you specifically need
- * the higher precision for relative offset comparisons.
+ * the higher precision for relative offset comparisons below one minute.
  *
  * @param microseconds - Duration in microseconds
- * @returns Formatted string with at most 3 significant digits and appropriate unit (μs, ms, s, m)
+ * @returns Formatted string, e.g. "136ms", "1.84s", "1m 9s"
  *
  * @example
  * formatDurationCompact(123) // => "123μs"
  * formatDurationCompact(13835) // => "13.8ms"
  * formatDurationCompact(135842) // => "136ms"
  * formatDurationCompact(1835200) // => "1.84s"
+ * formatDurationCompact(69000000) // => "1m 9s"
  */
 export function formatDurationCompact(microseconds: Microseconds): string {
-  const render = (value: number) =>
-    value < 1000 ? String(Number(value.toPrecision(3))) : String(Math.round(value));
+  const roundTo3Digits = (value: number) => Number(value.toPrecision(3));
 
   // Each branch rounds before it renders, so the range check belongs on the
-  // rendered value and not on the raw one: 999.5ms renders as "1000ms", which is
+  // rounded value and not on the raw one: 999.5ms rounds to 1000ms, which is
   // the base of the next unit and a fourth significant digit.
   const us = Math.round(microseconds);
   if (us < 1000) {
     return `${us}μs`;
   }
 
-  const ms = render(microseconds / ONE_MILLISECOND);
-  if (Number(ms) < 1000) {
+  const ms = roundTo3Digits(microseconds / ONE_MILLISECOND);
+  if (ms < 1000) {
     return `${ms}ms`;
   }
 
-  const s = render(microseconds / ONE_SECOND);
-  if (Number(s) < 60) {
+  const s = roundTo3Digits(microseconds / ONE_SECOND);
+  if (s < 60) {
     return `${s}s`;
   }
 
-  // 59.95s rounds to 60s, but as minutes it is 0.99917, which would render as "0.999m".
-  return microseconds < ONE_MINUTE ? '1m' : `${render(microseconds / ONE_MINUTE)}m`;
+  // 59.95s rounds to 60s here, but formatDuration() would show it as "59.95s".
+  return formatDuration(Math.max(microseconds, ONE_MINUTE) as Microseconds);
 }
