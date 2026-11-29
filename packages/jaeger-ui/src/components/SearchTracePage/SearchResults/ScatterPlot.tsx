@@ -17,7 +17,7 @@ import {
 
 import { FALLBACK_TRACE_NAME } from '../../../constants';
 import { Microseconds } from '../../../types/units';
-import { ONE_MILLISECOND, formatDurationTickLabel } from '../../../utils/date';
+import { ONE_MILLISECOND, formatDurationCompact, formatDurationTickLabel } from '../../../utils/date';
 
 import './ScatterPlot.css';
 
@@ -67,17 +67,32 @@ export const CustomTooltip = ({
   return null;
 };
 
+type TDurationAxisProps = {
+  ticks?: number[];
+  tickFormatter: (duration: number) => string;
+};
+
 /**
- * Returns the function that formats the labels of the Y axis. The ticks of the chart span
+ * Returns the props that decide the tick labels of the Y axis. The ticks of the chart span
  * every duration in the data, so the data range divided by `Y_TICK_COUNT - 1` is a lower
- * bound of the distance between two ticks, and it sets the resolution of the labels. When
- * all durations are equal that bound is zero while the chart places its ticks 1μs apart,
- * and the labels are rounded to 1μs.
+ * bound of the distance between two ticks, and it sets the resolution of the labels.
+ *
+ * When all durations are equal, as in a search with one result, the chart would place its
+ * ticks 1μs apart, and their labels would be too long for the axis. The axis then gets one
+ * tick at that duration, in the compact form.
  */
-export function durationTickFormatter(data: TScatterPlotPoint[]): (duration: number) => string {
+export function durationAxisProps(data: TScatterPlotPoint[]): TDurationAxisProps {
   const durations = data.map(d => d.y);
-  const minTickDistance = (Math.max(...durations) - Math.min(...durations)) / (Y_TICK_COUNT - 1);
-  return duration => formatDurationTickLabel(duration as Microseconds, minTickDistance);
+  const minDuration = Math.min(...durations);
+  const maxDuration = Math.max(...durations);
+  if (minDuration === maxDuration) {
+    return {
+      ticks: [minDuration],
+      tickFormatter: duration => formatDurationCompact(duration as Microseconds),
+    };
+  }
+  const minTickDistance = (maxDuration - minDuration) / (Y_TICK_COUNT - 1);
+  return { tickFormatter: duration => formatDurationTickLabel(duration as Microseconds, minTickDistance) };
 }
 
 const RenderDot = ({ cx, cy, fill, size }: { cx?: number; cy?: number; fill?: string; size?: number }) => {
@@ -110,7 +125,7 @@ export default function ScatterPlot({
     return () => window.removeEventListener('resize', updateContainerWidth);
   }, [calculateContainerWidth]);
 
-  const formatDurationTick = useMemo(() => durationTickFormatter(data), [data]);
+  const durationAxis = useMemo(() => durationAxisProps(data), [data]);
 
   const xMin = Math.min(...data.map(d => d.x));
   const xMax = Math.max(...data.map(d => d.x));
@@ -177,7 +192,7 @@ export default function ScatterPlot({
               type="number"
               dataKey="y"
               name="Duration"
-              tickFormatter={formatDurationTick}
+              {...durationAxis}
               tick={{ fontSize: 11, dx: -5 }}
               axisLine={{ stroke: '#e6e6e9', strokeWidth: 2 }}
               tickLine={{ stroke: '#e6e6e9', strokeWidth: 1 }}
