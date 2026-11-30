@@ -79,6 +79,7 @@ export default function TimelineScrollbar(props: TimelineScrollbarProps) {
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
+    event.stopPropagation();
     const step = Math.max(span * 0.1, 0.01);
     const delta = event.key === 'ArrowRight' ? step : -step;
     const nextStart = clamp(viewStart + delta, 0, maxStart);
