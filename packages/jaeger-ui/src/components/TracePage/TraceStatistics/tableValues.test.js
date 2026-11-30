@@ -80,39 +80,39 @@ const customerQuerySpan = (spanID, parentSpanID, startTime, duration) => ({
   name: 'HikariProxyPreparedStatement.executeQuery',
 });
 
-const ownersSpanID = '6f9bbe751e5fd944';
+const ownersSpanID = '0000000000000030';
 const overlappingSpansSpec = {
-  traceID: '0df84e36b9e2ee3815d07f0867a5be1f',
+  traceID: '00000000000000000000000000000001',
   serviceName: 'api-gateway',
   spans: [
     {
-      spanID: '6962df17f54c3741',
+      spanID: '0000000000000020',
       name: 'GET /owners',
-      parentSpanID: '9afcdf2e24e8d70a',
-      startTime: 1573131432955376,
+      parentSpanID: '0000000000000010',
+      startTime: 476,
       duration: 2977,
     },
     {
-      spanID: '9afcdf2e24e8d70a',
+      spanID: '0000000000000010',
       name: 'GET /api/customer/owners',
-      startTime: 1573131432955000,
+      startTime: 100,
       duration: 3720,
     },
-    customerQuerySpan('0a68c6983a6d81a2', ownersSpanID, 1573131432956855, 19),
-    customerQuerySpan('cbcdc46290379f7a', ownersSpanID, 1573131432956857, 14),
-    customerQuerySpan('b33418a95acab83f', ownersSpanID, 1573131432956854, 20),
-    customerQuerySpan('4308efcfd216cbb0', ownersSpanID, 1573131432956857, 15),
-    customerQuerySpan('d0ae415b55555eb0', ownersSpanID, 1573131432956857, 15),
-    customerQuerySpan('38b37689f26c5b9e', ownersSpanID, 1573131432956857, 15),
-    customerQuerySpan('427f5b436c6ef2cb', ownersSpanID, 1573131432956857, 14),
-    customerQuerySpan('22a6dbf5f149e280', ownersSpanID, 1573131432956856, 17),
-    customerQuerySpan('d293d7d80690ce74', ownersSpanID, 1573131432956849, 31),
+    customerQuerySpan('0000000000000040', ownersSpanID, 1955, 19),
+    customerQuerySpan('0000000000000050', ownersSpanID, 1957, 14),
+    customerQuerySpan('0000000000000060', ownersSpanID, 1954, 20),
+    customerQuerySpan('0000000000000070', ownersSpanID, 1957, 15),
+    customerQuerySpan('0000000000000080', ownersSpanID, 1957, 15),
+    customerQuerySpan('0000000000000090', ownersSpanID, 1957, 15),
+    customerQuerySpan('00000000000000a0', ownersSpanID, 1957, 14),
+    customerQuerySpan('00000000000000b0', ownersSpanID, 1956, 17),
+    customerQuerySpan('00000000000000c0', ownersSpanID, 1949, 31),
     {
       spanID: ownersSpanID,
       name: 'GET /owners',
-      parentSpanID: '6962df17f54c3741',
+      parentSpanID: '0000000000000020',
       serviceName: 'customers-service',
-      startTime: 1573131432956016,
+      startTime: 1116,
       duration: 1696,
     },
   ],
@@ -122,9 +122,9 @@ const groupedSpansSpec = {
   ...overlappingSpansSpec,
   spans: [
     ...overlappingSpansSpec.spans,
-    customerQuerySpan('0000000000000001', ownersSpanID, 1573131432956897, 40),
-    customerQuerySpan('0000000000000002', ownersSpanID, 1573131432956897, 40),
-    customerQuerySpan('0000000000000003', ownersSpanID, 1573131432956897, 40),
+    customerQuerySpan('00000000000000d0', ownersSpanID, 1997, 40),
+    customerQuerySpan('00000000000000e0', ownersSpanID, 1997, 40),
+    customerQuerySpan('00000000000000f0', ownersSpanID, 1997, 40),
   ],
 };
 
@@ -132,8 +132,8 @@ const groupedSpansWithExtraChildrenSpec = {
   ...groupedSpansSpec,
   spans: [
     ...groupedSpansSpec.spans,
-    customerQuerySpan('9f0a544e33b693c2', ownersSpanID, 1573131432957522, 46),
-    customerQuerySpan('c045fb92504eb97f', ownersSpanID, 1573131432957658, 19),
+    customerQuerySpan('0000000000000100', ownersSpanID, 2622, 46),
+    customerQuerySpan('0000000000000110', ownersSpanID, 2758, 19),
   ],
 };
 
@@ -141,54 +141,54 @@ const transformedTraceSpanAmongEachOthe = specToTrace(overlappingSpansSpec);
 const transformedTraceSpanAmongEachOtheGrouped = specToTrace(groupedSpansSpec);
 const transformedTraceSpanAmongEachOtheGroupedAndSpans = specToTrace(groupedSpansWithExtraChildrenSpec);
 
-const customerRequestSpanID = '04b52eb0cabcb50a';
+const customerRequestSpanID = '0000000000000030';
 const transformedTraceSpanLongerAsParent = specToTrace({
-  traceID: '9ced30503c58dab894a2d7598b01a87a',
+  traceID: '00000000000000000000000000000002',
   serviceName: 'customers-service',
   spans: [
-    customerQuerySpan('afa59bdef0fc2561', customerRequestSpanID, 1573196810403381, 415),
-    customerQuerySpan('d72e44f0b9a0a6ce', customerRequestSpanID, 1573196810404366, 143),
+    customerQuerySpan('0000000000000070', customerRequestSpanID, 7481, 415),
+    customerQuerySpan('0000000000000080', customerRequestSpanID, 8466, 143),
     {
       spanID: customerRequestSpanID,
       name: 'GET /owners/8/pets/10',
-      parentSpanID: '6745965d0b964193',
-      startTime: 1573196810398782,
+      parentSpanID: '0000000000000020',
+      startTime: 2882,
       duration: 7229,
     },
     {
-      spanID: '00a0000000000000',
+      spanID: '0000000000000040',
       name: 'GET /owners/8/pets/10',
-      parentSpanID: '6745965d0b964193',
-      startTime: 1573196810398782,
+      parentSpanID: '0000000000000020',
+      startTime: 2882,
       duration: 7229,
     },
     {
-      spanID: '0000000000000001',
+      spanID: '0000000000000050',
       name: 'GET /owners/8/pets/10',
-      parentSpanID: '6745965d0b964193',
-      startTime: 1573196810406080,
+      parentSpanID: '0000000000000020',
+      startTime: 10180,
       duration: 1500,
     },
     {
-      spanID: '0000000000000002',
+      spanID: '0000000000000060',
       name: 'GET /owners/8/pets/10',
-      parentSpanID: '6745965d0b964193',
-      startTime: 1573196810406440,
+      parentSpanID: '0000000000000020',
+      startTime: 10540,
       duration: 3500,
     },
     {
-      spanID: '6745965d0b964193',
+      spanID: '0000000000000020',
       name: 'GET /owners/8/pets/10',
-      parentSpanID: 'ab496a7591486ffd',
+      parentSpanID: '0000000000000010',
       serviceName: 'api-gateway',
-      startTime: 1573196810397636,
+      startTime: 1736,
       duration: 9521,
     },
     {
-      spanID: 'ab496a7591486ffd',
+      spanID: '0000000000000010',
       name: 'GET /api/customer/owners/8/pets/10',
       serviceName: 'api-gateway',
-      startTime: 1573196810396000,
+      startTime: 100,
       duration: 12887,
     },
   ],
