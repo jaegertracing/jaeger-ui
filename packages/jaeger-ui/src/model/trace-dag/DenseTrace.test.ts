@@ -5,6 +5,7 @@ import DenseTrace from './DenseTrace';
 import { makeAttributes } from '../attributes';
 import { AttributeValue, IOtelSpan, IOtelTrace, SpanKind, StatusCode } from '../../types/otel';
 import { Microseconds } from '../../types/units';
+import { makeOtelSpan } from '../../utils/test/makeOtelSpan';
 
 // ---------------------------------------------------------------------------
 // Minimal test-fixture builders
@@ -22,7 +23,7 @@ function makeSpan(
   attrs: AttrPair[] = [],
   overrides: Partial<IOtelSpan> = {}
 ): IOtelSpan {
-  return {
+  return makeOtelSpan({
     spanID: id,
     traceID: 'trace-1',
     name: `op-${id}`,
@@ -30,28 +31,34 @@ function makeSpan(
     startTime: us(0),
     duration: us(100),
     endTime: us(100),
-    hasChildren: false,
-    childSpans: [],
     parentSpanID: parentID ?? undefined,
     status: { code: StatusCode.UNSET },
     resource: {
       serviceName: 'svc',
       attributes: makeAttributes([{ key: 'service.name', value: 'svc' }]),
     },
-    scope: { name: 'test' },
     attributes: makeAttributes(attrs.map(([key, value]) => ({ key, value }))),
-    events: [],
-    links: [],
-    warnings: [],
-    references: [],
-    depth: 0,
-    relativeStartTime: us(0),
     ...overrides,
-  } as unknown as IOtelSpan;
+  });
 }
 
 function makeTrace(spans: IOtelSpan[]): IOtelTrace {
-  return { traceID: 'trace-1', spans } as unknown as IOtelTrace;
+  return {
+    traceID: 'trace-1',
+    spans,
+    duration: us(100),
+    startTime: us(0),
+    endTime: us(100),
+    traceName: 'svc: op-a',
+    tracePageTitle: 'svc: op-a',
+    traceEmoji: '',
+    services: [{ name: 'svc', numberOfSpans: spans.length }],
+    spanMap: new Map(spans.map(s => [s.spanID, s])),
+    rootSpans: spans.filter(s => !s.parentSpanID),
+    orphanSpanCount: 0,
+    isGenAITrace: false,
+    hasErrors: () => false,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -225,11 +232,11 @@ describe('DenseTrace — TraceDag integration', () => {
     const parentSpan = makeSpan('parent', null, [['peer.service', 'payments']], {
       name: 'payments::charge',
       kind: SpanKind.SERVER,
-    } as Partial<IOtelSpan>);
+    });
     const childSpan = makeSpan('child', 'parent', [['peer.service', 'payments']], {
       name: 'charge',
       kind: SpanKind.CLIENT,
-    } as Partial<IOtelSpan>);
+    });
     const trace = makeTrace([parentSpan, childSpan]);
     const dt = new DenseTrace(trace);
     // denseTransforms should have rewritten child.service to 'payments' via fixLeafService.
