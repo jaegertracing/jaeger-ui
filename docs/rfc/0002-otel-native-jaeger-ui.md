@@ -7,7 +7,7 @@
 
 > Originally filed as ADR-0002. It is a proposal with a phased implementation plan, so it now lives here and remains the plan of record for the outstanding milestones; [ADR-0002](../adr/0002-otlp-api-v3-migration.md) records the OTEL facade and `api/v3` client that resulted.
 
-**Where this stands**: Phases 1–2 are complete. On Phase 3, service/span-name discovery (3.1) and trace search (3.3) run on `/api/v3/`. The validated `fetchTrace` boundary and captured wire-contract tests have landed in [#4455](https://github.com/jaegertracing/jaeger-ui/pull/4455) and [#4480](https://github.com/jaegertracing/jaeger-ui/pull/4480). `parseOtelTrace()` in `src/api/v3/parser.ts` converts the validated wire data into the enriched `IOtelTrace`, and the shared behavior tests run through both it and the legacy transformer ([#4503](https://github.com/jaegertracing/jaeger-ui/pull/4503)). Single-trace loading uses `JaegerClient.fetchTrace` and `parseOtelTrace` through `hooks/useTraceLoading.ts` ([#4605](https://github.com/jaegertracing/jaeger-ui/pull/4605)); same-trace visual and large-trace performance parity remain open.
+**Where this stands**: Phases 1–2 are complete. On Phase 3, service/span-name discovery (3.1) and trace search (3.3) run on `/api/v3/`. The validated `fetchTrace` boundary and captured wire-contract tests have landed in [#4455](https://github.com/jaegertracing/jaeger-ui/pull/4455) and [#4480](https://github.com/jaegertracing/jaeger-ui/pull/4480). `transformOtelTrace()` in `src/api/v3/parser.ts` converts the validated wire data into the enriched `IOtelTrace`, and the shared behavior tests run through both it and the legacy transformer ([#4503](https://github.com/jaegertracing/jaeger-ui/pull/4503)). Single-trace loading uses `JaegerClient.fetchTrace` and `transformOtelTrace` through `hooks/useTraceLoading.ts` ([#4605](https://github.com/jaegertracing/jaeger-ui/pull/4605)); same-trace visual and large-trace performance parity remain open.
 
 ---
 
@@ -354,7 +354,7 @@ In the legacy model reference types `CHILD_OF` | `FOLLOWS_FROM` were used to ind
   };
   ```
 
-> **What was built instead.** The selectors and hooks sketched in 1.3 and 1.4 do not exist, and neither does a `src/selectors/` directory — they became unnecessary once trace state moved out of Redux into TanStack Query ([ADR-0004](../adr/0004-state-management-strategy.md)). The facade is applied at the point where a trace enters the Query cache: `transformTraceData(json)` returns a legacy trace whose `asOtelTrace()` method yields the `IOtelTrace` that components consume, called from `hooks/useTraceLoading.ts` (API route) and `SearchTracePage/FileLoader.tsx` (uploaded files). Components receive `IOtelTrace` / `IOtelSpan` as plain data and never construct a facade themselves. The sketches above are kept as the record of what was proposed; [ADR-0002](../adr/0002-otlp-api-v3-migration.md) describes the design that shipped.
+> **What was built instead.** The selectors and hooks sketched in 1.3 and 1.4 do not exist, and neither does a `src/selectors/` directory — they became unnecessary once trace state moved out of Redux into TanStack Query ([ADR-0004](../adr/0004-state-management-strategy.md)). API loading and native OTLP uploads use `transformOtelTrace()`; only legacy uploads still use `transformTraceData(...).asOtelTrace()` in `SearchTracePage/FileLoader.tsx`. Components receive `IOtelTrace` / `IOtelSpan` as plain data and never construct a facade themselves. The sketches above are kept as the record of what was proposed; [ADR-0002](../adr/0002-otlp-api-v3-migration.md) describes the design that shipped.
 
 #### 1.6 Terminology Toggle Feature Flag ✅
 Introduce a top-level configuration flag `useOpenTelemetryTerms` (defaulting to `false`) to control the display terminology.
@@ -491,7 +491,7 @@ Introduce a top-level configuration flag `useOpenTelemetryTerms` (defaulting to 
 #### Milestone 3.2: Single Trace Loading
 **Goal**: Load a full trace by ID using the new OTLP parser.
 
-**Native loading implemented; parity remains open.** `JaegerClient.fetchTrace()` and its boundary tests landed in #4455 and #4480. `parseOtelTrace()` converts validated data into enriched `IOtelTrace` and runs the shared behavior tests alongside the legacy transformer ([#4503](https://github.com/jaegertracing/jaeger-ui/pull/4503)). [#4605](https://github.com/jaegertracing/jaeger-ui/pull/4605) switches `hooks/useTraceLoading.ts` to this client and parser. TracePage, TraceDiff, and the Search-results Deep Dependency Graph use the native path through their existing hooks. Same-trace visual and large-trace performance comparisons remain required before legacy deletion.
+**Native loading implemented; parity remains open.** `JaegerClient.fetchTrace()` and its boundary tests landed in #4455 and #4480. `transformOtelTrace()` converts validated data into enriched `IOtelTrace` and runs the shared behavior tests alongside the legacy transformer ([#4503](https://github.com/jaegertracing/jaeger-ui/pull/4503)). [#4605](https://github.com/jaegertracing/jaeger-ui/pull/4605) switches `hooks/useTraceLoading.ts` to this client and parser. TracePage, TraceDiff, and the Search-results Deep Dependency Graph use the native path through their existing hooks. Same-trace visual and large-trace performance comparisons remain required before legacy deletion.
 
 **The typing choice is implemented at the network boundary.** A full trace contains nested `resourceSpans` / `scopeSpans`, recursive `AnyValue` attributes, events, links, and status. `schemas.ts` refines the generated Zod schemas for the observed wire encodings; `JaegerClient.fetchTrace` validates the response envelope and returns `TracesDataWire`. The parser consumes that validated type rather than defining a private wire interface.
 
@@ -505,8 +505,8 @@ Introduce a top-level configuration flag `useOpenTelemetryTerms` (defaulting to 
 
 - [x] Implement `fetchTrace(traceId)` in `JaegerClient` (`src/api/v3/client.ts`) with validated response-envelope and wire-contract tests (#4455, #4480).
 - [x] Implement the OTLP parser (`src/api/v3/parser.ts`) to convert validated OTLP wire data to enriched `IOtelTrace` (depth, parent/child refs, relative timing; #4503).
-- [x] Run the shared behavior tests through `transformTraceData(...).asOtelTrace()` and `parseOtelTrace()` using inline span specs (#4503).
-- [x] Switch the existing React Query `useTrace` / `useTraces` hooks in `src/hooks/useTraceLoading.ts` to `JaegerClient.fetchTrace` and `parseOtelTrace` (#4605).
+- [x] Run the shared behavior tests through `transformTraceData(...).asOtelTrace()` and `transformOtelTrace()` using inline span specs (#4503).
+- [x] Switch the existing React Query `useTrace` / `useTraces` hooks in `src/hooks/useTraceLoading.ts` to `JaegerClient.fetchTrace` and `transformOtelTrace` (#4605).
 - [x] Route `TracePage` through the native loader (#4605).
 - [ ] Verify visual parity (trace loaded from `/api/v3/` looks identical to legacy).
 - **Verification**: Opening a trace (e.g., via direct URL) loads data from `/api/v3/`.
@@ -527,11 +527,11 @@ Introduce a top-level configuration flag `useOpenTelemetryTerms` (defaulting to 
 #### Milestone 3.4: Extended Operations & Legacy Decommission
 **Goal**: Migrate remaining operations and decommission legacy code.
 
-**Not everything has a v3 counterpart.** `jaeger-idl`'s api_v3 service defines only `traces/{trace_id}`, `traces`, `services`, `operations`, `dependencies`, and `trace-summaries`. Trace archival (`/api/archive/:id`), SPM metrics (`/api/metrics/*`), DDG (`/analytics/v1/dependencies`), OTLP file transform (`/api/transform`), and config-driven decoration URLs have no v3 endpoint, so they legitimately stay on their current routes. Removing `src/api/jaeger.ts` therefore means folding those calls into `JaegerClient` (or a sibling module) rather than migrating them to `/api/v3/`.
+**Client consolidation is delivered.** `JaegerClient` owns the remaining requests, preserving existing endpoints rather than moving every call to `/api/v3/`. Dependencies and DDG retain `/api/dependencies` and `/api/deep-dependencies` ([#4629](https://github.com/jaegertracing/jaeger-ui/pull/4629)); metrics retain `/api/metrics/*` ([#4647](https://github.com/jaegertracing/jaeger-ui/pull/4647)). Native uploads parse in the browser instead of calling `/api/transform` ([#4634](https://github.com/jaegertracing/jaeger-ui/pull/4634)).
 
 - [x] Implement `archiveTrace` and `fetchDecoration` in `JaegerClient` and migrate their callers.
-- [ ] Implement `fetchDependencies` (`/api/v3/dependencies`) in `JaegerClient`; carry `fetchMetrics` over unchanged.
-- [ ] Update remaining components to use the new client.
+- [x] Carry dependency, DDG, and metrics requests into `JaegerClient`, preserving their existing routes.
+- [x] Update remaining components to use the new client.
 - [ ] Gradually decommission Redux actions/reducers for trace data.
 - [x] Remove legacy `src/api/jaeger.ts`.
 - [ ] Transition to Phase 4 (Cleanup).
@@ -554,13 +554,13 @@ To maintain a clean separation between the backend's wire format and the UI's do
 
 The new parser replaces the role of `transformTraceData` for the OTLP route. Covered by Milestone 3.2.
 
-- [x] `src/api/v3/parser.ts` converts validated wire data; the client validates it before calling `parseOtelTrace` (#4503):
+- [x] `src/api/v3/parser.ts` converts validated wire data; the client validates it before calling `transformOtelTrace` (#4503):
   ```typescript
   /**
    * Transforms validated OTLP wire data into the enriched domain model.
    * This is equivalent to transformTraceData for the native route.
    */
-  export function parseOtelTrace(data: TracesDataWire): IOtelTrace | null {
+  export function transformOtelTrace(data: TracesDataWire): IOtelTrace | null {
     // 1. Map validated OTLP properties to IOtelTrace
     //    - span.kind arrives as a JSON number (for example, 2 for server);
     //      map it to the SpanKind enum.
@@ -811,7 +811,7 @@ Layer refinements over the generated OTLP schemas at the network boundary, then 
 ##### 3. Backend capture and parser contract
 The pinned backend generator ingests OTLP data, captures the v3 response, and checks the committed fixture for drift. The parser runs the shared behavior tests with inline span specs rendered as OTLP by #4527. Comparing legacy and v3 routes for the same stored trace belongs with native loader integration.
 - [x] Capture a reproducible v3 wire response and run its drift check separately from backend-free unit tests (#4480).
-- [x] Run the shared behavior tests through `parseOtelTrace()` (#4503).
+- [x] Run the shared behavior tests through `transformOtelTrace()` (#4503).
 
 #### 3.8 Facade Coexistence & Cache Transition
 
@@ -836,7 +836,7 @@ We will move towards a model where the Search page only fetches **Trace Summarie
 
 The blast radius is already small: outside tests, the facade classes have three importers (`model/transform-trace-data.ts`, `components/TracePage/TraceFlamegraph/index.tsx`, and each other) and `transform-trace-data` has three (`hooks/useTraceLoading.ts`, `SearchTracePage/FileLoader.tsx`, `TraceTimelineViewer/generateRowStates.ts`). Once the parser from Milestone 3.2 produces `IOtelTrace` natively, all six call sites lose their reason to exist.
 
-> **Implementation note (#4605):** Native loading removes the transformer and facade bridge from `hooks/useTraceLoading.ts`. Uploads and test fixtures still use them. The historical caller inventory above is no longer current: `generateRowStates` retains transformer use in tests, and Flamegraph no longer imports a facade. Native uploads, a fresh caller audit, and visual/performance parity remain prerequisites for deletion.
+> **Implementation note:** Native loading removes the transformer and facade bridge from `hooks/useTraceLoading.ts` ([#4605](https://github.com/jaegertracing/jaeger-ui/pull/4605)), and native uploads use the parser directly ([#4634](https://github.com/jaegertracing/jaeger-ui/pull/4634)). The historical caller inventory above is no longer current. Legacy uploads and test fixtures still use the transformer and facades; [#4761](https://github.com/jaegertracing/jaeger-ui/issues/4761) tracks their remaining callers. Visual/performance parity remains a prerequisite for deletion.
 
 > **Legacy-upload window (decided October 2026, [recorded on #4278](https://github.com/jaegertracing/jaeger-ui/issues/4278#issuecomment-6372283243)):** Legacy Jaeger JSON uploads stay supported for about six months through the existing transformer. The unchecked transformer, facade, and legacy-type items below are deferred to the end of that window, not dropped.
 

@@ -39,6 +39,9 @@ const UNIT_STEPS: { unit: string; microseconds: number; ofPrevious: number }[] =
   { unit: 'μs', microseconds: 1, ofPrevious: 1000 },
 ];
 
+// The resolutions that a tick label can be rounded to, in microseconds, largest first.
+const TICK_LABEL_RESOLUTIONS = [ONE_HOUR, ONE_MINUTE, ONE_SECOND, 100000, 10000, 1000, 100, 10, 1];
+
 type ShortTimeUnit = 'μs' | 'ms' | 's' | 'm' | 'h' | 'd';
 type LongTimeUnit = 'microseconds' | 'milliseconds' | 'seconds' | 'minutes' | 'hours' | 'days';
 
@@ -156,7 +159,7 @@ export function formatSecondTime(duration: number): string {
  * Use this function ONLY when maximum precision matters — specifically for relative
  * offset comparisons where small differences between consecutive values are meaningful
  * (e.g., event timestamps, relative start times shown side-by-side). For standalone
- * latency measurements (span durations, trace durations, axis labels), use
+ * latency measurements (span durations, trace durations), use
  * `formatDurationCompact` instead.
  *
  * @param duration - Duration in microseconds
@@ -176,7 +179,16 @@ export function formatDuration(duration: Microseconds): string {
   const [primaryUnit, secondaryUnit] = selectUnits(duration);
 
   if (primaryUnit.ofPrevious === 1000) {
-    return `${_round(duration / primaryUnit.microseconds, 2)}${primaryUnit.unit}`;
+    const roundedValue = _round(duration / primaryUnit.microseconds, 2);
+    // Rounding can reach the base of the next unit up, e.g. 59.9995s rounds to 60,
+    // which is a minute and not "60s". nextUnit.ofPrevious is how many primary
+    // units fit in that unit, so equality is exactly the carry, and the carried
+    // value is always 1 because the rounded value cannot exceed the base.
+    const nextUnit = UNIT_STEPS[UNIT_STEPS.indexOf(primaryUnit) - 1];
+    if (nextUnit && roundedValue === nextUnit.ofPrevious) {
+      return `1${nextUnit.unit}`;
+    }
+    return `${roundedValue}${primaryUnit.unit}`;
   }
 
   const roundedDuration = Math.round(duration / secondaryUnit.microseconds) * secondaryUnit.microseconds;
@@ -246,39 +258,108 @@ export function convertToTimeUnit(microseconds: number, targetTimeUnit: string):
 }
 
 /**
- * Formats a duration in microseconds to a compact string with 3 significant digits.
- * Use this for all standalone latency displays: span durations, trace durations, axis
- * labels, table cells. Prefer this over `formatDuration` unless you specifically need
- * the higher precision for relative offset comparisons.
+ * Formats a duration in microseconds as a compact string.
+ *
+ * - Below 1ms the value is shown in whole microseconds: 0.4 is "0μs", 999.4 is "999μs".
+ * - Below one minute it is rounded to 3 significant digits, and trailing zeros after the
+ *   decimal point are dropped: 1000 is "1ms", 1835200 is "1.84s", 50000 is "50ms".
+ * - From one minute up it is shown as up to two whole units, the same values that
+ *   formatDuration() shows but without the space, so that the result is one token that
+ *   cannot wrap: "1m9s", "16h42m", "1d5h". A reader would have to convert a decimal
+ *   fraction of a minute to seconds: "1.15m" is 1 minute 9 seconds.
+ * - A value never shows as 1000ms or 60s. When rounding would produce that, the next unit
+ *   is used: 999.5ms is "1s", 59.95s is "1m".
+ *
+ * Use this for all standalone latency displays: span durations, trace durations, table
+ * cells. For the labels of an axis use `formatDurationTickLabels`. Prefer this over
+ * `formatDuration` unless you specifically need
+ * the higher precision for relative offset comparisons below one minute.
  *
  * @param microseconds - Duration in microseconds
- * @returns Formatted string with 3 significant digits and appropriate unit (μs, ms, s, m)
+ * @returns Formatted string, e.g. "136ms", "1.84s", "1m9s"
  *
  * @example
  * formatDurationCompact(123) // => "123μs"
  * formatDurationCompact(13835) // => "13.8ms"
  * formatDurationCompact(135842) // => "136ms"
  * formatDurationCompact(1835200) // => "1.84s"
+ * formatDurationCompact(69000000) // => "1m9s"
  */
 export function formatDurationCompact(microseconds: Microseconds): string {
-  if (microseconds < 1000) {
-    return `${Math.round(microseconds)}μs`;
+  const roundTo3Digits = (value: number) => Number(value.toPrecision(3));
+
+  // Each branch rounds before it renders, so the range check belongs on the
+  // rounded value and not on the raw one: 999.5ms rounds to 1000ms, which is
+  // the base of the next unit and a fourth significant digit.
+  const us = Math.round(microseconds);
+  if (us < 1000) {
+    return `${us}μs`;
   }
 
-  const ms = microseconds / 1000;
+  const ms = roundTo3Digits(microseconds / ONE_MILLISECOND);
   if (ms < 1000) {
-    // Format to 3 significant digits
-    const formatted = ms < 10 ? ms.toPrecision(2) : ms < 100 ? ms.toPrecision(3) : Math.round(ms);
-    return `${formatted}ms`;
+    return `${ms}ms`;
   }
 
-  const s = ms / 1000;
+  const s = roundTo3Digits(microseconds / ONE_SECOND);
   if (s < 60) {
-    const formatted = s < 10 ? s.toPrecision(2) : s < 100 ? s.toPrecision(3) : Math.round(s);
-    return `${formatted}s`;
+    return `${s}s`;
   }
 
-  const m = s / 60;
-  const formatted = m < 10 ? m.toPrecision(2) : m < 100 ? m.toPrecision(3) : Math.round(m);
-  return `${formatted}m`;
+  // 59.95s rounds to 60s here, but formatDuration() would show it as "59.95s".
+  return formatDuration(Math.max(microseconds, ONE_MINUTE) as Microseconds).replace(' ', '');
+}
+
+/**
+ * Formats the label of one tick of a duration axis whose ticks are tickDistance apart.
+ *
+ * formatDurationCompact() rounds a value relative to its own size, so two ticks that are
+ * close together can get the same label: on a 5-minute trace zoomed to a 2-second window
+ * it gives "3m20s", "3m21s", "3m21s". This function rounds every label of the axis to the
+ * same resolution, the largest of 1h, 1m, 1s, 0.1s and so on down to 1μs that is at most a
+ * hundredth of the distance between two ticks: "3m20s", "3m20.5s", "3m21s". Neighboring
+ * labels therefore differ, and a label is at most half a percent of that distance away
+ * from its tick. Both hold only down to whole microseconds, the precision of the
+ * timestamps: ticks that are less than 100μs apart, or that have no positive distance,
+ * are rounded to 1μs.
+ *
+ * A unit whose value is zero is left out, as in "1h30s".
+ *
+ * @param duration - Duration at the tick, in microseconds
+ * @param tickDistance - Distance between two neighboring ticks, or a lower bound of it, in
+ *   microseconds
+ */
+export function formatDurationTickLabel(duration: Microseconds, tickDistance: number): string {
+  const resolution = TICK_LABEL_RESOLUTIONS.find(candidate => candidate <= tickDistance / 100) ?? 1;
+  const roundedDuration = Math.round(duration / resolution) * resolution;
+  if (roundedDuration < ONE_MILLISECOND) {
+    return `${roundedDuration}μs`;
+  }
+  if (roundedDuration < ONE_SECOND) {
+    return `${roundedDuration / ONE_MILLISECOND}ms`;
+  }
+  return [
+    { value: Math.floor(roundedDuration / ONE_DAY), unit: 'd' },
+    { value: Math.floor((roundedDuration % ONE_DAY) / ONE_HOUR), unit: 'h' },
+    { value: Math.floor((roundedDuration % ONE_HOUR) / ONE_MINUTE), unit: 'm' },
+    { value: (roundedDuration % ONE_MINUTE) / ONE_SECOND, unit: 's' },
+  ]
+    .filter(({ value }) => value > 0)
+    .map(({ value, unit }) => `${value}${unit}`)
+    .join('');
+}
+
+/**
+ * Formats the labels of a duration axis that has numTicks evenly spaced ticks from start
+ * to end, each with formatDurationTickLabel().
+ *
+ * @param start - Duration at the first tick, in microseconds
+ * @param end - Duration at the last tick, in microseconds
+ * @param numTicks - Number of ticks, including the first and the last
+ */
+export function formatDurationTickLabels(start: Microseconds, end: Microseconds, numTicks: number): string[] {
+  const tickDistance = numTicks > 1 ? (end - start) / (numTicks - 1) : 0;
+  return Array.from({ length: numTicks }, (_, i) =>
+    formatDurationTickLabel((start + i * tickDistance) as Microseconds, tickDistance)
+  );
 }
