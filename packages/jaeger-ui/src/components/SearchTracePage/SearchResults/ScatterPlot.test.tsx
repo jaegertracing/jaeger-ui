@@ -8,18 +8,26 @@ import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } 
 
 import { XAxis } from 'recharts';
 
-import ScatterPlot, { CustomTooltip } from './ScatterPlot';
+import ScatterPlot, { CustomTooltip, durationAxisProps } from './ScatterPlot';
 import { ONE_MILLISECOND } from '../../../utils/date';
 import { FALLBACK_TRACE_NAME } from '../../../constants';
 import getConfig from '../../../utils/config/get-config';
 
 vi.mock('../../../utils/config/get-config', () => mockDefault(vi.fn(() => ({}))));
 
+type TYAxisProps = { ticks?: number[]; tickFormatter: (duration: number) => string };
+
+// Records the props of every rendered Y axis and renders the real axis.
+const yAxisProps = vi.hoisted(() => [] as TYAxisProps[]);
 vi.mock('recharts', async importOriginal => {
   const actual = await importOriginal<typeof import('recharts')>();
   return {
     ...actual,
     XAxis: vi.fn((props: React.ComponentProps<typeof actual.XAxis>) => <actual.XAxis {...props} />),
+    YAxis: (props: React.ComponentProps<typeof actual.YAxis>) => {
+      yAxisProps.push(props as TYAxisProps);
+      return <actual.YAxis {...props} />;
+    },
   };
 });
 
@@ -177,6 +185,37 @@ describe('ScatterPlot', () => {
 
     const yAxis = container.querySelector('.recharts-yAxis');
     expect(yAxis?.querySelector('.recharts-cartesian-axis-ticks')).toBeTruthy();
+  });
+
+  // The test environment renders the tick lines of the chart but not the label text, so these
+  // tests read the props that the component passes to the Y axis, and format tick values
+  // like the ones the chart picks.
+  const renderedYAxisProps = (data: TScatterPlotPoint[]) => {
+    yAxisProps.length = 0;
+    renderScatterPlot({ data });
+    return yAxisProps[yAxisProps.length - 1];
+  };
+
+  it('gives each Y axis tick its own label when the durations are close together', () => {
+    const closeDurations = [1231000, 1234000, 1239000].map((y, i) => ({ ...sampleData[i], y }));
+    const { ticks, tickFormatter } = renderedYAxisProps(closeDurations);
+    expect(ticks).toBeUndefined();
+    expect([1230000, 1233000, 1236000, 1239000].map(tick => tickFormatter(tick))).toEqual([
+      '1.23s',
+      '1.233s',
+      '1.236s',
+      '1.239s',
+    ]);
+  });
+
+  it('gives the Y axis one compact tick when all durations are equal', () => {
+    const { ticks, tickFormatter } = renderedYAxisProps([{ ...sampleData[0], y: 3600000000 }]);
+    expect(ticks).toEqual([3600000000]);
+    expect(tickFormatter(3600000000)).toBe('1h');
+  });
+
+  it('gives the Y axis no fixed ticks when there is no data', () => {
+    expect(durationAxisProps([]).ticks).toBeUndefined();
   });
 
   it('should set fixed container width on initial render', () => {

@@ -18,23 +18,14 @@ import { setDetailPanelMode, useDisplayedLayoutStore, useTraceTimelineStore } fr
 import { useSavedLayoutPrefsStore } from './store.layout';
 import * as track from './store.track';
 import { IEvent, IOtelSpan, IOtelTrace } from '../../../types/otel';
+import { makeOtelSpan } from '../../../utils/test/makeOtelSpan';
 import { trackEvent } from '../../../utils/tracking';
 
 const noEntries = { entries: () => [] };
-const resource = { serviceName: 'svc', attributes: noEntries };
 const logItem = { name: 'log', attributes: noEntries } as unknown as IEvent;
 
-function makeSpan(spanID: string, depth: number, parentSpan?: object, extra: object = {}) {
-  return {
-    spanID,
-    name: spanID,
-    depth,
-    parentSpan,
-    hasChildren: false,
-    attributes: noEntries,
-    resource,
-    ...extra,
-  };
+function makeSpan(spanID: string, depth: number, parentSpan?: IOtelSpan, extra: Partial<IOtelSpan> = {}) {
+  return makeOtelSpan({ spanID, name: spanID, depth, parentSpan, ...extra });
 }
 
 const root = makeSpan('root', 0, undefined, { hasChildren: true });
@@ -163,6 +154,8 @@ const interactions: TInteraction[] = [
 ];
 
 // Exact category strings are "public API" and tests should fail if they are changed.
+// The Redux tracking middleware emitted these events for this session on main at 02beb5e4,
+// before #4742 deleted it.
 const expectedEvents = [
   ['jaeger/ux/trace/timeline/parent', 'close', 1],
   ['jaeger/ux/trace/timeline/parent', 'open', 1],
