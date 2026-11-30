@@ -228,6 +228,34 @@ describe('useLayoutSettings', () => {
     expect(localStorage.getItem('jaeger.layout')).toBe(saved);
   });
 
+  it.each([undefined, 0.2])(
+    'fits saved widths to timeline visibility with sidebar width %s',
+    sidePanelWidth => {
+      useSavedLayoutPrefsStore.setState({
+        detailPanelMode: 'inline',
+        spanNameColumnWidth: 0.8,
+        sidePanelWidth,
+      });
+      const saved = localStorage.getItem('jaeger.layout');
+      const { result } = renderLayout(['/trace/one?timeline=off']);
+
+      act(() => result.current.settings.setDetailPanelMode('sidepanel'));
+
+      expect(useDisplayedLayoutStore.getState()).toMatchObject({
+        detailPanelMode: 'sidepanel',
+        timelineBarsVisible: false,
+        spanNameColumnWidth: 0.8,
+      });
+
+      act(() => result.current.settings.setTimelineBarsVisible(true));
+
+      const layout = useDisplayedLayoutStore.getState();
+      expect(layout.timelineBarsVisible).toBe(true);
+      expect(layout.spanNameColumnWidth + layout.sidePanelWidth).toBeLessThanOrEqual(0.95);
+      expect(localStorage.getItem('jaeger.layout')).toBe(saved);
+    }
+  );
+
   it('re-resolves layout during back and forward navigation', () => {
     const { result } = renderLayout(['/trace/one?timeline=off']);
     act(() => result.current.navigate('/trace/two?sidebar=sidepanel'));

@@ -118,12 +118,18 @@ function normalizeLayoutPrefs(stored: Partial<LayoutSettings>): LayoutSettings {
   const rawSidePanelWidth = stored.sidePanelWidth ?? (1 - spanNameColumnWidth) / 2;
   let sidePanelWidth = Math.min(Math.max(rawSidePanelWidth, SIDE_PANEL_WIDTH_MIN), SIDE_PANEL_WIDTH_MAX);
 
+  // With bars hidden in sidebar mode, the sidebar fills the remaining width.
+  const sidebarFillsRemainingWidth = detailPanelMode === 'sidepanel' && !timelineBarsVisible;
+  if (sidebarFillsRemainingWidth) {
+    spanNameColumnWidth = Math.min(spanNameColumnWidth, 1 - SIDE_PANEL_WIDTH_MIN);
+  }
+
   // The two stored widths must leave room for the timeline column.
   // Only applies when sidePanelWidth was explicitly stored (not derived from spanNameColumnWidth),
   // since the default formula always produces a consistent value before clamping.
   // First try resetting only sidePanelWidth. If spanNameColumnWidth is so large that even the
   // minimum side-panel width leaves no room (sum still >= 1), reset both to defaults.
-  if (sidePanelWidthExplicit && spanNameColumnWidth + sidePanelWidth >= 1) {
+  if (!sidebarFillsRemainingWidth && sidePanelWidthExplicit && spanNameColumnWidth + sidePanelWidth >= 1) {
     sidePanelWidth = Math.min(
       Math.max((1 - spanNameColumnWidth) / 2, SIDE_PANEL_WIDTH_MIN),
       SIDE_PANEL_WIDTH_MAX
@@ -133,9 +139,10 @@ function normalizeLayoutPrefs(stored: Partial<LayoutSettings>): LayoutSettings {
       sidePanelWidth = (1 - spanNameColumnWidth) / 2;
     }
   }
-  // in side-panel mode the timeline column must also have MIN_TIMELINE_COLUMN_WIDTH.
+  // When visible beside the sidebar, the timeline needs its minimum width.
   if (
     detailPanelMode === 'sidepanel' &&
+    timelineBarsVisible &&
     spanNameColumnWidth + sidePanelWidth > 1 - MIN_TIMELINE_COLUMN_WIDTH
   ) {
     sidePanelWidth = Math.min(
