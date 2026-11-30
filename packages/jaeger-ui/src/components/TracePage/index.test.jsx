@@ -1598,7 +1598,7 @@ describe('<TracePage>', () => {
       expect(capturedHeaderProps.viewType).toBe(ETraceViewType.TraceTimelineViewer);
     });
 
-    it('auto-switches regardless of backendCapabilities.aiAssistant â€” GenAI view is client-side', () => {
+    it('auto-switches regardless of backendCapabilities.aiAssistant — GenAI view is client-side', () => {
       render(<TracePage {...genAiProps} backendCapabilities={null} />);
       expect(capturedHeaderProps.viewType).toBe(ETraceViewType.GenAITimelineViewer);
     });
