@@ -3,7 +3,7 @@
 
 import transformTraceData from './transform-trace-data';
 import { SpanData, SpanReference, TraceData } from '../types/trace';
-import { toLegacyTrace } from './test/materializer-legacy';
+import { specToWireLegacy } from './test/materializer-legacy';
 import { runTraceContractSuite } from './test/trace-contract-suite';
 
 describe('transformTraceData()', () => {
@@ -176,12 +176,27 @@ describe('transformTraceData()', () => {
     const spanA = { spanID: 'a', name: 'a', parentSpanID: 'b', startTime, duration };
     const spanB = { spanID: 'b', name: 'b', parentSpanID: 'a', startTime, duration };
 
-    const result = transformTraceData(toLegacyTrace({ traceID, serviceName, spans: [spanA, spanB] }))!;
+    const result = transformTraceData(specToWireLegacy({ traceID, serviceName, spans: [spanA, spanB] }))!;
 
     expect(result.spans.length).toBe(0);
     expect(result.duration).toBe(0);
     expect(result.startTime).toBe(0);
     expect(result.endTime).toBe(0);
+  });
+
+  it('should give a unique ID to each span that repeats an earlier span ID', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const first = { spanID: rootSpanID, name: 'first', startTime, duration };
+    const second = { spanID: rootSpanID, name: 'second', startTime, duration };
+
+    const result = transformTraceData(specToWireLegacy({ traceID, serviceName, spans: [first, second] }))!;
+
+    expect(result.spans.map(s => [s.operationName, s.spanID])).toEqual([
+      ['first', rootSpanID],
+      ['second', `${rootSpanID}_1`],
+    ]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 
   describe('asOtelTrace()', () => {
@@ -208,7 +223,7 @@ describe('transformTraceData()', () => {
 
 runTraceContractSuite({
   name: 'legacy transformer',
-  materialize: toLegacyTrace,
+  materialize: specToWireLegacy,
   spanID: (label: string) => label,
   parse: (traceData: TraceData & { spans: SpanData[] }) => transformTraceData(traceData)!.asOtelTrace(),
 });

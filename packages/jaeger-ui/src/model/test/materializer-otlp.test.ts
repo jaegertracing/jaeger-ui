@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from 'vitest';
-import { refinedTracesData } from '../../api/v3/schemas';
+import { ZodError } from 'zod';
+import { validateTracesData } from '../../api/v3/schemas';
 import type { ITraceSpec } from './trace-contract-spec';
-import { spanIDForWire, toOtlpTrace } from './materializer-otlp';
+import { spanIDForWire, specToTrace, specToWireOTLP, wireOTLPToTrace } from './materializer-otlp';
 
 const spec: ITraceSpec = {
   traceID: 'f77950feed55c1ce91dd8e87896623a6',
@@ -17,7 +18,7 @@ const spec: ITraceSpec = {
 
 describe('OTLP trace contract materializer', () => {
   it('renders kinds, scopes, and events, omitting what the spec omits', () => {
-    const wire = toOtlpTrace({
+    const wire = specToWireOTLP({
       ...spec,
       spans: [
         { spanID: 'missing', name: 'missing', events: [{ timestamp: 2 }] },
@@ -25,13 +26,13 @@ describe('OTLP trace contract materializer', () => {
         {
           spanID: 'named',
           name: 'named',
-          kind: 2,
+          kind: 'server',
           scope: { name: 'library', version: '1' },
           events: [{ name: 'event', timestamp: 3, attributes: [{ key: 'value', value: false }] }],
         },
       ],
     });
-    expect(refinedTracesData.safeParse(wire).success).toBe(true);
+    expect(() => validateTracesData(wire)).not.toThrow();
     const groups = wire.resourceSpans![0].scopeSpans;
     expect(groups).toHaveLength(3);
     expect(groups[0]).not.toHaveProperty('scope');
@@ -49,8 +50,8 @@ describe('OTLP trace contract materializer', () => {
   });
 
   it('renders valid OTLP with stable hex span IDs', () => {
-    const wire = toOtlpTrace(spec);
-    expect(refinedTracesData.safeParse(wire).success).toBe(true);
+    const wire = specToWireOTLP(spec);
+    expect(() => validateTracesData(wire)).not.toThrow();
 
     const spans = wire.resourceSpans![0].scopeSpans.flatMap(group => group.spans);
     expect(spans.map(span => span.spanId)).toEqual([spec.spans[0].spanID, spanIDForWire('child')]);
@@ -61,7 +62,7 @@ describe('OTLP trace contract materializer', () => {
   });
 
   it('uses default timing and omits explicitly missing or unusable timestamps', () => {
-    const wire = toOtlpTrace({
+    const wire = specToWireOTLP({
       ...spec,
       spans: [
         { spanID: 'default', name: 'default' },
@@ -70,7 +71,7 @@ describe('OTLP trace contract materializer', () => {
         { spanID: 'missing-end', name: 'missing-end', duration: undefined },
       ],
     });
-    expect(refinedTracesData.safeParse(wire).success).toBe(true);
+    expect(() => validateTracesData(wire)).not.toThrow();
 
     const spans = wire.resourceSpans![0].scopeSpans.flatMap(group => group.spans);
     expect(spans[0]).toMatchObject({ startTimeUnixNano: '1000', endTimeUnixNano: '2000' });
@@ -80,15 +81,19 @@ describe('OTLP trace contract materializer', () => {
   });
 
   it('encodes OTLP attribute types and reference links', () => {
-    const wire = toOtlpTrace({
+    const wire = specToWireOTLP({
       ...spec,
       spans: [
         {
           spanID: 'linked',
           name: 'linked',
           links: [
-            { refType: 'CHILD_OF', spanID: 'child' },
-            { refType: 'CHILD_OF', spanID: 'other' },
+            { spanID: 'child' },
+            {
+              spanID: 'other',
+              traceID: '0123456789abcdef0123456789abcdef',
+              attributes: [{ key: 'link.attr', value: 'value' }],
+            },
           ],
           attributes: [
             { key: 'string', value: 'value' },
@@ -100,11 +105,11 @@ describe('OTLP trace contract materializer', () => {
         {
           spanID: 'follower',
           name: 'follower',
-          links: [{ refType: 'FOLLOWS_FROM', spanID: 'other' }],
+          links: [{ spanID: 'other' }],
         },
       ],
     });
-    expect(refinedTracesData.safeParse(wire).success).toBe(true);
+    expect(() => validateTracesData(wire)).not.toThrow();
 
     const spans = wire.resourceSpans![0].scopeSpans.flatMap(group => group.spans);
     expect(spans[0].attributes).toEqual([
@@ -118,12 +123,12 @@ describe('OTLP trace contract materializer', () => {
       {
         traceId: spec.traceID,
         spanId: spanIDForWire('child'),
-        attributes: [{ key: 'opentracing.ref_type', value: { stringValue: 'child_of' } }],
+        attributes: [],
       },
       {
-        traceId: spec.traceID,
+        traceId: '0123456789abcdef0123456789abcdef',
         spanId: spanIDForWire('other'),
-        attributes: [{ key: 'opentracing.ref_type', value: { stringValue: 'child_of' } }],
+        attributes: [{ key: 'link.attr', value: { stringValue: 'value' } }],
       },
     ]);
     expect(spans[1]).not.toHaveProperty('parentSpanId');
@@ -131,24 +136,20 @@ describe('OTLP trace contract materializer', () => {
       {
         traceId: spec.traceID,
         spanId: spanIDForWire('other'),
-        attributes: [{ key: 'opentracing.ref_type', value: { stringValue: 'follows_from' } }],
+        attributes: [],
       },
     ]);
   });
 
   it.each([undefined, 'explicit-parent'])('uses only parentSpanID=%s for parentage', parentSpanID => {
-    const wire = toOtlpTrace({
+    const wire = specToWireOTLP({
       ...spec,
       spans: [
         {
           spanID: 'linked',
           name: 'linked',
           parentSpanID,
-          links: [
-            { refType: 'FOLLOWS_FROM', spanID: 'follower-target' },
-            { refType: 'CHILD_OF', spanID: 'parent-target' },
-            { refType: 'CHILD_OF', spanID: 'other-target' },
-          ],
+          links: [{ spanID: 'follower-target' }, { spanID: 'parent-target' }, { spanID: 'other-target' }],
         },
       ],
     });
@@ -163,19 +164,66 @@ describe('OTLP trace contract materializer', () => {
       {
         traceId: spec.traceID,
         spanId: spanIDForWire('follower-target'),
-        attributes: [{ key: 'opentracing.ref_type', value: { stringValue: 'follows_from' } }],
+        attributes: [],
       },
       {
         traceId: spec.traceID,
         spanId: spanIDForWire('parent-target'),
-        attributes: [{ key: 'opentracing.ref_type', value: { stringValue: 'child_of' } }],
+        attributes: [],
       },
       {
         traceId: spec.traceID,
         spanId: spanIDForWire('other-target'),
-        attributes: [{ key: 'opentracing.ref_type', value: { stringValue: 'child_of' } }],
+        attributes: [],
       },
     ]);
+  });
+
+  it('renders status codes and an empty status when none is set', () => {
+    const wire = specToWireOTLP({
+      ...spec,
+      spans: [
+        { spanID: 'unset', name: 'unset', status: { code: 'unset' } },
+        { spanID: 'ok', name: 'ok', status: { code: 'ok' } },
+        { spanID: 'error', name: 'error', status: { code: 'error', message: 'boom' } },
+        { spanID: 'none', name: 'none' },
+      ],
+    });
+    expect(() => validateTracesData(wire)).not.toThrow();
+
+    const spans = wire.resourceSpans![0].scopeSpans.flatMap(group => group.spans);
+    expect(spans[0].status).toEqual({ code: 0 });
+    expect(spans[1].status).toEqual({ code: 1 });
+    expect(spans[2].status).toEqual({ code: 2, message: 'boom' });
+    expect(spans[3].status).toEqual({});
+  });
+
+  it('groups spans into one resource per service and appends trace resource attributes', () => {
+    const wire = specToWireOTLP({
+      ...spec,
+      resourceAttributes: [{ key: 'deployment.environment', value: 'test' }],
+      spans: [
+        { spanID: 'a', name: 'a' },
+        { spanID: 'b', name: 'b', serviceName: 'other' },
+        { spanID: 'c', name: 'c' },
+      ],
+    });
+    expect(() => validateTracesData(wire)).not.toThrow();
+
+    const resources = wire.resourceSpans!;
+    expect(resources.map(group => group.resource!.attributes)).toEqual([
+      [
+        { key: 'service.name', value: { stringValue: 'serviceName' } },
+        { key: 'deployment.environment', value: { stringValue: 'test' } },
+      ],
+      [
+        { key: 'service.name', value: { stringValue: 'other' } },
+        { key: 'deployment.environment', value: { stringValue: 'test' } },
+      ],
+    ]);
+    expect(
+      resources.map(group => group.scopeSpans.flatMap(scopes => scopes.spans.map(span => span.spanId)))
+    ).toEqual([[spanIDForWire('a'), spanIDForWire('c')], [spanIDForWire('b')]]);
   });
 
   it.each([
@@ -184,8 +232,19 @@ describe('OTLP trace contract materializer', () => {
     { timing: { duration: -1 }, field: 'duration' },
     { timing: { duration: 1.5 }, field: 'duration' },
   ])('rejects an invalid $field', ({ timing, field }) => {
-    expect(() => toOtlpTrace({ ...spec, spans: [{ ...spec.spans[0], ...timing }] })).toThrow(
+    expect(() => specToWireOTLP({ ...spec, spans: [{ ...spec.spans[0], ...timing }] })).toThrow(
       `Invalid OTLP ${field}`
     );
+  });
+
+  it('builds the trace model from a spec', () => {
+    const trace = specToTrace(spec);
+    expect(trace.spans.map(span => span.name)).toEqual(['root', 'child']);
+    expect(trace.spans[1].parentSpanID).toBe(trace.spans[0].spanID);
+  });
+
+  it('rejects OTLP data that fails validation or holds no spans', () => {
+    expect(() => wireOTLPToTrace({ resourceSpans: 'not an array' })).toThrow(ZodError);
+    expect(() => wireOTLPToTrace({ resourceSpans: [] })).toThrow('contains no spans');
   });
 });

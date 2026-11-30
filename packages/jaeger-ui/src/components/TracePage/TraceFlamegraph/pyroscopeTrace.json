@@ -1,0 +1,347 @@
+{
+  "resourceSpans": [
+    {
+      "resource": {
+        "attributes": [
+          {
+            "key": "service.name",
+            "value": {
+              "stringValue": "load-generator"
+            }
+          }
+        ]
+      },
+      "scopeSpans": [
+        {
+          "scope": {
+            "name": "go.opentelemetry.io/otel/sdk/tracer"
+          },
+          "spans": [
+            {
+              "traceId": "84b3fad94c6112edd6af3347d06f6f1d",
+              "spanId": "487f03177ef9cf89",
+              "flags": 1,
+              "name": "OrderVehicle",
+              "startTimeUnixNano": "1660049722779884000",
+              "endTimeUnixNano": "1660049723961480000",
+              "attributes": [
+                {
+                  "key": "internal.span.format",
+                  "value": {
+                    "stringValue": "jaeger"
+                  }
+                },
+                {
+                  "key": "otel.library.name",
+                  "value": {
+                    "stringValue": "go.opentelemetry.io/otel/sdk/tracer"
+                  }
+                },
+                {
+                  "key": "pyroscope.profile.baseline.url",
+                  "value": {
+                    "stringValue": "http://localhost:4040/comparison?from=1660046122&leftFrom=1660046122&leftQuery=load-generator.cpu%7Bspan_name%3D%22OrderVehicle%22%7D&leftUntil=1660049723&query=load-generator.cpu%7Bspan_name%3D%22OrderVehicle%22%7D&rightFrom=1660046122&rightQuery=load-generator.cpu%7Bprofile_id%3D%22487f03177ef9cf89%22%7D&rightUntil=1660049723&until=1660049723"
+                  }
+                },
+                {
+                  "key": "pyroscope.profile.diff.url",
+                  "value": {
+                    "stringValue": "http://localhost:4040/comparison-diff?from=1660046122&leftFrom=1660046122&leftQuery=load-generator.cpu%7Bspan_name%3D%22OrderVehicle%22%7D&leftUntil=1660049723&query=load-generator.cpu%7Bspan_name%3D%22OrderVehicle%22%7D&rightFrom=1660046122&rightQuery=load-generator.cpu%7Bprofile_id%3D%22487f03177ef9cf89%22%7D&rightUntil=1660049723&until=1660049723"
+                  }
+                },
+                {
+                  "key": "pyroscope.profile.id",
+                  "value": {
+                    "stringValue": "487f03177ef9cf89"
+                  }
+                },
+                {
+                  "key": "pyroscope.profile.url",
+                  "value": {
+                    "stringValue": "http://localhost:4040/?from=1660049722779903100&query=load-generator.cpu%7Bprofile_id%3D%22487f03177ef9cf89%22%7D&until=1660049723961431700"
+                  }
+                },
+                {
+                  "key": "vehicle",
+                  "value": {
+                    "stringValue": "bike"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "scope": {
+            "name": "go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp",
+            "version": "semver:0.27.0"
+          },
+          "spans": [
+            {
+              "traceId": "84b3fad94c6112edd6af3347d06f6f1d",
+              "spanId": "d81ccf159d71bc66",
+              "parentSpanId": "487f03177ef9cf89",
+              "flags": 1,
+              "name": "HTTP GET",
+              "kind": 3,
+              "startTimeUnixNano": "1660049722993018000",
+              "endTimeUnixNano": "1660049723961352000",
+              "attributes": [
+                {
+                  "key": "http.flavor",
+                  "value": {
+                    "stringValue": "1.1"
+                  }
+                },
+                {
+                  "key": "http.host",
+                  "value": {
+                    "stringValue": "ap-south:5000"
+                  }
+                },
+                {
+                  "key": "http.method",
+                  "value": {
+                    "stringValue": "GET"
+                  }
+                },
+                {
+                  "key": "http.scheme",
+                  "value": {
+                    "stringValue": "http"
+                  }
+                },
+                {
+                  "key": "http.status_code",
+                  "value": {
+                    "intValue": "200"
+                  }
+                },
+                {
+                  "key": "http.url",
+                  "value": {
+                    "stringValue": "http://ap-south:5000/bike"
+                  }
+                },
+                {
+                  "key": "internal.span.format",
+                  "value": {
+                    "stringValue": "jaeger"
+                  }
+                },
+                {
+                  "key": "otel.library.name",
+                  "value": {
+                    "stringValue": "go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+                  }
+                },
+                {
+                  "key": "otel.library.version",
+                  "value": {
+                    "stringValue": "semver:0.27.0"
+                  }
+                },
+                {
+                  "key": "span.kind",
+                  "value": {
+                    "stringValue": "client"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resource": {
+        "attributes": [
+          {
+            "key": "service.name",
+            "value": {
+              "stringValue": "ride-sharing-app"
+            }
+          }
+        ]
+      },
+      "scopeSpans": [
+        {
+          "scope": {
+            "name": "go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp",
+            "version": "semver:0.27.0"
+          },
+          "spans": [
+            {
+              "traceId": "84b3fad94c6112edd6af3347d06f6f1d",
+              "spanId": "3d4670fa91902216",
+              "parentSpanId": "d81ccf159d71bc66",
+              "flags": 1,
+              "name": "BikeHandler",
+              "kind": 2,
+              "startTimeUnixNano": "1660049722993895000",
+              "endTimeUnixNano": "1660049723960961000",
+              "attributes": [
+                {
+                  "key": "http.flavor",
+                  "value": {
+                    "stringValue": "1.1"
+                  }
+                },
+                {
+                  "key": "http.host",
+                  "value": {
+                    "stringValue": "ap-south:5000"
+                  }
+                },
+                {
+                  "key": "http.method",
+                  "value": {
+                    "stringValue": "GET"
+                  }
+                },
+                {
+                  "key": "http.scheme",
+                  "value": {
+                    "stringValue": "http"
+                  }
+                },
+                {
+                  "key": "http.server_name",
+                  "value": {
+                    "stringValue": "BikeHandler"
+                  }
+                },
+                {
+                  "key": "http.target",
+                  "value": {
+                    "stringValue": "/bike"
+                  }
+                },
+                {
+                  "key": "http.user_agent",
+                  "value": {
+                    "stringValue": "Go-http-client/1.1"
+                  }
+                },
+                {
+                  "key": "internal.span.format",
+                  "value": {
+                    "stringValue": "jaeger"
+                  }
+                },
+                {
+                  "key": "net.host.name",
+                  "value": {
+                    "stringValue": "ap-south"
+                  }
+                },
+                {
+                  "key": "net.host.port",
+                  "value": {
+                    "intValue": "5000"
+                  }
+                },
+                {
+                  "key": "net.peer.ip",
+                  "value": {
+                    "stringValue": "172.18.0.11"
+                  }
+                },
+                {
+                  "key": "net.peer.port",
+                  "value": {
+                    "intValue": "55132"
+                  }
+                },
+                {
+                  "key": "net.transport",
+                  "value": {
+                    "stringValue": "ip_tcp"
+                  }
+                },
+                {
+                  "key": "otel.library.name",
+                  "value": {
+                    "stringValue": "go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+                  }
+                },
+                {
+                  "key": "otel.library.version",
+                  "value": {
+                    "stringValue": "semver:0.27.0"
+                  }
+                },
+                {
+                  "key": "pyroscope.profile.baseline.url",
+                  "value": {
+                    "stringValue": "http://localhost:4040/comparison?from=1660046122&leftFrom=1660046122&leftQuery=ride-sharing-app.cpu%7Bspan_name%3D%22BikeHandler%22%2Cregion%3D%22ap-south%22%7D&leftUntil=1660049723&query=ride-sharing-app.cpu%7Bspan_name%3D%22BikeHandler%22%2Cregion%3D%22ap-south%22%7D&rightFrom=1660046122&rightQuery=ride-sharing-app.cpu%7Bprofile_id%3D%223d4670fa91902216%22%7D&rightUntil=1660049723&until=1660049723"
+                  }
+                },
+                {
+                  "key": "pyroscope.profile.diff.url",
+                  "value": {
+                    "stringValue": "http://localhost:4040/comparison-diff?from=1660046122&leftFrom=1660046122&leftQuery=ride-sharing-app.cpu%7Bspan_name%3D%22BikeHandler%22%2Cregion%3D%22ap-south%22%7D&leftUntil=1660049723&query=ride-sharing-app.cpu%7Bspan_name%3D%22BikeHandler%22%2Cregion%3D%22ap-south%22%7D&rightFrom=1660046122&rightQuery=ride-sharing-app.cpu%7Bprofile_id%3D%223d4670fa91902216%22%7D&rightUntil=1660049723&until=1660049723"
+                  }
+                },
+                {
+                  "key": "pyroscope.profile.id",
+                  "value": {
+                    "stringValue": "3d4670fa91902216"
+                  }
+                },
+                {
+                  "key": "pyroscope.profile.url",
+                  "value": {
+                    "stringValue": "http://localhost:4040/?from=1660049722993922900&query=ride-sharing-app.cpu%7Bprofile_id%3D%223d4670fa91902216%22%7D&until=1660049723960563300"
+                  }
+                },
+                {
+                  "key": "span.kind",
+                  "value": {
+                    "stringValue": "server"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "scope": {
+            "name": "go.opentelemetry.io/otel/sdk/tracer"
+          },
+          "spans": [
+            {
+              "traceId": "84b3fad94c6112edd6af3347d06f6f1d",
+              "spanId": "7bc101ef51dbc40c",
+              "parentSpanId": "3d4670fa91902216",
+              "flags": 1,
+              "name": "FindNearestVehicle",
+              "startTimeUnixNano": "1660049722994061000",
+              "endTimeUnixNano": "1660049723960394000",
+              "attributes": [
+                {
+                  "key": "internal.span.format",
+                  "value": {
+                    "stringValue": "jaeger"
+                  }
+                },
+                {
+                  "key": "otel.library.name",
+                  "value": {
+                    "stringValue": "go.opentelemetry.io/otel/sdk/tracer"
+                  }
+                },
+                {
+                  "key": "vehicle",
+                  "value": {
+                    "stringValue": "bike"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
