@@ -1,6 +1,7 @@
 // Copyright (c) 2023 The Jaeger Authors
 // SPDX-License-Identifier: Apache-2.0
 
+import { spanIDForWire } from '../../../../model/test/materializer-otlp';
 import test3 from '../testCases/test3';
 import test4 from '../testCases/test4';
 import test6 from '../testCases/test6';
@@ -15,15 +16,15 @@ function getExpectedSanitizedData(spans, test) {
   // Define what the expected modifications are for each test
   const modifications = {
     test6: {
-      'span-B': { duration: 15 },
-      'span-C': { duration: 10, startTime: 15 },
+      [spanIDForWire('span-B')]: { duration: 15 },
+      [spanIDForWire('span-C')]: { duration: 10, startTime: 15 },
     },
     test7: {
-      'span-B': { duration: 15 },
-      'span-C': { duration: 10 },
+      [spanIDForWire('span-B')]: { duration: 15 },
+      [spanIDForWire('span-C')]: { duration: 10 },
     },
     test8: {
-      'span-B': { startTime: 10, duration: 20 },
+      [spanIDForWire('span-B')]: { startTime: 10, duration: 20 },
     },
   };
 
