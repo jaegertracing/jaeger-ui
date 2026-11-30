@@ -176,11 +176,14 @@ vi.mock('./TraceTimelineViewer/store.track');
 vi.mock('./TraceTimelineViewer/store', () => {
   const useDisplayedLayoutStore = jest.fn(selector => selector(mockDisplayedLayoutStore));
   useDisplayedLayoutStore.getState = () => mockDisplayedLayoutStore;
+  useDisplayedLayoutStore.setState = jest.fn();
+  const useSavedLayoutPrefsStore = jest.fn(selector => selector({}));
+  useSavedLayoutPrefsStore.getState = () => ({});
   const useTraceTimelineStore = jest.fn(selector => selector(mockTraceTimelineStore));
   useTraceTimelineStore.getState = () => mockTraceTimelineStore;
   return {
     useDisplayedLayoutStore,
-    useSavedLayoutPrefsStore: jest.fn(selector => selector({})),
+    useSavedLayoutPrefsStore,
     normalizeLayoutPrefs: () => ({
       detailPanelMode: mockDisplayedLayoutStore.detailPanelMode,
       timelineBarsVisible: mockDisplayedLayoutStore.timelineBarsVisible,
@@ -1595,7 +1598,7 @@ describe('<TracePage>', () => {
       expect(capturedHeaderProps.viewType).toBe(ETraceViewType.TraceTimelineViewer);
     });
 
-    it('auto-switches regardless of backendCapabilities.aiAssistant — GenAI view is client-side', () => {
+    it('auto-switches regardless of backendCapabilities.aiAssistant â€” GenAI view is client-side', () => {
       render(<TracePage {...genAiProps} backendCapabilities={null} />);
       expect(capturedHeaderProps.viewType).toBe(ETraceViewType.GenAITimelineViewer);
     });

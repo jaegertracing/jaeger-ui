@@ -86,11 +86,11 @@ Pure functions with no React dependency:
 
 Implemented in [#4777](https://github.com/jaegertracing/jaeger-ui/pull/4777) and [#4798](https://github.com/jaegertracing/jaeger-ui/pull/4798) on top of #4112's `persist` middleware. The Zustand setters (`setTimelineBarsVisible`, `applyDetailPanelModeToLayout`) accept an optional options object with `persist?: boolean`, defaulting to `true`. The `setDetailPanelMode` coordinator in `store.ts` forwards the options. With `{ persist: false }`, a setter changes the displayed layout in `useDisplayedLayoutStore` and leaves the saved preferences in `useSavedLayoutPrefsStore` alone. Nothing is written to `localStorage`, so a temporary change does not overwrite defaults saved by another tab.
 
-`useLayoutSettings` passes `{ persist: false }` when applying resolved settings and handling toggles. The mode and visibility setters still save when options are omitted.
+Toggles write to the URL. The layout effect applies the resolved settings with `{ persist: false }`. The mode and visibility setters still save when options are omitted.
 
 Width drags update only the displayed widths while the displayed panel mode or timeline visibility differs from the saved layout. They resume saving when the displayed layout matches the saved one. This keeps constraints from a temporary layout out of the saved widths.
 
-Switching to the side panel narrows the span name column to fit, and switching back to inline does not restore the width until the next load. The saved width stays unchanged.
+When the effective mode or visibility changes, the layout effect starts from the saved widths and fits them to the new layout without writing them to storage.
 
 ### PR 3 — `TraceViewSettings` UI redesign
 

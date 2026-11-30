@@ -208,6 +208,26 @@ describe('useLayoutSettings', () => {
     });
   });
 
+  it('restores saved widths after leaving a trace with a temporary width drag', () => {
+    setDetailPanelMode('sidepanel');
+    useDisplayedLayoutStore.getState().setSidePanelWidth(0.3);
+    useDisplayedLayoutStore.getState().setSpanNameColumnWidth(0.55);
+    const saved = localStorage.getItem('jaeger.layout');
+    const { result } = renderLayout(['/trace/one?timeline=off']);
+
+    act(() => useDisplayedLayoutStore.getState().setSpanNameColumnWidth(0.75));
+    expect(useDisplayedLayoutStore.getState().spanNameColumnWidth).toBeCloseTo(0.75);
+
+    act(() => result.current.navigate('/trace/two'));
+
+    const layout = useDisplayedLayoutStore.getState();
+    expect(layout.timelineBarsVisible).toBe(true);
+    expect(layout.detailPanelMode).toBe('sidepanel');
+    expect(layout.spanNameColumnWidth).toBeCloseTo(0.55);
+    expect(layout.sidePanelWidth).toBeCloseTo(0.3);
+    expect(localStorage.getItem('jaeger.layout')).toBe(saved);
+  });
+
   it('re-resolves layout during back and forward navigation', () => {
     const { result } = renderLayout(['/trace/one?timeline=off']);
     act(() => result.current.navigate('/trace/two?sidebar=sidepanel'));

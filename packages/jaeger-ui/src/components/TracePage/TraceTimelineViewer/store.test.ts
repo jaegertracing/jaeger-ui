@@ -548,22 +548,6 @@ describe('trace timeline zustand stores', () => {
       expect(reloaded.spanNameColumnWidth).toBeCloseTo(0.8);
     });
 
-    it('keeps width drags under temporary settings out of saved defaults', async () => {
-      vi.mocked(getConfig).mockReturnValue({ traceTimeline: { enableSidePanel: true } } as ReturnType<
-        typeof getConfig
-      >);
-      const saved = localStorage.getItem('jaeger.layout');
-      useDisplayedLayoutStore.getState().applyDetailPanelModeToLayout('sidepanel', { persist: false });
-      useDisplayedLayoutStore.getState().setTimelineBarsVisible(false, { persist: false });
-      useDisplayedLayoutStore.getState().setSidePanelWidth(0.3);
-      expect(useDisplayedLayoutStore.getState().sidePanelWidth).toBeCloseTo(0.3);
-      expect(localStorage.getItem('jaeger.layout')).toBe(saved);
-
-      const reloaded = await rehydrateLayoutPrefs();
-      expect(reloaded.detailPanelMode).toBe('inline');
-      expect(reloaded.timelineBarsVisible).toBe(true);
-    });
-
     it('saves only the explicit mode after a temporary timeline change', async () => {
       vi.mocked(getConfig).mockReturnValue({ traceTimeline: { enableSidePanel: true } } as ReturnType<
         typeof getConfig

@@ -56,13 +56,24 @@ export function useLayoutSettings(
 
   useLayoutEffect(() => {
     const layout = useDisplayedLayoutStore.getState();
-    // Resolve from this page's inputs, never the layout left by the previous trace.
-    if (layout.timelineBarsVisible !== timelineBarsVisible.value) {
+    const timelineChanged = layout.timelineBarsVisible !== timelineBarsVisible.value;
+    const modeChanged = layout.detailPanelMode !== detailPanelMode.value;
+    if (!timelineChanged && !modeChanged) return;
+
+    if (timelineChanged) {
       layout.setTimelineBarsVisible(timelineBarsVisible.value, { persist: false });
     }
-    if (layout.detailPanelMode !== detailPanelMode.value) {
+    if (modeChanged) {
       setDetailPanelMode(detailPanelMode.value, { persist: false });
     }
+
+    // Drop temporary drags and fit the saved widths to the new layout.
+    const { spanNameColumnWidth, sidePanelWidth } = normalizeLayoutPrefs({
+      ...useSavedLayoutPrefsStore.getState(),
+      detailPanelMode: detailPanelMode.value,
+      timelineBarsVisible: timelineBarsVisible.value,
+    });
+    useDisplayedLayoutStore.setState({ spanNameColumnWidth, sidePanelWidth });
   }, [timelineBarsVisible.value, detailPanelMode.value, displayedTimeline, displayedMode]);
 
   const updateUrl = useCallback(
