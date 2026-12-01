@@ -7,6 +7,7 @@ import { TUpdateViewRangeTimeFunction } from '../types';
 import './TimelineScrollbar.css';
 
 type TimelineScrollbarProps = {
+  ariaControls?: string;
   nameColumnWidth: number;
   timelineColumnWidth: number;
   updateViewRangeTime: TUpdateViewRangeTimeFunction;
@@ -14,14 +15,29 @@ type TimelineScrollbarProps = {
   viewStart: number;
 };
 
+const MIN_THUMB_WIDTH_PX = 16;
+
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
 export default function TimelineScrollbar(props: TimelineScrollbarProps) {
-  const { nameColumnWidth, timelineColumnWidth, updateViewRangeTime, viewEnd, viewStart } = props;
+  const { ariaControls, nameColumnWidth, timelineColumnWidth, updateViewRangeTime, viewEnd, viewStart } =
+    props;
   const trackRef = React.useRef<HTMLDivElement>(null);
   const dragCleanupRef = React.useRef<(() => void) | null>(null);
+  const [trackWidth, setTrackWidth] = React.useState(0);
+
+  React.useLayoutEffect(() => {
+    const el = trackRef.current;
+    if (!el) return;
+    const updateWidth = () => setTrackWidth(el.getBoundingClientRect().width);
+    updateWidth();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   React.useEffect(() => {
     return () => {
@@ -53,18 +69,41 @@ export default function TimelineScrollbar(props: TimelineScrollbarProps) {
     const rect = trackRef.current.getBoundingClientRect();
     if (rect.width <= 0) return;
 
+    const thumbWidth = Math.max(span * rect.width, MIN_THUMB_WIDTH_PX);
+    const travelDistance = rect.width - thumbWidth;
+    if (travelDistance <= 0 || maxStart <= 0) return;
+
     const originX = event.clientX;
     const originStart = viewStart;
+    let latestStart = originStart;
+    let rafId: number | null = null;
 
     const handlePointerMove = (moveEvent: PointerEvent) => {
-      const deltaRatio = (moveEvent.clientX - originX) / rect.width;
-      const nextStart = clamp(originStart + deltaRatio, 0, maxStart);
-      updateViewRangeTime(nextStart, nextStart + span, 'timeline-scrollbar');
+      const deltaX = moveEvent.clientX - originX;
+      latestStart = clamp(originStart + (deltaX / travelDistance) * maxStart, 0, maxStart);
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        updateViewRangeTime(latestStart, latestStart + span);
+      });
+    };
+
+    const handlePointerUp = () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      updateViewRangeTime(latestStart, latestStart + span, 'timeline-scrollbar');
+      cleanup();
     };
 
     const cleanup = () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
       window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('pointerup', cleanup);
+      window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', cleanup);
       dragCleanupRef.current = null;
     };
@@ -72,7 +111,7 @@ export default function TimelineScrollbar(props: TimelineScrollbarProps) {
     dragCleanupRef.current?.();
     dragCleanupRef.current = cleanup;
     window.addEventListener('pointermove', handlePointerMove);
-    window.addEventListener('pointerup', cleanup);
+    window.addEventListener('pointerup', handlePointerUp);
     window.addEventListener('pointercancel', cleanup);
   };
 
@@ -87,6 +126,12 @@ export default function TimelineScrollbar(props: TimelineScrollbarProps) {
   };
 
   const valueNow = maxStart > 0 ? Math.round((viewStart / maxStart) * 100) : 0;
+  const thumbWidthPx = trackWidth > 0 ? Math.max(span * trackWidth, MIN_THUMB_WIDTH_PX) : 0;
+  const travelDistancePx = trackWidth > 0 ? Math.max(0, trackWidth - thumbWidthPx) : 0;
+  const thumbLeft =
+    trackWidth > 0 && maxStart > 0
+      ? `${(viewStart / maxStart) * travelDistancePx}px`
+      : `min(${viewStart * 100}%, calc(100% - ${MIN_THUMB_WIDTH_PX}px))`;
 
   return (
     <div
@@ -102,6 +147,7 @@ export default function TimelineScrollbar(props: TimelineScrollbarProps) {
         role="scrollbar"
         tabIndex={0}
         aria-label="Timeline horizontal scrollbar"
+        aria-controls={ariaControls}
         aria-orientation="horizontal"
         aria-valuemin={0}
         aria-valuemax={100}
@@ -112,7 +158,7 @@ export default function TimelineScrollbar(props: TimelineScrollbarProps) {
         <div
           className="TimelineScrollbar--thumb"
           style={{
-            left: `min(${viewStart * 100}%, calc(100% - 16px))`,
+            left: thumbLeft,
             width: `${span * 100}%`,
           }}
           onPointerDown={handleThumbPointerDown}

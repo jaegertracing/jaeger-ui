@@ -272,8 +272,10 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
   const legend = heatmapEnabled && <HeatmapLegend onHeightChange={setLegendHeight} />;
 
   const [viewStart, viewEnd] = viewRange.time.current;
+  const timelineId = 'trace-timeline-viewer';
   const scrollbar = timelineBarsVisible && (
     <TimelineScrollbar
+      ariaControls={timelineId}
       nameColumnWidth={nameColumnWidth}
       timelineColumnWidth={1 - nameColumnWidth}
       updateViewRangeTime={updateViewRangeTime}
@@ -318,7 +320,7 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
   }
 
   return (
-    <div className={rootClassName} style={rootStyle}>
+    <div id={timelineId} className={rootClassName} style={rootStyle}>
       {headerRow}
       {legend}
       {virtualizedView}

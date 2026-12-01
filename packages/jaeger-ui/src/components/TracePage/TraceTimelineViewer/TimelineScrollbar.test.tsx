@@ -67,7 +67,7 @@ describe('<TimelineScrollbar>', () => {
     );
   });
 
-  it('pans smoothly when dragging the thumb and cleans up on pointerup', () => {
+  it('pans smoothly when dragging the thumb and cleans up on pointerup', async () => {
     const { container } = render(<TimelineScrollbar {...defaultProps} />);
     const track = screen.getByRole('scrollbar');
     const thumb = container.querySelector('.TimelineScrollbar--thumb') as HTMLElement;
@@ -86,31 +86,46 @@ describe('<TimelineScrollbar>', () => {
 
     fireEvent.pointerDown(thumb, { button: 0, clientX: 300 });
     fireEvent.pointerMove(window, { clientX: 500 });
-    expect(defaultProps.updateViewRangeTime).toHaveBeenCalledWith(0.4, 0.8, 'timeline-scrollbar');
+    await new Promise(resolve => window.requestAnimationFrame(resolve));
+    expect(defaultProps.updateViewRangeTime).toHaveBeenCalledWith(expect.closeTo(0.4), expect.closeTo(0.8));
 
     fireEvent.pointerUp(window);
+    expect(defaultProps.updateViewRangeTime).toHaveBeenLastCalledWith(
+      expect.closeTo(0.4),
+      expect.closeTo(0.8),
+      'timeline-scrollbar'
+    );
     vi.clearAllMocks();
     fireEvent.pointerMove(window, { clientX: 700 });
     expect(defaultProps.updateViewRangeTime).not.toHaveBeenCalled();
   });
 
-  it('pans with ArrowLeft and ArrowRight keys', () => {
-    render(<TimelineScrollbar {...defaultProps} />);
-    const track = screen.getByRole('scrollbar');
-    expect(track).toHaveAttribute('tabindex', '0');
+  it('pans with ArrowLeft and ArrowRight keys and stops propagation to body', () => {
+    const bodyKeyDown = vi.fn();
+    document.body.addEventListener('keydown', bodyKeyDown);
 
-    fireEvent.keyDown(track, { key: 'ArrowRight' });
-    expect(defaultProps.updateViewRangeTime).toHaveBeenCalledWith(
-      expect.closeTo(0.24),
-      expect.closeTo(0.64),
-      'timeline-scrollbar'
-    );
+    try {
+      render(<TimelineScrollbar {...defaultProps} ariaControls="trace-timeline-viewer" />);
+      const track = screen.getByRole('scrollbar');
+      expect(track).toHaveAttribute('tabindex', '0');
+      expect(track).toHaveAttribute('aria-controls', 'trace-timeline-viewer');
 
-    fireEvent.keyDown(track, { key: 'ArrowLeft' });
-    expect(defaultProps.updateViewRangeTime).toHaveBeenCalledWith(
-      expect.closeTo(0.16),
-      expect.closeTo(0.56),
-      'timeline-scrollbar'
-    );
+      fireEvent.keyDown(track, { key: 'ArrowRight' });
+      expect(defaultProps.updateViewRangeTime).toHaveBeenCalledWith(
+        expect.closeTo(0.24),
+        expect.closeTo(0.64),
+        'timeline-scrollbar'
+      );
+
+      fireEvent.keyDown(track, { key: 'ArrowLeft' });
+      expect(defaultProps.updateViewRangeTime).toHaveBeenCalledWith(
+        expect.closeTo(0.16),
+        expect.closeTo(0.56),
+        'timeline-scrollbar'
+      );
+      expect(bodyKeyDown).not.toHaveBeenCalled();
+    } finally {
+      document.body.removeEventListener('keydown', bodyKeyDown);
+    }
   });
 });
