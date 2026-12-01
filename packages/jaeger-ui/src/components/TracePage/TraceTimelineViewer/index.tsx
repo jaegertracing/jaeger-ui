@@ -254,8 +254,10 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
   );
 
   const [viewStart, viewEnd] = viewRange.time.current;
+  const timelineId = 'trace-timeline-viewer';
   const scrollbar = timelineBarsVisible && (
     <TimelineScrollbar
+      ariaControls={timelineId}
       nameColumnWidth={nameColumnWidth}
       timelineColumnWidth={1 - nameColumnWidth}
       updateViewRangeTime={updateViewRangeTime}
@@ -295,7 +297,7 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
   }
 
   return (
-    <div className="TraceTimelineViewer">
+    <div id={timelineId} className="TraceTimelineViewer">
       {headerRow}
       {virtualizedView}
       {scrollbar}
