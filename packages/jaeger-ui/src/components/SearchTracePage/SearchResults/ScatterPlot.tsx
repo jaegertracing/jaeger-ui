@@ -17,12 +17,7 @@ import {
 
 import { FALLBACK_TRACE_NAME } from '../../../constants';
 import { Microseconds } from '../../../types/units';
-import {
-  ONE_MILLISECOND,
-  formatDisplayTime,
-  formatDurationCompact,
-  formatDurationTickLabel,
-} from '../../../utils/date';
+import { formatDisplayTime, formatDurationCompact, formatDurationTickLabel } from '../../../utils/date';
 
 import './ScatterPlot.css';
 
