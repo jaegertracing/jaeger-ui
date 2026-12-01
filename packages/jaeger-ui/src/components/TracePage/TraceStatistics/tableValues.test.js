@@ -5,10 +5,6 @@ import transformTraceData from '../../../model/transform-trace-data';
 import { specToTrace } from '../../../model/test/materializer-otlp';
 import { getColumnValues, getColumnValuesSecondDropdown } from './tableValues';
 
-import traceSpanAmongEachOther from './tableValuesTestTrace/spansAmongEachOther.json';
-import traceSpanAmongEachOtherGrouped from './tableValuesTestTrace/spansAmongEachOtherGrouped.json';
-import traceSpanAmongEachOtherGroupedAndSpans from './tableValuesTestTrace/spanAmongEachOtherGroupedAndSpans.json';
-import traceSpanLongerAsParent from './tableValuesTestTrace/spanLongerAsParent.json';
 import traceWithSingleChildLongerThanParentAndStartsAfterParent from './tableValuesTestTrace/traceWithSingleChildLongerThanParentAndStartsAfterParent.json';
 
 const databaseQueryAttributes = sql => [
@@ -75,14 +71,128 @@ const rootWithChildrenTrace = (root, children) =>
     ],
   });
 
-const transformedTraceSpanAmongEachOthe = transformTraceData(traceSpanAmongEachOther).asOtelTrace();
-const transformedTraceSpanAmongEachOtheGrouped = transformTraceData(
-  traceSpanAmongEachOtherGrouped
-).asOtelTrace();
-const transformedTraceSpanAmongEachOtheGroupedAndSpans = transformTraceData(
-  traceSpanAmongEachOtherGroupedAndSpans
-).asOtelTrace();
-const transformedTraceSpanLongerAsParent = transformTraceData(traceSpanLongerAsParent).asOtelTrace();
+const customerQuerySpan = (spanID, parentSpanID, startTime, duration) => ({
+  spanID,
+  parentSpanID,
+  startTime,
+  duration,
+  serviceName: 'customers-service',
+  name: 'HikariProxyPreparedStatement.executeQuery',
+});
+
+const ownersSpanID = '0000000000000030';
+const overlappingSpansSpec = {
+  traceID: '00000000000000000000000000000001',
+  serviceName: 'api-gateway',
+  spans: [
+    {
+      spanID: '0000000000000020',
+      name: 'GET /owners',
+      parentSpanID: '0000000000000010',
+      startTime: 476,
+      duration: 2977,
+    },
+    {
+      spanID: '0000000000000010',
+      name: 'GET /api/customer/owners',
+      startTime: 100,
+      duration: 3720,
+    },
+    customerQuerySpan('0000000000000040', ownersSpanID, 1955, 19),
+    customerQuerySpan('0000000000000050', ownersSpanID, 1957, 14),
+    customerQuerySpan('0000000000000060', ownersSpanID, 1954, 20),
+    customerQuerySpan('0000000000000070', ownersSpanID, 1957, 15),
+    customerQuerySpan('0000000000000080', ownersSpanID, 1957, 15),
+    customerQuerySpan('0000000000000090', ownersSpanID, 1957, 15),
+    customerQuerySpan('00000000000000a0', ownersSpanID, 1957, 14),
+    customerQuerySpan('00000000000000b0', ownersSpanID, 1956, 17),
+    customerQuerySpan('00000000000000c0', ownersSpanID, 1949, 31),
+    {
+      spanID: ownersSpanID,
+      name: 'GET /owners',
+      parentSpanID: '0000000000000020',
+      serviceName: 'customers-service',
+      startTime: 1116,
+      duration: 1696,
+    },
+  ],
+};
+
+const groupedSpansSpec = {
+  ...overlappingSpansSpec,
+  spans: [
+    ...overlappingSpansSpec.spans,
+    customerQuerySpan('00000000000000d0', ownersSpanID, 1997, 40),
+    customerQuerySpan('00000000000000e0', ownersSpanID, 1997, 40),
+    customerQuerySpan('00000000000000f0', ownersSpanID, 1997, 40),
+  ],
+};
+
+const groupedSpansWithExtraChildrenSpec = {
+  ...groupedSpansSpec,
+  spans: [
+    ...groupedSpansSpec.spans,
+    customerQuerySpan('0000000000000100', ownersSpanID, 2622, 46),
+    customerQuerySpan('0000000000000110', ownersSpanID, 2758, 19),
+  ],
+};
+
+const transformedTraceSpanAmongEachOthe = specToTrace(overlappingSpansSpec);
+const transformedTraceSpanAmongEachOtheGrouped = specToTrace(groupedSpansSpec);
+const transformedTraceSpanAmongEachOtheGroupedAndSpans = specToTrace(groupedSpansWithExtraChildrenSpec);
+
+const customerRequestSpanID = '0000000000000030';
+const transformedTraceSpanLongerAsParent = specToTrace({
+  traceID: '00000000000000000000000000000002',
+  serviceName: 'customers-service',
+  spans: [
+    customerQuerySpan('0000000000000070', customerRequestSpanID, 7481, 415),
+    customerQuerySpan('0000000000000080', customerRequestSpanID, 8466, 143),
+    {
+      spanID: customerRequestSpanID,
+      name: 'GET /owners/8/pets/10',
+      parentSpanID: '0000000000000020',
+      startTime: 2882,
+      duration: 7229,
+    },
+    {
+      spanID: '0000000000000040',
+      name: 'GET /owners/8/pets/10',
+      parentSpanID: '0000000000000020',
+      startTime: 2882,
+      duration: 7229,
+    },
+    {
+      spanID: '0000000000000050',
+      name: 'GET /owners/8/pets/10',
+      parentSpanID: '0000000000000020',
+      startTime: 10180,
+      duration: 1500,
+    },
+    {
+      spanID: '0000000000000060',
+      name: 'GET /owners/8/pets/10',
+      parentSpanID: '0000000000000020',
+      startTime: 10540,
+      duration: 3500,
+    },
+    {
+      spanID: '0000000000000020',
+      name: 'GET /owners/8/pets/10',
+      parentSpanID: '0000000000000010',
+      serviceName: 'api-gateway',
+      startTime: 1736,
+      duration: 9521,
+    },
+    {
+      spanID: '0000000000000010',
+      name: 'GET /api/customer/owners/8/pets/10',
+      serviceName: 'api-gateway',
+      startTime: 100,
+      duration: 12887,
+    },
+  ],
+});
 const transformedTraceWithOverlappingChildrenLongerThanParent = rootWithChildrenTrace(
   { startTime: 100, duration: 40 },
   [
