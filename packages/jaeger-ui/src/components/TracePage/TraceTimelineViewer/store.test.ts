@@ -203,17 +203,34 @@ describe('normalizeLayoutPrefs()', () => {
     vi.mocked(getConfig).mockReturnValue({} as ReturnType<typeof getConfig>);
   });
 
-  it('reserves the timeline column in sidepanel mode by resetting both widths when needed', () => {
-    vi.mocked(getConfig).mockReturnValue({
-      traceTimeline: { enableSidePanel: true },
-    } as ReturnType<typeof getConfig>);
-    // Wide name column with a derived (non-explicit) side panel: the first budget check is skipped,
-    // so the sidepanel-specific reset must kick in and reset both widths to defaults.
-    const state = normalizeLayoutPrefs({ spanNameColumnWidth: 0.76, detailPanelMode: 'sidepanel' });
-    expect(state.detailPanelMode).toBe('sidepanel');
-    expect(state.spanNameColumnWidth).toBe(0.25);
-    expect(state.sidePanelWidth).toBeCloseTo(0.35);
-  });
+  it.each([
+    ['derived', undefined],
+    ['explicit', 0.3],
+  ])(
+    'keeps the widest name column that fits beside the timeline with a %s sidebar width',
+    (_kind, sidePanelWidth) => {
+      vi.mocked(getConfig).mockReturnValue({
+        traceTimeline: { enableSidePanel: true },
+      } as ReturnType<typeof getConfig>);
+      // 1 - SIDE_PANEL_WIDTH_MIN - MIN_TIMELINE_COLUMN_WIDTH leaves 0.75 for the name column.
+      const state = normalizeLayoutPrefs({
+        spanNameColumnWidth: 0.8,
+        sidePanelWidth,
+        detailPanelMode: 'sidepanel',
+      });
+      expect(state.detailPanelMode).toBe('sidepanel');
+      expect(state.spanNameColumnWidth).toBeCloseTo(0.75);
+      expect(state.sidePanelWidth).toBe(SIDE_PANEL_WIDTH_MIN);
+
+      const hidden = normalizeLayoutPrefs({
+        spanNameColumnWidth: 0.8,
+        sidePanelWidth,
+        detailPanelMode: 'sidepanel',
+        timelineBarsVisible: false,
+      });
+      expect(hidden.spanNameColumnWidth).toBeCloseTo(0.8);
+    }
+  );
 
   it('shrinks only the side panel in sidepanel mode when that alone leaves room for the timeline', () => {
     vi.mocked(getConfig).mockReturnValue({

@@ -251,7 +251,42 @@ describe('useLayoutSettings', () => {
 
       const layout = useDisplayedLayoutStore.getState();
       expect(layout.timelineBarsVisible).toBe(true);
+      expect(layout.spanNameColumnWidth).toBeCloseTo(0.75);
+      expect(layout.sidePanelWidth).toBe(0.2);
       expect(layout.spanNameColumnWidth + layout.sidePanelWidth).toBeLessThanOrEqual(0.95);
+      expect(localStorage.getItem('jaeger.layout')).toBe(saved);
+    }
+  );
+
+  it.each([undefined, 0.3])(
+    'keeps the widest fitting name column when selecting the sidebar with bars visible and sidebar width %s',
+    sidePanelWidth => {
+      useSavedLayoutPrefsStore.setState({
+        detailPanelMode: 'inline',
+        spanNameColumnWidth: 0.8,
+        sidePanelWidth,
+      });
+      const savedPrefs = useSavedLayoutPrefsStore.getState();
+      const saved = localStorage.getItem('jaeger.layout');
+      const { result } = renderLayout();
+
+      act(() => result.current.settings.setDetailPanelMode('sidepanel'));
+
+      expect(useDisplayedLayoutStore.getState()).toMatchObject({
+        detailPanelMode: 'sidepanel',
+        timelineBarsVisible: true,
+        sidePanelWidth: 0.2,
+      });
+      expect(useDisplayedLayoutStore.getState().spanNameColumnWidth).toBeCloseTo(0.75);
+
+      act(() => result.current.settings.setTimelineBarsVisible(false));
+      expect(useDisplayedLayoutStore.getState().spanNameColumnWidth).toBeCloseTo(0.8);
+
+      act(() => result.current.settings.setTimelineBarsVisible(true));
+      const layout = useDisplayedLayoutStore.getState();
+      expect(layout.spanNameColumnWidth).toBeCloseTo(0.75);
+      expect(layout.spanNameColumnWidth + layout.sidePanelWidth).toBeLessThanOrEqual(0.95 + 1e-9);
+      expect(useSavedLayoutPrefsStore.getState()).toEqual(savedPrefs);
       expect(localStorage.getItem('jaeger.layout')).toBe(saved);
     }
   );

@@ -128,31 +128,27 @@ function normalizeLayoutPrefs(stored: Partial<LayoutSettings>): LayoutSettings {
   // Only applies when sidePanelWidth was explicitly stored (not derived from spanNameColumnWidth),
   // since the default formula always produces a consistent value before clamping.
   // First try resetting only sidePanelWidth. If spanNameColumnWidth is so large that even the
-  // minimum side-panel width leaves no room (sum still >= 1), reset both to defaults.
+  // minimum side-panel width leaves no room (sum still >= 1), reset both to defaults, except
+  // beside visible bars, where the timeline check below fits the name column instead.
+  const timelineBesideSidebar = detailPanelMode === 'sidepanel' && timelineBarsVisible;
   if (!sidebarFillsRemainingWidth && sidePanelWidthExplicit && spanNameColumnWidth + sidePanelWidth >= 1) {
     sidePanelWidth = Math.min(
       Math.max((1 - spanNameColumnWidth) / 2, SIDE_PANEL_WIDTH_MIN),
       SIDE_PANEL_WIDTH_MAX
     );
-    if (spanNameColumnWidth + sidePanelWidth >= 1) {
+    if (!timelineBesideSidebar && spanNameColumnWidth + sidePanelWidth >= 1) {
       spanNameColumnWidth = 0.25;
       sidePanelWidth = (1 - spanNameColumnWidth) / 2;
     }
   }
-  // When visible beside the sidebar, the timeline needs its minimum width.
-  if (
-    detailPanelMode === 'sidepanel' &&
-    timelineBarsVisible &&
-    spanNameColumnWidth + sidePanelWidth > 1 - MIN_TIMELINE_COLUMN_WIDTH
-  ) {
+  // When visible beside the sidebar, the timeline needs its minimum width. Shrink the sidebar
+  // first; if the minimum sidebar still leaves no room, keep the widest name column that fits.
+  if (timelineBesideSidebar && spanNameColumnWidth + sidePanelWidth > 1 - MIN_TIMELINE_COLUMN_WIDTH) {
     sidePanelWidth = Math.min(
       Math.max(1 - MIN_TIMELINE_COLUMN_WIDTH - spanNameColumnWidth, SIDE_PANEL_WIDTH_MIN),
       SIDE_PANEL_WIDTH_MAX
     );
-    if (spanNameColumnWidth + sidePanelWidth > 1 - MIN_TIMELINE_COLUMN_WIDTH) {
-      spanNameColumnWidth = 0.25;
-      sidePanelWidth = (1 - MIN_TIMELINE_COLUMN_WIDTH - spanNameColumnWidth) / 2;
-    }
+    spanNameColumnWidth = Math.min(spanNameColumnWidth, 1 - MIN_TIMELINE_COLUMN_WIDTH - sidePanelWidth);
   }
 
   const heatmapEnabled = stored.heatmapEnabled ?? false;
