@@ -182,6 +182,11 @@ export function UnconnectedSearchResults({
       traces={diffCohort}
       hideSelectedItems={viewMode === 'table'}
       onClearAll={clearAllComparisons}
+      downloadAction={
+        traceResultsView && diffCohort.length > 0 ? (
+          <DownloadResults traceSummaries={diffCohort} rawTraces={rawTraces} label="Download Selected" />
+        ) : undefined
+      }
     />
   );
   if (loading) {

@@ -18,6 +18,7 @@ type Props = {
   traces: TraceSummary[];
   hideSelectedItems?: boolean;
   onClearAll?: () => void;
+  downloadAction?: React.ReactNode;
 };
 
 const CTA_MESSAGE = (
@@ -29,6 +30,7 @@ export default function DiffSelection({
   traces,
   hideSelectedItems = false,
   onClearAll,
+  downloadAction,
 }: Props) {
   const cohort = traces.map(t => t.traceID);
   const compareHref = cohort.length > 1 ? getUrl({ cohort }) : null;
@@ -61,7 +63,7 @@ export default function DiffSelection({
       )}
       <div className="DiffSelection--message">
         {traces.length > 0 ? (
-          <h2 className="ub-m0 DiffSelection--heading">{cohort.length} Selected for comparison</h2>
+          <h2 className="ub-m0 DiffSelection--heading">{cohort.length} Selected</h2>
         ) : (
           CTA_MESSAGE
         )}
@@ -71,6 +73,7 @@ export default function DiffSelection({
               Deselect All
             </Button>
           )}
+          {downloadAction}
           {compareHref ? <Link to={compareHref}>{compareBtn}</Link> : compareBtn}
         </div>
       </div>
