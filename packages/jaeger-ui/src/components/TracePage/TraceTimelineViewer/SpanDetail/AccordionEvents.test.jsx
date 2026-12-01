@@ -305,7 +305,6 @@ describe('<AccordionEvents>', () => {
       expect(screen.getByText(/relative to the start time of the full trace/i)).toBeInTheDocument();
 
       const toggleBtn = screen.getByRole('button', { name: /relative to span/i });
-      expect(toggleBtn).toHaveAttribute('aria-pressed', 'false');
 
       mockAccordionAttributes.mockClear();
       fireEvent.click(toggleBtn);
@@ -315,7 +314,6 @@ describe('<AccordionEvents>', () => {
       expect(screen.getByText(/relative to the start time of this span/i)).toBeInTheDocument();
 
       const backToggleBtn = screen.getByRole('button', { name: /relative to trace/i });
-      expect(backToggleBtn).toHaveAttribute('aria-pressed', 'true');
 
       mockAccordionAttributes.mockClear();
       fireEvent.click(backToggleBtn);

@@ -144,7 +144,6 @@ export default function AccordionEvents({
       <button
         type="button"
         className="AccordionEvents--toggle"
-        aria-pressed={useSpanRelative}
         onClick={event => {
           event.stopPropagation();
           setRelativeToSpan(prev => !prev);
