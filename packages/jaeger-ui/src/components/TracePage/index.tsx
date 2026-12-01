@@ -60,7 +60,7 @@ import TraceStatistics from './TraceStatistics/index';
 import TraceSpanView from './TraceSpanView/index';
 import TraceFlamegraph from './TraceFlamegraph/index';
 import TraceLogsView from './TraceLogsView/index';
-import type { BackendCapabilities, SpanDetailPanelMode, TraceGraphConfig } from '../../types/config';
+import type { BackendCapabilities, TraceGraphConfig } from '../../types/config';
 
 import './index.css';
 import memoizedTraceCriticalPath from './CriticalPath/index';
@@ -164,11 +164,12 @@ export function TracePageImpl(props: TProps) {
     error: traceQueryError,
   } = useTrace(id);
 
+  // Layout settings resolve from the URL, heuristics and saved preferences.
   const {
     detailPanelMode: { value: detailPanelMode },
     timelineBarsVisible: { value: timelineBarsVisible },
-    setDetailPanelMode: updateDetailPanelMode,
-    setTimelineBarsVisible: updateTimelineBarsVisible,
+    setDetailPanelMode,
+    setTimelineBarsVisible,
   } = useLayoutSettings(location, enableSidePanel);
   const zustandFocusUiFindMatches = useTraceTimelineStore(s => s.focusUiFindMatches);
   const zustandClearTrace = useTraceTimelineStore(s => s.clearTrace);
@@ -196,22 +197,6 @@ export function TracePageImpl(props: TProps) {
   const { hiddenIDs } = useMemo(
     () => evaluateSpanFilter(traceData?.spans, spanFilter),
     [traceData?.spans, spanFilter]
-  );
-
-  const setDetailPanelMode = useCallback(
-    (mode: SpanDetailPanelMode) => {
-      trackDetailPanelMode(mode);
-      updateDetailPanelMode(mode);
-    },
-    [updateDetailPanelMode]
-  );
-
-  const setTimelineBarsVisible = useCallback(
-    (visible: boolean) => {
-      trackTimelineBarsVisible(visible);
-      updateTimelineBarsVisible(visible);
-    },
-    [updateTimelineBarsVisible]
   );
 
   const navigate = useNavigate();
@@ -429,11 +414,15 @@ export function TracePageImpl(props: TProps) {
     scrollManagerRef.current.scrollToPrevVisibleSpan();
   }, []);
 
+  // Each toggle tracks before it updates the layout.
   const onDetailPanelModeToggle = useCallback(() => {
-    setDetailPanelMode(detailPanelMode === 'inline' ? 'sidepanel' : 'inline');
+    const mode = detailPanelMode === 'inline' ? 'sidepanel' : 'inline';
+    trackDetailPanelMode(mode);
+    setDetailPanelMode(mode);
   }, [detailPanelMode, setDetailPanelMode]);
 
   const onTimelineToggle = useCallback(() => {
+    trackTimelineBarsVisible(!timelineBarsVisible);
     setTimelineBarsVisible(!timelineBarsVisible);
   }, [setTimelineBarsVisible, timelineBarsVisible]);
 

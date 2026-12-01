@@ -7,7 +7,7 @@ import { useNavigate, type Location } from 'react-router-dom';
 import type { SpanDetailPanelMode } from '../../types/config';
 import {
   normalizeLayoutPrefs,
-  setDetailPanelMode,
+  setDetailPanelMode as applyDetailPanelMode,
   useDisplayedLayoutStore,
   useSavedLayoutPrefsStore,
 } from './TraceTimelineViewer/store';
@@ -34,47 +34,46 @@ export function useLayoutSettings(
   heuristics: Partial<UrlLayoutSettings> = {}
 ) {
   const navigate = useNavigate();
-  const savedTimeline = useSavedLayoutPrefsStore(state => state.timelineBarsVisible);
-  const savedMode = useSavedLayoutPrefsStore(state => state.detailPanelMode);
-  const displayedTimeline = useDisplayedLayoutStore(state => state.timelineBarsVisible);
-  const displayedMode = useDisplayedLayoutStore(state => state.detailPanelMode);
+  const savedTimelineBarsVisible = useSavedLayoutPrefsStore(state => state.timelineBarsVisible);
+  const savedDetailPanelMode = useSavedLayoutPrefsStore(state => state.detailPanelMode);
+  const displayedTimelineBarsVisible = useDisplayedLayoutStore(state => state.timelineBarsVisible);
+  const displayedDetailPanelMode = useDisplayedLayoutStore(state => state.detailPanelMode);
   const defaults = useMemo(
-    () => normalizeLayoutPrefs({ timelineBarsVisible: savedTimeline, detailPanelMode: savedMode }),
-    [savedTimeline, savedMode]
+    () =>
+      normalizeLayoutPrefs({
+        timelineBarsVisible: savedTimelineBarsVisible,
+        detailPanelMode: savedDetailPanelMode,
+      }),
+    [savedTimelineBarsVisible, savedDetailPanelMode]
   );
-  const url = parseLayoutSettingsFromUrl(location.search ?? '');
+  const urlSettings = parseLayoutSettingsFromUrl(location.search ?? '');
   const timelineBarsVisible = resolveSetting(
-    url.timelineBarsVisible,
+    urlSettings.timelineBarsVisible,
     heuristics.timelineBarsVisible,
     defaults.timelineBarsVisible
   );
   const detailPanelMode = resolveSetting(
-    url.detailPanelMode === 'sidepanel' && !enableSidePanel ? null : url.detailPanelMode,
+    urlSettings.detailPanelMode === 'sidepanel' && !enableSidePanel ? null : urlSettings.detailPanelMode,
     heuristics.detailPanelMode === 'sidepanel' && !enableSidePanel ? null : heuristics.detailPanelMode,
     defaults.detailPanelMode
   );
 
+  // Apply the resolved values before paint without saving them. The displayed values are
+  // dependencies so that the effect runs again when rehydration resets the displayed layout.
   useLayoutEffect(() => {
     const layout = useDisplayedLayoutStore.getState();
-    const timelineChanged = layout.timelineBarsVisible !== timelineBarsVisible.value;
-    const modeChanged = layout.detailPanelMode !== detailPanelMode.value;
-    if (!timelineChanged && !modeChanged) return;
-
-    if (timelineChanged) {
+    if (layout.timelineBarsVisible !== timelineBarsVisible.value) {
       layout.setTimelineBarsVisible(timelineBarsVisible.value, { persist: false });
     }
-    if (modeChanged) {
-      setDetailPanelMode(detailPanelMode.value, { persist: false });
+    if (layout.detailPanelMode !== detailPanelMode.value) {
+      applyDetailPanelMode(detailPanelMode.value, { persist: false });
     }
-
-    // Drop temporary drags and fit the saved widths to the new layout.
-    const { spanNameColumnWidth, sidePanelWidth } = normalizeLayoutPrefs({
-      ...useSavedLayoutPrefsStore.getState(),
-      detailPanelMode: detailPanelMode.value,
-      timelineBarsVisible: timelineBarsVisible.value,
-    });
-    useDisplayedLayoutStore.setState({ spanNameColumnWidth, sidePanelWidth });
-  }, [timelineBarsVisible.value, detailPanelMode.value, displayedTimeline, displayedMode]);
+  }, [
+    timelineBarsVisible.value,
+    detailPanelMode.value,
+    displayedTimelineBarsVisible,
+    displayedDetailPanelMode,
+  ]);
 
   const updateUrl = useCallback(
     (settings: Partial<UrlLayoutSettings>) => {
@@ -88,22 +87,25 @@ export function useLayoutSettings(
     [location.pathname, location.search, location.hash, location.state, navigate]
   );
 
-  // Toggles change only the URL. The layout effect applies the resolved value, so the store
-  // never briefly holds a value that the old URL would revert.
-  const updateTimelineBarsVisible = useCallback(
-    (visible: boolean) => updateUrl({ timelineBarsVisible: visible }),
+  // A toggle saves its setting, as toggles did before the URL took part, and writes it to the URL.
+  // The layout effect then displays the new value. Either update alone resolves to the old value
+  // or the new one, so the displayed layout changes once whichever one renders first.
+  // Toggles stop saving when "Set as my default" lands (RFC 0007, PR 5).
+  const setTimelineBarsVisible = useCallback(
+    (visible: boolean) => {
+      useSavedLayoutPrefsStore.setState({ timelineBarsVisible: visible });
+      updateUrl({ timelineBarsVisible: visible });
+    },
     [updateUrl]
   );
 
-  const updateDetailPanelMode = useCallback(
-    (mode: SpanDetailPanelMode) => updateUrl({ detailPanelMode: mode }),
+  const setDetailPanelMode = useCallback(
+    (mode: SpanDetailPanelMode) => {
+      useSavedLayoutPrefsStore.setState({ detailPanelMode: mode });
+      updateUrl({ detailPanelMode: mode });
+    },
     [updateUrl]
   );
 
-  return {
-    timelineBarsVisible,
-    detailPanelMode,
-    setTimelineBarsVisible: updateTimelineBarsVisible,
-    setDetailPanelMode: updateDetailPanelMode,
-  };
+  return { timelineBarsVisible, detailPanelMode, setTimelineBarsVisible, setDetailPanelMode };
 }

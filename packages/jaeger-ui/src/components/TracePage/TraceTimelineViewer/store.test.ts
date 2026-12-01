@@ -203,34 +203,17 @@ describe('normalizeLayoutPrefs()', () => {
     vi.mocked(getConfig).mockReturnValue({} as ReturnType<typeof getConfig>);
   });
 
-  it.each([
-    ['derived', undefined],
-    ['explicit', 0.3],
-  ])(
-    'keeps the widest name column that fits beside the timeline with a %s sidebar width',
-    (_kind, sidePanelWidth) => {
-      vi.mocked(getConfig).mockReturnValue({
-        traceTimeline: { enableSidePanel: true },
-      } as ReturnType<typeof getConfig>);
-      // 1 - SIDE_PANEL_WIDTH_MIN - MIN_TIMELINE_COLUMN_WIDTH leaves 0.75 for the name column.
-      const state = normalizeLayoutPrefs({
-        spanNameColumnWidth: 0.8,
-        sidePanelWidth,
-        detailPanelMode: 'sidepanel',
-      });
-      expect(state.detailPanelMode).toBe('sidepanel');
-      expect(state.spanNameColumnWidth).toBeCloseTo(0.75);
-      expect(state.sidePanelWidth).toBe(SIDE_PANEL_WIDTH_MIN);
-
-      const hidden = normalizeLayoutPrefs({
-        spanNameColumnWidth: 0.8,
-        sidePanelWidth,
-        detailPanelMode: 'sidepanel',
-        timelineBarsVisible: false,
-      });
-      expect(hidden.spanNameColumnWidth).toBeCloseTo(0.8);
-    }
-  );
+  it('reserves the timeline column in sidepanel mode by resetting both widths when needed', () => {
+    vi.mocked(getConfig).mockReturnValue({
+      traceTimeline: { enableSidePanel: true },
+    } as ReturnType<typeof getConfig>);
+    // Wide name column with a derived (non-explicit) side panel: the first budget check is skipped,
+    // so the sidepanel-specific reset must kick in and reset both widths to defaults.
+    const state = normalizeLayoutPrefs({ spanNameColumnWidth: 0.76, detailPanelMode: 'sidepanel' });
+    expect(state.detailPanelMode).toBe('sidepanel');
+    expect(state.spanNameColumnWidth).toBe(0.25);
+    expect(state.sidePanelWidth).toBeCloseTo(0.35);
+  });
 
   it('shrinks only the side panel in sidepanel mode when that alone leaves room for the timeline', () => {
     vi.mocked(getConfig).mockReturnValue({
@@ -477,9 +460,6 @@ const makeTrace = (traceID = 'trace-1', spans: any[] = [makeSpan()]) =>
 
 describe('trace timeline zustand stores', () => {
   beforeEach(() => {
-    vi.mocked(getConfig).mockReturnValue({ traceTimeline: { enableSidePanel: true } } as ReturnType<
-      typeof getConfig
-    >);
     localStorage.clear();
     useSavedLayoutPrefsStore.setState({}, true);
     useDisplayedLayoutStore.setState({
@@ -500,48 +480,6 @@ describe('trace timeline zustand stores', () => {
   });
 
   describe('useDisplayedLayoutStore', () => {
-    it('preserves saved widths when a temporary side panel is resized', async () => {
-      useDisplayedLayoutStore.getState().applyDetailPanelModeToLayout('inline');
-      useDisplayedLayoutStore.getState().setSpanNameColumnWidth(0.8);
-      const saved = localStorage.getItem('jaeger.layout');
-      const setItem = vi.spyOn(Storage.prototype, 'setItem');
-      try {
-        setDetailPanelMode('sidepanel', { persist: false });
-        useDisplayedLayoutStore.getState().setSidePanelWidth(0.3);
-        useDisplayedLayoutStore.getState().setSpanNameColumnWidth(0.5);
-        expect(useDisplayedLayoutStore.getState().sidePanelWidth).toBeCloseTo(0.3);
-        expect(useDisplayedLayoutStore.getState().spanNameColumnWidth).toBeCloseTo(0.5);
-        expect(localStorage.getItem('jaeger.layout')).toBe(saved);
-        expect(setItem).not.toHaveBeenCalled();
-
-        const reloaded = await rehydrateLayoutPrefs();
-        expect(reloaded.detailPanelMode).toBe('inline');
-        expect(reloaded.spanNameColumnWidth).toBeCloseTo(0.8);
-      } finally {
-        setItem.mockRestore();
-      }
-    });
-
-    it('preserves saved widths when timeline visibility is temporary', async () => {
-      useDisplayedLayoutStore.getState().setSidePanelWidth(0.3);
-      setDetailPanelMode('sidepanel');
-      useDisplayedLayoutStore.getState().setSpanNameColumnWidth(0.55);
-      const saved = localStorage.getItem('jaeger.layout');
-
-      useDisplayedLayoutStore.getState().setTimelineBarsVisible(false, { persist: false });
-      useDisplayedLayoutStore.getState().setSpanNameColumnWidth(0.65);
-      expect(useDisplayedLayoutStore.getState().spanNameColumnWidth).toBeCloseTo(0.65);
-      expect(localStorage.getItem('jaeger.layout')).toBe(saved);
-      expect((await rehydrateLayoutPrefs()).spanNameColumnWidth).toBeCloseTo(0.55);
-    });
-
-    it('saves widths again once the displayed layout matches the saved layout', () => {
-      setDetailPanelMode('sidepanel', { persist: false });
-      setDetailPanelMode('inline', { persist: false });
-      useDisplayedLayoutStore.getState().setSpanNameColumnWidth(0.4);
-      expect(JSON.parse(localStorage.getItem('jaeger.layout')!).state).toEqual({ spanNameColumnWidth: 0.4 });
-    });
-
     it('keeps temporary settings out of storage and restores saved choices on reload', async () => {
       vi.mocked(getConfig).mockReturnValue({ traceTimeline: { enableSidePanel: true } } as ReturnType<
         typeof getConfig
@@ -563,6 +501,20 @@ describe('trace timeline zustand stores', () => {
       expect(reloaded.detailPanelMode).toBe('inline');
       expect(reloaded.timelineBarsVisible).toBe(true);
       expect(reloaded.spanNameColumnWidth).toBeCloseTo(0.8);
+    });
+
+    it('saves a later explicit choice without the temporary settings', async () => {
+      vi.mocked(getConfig).mockReturnValue({ traceTimeline: { enableSidePanel: true } } as ReturnType<
+        typeof getConfig
+      >);
+      useDisplayedLayoutStore.getState().applyDetailPanelModeToLayout('sidepanel', { persist: false });
+      useDisplayedLayoutStore.getState().setTimelineBarsVisible(false, { persist: false });
+      useDisplayedLayoutStore.getState().setSidePanelWidth(0.3);
+      expect(JSON.parse(localStorage.getItem('jaeger.layout')!).state).toEqual({ sidePanelWidth: 0.3 });
+
+      const reloaded = await rehydrateLayoutPrefs();
+      expect(reloaded.detailPanelMode).toBe('inline');
+      expect(reloaded.timelineBarsVisible).toBe(true);
     });
 
     it('saves only the explicit mode after a temporary timeline change', async () => {

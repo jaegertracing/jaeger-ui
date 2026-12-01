@@ -118,37 +118,34 @@ function normalizeLayoutPrefs(stored: Partial<LayoutSettings>): LayoutSettings {
   const rawSidePanelWidth = stored.sidePanelWidth ?? (1 - spanNameColumnWidth) / 2;
   let sidePanelWidth = Math.min(Math.max(rawSidePanelWidth, SIDE_PANEL_WIDTH_MIN), SIDE_PANEL_WIDTH_MAX);
 
-  // With bars hidden in sidebar mode, the sidebar fills the remaining width.
-  const sidebarFillsRemainingWidth = detailPanelMode === 'sidepanel' && !timelineBarsVisible;
-  if (sidebarFillsRemainingWidth) {
-    spanNameColumnWidth = Math.min(spanNameColumnWidth, 1 - SIDE_PANEL_WIDTH_MIN);
-  }
-
   // The two stored widths must leave room for the timeline column.
   // Only applies when sidePanelWidth was explicitly stored (not derived from spanNameColumnWidth),
   // since the default formula always produces a consistent value before clamping.
   // First try resetting only sidePanelWidth. If spanNameColumnWidth is so large that even the
-  // minimum side-panel width leaves no room (sum still >= 1), reset both to defaults, except
-  // beside visible bars, where the timeline check below fits the name column instead.
-  const timelineBesideSidebar = detailPanelMode === 'sidepanel' && timelineBarsVisible;
-  if (!sidebarFillsRemainingWidth && sidePanelWidthExplicit && spanNameColumnWidth + sidePanelWidth >= 1) {
+  // minimum side-panel width leaves no room (sum still >= 1), reset both to defaults.
+  if (sidePanelWidthExplicit && spanNameColumnWidth + sidePanelWidth >= 1) {
     sidePanelWidth = Math.min(
       Math.max((1 - spanNameColumnWidth) / 2, SIDE_PANEL_WIDTH_MIN),
       SIDE_PANEL_WIDTH_MAX
     );
-    if (!timelineBesideSidebar && spanNameColumnWidth + sidePanelWidth >= 1) {
+    if (spanNameColumnWidth + sidePanelWidth >= 1) {
       spanNameColumnWidth = 0.25;
       sidePanelWidth = (1 - spanNameColumnWidth) / 2;
     }
   }
-  // When visible beside the sidebar, the timeline needs its minimum width. Shrink the sidebar
-  // first; if the minimum sidebar still leaves no room, keep the widest name column that fits.
-  if (timelineBesideSidebar && spanNameColumnWidth + sidePanelWidth > 1 - MIN_TIMELINE_COLUMN_WIDTH) {
+  // in side-panel mode the timeline column must also have MIN_TIMELINE_COLUMN_WIDTH.
+  if (
+    detailPanelMode === 'sidepanel' &&
+    spanNameColumnWidth + sidePanelWidth > 1 - MIN_TIMELINE_COLUMN_WIDTH
+  ) {
     sidePanelWidth = Math.min(
       Math.max(1 - MIN_TIMELINE_COLUMN_WIDTH - spanNameColumnWidth, SIDE_PANEL_WIDTH_MIN),
       SIDE_PANEL_WIDTH_MAX
     );
-    spanNameColumnWidth = Math.min(spanNameColumnWidth, 1 - MIN_TIMELINE_COLUMN_WIDTH - sidePanelWidth);
+    if (spanNameColumnWidth + sidePanelWidth > 1 - MIN_TIMELINE_COLUMN_WIDTH) {
+      spanNameColumnWidth = 0.25;
+      sidePanelWidth = (1 - MIN_TIMELINE_COLUMN_WIDTH - spanNameColumnWidth) / 2;
+    }
   }
 
   const heatmapEnabled = stored.heatmapEnabled ?? false;
@@ -219,41 +216,30 @@ export const useSavedLayoutPrefsStore = create<Partial<LayoutSettings>>()(
   })
 );
 
-// True while the displayed mode or timeline visibility comes from a temporary layout.
-function differsFromSavedLayout({
-  detailPanelMode,
-  timelineBarsVisible,
-}: Pick<LayoutSettings, 'detailPanelMode' | 'timelineBarsVisible'>): boolean {
-  const saved = normalizeLayoutPrefs(useSavedLayoutPrefsStore.getState());
-  return detailPanelMode !== saved.detailPanelMode || timelineBarsVisible !== saved.timelineBarsVisible;
-}
-
 // The displayed layout is kept apart from the saved preferences so that a layout taken from a URL
 // can be shown without being saved. Only `applyDetailPanelModeToLayout` and `setTimelineBarsVisible`
-// take `persist: false`, because only their settings can come from a URL. Width drags also stay
-// temporary while the displayed mode or visibility differs from the saved layout. A setter saves before
+// take `persist: false`, because only their settings can come from a URL. Each setter saves before
 // it changes the displayed layout, so that a subscriber of this store that calls a setter in response does not
 // have its newer choice overwritten by the older one.
 export const useDisplayedLayoutStore = create<DisplayedLayoutStore>()((set, get) => ({
   ...normalizeLayoutPrefs({}),
 
   setSpanNameColumnWidth: (width: number) => {
-    const layout = get();
-    const maxWidth = getMaxNameColumnWidth(layout);
+    const { detailPanelMode, sidePanelWidth, timelineBarsVisible } = get();
+    const maxWidth = getMaxNameColumnWidth({ detailPanelMode, sidePanelWidth, timelineBarsVisible });
     const spanNameColumnWidth = Math.min(Math.max(width, SPAN_NAME_COLUMN_WIDTH_MIN), maxWidth);
-    if (!differsFromSavedLayout(layout)) useSavedLayoutPrefsStore.setState({ spanNameColumnWidth });
+    useSavedLayoutPrefsStore.setState({ spanNameColumnWidth });
     set({ spanNameColumnWidth });
   },
 
   setSidePanelWidth: (width: number) => {
-    const layout = get();
-    const { timelineBarsVisible, spanNameColumnWidth } = layout;
+    const { timelineBarsVisible, spanNameColumnWidth } = get();
     const availableWidth = timelineBarsVisible
       ? 1 - spanNameColumnWidth - MIN_TIMELINE_COLUMN_WIDTH
       : 1 - spanNameColumnWidth;
     const maxWidth = Math.max(SIDE_PANEL_WIDTH_MIN, Math.min(SIDE_PANEL_WIDTH_MAX, availableWidth));
     const sidePanelWidth = Math.min(Math.max(width, SIDE_PANEL_WIDTH_MIN), maxWidth);
-    if (!differsFromSavedLayout(layout)) useSavedLayoutPrefsStore.setState({ sidePanelWidth });
+    useSavedLayoutPrefsStore.setState({ sidePanelWidth });
     set({ sidePanelWidth });
   },
 

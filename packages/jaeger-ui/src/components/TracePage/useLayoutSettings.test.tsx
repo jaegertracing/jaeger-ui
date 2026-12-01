@@ -208,89 +208,6 @@ describe('useLayoutSettings', () => {
     });
   });
 
-  it('restores saved widths after leaving a trace with a temporary width drag', () => {
-    setDetailPanelMode('sidepanel');
-    useDisplayedLayoutStore.getState().setSidePanelWidth(0.3);
-    useDisplayedLayoutStore.getState().setSpanNameColumnWidth(0.55);
-    const saved = localStorage.getItem('jaeger.layout');
-    const { result } = renderLayout(['/trace/one?timeline=off']);
-
-    act(() => useDisplayedLayoutStore.getState().setSpanNameColumnWidth(0.75));
-    expect(useDisplayedLayoutStore.getState().spanNameColumnWidth).toBeCloseTo(0.75);
-
-    act(() => result.current.navigate('/trace/two'));
-
-    const layout = useDisplayedLayoutStore.getState();
-    expect(layout.timelineBarsVisible).toBe(true);
-    expect(layout.detailPanelMode).toBe('sidepanel');
-    expect(layout.spanNameColumnWidth).toBeCloseTo(0.55);
-    expect(layout.sidePanelWidth).toBeCloseTo(0.3);
-    expect(localStorage.getItem('jaeger.layout')).toBe(saved);
-  });
-
-  it.each([undefined, 0.2])(
-    'fits saved widths to timeline visibility with sidebar width %s',
-    sidePanelWidth => {
-      useSavedLayoutPrefsStore.setState({
-        detailPanelMode: 'inline',
-        spanNameColumnWidth: 0.8,
-        sidePanelWidth,
-      });
-      const saved = localStorage.getItem('jaeger.layout');
-      const { result } = renderLayout(['/trace/one?timeline=off']);
-
-      act(() => result.current.settings.setDetailPanelMode('sidepanel'));
-
-      expect(useDisplayedLayoutStore.getState()).toMatchObject({
-        detailPanelMode: 'sidepanel',
-        timelineBarsVisible: false,
-        spanNameColumnWidth: 0.8,
-      });
-
-      act(() => result.current.settings.setTimelineBarsVisible(true));
-
-      const layout = useDisplayedLayoutStore.getState();
-      expect(layout.timelineBarsVisible).toBe(true);
-      expect(layout.spanNameColumnWidth).toBeCloseTo(0.75);
-      expect(layout.sidePanelWidth).toBe(0.2);
-      expect(layout.spanNameColumnWidth + layout.sidePanelWidth).toBeLessThanOrEqual(0.95);
-      expect(localStorage.getItem('jaeger.layout')).toBe(saved);
-    }
-  );
-
-  it.each([undefined, 0.3])(
-    'keeps the widest fitting name column when selecting the sidebar with bars visible and sidebar width %s',
-    sidePanelWidth => {
-      useSavedLayoutPrefsStore.setState({
-        detailPanelMode: 'inline',
-        spanNameColumnWidth: 0.8,
-        sidePanelWidth,
-      });
-      const savedPrefs = useSavedLayoutPrefsStore.getState();
-      const saved = localStorage.getItem('jaeger.layout');
-      const { result } = renderLayout();
-
-      act(() => result.current.settings.setDetailPanelMode('sidepanel'));
-
-      expect(useDisplayedLayoutStore.getState()).toMatchObject({
-        detailPanelMode: 'sidepanel',
-        timelineBarsVisible: true,
-        sidePanelWidth: 0.2,
-      });
-      expect(useDisplayedLayoutStore.getState().spanNameColumnWidth).toBeCloseTo(0.75);
-
-      act(() => result.current.settings.setTimelineBarsVisible(false));
-      expect(useDisplayedLayoutStore.getState().spanNameColumnWidth).toBeCloseTo(0.8);
-
-      act(() => result.current.settings.setTimelineBarsVisible(true));
-      const layout = useDisplayedLayoutStore.getState();
-      expect(layout.spanNameColumnWidth).toBeCloseTo(0.75);
-      expect(layout.spanNameColumnWidth + layout.sidePanelWidth).toBeLessThanOrEqual(0.95 + 1e-9);
-      expect(useSavedLayoutPrefsStore.getState()).toEqual(savedPrefs);
-      expect(localStorage.getItem('jaeger.layout')).toBe(saved);
-    }
-  );
-
   it('re-resolves layout during back and forward navigation', () => {
     const { result } = renderLayout(['/trace/one?timeline=off']);
     act(() => result.current.navigate('/trace/two?sidebar=sidepanel'));
@@ -303,10 +220,8 @@ describe('useLayoutSettings', () => {
     expect(result.current.settings.detailPanelMode.value).toBe('sidepanel');
   });
 
-  it('writes manual changes to the URL while preserving repeated parameters, hash, state and defaults', () => {
+  it('writes a toggle to the URL and saves it, preserving repeated parameters, hash and state', () => {
     useDisplayedLayoutStore.getState().setTimelineBarsVisible(false);
-    const saved = localStorage.getItem('jaeger.layout');
-    const setItem = vi.spyOn(Storage.prototype, 'setItem');
     const state = { fromSearch: '/search?service=frontend' };
     const { result } = renderLayout([
       {
@@ -328,14 +243,38 @@ describe('useLayoutSettings', () => {
     expect(result.current.location.pathname).toBe('/trace/one');
     expect(result.current.location.hash).toBe('#span');
     expect(result.current.location.state).toEqual(state);
-    expect(useDisplayedLayoutStore.getState().timelineBarsVisible).toBe(true);
-    expect(useDisplayedLayoutStore.getState().detailPanelMode).toBe('inline');
-    expect(localStorage.getItem('jaeger.layout')).toBe(saved);
-    expect(setItem).not.toHaveBeenCalled();
+    expect(useDisplayedLayoutStore.getState()).toMatchObject({
+      timelineBarsVisible: true,
+      detailPanelMode: 'inline',
+    });
+    expect(JSON.parse(localStorage.getItem('jaeger.layout')!).state).toMatchObject({
+      timelineBarsVisible: true,
+      detailPanelMode: 'inline',
+    });
   });
 
-  it('changes the displayed layout once per toggle', () => {
-    const { result } = renderLayout();
+  it('saves only the toggled setting and leaves a URL-displayed setting unsaved', () => {
+    useSavedLayoutPrefsStore.setState({ detailPanelMode: 'sidepanel', spanNameColumnWidth: 0.3 });
+    const { result } = renderLayout(['/trace/one?sidebar=inline']);
+
+    act(() => result.current.settings.setTimelineBarsVisible(false));
+
+    expect(useSavedLayoutPrefsStore.getState()).toEqual({
+      detailPanelMode: 'sidepanel',
+      spanNameColumnWidth: 0.3,
+      timelineBarsVisible: false,
+    });
+    expect(useDisplayedLayoutStore.getState()).toMatchObject({
+      timelineBarsVisible: false,
+      detailPanelMode: 'inline',
+    });
+  });
+
+  it.each([
+    ['without a URL parameter', '/trace/one'],
+    ['with a URL parameter', '/trace/one?timeline=on&sidebar=inline'],
+  ])('changes the displayed layout once per toggle %s', (_, entry) => {
+    const { result } = renderLayout([entry]);
     const changes: string[] = [];
     const unsubscribe = useDisplayedLayoutStore.subscribe((next, prev) => {
       if (next.timelineBarsVisible !== prev.timelineBarsVisible) {
@@ -351,16 +290,21 @@ describe('useLayoutSettings', () => {
     expect(changes).toEqual(['timeline:false', 'mode:sidepanel']);
   });
 
-  it('keeps a toggled layout after reopening the resulting URL', () => {
-    const first = renderLayout();
-    act(() => first.result.current.settings.setTimelineBarsVisible(false));
-    const search = first.result.current.location.search;
-    first.unmount();
+  it('displays and writes a toggle back to the saved value while a URL overrides it', () => {
+    useSavedLayoutPrefsStore.setState({ timelineBarsVisible: true });
+    const { result } = renderLayout(['/trace/one?timeline=off']);
+    expect(useDisplayedLayoutStore.getState().timelineBarsVisible).toBe(false);
 
-    const { result } = renderLayout([`/trace/one${search}`]);
-    expect(result.current.settings.timelineBarsVisible.value).toBe(false);
-    expect(result.current.settings.timelineBarsVisible.source).toBe('url');
-    expect(localStorage.getItem('jaeger.layout')).toBeNull();
+    act(() => result.current.settings.setTimelineBarsVisible(true));
+
+    expect(new URLSearchParams(result.current.location.search).get('timeline')).toBe('on');
+    expect(result.current.settings.timelineBarsVisible).toEqual({
+      value: true,
+      source: 'url',
+      isOverridden: false,
+    });
+    expect(useDisplayedLayoutStore.getState().timelineBarsVisible).toBe(true);
+    expect(useSavedLayoutPrefsStore.getState().timelineBarsVisible).toBe(true);
   });
 
   it('reapplies URL overrides if saved preferences are rehydrated after the page opens', async () => {
@@ -388,14 +332,14 @@ describe('useLayoutSettings', () => {
     expect(setItem).not.toHaveBeenCalled();
   });
 
-  it('keeps a newer default from another tab intact when applying or toggling a shared layout', async () => {
+  it('keeps a newer default from another tab intact when applying a shared layout', async () => {
     await useSavedLayoutPrefsStore.persist.rehydrate();
     const saved = JSON.stringify({ state: { timelineBarsVisible: false, heatmapEnabled: true }, version: 1 });
     localStorage.setItem('jaeger.layout', saved);
     const save = vi.spyOn(useSavedLayoutPrefsStore, 'setState');
-    const { result } = renderLayout(['/trace/one?sidebar=sidepanel']);
+    renderLayout(['/trace/one?sidebar=sidepanel&timeline=on']);
 
-    act(() => result.current.settings.setTimelineBarsVisible(false));
+    expect(useDisplayedLayoutStore.getState().detailPanelMode).toBe('sidepanel');
     expect(localStorage.getItem('jaeger.layout')).toBe(saved);
     expect(save).not.toHaveBeenCalled();
   });
