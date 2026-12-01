@@ -271,6 +271,106 @@ describe('<AccordionEvents>', () => {
 
     vi.unstubAllGlobals();
   });
+
+  describe('span-relative timestamps', () => {
+    const longTraceStart = 0;
+    const oneHourFortyFourMin = (1 * 3600 + 44 * 60) * 1000 * 1000;
+    const longTraceEvents = [
+      {
+        timestamp: oneHourFortyFourMin + 10 * 1000,
+        name: 'log-1',
+        attributes: [{ key: 'message', value: 'first' }],
+      },
+      {
+        timestamp: oneHourFortyFourMin + 20 * 1000,
+        name: 'log-2',
+        attributes: [{ key: 'message', value: 'second' }],
+      },
+    ];
+
+    it('defaults to trace-relative timestamps and toggles to span-relative without toggling accordion', () => {
+      render(
+        <AccordionEvents
+          {...defaultProps}
+          events={longTraceEvents}
+          timestamp={longTraceStart}
+          spanStartTime={oneHourFortyFourMin}
+          traceDuration={oneHourFortyFourMin + 100 * 1000}
+          currentViewRangeTime={[0, 1]}
+          isOpen
+        />
+      );
+
+      expect(mockAccordionAttributes.mock.calls.map(c => c[0].label)).toEqual(['1h 44m', '1h 44m']);
+      expect(screen.getByText(/relative to the start time of the full trace/i)).toBeInTheDocument();
+
+      const toggleBtn = screen.getByRole('button', { name: /relative to span/i });
+      expect(toggleBtn).toHaveAttribute('aria-pressed', 'false');
+
+      mockAccordionAttributes.mockClear();
+      fireEvent.click(toggleBtn);
+
+      expect(defaultProps.onToggle).not.toHaveBeenCalled();
+      expect(mockAccordionAttributes.mock.calls.map(c => c[0].label)).toEqual(['10ms', '20ms']);
+      expect(screen.getByText(/relative to the start time of this span/i)).toBeInTheDocument();
+
+      const backToggleBtn = screen.getByRole('button', { name: /relative to trace/i });
+      expect(backToggleBtn).toHaveAttribute('aria-pressed', 'true');
+
+      mockAccordionAttributes.mockClear();
+      fireEvent.click(backToggleBtn);
+
+      expect(defaultProps.onToggle).not.toHaveBeenCalled();
+      expect(mockAccordionAttributes.mock.calls.map(c => c[0].label)).toEqual(['1h 44m', '1h 44m']);
+      expect(screen.getByText(/relative to the start time of the full trace/i)).toBeInTheDocument();
+    });
+
+    it('keeps timeline range filtering trace-relative when span-relative timestamps are enabled', () => {
+      render(<AccordionEvents {...defaultProps} spanStartTime={8} isOpen />);
+
+      fireEvent.click(screen.getByRole('button', { name: /relative to span/i }));
+
+      expect(screen.getByRole('switch')).toHaveTextContent(
+        `Logs (${defaultInRangeLogsCount} of ${defaultTotalCount})`
+      );
+      expect(screen.getAllByTestId('event-item')).toHaveLength(defaultInRangeLogsCount);
+
+      fireEvent.click(screen.getByRole('button', { name: /show all/i }));
+      expect(screen.getAllByTestId('event-item')).toHaveLength(defaultTotalCount);
+    });
+
+    it('handles zero and negative offsets relative to spanStartTime', () => {
+      const edgeEvents = [
+        { timestamp: 1000000, name: 'before', attributes: [] },
+        { timestamp: 6000000, name: 'exact', attributes: [] },
+        { timestamp: 6000500, name: 'after', attributes: [] },
+      ];
+      render(
+        <AccordionEvents
+          {...defaultProps}
+          events={edgeEvents}
+          timestamp={0}
+          spanStartTime={6000000}
+          traceDuration={10000000}
+          currentViewRangeTime={[0, 1]}
+          isOpen
+        />
+      );
+
+      mockAccordionAttributes.mockClear();
+      fireEvent.click(screen.getByRole('button', { name: /relative to span/i }));
+
+      expect(mockAccordionAttributes.mock.calls.map(c => c[0].label)).toEqual(['-5s', '0μs', '500μs']);
+    });
+
+    it('does not render relative toggle when spanStartTime is omitted or non-interactive', () => {
+      const { rerender } = render(<AccordionEvents {...defaultProps} isOpen />);
+      expect(screen.queryByRole('button', { name: /relative to span/i })).not.toBeInTheDocument();
+
+      rerender(<AccordionEvents {...defaultProps} spanStartTime={8} interactive={false} isOpen />);
+      expect(screen.queryByRole('button', { name: /relative to span/i })).not.toBeInTheDocument();
+    });
+  });
 });
 
 describe('<AccordionEvents> OTEL specifics', () => {

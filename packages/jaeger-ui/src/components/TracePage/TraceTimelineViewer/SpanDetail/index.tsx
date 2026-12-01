@@ -105,6 +105,7 @@ export default function SpanDetail(props: SpanDetailProps) {
           onToggle={() => eventsToggle(span.spanID)}
           onItemToggle={eventItem => eventItemToggle(span.spanID, eventItem)}
           timestamp={traceStartTime}
+          spanStartTime={span.startTime}
           currentViewRangeTime={currentViewRangeTime}
           traceDuration={traceDuration}
           spanID={span.spanID}
