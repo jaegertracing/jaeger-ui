@@ -19,6 +19,7 @@ import ServiceGraph, {
   COLORS,
 } from './serviceGraph';
 import { serviceMetrics } from '../metrics.mock';
+import { yAxisTickFormat } from './timeFrameUtils';
 import getConfig from '../../../utils/config/get-config';
 
 vi.mock('../../../utils/config/get-config', () => mockDefault(vi.fn(() => ({}))));
@@ -384,6 +385,25 @@ describe('<ServiceGraph>', () => {
   });
 
   describe('tooltip and legend formatting', () => {
+    it('rounds latency values to two decimals of ms in the tooltip', () => {
+      const rendered = ServiceGraphImpl({
+        width: 100,
+        name: 'Latency (ms)',
+        metricsData: mockMetricsData,
+        loading: false,
+        error: null,
+        xDomain: [0, 100],
+        showLegend: true,
+        yAxisTickFormat: timeInMs => yAxisTickFormat(timeInMs, 'ms'),
+      });
+      const tooltipProps = rendered.props.children.props.children.props.children.find(
+        child => child.type === Tooltip
+      ).props;
+
+      expect(tooltipProps.formatter(4.98765, '0.95')).toEqual(['4.99', 'P95']);
+      expect(tooltipProps.formatter(0.999, '0.95')).toEqual(['1', 'P95']);
+    });
+
     it('formats tooltip values correctly', () => {
       const testProps = {
         width: 100,
