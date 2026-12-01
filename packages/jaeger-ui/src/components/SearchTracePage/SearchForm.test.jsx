@@ -741,7 +741,7 @@ describe('<SearchForm>', () => {
       );
     });
 
-    it('shows the span names error and still allows a service-only search', async () => {
+    it('shows the span names error and keeps the submit button enabled', async () => {
       useServices.mockReturnValue({
         data: ['svcA', 'svcB'],
         isLoading: false,
