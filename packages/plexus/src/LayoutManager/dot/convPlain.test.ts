@@ -12,6 +12,13 @@ stop
 `;
 
 describe('convPlain', () => {
+  it.each([
+    ['an unknown record', 'graph 1 1 1\nunknown\nstop\n'],
+    ['a missing stop line', 'graph 1 1 1\n'],
+  ])('rejects %s', (_description, input) => {
+    expect(() => convPlain(input)).toThrow('Malformed plain output');
+  });
+
   it('reads graph and vertex geometry and skips edges by default', () => {
     expect(convPlain(plain)).toEqual({
       graph: { scale: 1, width: 1.5, height: 1.75 },
