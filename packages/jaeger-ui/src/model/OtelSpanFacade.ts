@@ -20,6 +20,16 @@ import { classifySpan } from '../utils/genai/detect';
 import { makeAttributes } from './attributes';
 import { getParentSpanID, getNonParentReferences } from './span';
 
+// A "field tag" is a tag of a legacy span from which the facade computes a field of the span.
+// The facade collects the field tags in one pass, because a lookup per field walks the tags
+// of every span of a trace once for each field.
+const FIELD_TAG_KEYS: ReadonlySet<string> = new Set([
+  'span.kind',
+  'error',
+  'otel.status_code',
+  'otel.status_description',
+]);
+
 export default class OtelSpanFacade implements IOtelSpan {
   private legacySpan: Span;
   private _kind: SpanKind;
@@ -42,14 +52,15 @@ export default class OtelSpanFacade implements IOtelSpan {
     const subsidiarilyReferencedBy = this.legacySpan.subsidiarilyReferencedBy ?? [];
 
     // Pre-compute expensive fields
-    const kindTag = tags.find(t => t.key === 'span.kind');
+    const fieldTags = OtelSpanFacade.collectFieldTags(tags);
     this._kind = SpanKind.UNSPECIFIED;
-    if (kindTag) {
-      const val = String(kindTag.value).toUpperCase();
+    if (fieldTags.has('span.kind')) {
+      const val = String(fieldTags.get('span.kind')).toUpperCase();
       if (val in SpanKind) {
         this._kind = SpanKind[val as keyof typeof SpanKind];
       }
     }
+    this._status = OtelSpanFacade.toOtelStatus(fieldTags);
 
     this._parentSpanID = getParentSpanID(this.legacySpan);
 
@@ -68,10 +79,6 @@ export default class OtelSpanFacade implements IOtelSpan {
       attributes: makeAttributes(), // Legacy references don't have attributes
     }));
 
-    const errorTag = tags.find(t => t.key === 'error');
-    this._status =
-      errorTag && errorTag.value ? { code: StatusCode.ERROR, message: 'error' } : { code: StatusCode.OK };
-
     const process = this.legacySpan.process;
     this._resource = {
       attributes: makeAttributes(process ? OtelSpanFacade.toOtelAttributes(process.tags) : []),
@@ -83,6 +90,28 @@ export default class OtelSpanFacade implements IOtelSpan {
       spanID: ref.spanID,
       attributes: makeAttributes(),
     }));
+  }
+
+  // Returns the value of each field tag of the span, by tag key. A repeated tag keeps its
+  // first value.
+  private static collectFieldTags(tags: ReadonlyArray<{ key: string; value: any }>): Map<string, unknown> {
+    const fieldTags = new Map<string, unknown>();
+    for (const tag of tags) {
+      if (FIELD_TAG_KEYS.has(tag.key) && !fieldTags.has(tag.key)) fieldTags.set(tag.key, tag.value);
+    }
+    return fieldTags;
+  }
+
+  // A legacy span holds an OTLP status as the otel.status_code and otel.status_description
+  // tags, and has no otel.status_code tag when the status is unset. A truthy error tag gives
+  // the status ERROR whatever otel.status_code says.
+  private static toOtelStatus(fieldTags: ReadonlyMap<string, unknown>): IStatus {
+    const statusCode = fieldTags.get('otel.status_code');
+    const description = fieldTags.get('otel.status_description');
+    const message = typeof description === 'string' ? description : undefined;
+    if (fieldTags.get('error') || statusCode === 'ERROR') return { code: StatusCode.ERROR, message };
+    if (statusCode === 'OK') return { code: StatusCode.OK, message };
+    return { code: StatusCode.UNSET, message };
   }
 
   private static toOtelAttributes(tags?: ReadonlyArray<{ key: string; value: any }>): IAttribute[] {

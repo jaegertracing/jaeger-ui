@@ -287,6 +287,62 @@ describe('OtelSpanFacade', () => {
     expect(facade.status.code).toBe(StatusCode.ERROR);
   });
 
+  it.each([
+    { tags: [{ key: 'otel.status_code', value: 'ERROR' }], expected: { code: StatusCode.ERROR } },
+    { tags: [{ key: 'otel.status_code', value: 'OK' }], expected: { code: StatusCode.OK } },
+    { tags: [{ key: 'http.method', value: 'GET' }], expected: { code: StatusCode.UNSET } },
+    {
+      tags: [
+        { key: 'otel.status_code', value: 'ERROR' },
+        { key: 'otel.status_description', value: 'connection refused' },
+      ],
+      expected: { code: StatusCode.ERROR, message: 'connection refused' },
+    },
+    {
+      tags: [{ key: 'otel.status_description', value: 'deadline exceeded' }],
+      expected: { code: StatusCode.UNSET, message: 'deadline exceeded' },
+    },
+    {
+      tags: [
+        { key: 'error', value: 'true' },
+        { key: 'otel.status_code', value: 'OK' },
+      ],
+      expected: { code: StatusCode.ERROR },
+    },
+  ])('maps status $expected from the otel.status_* tags', ({ tags, expected }) => {
+    const status = new OtelSpanFacade({ ...mockLegacySpan, tags }).status;
+    expect(status.code).toBe(expected.code);
+    expect(status.message).toBe(expected.message);
+  });
+
+  it('reads a repeated field tag from its first occurrence', () => {
+    const span = new OtelSpanFacade({
+      ...mockLegacySpan,
+      tags: [
+        { key: 'span.kind', value: 'server' },
+        { key: 'otel.status_code', value: 'OK' },
+        { key: 'span.kind', value: 'client' },
+        { key: 'otel.status_code', value: 'ERROR' },
+      ],
+    });
+    expect(span.kind).toBe(SpanKind.SERVER);
+    expect(span.status.code).toBe(StatusCode.OK);
+  });
+
+  it('reads a repeated field tag from its first occurrence when that value is falsy', () => {
+    const span = new OtelSpanFacade({
+      ...mockLegacySpan,
+      tags: [
+        { key: 'span.kind', value: '' },
+        { key: 'error', value: '' },
+        { key: 'span.kind', value: 'client' },
+        { key: 'error', value: 'true' },
+      ],
+    });
+    expect(span.kind).toBe(SpanKind.UNSPECIFIED);
+    expect(span.status.code).toBe(StatusCode.UNSET);
+  });
+
   it('maps resource from process', () => {
     expect(facade.resource.serviceName).toBe('test-service');
     expect(facade.resource.attributes.entries()).toContainEqual({ key: 'res-tag', value: 'res-val' });
@@ -324,7 +380,7 @@ describe('OtelSpanFacade', () => {
       expect(spanFacade.events).toEqual([]);
       expect(spanFacade.links).toEqual([]);
       expect(spanFacade.inboundLinks).toEqual([]);
-      expect(spanFacade.status.code).toBe(StatusCode.OK);
+      expect(spanFacade.status.code).toBe(StatusCode.UNSET);
       expect(spanFacade.instrumentationScope.name).toBe('unknown');
     });
   });
