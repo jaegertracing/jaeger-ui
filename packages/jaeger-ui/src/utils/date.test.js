@@ -292,6 +292,7 @@ describe('configured display timestamps', () => {
       expect(formatDisplayTime(timestamp, STANDARD_DATETIME_FORMAT)).toBe(
         `October 15 2026, ${twelve.replace(' ', '.123 ')}`
       );
+      expect(formatTime(timestamp)).toBe(`${String(hour).padStart(2, '0')}:04`);
 
       getConfig.mockReturnValue({ timeFormat: '24h' });
       expect(formatDisplayTime(timestamp, 'h:mm:ss a')).toBe(twentyFour);
@@ -299,7 +300,6 @@ describe('configured display timestamps', () => {
       expect(formatDisplayTime(timestamp, STANDARD_DATETIME_FORMAT)).toBe(
         `October 15 2026, ${twentyFour}.123`
       );
-      expect(formatTime(timestamp)).toBe(`${String(hour).padStart(2, '0')}:04`);
     }
   );
 

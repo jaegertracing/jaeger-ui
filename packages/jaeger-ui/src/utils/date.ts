@@ -102,7 +102,10 @@ export function formatTime(duration: number): string {
   return dayjs(duration / ONE_MILLISECOND).format(STANDARD_TIME_FORMAT);
 }
 
-/** Formats a Dayjs value or a timestamp in microseconds using the view's date and time pattern. */
+/**
+ * Formats a Dayjs value or a timestamp in microseconds using the view's date and time pattern.
+ * Expects `h`, `hh`, or `HH` before a colon and an optional trailing ` a` or ` A`.
+ */
 export function formatDisplayTime(timestamp: number | Dayjs, viewFormat: string): string {
   const timeFormat = getConfiguredTimeFormat();
   let format = viewFormat;
