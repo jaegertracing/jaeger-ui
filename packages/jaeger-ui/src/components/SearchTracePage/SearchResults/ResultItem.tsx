@@ -82,7 +82,7 @@ export default function ResultItem({
               </Tag>
             )}
             {Boolean(orphanSpanCount) && (
-              <Tooltip title={getIncompleteTraceTooltip(orphanSpanCount ?? 0)}>
+              <Tooltip title={getIncompleteTraceTooltip(orphanSpanCount ?? 0, !isUploaded)}>
                 <Tag className="ub-m1" color="orange">
                   <IoWarning className="ResultItem--warningIcon" />
                   Incomplete
