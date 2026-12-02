@@ -17,7 +17,7 @@ import {
 import { RiGraduationCapFill as LLMCallIcon } from 'react-icons/ri';
 import { PiFunctionDuotone as InternalIcon } from 'react-icons/pi';
 
-import { GEN_AI_REQUEST_MODEL } from '../../../constants/span-attributes';
+import { GEN_AI_REQUEST_MODEL } from '../../../utils/genai/attributes';
 import { SpanKind } from '../../../types/otel';
 import type { AttributeValue, GenAISpanKind, IAttributes, IOtelSpan } from '../../../types/otel';
 import { stringifyAttributeValue } from '../../../utils/filter-spans';

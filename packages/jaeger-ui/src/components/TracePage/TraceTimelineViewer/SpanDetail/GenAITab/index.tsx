@@ -8,6 +8,11 @@ import { IoAlertCircleOutline, IoChevronDown, IoChevronForward, IoCopyOutline } 
 import { JsonView, allExpanded, collapseAllNested } from 'react-json-view-lite';
 
 import {
+  GEN_AI_INPUT_MESSAGES,
+  GEN_AI_OUTPUT_MESSAGES,
+  GEN_AI_SYSTEM_INSTRUCTIONS,
+} from '../../../../../utils/genai/attributes';
+import {
   extractGenAiSections,
   formatTokenCount,
   tryParseJson,
@@ -792,14 +797,14 @@ function ConversationDetails({
     messages.push({
       key: 'system',
       message: { role: 'system', content: systemInstructions, parts: [{ text: systemInstructions }] },
-      attributeKey: 'gen_ai.system_instructions',
+      attributeKey: GEN_AI_SYSTEM_INSTRUCTIONS,
     });
   }
   inputMessages.forEach((message, i) => {
     messages.push({
       key: `input-${i}`,
       message,
-      attributeKey: 'gen_ai.input.messages',
+      attributeKey: GEN_AI_INPUT_MESSAGES,
       source: sources.input,
     });
   });
@@ -807,7 +812,7 @@ function ConversationDetails({
     messages.push({
       key: `output-${i}`,
       message: { ...message, role: message.role || 'assistant' },
-      attributeKey: 'gen_ai.output.messages',
+      attributeKey: GEN_AI_OUTPUT_MESSAGES,
       source: sources.output,
     });
   });
