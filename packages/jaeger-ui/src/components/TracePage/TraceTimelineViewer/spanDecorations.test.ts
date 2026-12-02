@@ -24,11 +24,14 @@ function makeSpan(attributes: ReadonlyArray<{ key: string; value: AttributeValue
 }
 
 describe('getSpanDecorationIcon', () => {
-  it('returns a namespace icon when the span is not GenAI', () => {
-    const attributes = makeAttributes([{ key: 'http.method', value: 'GET' }]);
-    const decoration = getSpanDecorationIcon({ attributes });
-    expect(decoration).toEqual({ icon: expect.any(Function) });
-    expect(decoration?.label).toBeUndefined();
+  it.each([
+    ['db.system', 'Database span'],
+    ['http.method', 'HTTP span'],
+    ['messaging.system', 'Messaging span'],
+    ['rpc.system', 'RPC span'],
+  ])('returns a labeled namespace icon for a %s attribute when the span is not GenAI', (key, label) => {
+    const attributes = makeAttributes([{ key, value: 'value' }]);
+    expect(getSpanDecorationIcon({ attributes })).toEqual({ icon: expect.any(Function), label });
   });
 
   it('resolves db over http when both namespaces are present', () => {
