@@ -1,10 +1,10 @@
 // Copyright (c) 2026 The Jaeger Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { IAttributes, AttributeValue } from '../../../../../types/otel';
-import { makeAttributes } from '../../../../../model/attributes';
-import { detectMediaType, MediaType } from '../../../../../utils/media';
-import { GEN_AI_TOOL_DEFINITIONS } from '../../../../../constants/span-attributes';
+import type { IAttributes, AttributeValue } from '../../types/otel';
+import { makeAttributes } from '../../model/attributes';
+import { detectMediaType, MediaType } from '../media';
+import { GEN_AI_TOOL_DEFINITIONS } from '../../constants/span-attributes';
 
 type GenAiRole = 'system' | 'user' | 'assistant' | 'tool' | undefined;
 

@@ -16,7 +16,7 @@ import { Microseconds } from '../../types/units';
 import memoizeOne from 'memoize-one';
 import { formatDuration } from '../../utils/date';
 import filterSpans, { stringifyAttributeValue } from '../../utils/filter-spans';
-import { getGenAiTokenUsage } from './TraceTimelineViewer/SpanDetail/GenAITab/genAiData';
+import { getGenAiTokenUsage } from '../../utils/genai/sections';
 import { GEN_AI_KIND_META } from './TraceTimelineViewer/spanDecorations';
 import { isErrorSpan } from './TraceTimelineViewer/utils';
 

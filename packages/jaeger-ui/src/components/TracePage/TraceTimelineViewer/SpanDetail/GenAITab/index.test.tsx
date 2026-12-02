@@ -1530,14 +1530,16 @@ describe('GenAITab defensive fallback for an unrecognized section type', () => {
   // resetModules + a dynamic import so the rest of the file keeps using the
   // real extractor.
   afterEach(() => {
-    vi.doUnmock('./genAiData');
+    vi.doUnmock('../../../../../utils/genai/sections');
     vi.resetModules();
   });
 
   it('renders a generic key/value dump instead of nothing for an unrecognized section type', async () => {
     vi.resetModules();
-    vi.doMock('./genAiData', async () => {
-      const actual = await vi.importActual<typeof import('./genAiData')>('./genAiData');
+    vi.doMock('../../../../../utils/genai/sections', async () => {
+      const actual = await vi.importActual<typeof import('../../../../../utils/genai/sections')>(
+        '../../../../../utils/genai/sections'
+      );
       return {
         ...actual,
         extractGenAiSections: vi.fn(() => [{ type: 'futureSectionType', data: { someField: 'someValue' } }]),

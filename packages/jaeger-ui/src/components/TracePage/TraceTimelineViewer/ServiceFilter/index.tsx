@@ -10,7 +10,7 @@ import RangeFacet from './RangeFacet';
 import Section, { KeepControl, TOOLTIP_TRIGGERS } from './Section';
 
 export { TOOLTIP_TRIGGERS };
-import { formatTokenCount } from '../SpanDetail/GenAITab/genAiData';
+import { formatTokenCount } from '../../../../utils/genai/sections';
 import colorGenerator from '../../../../utils/color-generator';
 import { formatDuration } from '../../../../utils/date';
 import { IOtelTrace } from '../../../../types/otel';
