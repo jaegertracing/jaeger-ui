@@ -299,7 +299,7 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
       }),
     };
     return (
-      <div className={rootClassName} style={rootStyle}>
+      <div id={timelineId} className={rootClassName} style={rootStyle}>
         {headerRow}
         {legend}
         <div className="TraceTimelineViewer--sidePanelLayout" ref={layoutRef}>

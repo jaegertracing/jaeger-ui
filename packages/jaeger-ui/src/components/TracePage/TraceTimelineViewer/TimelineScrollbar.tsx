@@ -27,8 +27,10 @@ export default function TimelineScrollbar(props: TimelineScrollbarProps) {
   const trackRef = React.useRef<HTMLDivElement>(null);
   const dragCleanupRef = React.useRef<(() => void) | null>(null);
   const [trackWidth, setTrackWidth] = React.useState(0);
+  const isVisible = !(viewStart <= 0 && viewEnd >= 1);
 
   React.useLayoutEffect(() => {
+    if (!isVisible) return;
     const el = trackRef.current;
     if (!el) return;
     const updateWidth = () => setTrackWidth(el.getBoundingClientRect().width);
@@ -37,7 +39,7 @@ export default function TimelineScrollbar(props: TimelineScrollbarProps) {
     const observer = new ResizeObserver(updateWidth);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [isVisible]);
 
   React.useEffect(() => {
     return () => {
@@ -45,7 +47,7 @@ export default function TimelineScrollbar(props: TimelineScrollbarProps) {
     };
   }, []);
 
-  if (viewStart <= 0 && viewEnd >= 1) {
+  if (!isVisible) {
     return null;
   }
 
