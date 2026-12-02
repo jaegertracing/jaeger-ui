@@ -5,7 +5,6 @@ import * as React from 'react';
 import { useState, useCallback, useEffect, useMemo, useRef, memo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import type { Location } from 'react-router-dom';
-import _get from 'lodash/get';
 
 import { trackClearOperation, trackFocusPaths, trackHide, trackSetService, trackShow } from './index.track';
 import Graph from './Graph';
@@ -139,7 +138,7 @@ export const DeepDependencyGraphPageImpl = memo(function DeepDependencyGraphPage
 }: TProps) {
   const [selectedVertex, setSelectedVertex] = useState<TDdgVertex | undefined>(undefined);
   const { service, operation, visEncoding, density } = urlState;
-  const graphHash = _get(graphState, 'model.hash');
+  const graphHash = graphState?.state === fetchedState.DONE ? graphState.model.hash : undefined;
 
   const urlStateRef = useRef(urlState);
   const uiFindRef = useRef(uiFind);
@@ -437,14 +436,16 @@ export function deriveDdgPageProps(
   const showOp = urlStateShowOp !== undefined ? urlStateShowOp : operation !== undefined;
   const effectiveGraphState = service ? graphState : undefined;
   let graph: GraphModel | undefined;
+  let graphHash: string | undefined;
   if (effectiveGraphState && effectiveGraphState.state === fetchedState.DONE) {
     graph = makeGraph((effectiveGraphState as IDoneState).model, showOp, density);
+    graphHash = effectiveGraphState.model.hash;
   }
   return {
     graph,
     graphState: effectiveGraphState,
     showOp,
-    urlState: sanitizeUrlState(urlState, _get(effectiveGraphState, 'model.hash')),
+    urlState: sanitizeUrlState(urlState, graphHash),
     uiFind: parseUiFind(locationSearch),
   };
 }
