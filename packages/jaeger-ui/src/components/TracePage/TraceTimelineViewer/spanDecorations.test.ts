@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { makeAttributes } from '../../../model/attributes';
+import { SpanKind } from '../../../types/otel';
 import type { AttributeValue, IOtelSpan } from '../../../types/otel';
 import { GEN_AI_KIND_META, getSpanDecorationIcon, getSpanPillsForSpan } from './spanDecorations';
 
@@ -57,6 +58,21 @@ describe('getSpanDecorationIcon', () => {
       icon: GEN_AI_KIND_META.LLM_CALL.icon,
       label: 'LLM call',
     });
+  });
+
+  it('returns the internal span icon for an INTERNAL span with no GenAI kind and no namespace match', () => {
+    const internalSpanIcon = getSpanDecorationIcon({
+      attributes: makeAttributes([]),
+      kind: SpanKind.INTERNAL,
+    });
+    expect(internalSpanIcon).toEqual({ icon: expect.any(Function), label: 'Internal span' });
+    expect(getSpanDecorationIcon({ attributes: makeAttributes([]), kind: SpanKind.SERVER })).toBeNull();
+  });
+
+  it('prefers a namespace icon and a GenAI kind over the internal span icon', () => {
+    const attributes = makeAttributes([{ key: 'db.system', value: 'mysql' }]);
+    expect(getSpanDecorationIcon({ attributes, kind: SpanKind.INTERNAL })?.label).toBe('Database span');
+    expect(getSpanDecorationIcon({ genAIKind: 'AGENT', kind: SpanKind.INTERNAL })?.label).toBe('AI Agent');
   });
 
   it('returns null when there is neither GenAI kind nor a namespace match', () => {
