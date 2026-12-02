@@ -160,6 +160,13 @@ describe('<AttributesTable>', () => {
     expect(screen.getAllByTestId('copy-icon')).toHaveLength(4);
   });
 
+  it('renders an otel.* key as plain text, like any other key', () => {
+    render(<AttributesTable data={makeAttributes([{ key: 'otel.custom', value: 'a value' }])} />);
+    const keyCell = screen.getByText('otel.custom');
+    expect(keyCell).toHaveClass('KeyValueTable--keyColumn');
+    expect(keyCell.children).toHaveLength(0);
+  });
+
   it('renders KeyValueTable container with correct structure', () => {
     render(<AttributesTable data={makeAttributes(data)} />);
 
