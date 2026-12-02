@@ -157,9 +157,8 @@ export function formatYAxisTick(
   yAxisTickFormat?: (v: number) => number
 ): string {
   if (yAxisTickFormat) {
-    // Round in ms before converting: 4.98765 reads 4.99, and 0.999 reads 1, not 999
-    // (convertToTimeUnit leaves values under 1 ms in microseconds).
-    return String(yAxisTickFormat(Number(value.toFixed(2))));
+    // Round to two decimals in the chart's own unit: 4.98765 ms reads 4.99 and 0.012 ms reads 12 μs.
+    return String(Number(yAxisTickFormat(value).toFixed(2)));
   }
 
   if (name.includes('Error rate')) {

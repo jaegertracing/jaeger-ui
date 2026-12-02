@@ -402,6 +402,27 @@ describe('<ServiceGraph>', () => {
 
       expect(tooltipProps.formatter(4.98765, '0.95')).toEqual(['4.99', 'P95']);
       expect(tooltipProps.formatter(0.999, '0.95')).toEqual(['1', 'P95']);
+      expect(tooltipProps.formatter(0.5, '0.95')).toEqual(['0.5', 'P95']);
+    });
+
+    it('rounds latency values in microseconds on a microsecond chart', () => {
+      const rendered = ServiceGraphImpl({
+        width: 100,
+        name: 'Latency (μs)',
+        metricsData: mockMetricsData,
+        loading: false,
+        error: null,
+        xDomain: [0, 100],
+        showLegend: true,
+        yAxisTickFormat: timeInMs => yAxisTickFormat(timeInMs, 'microseconds'),
+      });
+      const tooltipProps = rendered.props.children.props.children.props.children.find(
+        child => child.type === Tooltip
+      ).props;
+
+      expect(tooltipProps.formatter(0.012, '0.95')).toEqual(['12', 'P95']);
+      expect(tooltipProps.formatter(0.004, '0.95')).toEqual(['4', 'P95']);
+      expect(tooltipProps.formatter(0.0123456, '0.95')).toEqual(['12.35', 'P95']);
     });
 
     it('formats tooltip values correctly', () => {

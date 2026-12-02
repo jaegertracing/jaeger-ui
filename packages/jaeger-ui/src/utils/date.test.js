@@ -190,6 +190,10 @@ describe('convertToTimeUnit', () => {
     const input = 5000;
     expect(convertToTimeUnit(input, 'milliseconds')).toBe(5);
   });
+  it('converts durations under 1 ms to the target unit', () => {
+    expect(convertToTimeUnit(500, 'milliseconds')).toBe(0.5);
+    expect(convertToTimeUnit(999, 'milliseconds')).toBe(0.999);
+  });
   it('convert duration to seconds', () => {
     const input = 5000000;
     expect(convertToTimeUnit(input, 'seconds')).toBe(5);
