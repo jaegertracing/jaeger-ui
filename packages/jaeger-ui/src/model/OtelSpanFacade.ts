@@ -28,6 +28,10 @@ const FIELD_TAG_KEYS: ReadonlySet<string> = new Set([
   'error',
   'otel.status_code',
   'otel.status_description',
+  'otel.scope.name',
+  'otel.scope.version',
+  'otel.library.name',
+  'otel.library.version',
 ]);
 
 export default class OtelSpanFacade implements IOtelSpan {
@@ -39,6 +43,7 @@ export default class OtelSpanFacade implements IOtelSpan {
   private _events: IEvent[];
   private _links: ILink[];
   private _status: IStatus;
+  private _instrumentationScope: IScope;
   private _resource: IResource;
   private _inboundLinks: ILink[];
   private _childSpans: ReadonlyArray<IOtelSpan> = [];
@@ -61,6 +66,7 @@ export default class OtelSpanFacade implements IOtelSpan {
       }
     }
     this._status = OtelSpanFacade.toOtelStatus(fieldTags);
+    this._instrumentationScope = OtelSpanFacade.toOtelScope(fieldTags);
 
     this._parentSpanID = getParentSpanID(this.legacySpan);
 
@@ -100,6 +106,17 @@ export default class OtelSpanFacade implements IOtelSpan {
       if (FIELD_TAG_KEYS.has(tag.key) && !fieldTags.has(tag.key)) fieldTags.set(tag.key, tag.value);
     }
     return fieldTags;
+  }
+
+  // Legacy Jaeger doesn't have explicit instrumentation scope,
+  // but we can look for it in tags if it was mapped there by exporters.
+  // otel.library.* are the older names of the otel.scope.* tags, and each is read only
+  // when its otel.scope.* tag is absent or empty.
+  private static toOtelScope(fieldTags: ReadonlyMap<string, unknown>): IScope {
+    const tagValue = (key: string) => fieldTags.get(key) as string | undefined;
+    const name = tagValue('otel.scope.name') || tagValue('otel.library.name') || 'unknown';
+    const version = tagValue('otel.scope.version') || tagValue('otel.library.version');
+    return { name, version };
   }
 
   // A legacy span holds an OTLP status as the otel.status_code and otel.status_description
@@ -189,12 +206,7 @@ export default class OtelSpanFacade implements IOtelSpan {
   }
 
   get instrumentationScope(): IScope {
-    // Legacy Jaeger doesn't have explicit instrumentation scope,
-    // but we can look for it in tags if it was mapped there by exporters.
-    const tags = this.legacySpan.tags ?? [];
-    const name = (tags.find(t => t.key === 'otel.library.name')?.value as string) || 'unknown';
-    const version = tags.find(t => t.key === 'otel.library.version')?.value as string;
-    return { name, version };
+    return this._instrumentationScope;
   }
 
   get depth(): number {

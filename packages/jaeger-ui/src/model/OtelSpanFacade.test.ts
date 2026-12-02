@@ -352,6 +352,27 @@ describe('OtelSpanFacade', () => {
     expect(facade.instrumentationScope.name).toBe('test-lib');
   });
 
+  it('prefers the otel.scope.* tags over the otel.library.* tags', () => {
+    const tags = [
+      { key: 'otel.library.name', value: 'old-name' },
+      { key: 'otel.library.version', value: '0.1.0' },
+      { key: 'otel.scope.name', value: 'new-name' },
+      { key: 'otel.scope.version', value: '0.2.0' },
+    ];
+    const scope = new OtelSpanFacade({ ...mockLegacySpan, tags }).instrumentationScope;
+    expect(scope).toEqual({ name: 'new-name', version: '0.2.0' });
+  });
+
+  it('falls back to an otel.library.* tag for each scope field on its own', () => {
+    const tags = [
+      { key: 'otel.scope.name', value: 'new-name' },
+      { key: 'otel.library.name', value: 'old-name' },
+      { key: 'otel.library.version', value: '0.1.0' },
+    ];
+    const scope = new OtelSpanFacade({ ...mockLegacySpan, tags }).instrumentationScope;
+    expect(scope).toEqual({ name: 'new-name', version: '0.1.0' });
+  });
+
   it('maps UI-specific fields', () => {
     expect(facade.depth).toBe(1);
     expect(facade.hasChildren).toBe(false);
