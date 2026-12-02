@@ -249,6 +249,8 @@ function convertSpans(data: TracesDataWire): ConvertedSpanData {
           parentSpanID: span.parentSpanId?.toLowerCase() || undefined,
           name: span.name || 'no-name',
           kind: toSpanKind(span.kind),
+          traceState: span.traceState || undefined,
+          flags: span.flags || undefined,
           startTime,
           endTime,
           duration,

@@ -32,6 +32,7 @@ const FIELD_TAG_KEYS: ReadonlySet<string> = new Set([
   'otel.scope.version',
   'otel.library.name',
   'otel.library.version',
+  'w3c.tracestate',
 ]);
 
 export default class OtelSpanFacade implements IOtelSpan {
@@ -44,6 +45,7 @@ export default class OtelSpanFacade implements IOtelSpan {
   private _links: ILink[];
   private _status: IStatus;
   private _instrumentationScope: IScope;
+  private _traceState: string | undefined;
   private _resource: IResource;
   private _inboundLinks: ILink[];
   private _childSpans: ReadonlyArray<IOtelSpan> = [];
@@ -67,6 +69,8 @@ export default class OtelSpanFacade implements IOtelSpan {
     }
     this._status = OtelSpanFacade.toOtelStatus(fieldTags);
     this._instrumentationScope = OtelSpanFacade.toOtelScope(fieldTags);
+    const traceState = fieldTags.get('w3c.tracestate');
+    this._traceState = typeof traceState === 'string' && traceState ? traceState : undefined;
 
     this._parentSpanID = getParentSpanID(this.legacySpan);
 
@@ -159,6 +163,10 @@ export default class OtelSpanFacade implements IOtelSpan {
 
   get kind(): SpanKind {
     return this._kind;
+  }
+
+  get traceState(): string | undefined {
+    return this._traceState;
   }
 
   get genAIKind(): GenAISpanKind | undefined {

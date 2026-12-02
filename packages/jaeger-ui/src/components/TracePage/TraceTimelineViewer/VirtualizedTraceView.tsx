@@ -80,6 +80,7 @@ type TDispatchProps = {
   detailLogsToggle: (spanID: string) => void;
   detailWarningsToggle: (spanID: string) => void;
   detailReferencesToggle: (spanID: string) => void;
+  detailSpanFieldsToggle: (spanID: string) => void;
   detailProcessToggle: (spanID: string) => void;
   detailTagsToggle: (spanID: string) => void;
   detailToggle: (spanID: string) => void;
@@ -530,6 +531,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
         detailProcessToggle,
         detailReferencesToggle,
         detailWarningsToggle,
+        detailSpanFieldsToggle,
         detailStates,
         detailTagsToggle,
         detailToggle,
@@ -559,6 +561,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
             resourceToggle={detailProcessToggle}
             linksToggle={detailReferencesToggle}
             warningsToggle={detailWarningsToggle}
+            spanFieldsToggle={detailSpanFieldsToggle}
             span={span}
             attributesToggle={detailTagsToggle}
             traceStartTime={trace.startTime}
@@ -695,6 +698,7 @@ function VirtualizedTraceViewWrapper(
   const zustandDetailLogItemToggle = useTraceTimelineStore(s => s.detailLogItemToggle);
   const detailWarningsToggle = useTraceTimelineStore(s => s.detailWarningsToggle);
   const detailReferencesToggle = useTraceTimelineStore(s => s.detailReferencesToggle);
+  const detailSpanFieldsToggle = useTraceTimelineStore(s => s.detailSpanFieldsToggle);
   const clearShouldScrollToFirstUiFindMatch = useTraceTimelineStore(
     s => s.clearShouldScrollToFirstUiFindMatch
   );
@@ -778,6 +782,7 @@ function VirtualizedTraceViewWrapper(
     detailLogItemToggle,
     detailWarningsToggle,
     detailReferencesToggle,
+    detailSpanFieldsToggle,
     clearShouldScrollToFirstUiFindMatch,
     focusUiFindMatches,
   };

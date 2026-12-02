@@ -343,6 +343,14 @@ describe('OtelSpanFacade', () => {
     expect(span.status.code).toBe(StatusCode.UNSET);
   });
 
+  it('maps the trace state from the w3c.tracestate tag', () => {
+    const tags = [{ key: 'w3c.tracestate', value: 'vendor=value' }];
+    expect(new OtelSpanFacade({ ...mockLegacySpan, tags }).traceState).toBe('vendor=value');
+    expect(facade.traceState).toBeUndefined();
+    const emptyTags = [{ key: 'w3c.tracestate', value: '' }];
+    expect(new OtelSpanFacade({ ...mockLegacySpan, tags: emptyTags }).traceState).toBeUndefined();
+  });
+
   it('maps resource from process', () => {
     expect(facade.resource.serviceName).toBe('test-service');
     expect(facade.resource.attributes.entries()).toContainEqual({ key: 'res-tag', value: 'res-val' });

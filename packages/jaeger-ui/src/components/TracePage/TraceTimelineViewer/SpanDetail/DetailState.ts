@@ -10,6 +10,7 @@ import type { SpanDetailPanelMode } from '../../../../types/config';
 export default class DetailState {
   isAttributesOpen: boolean;
   isResourceOpen: boolean;
+  isSpanFieldsOpen: boolean;
   events: { isOpen: boolean; openedItems: Set<IEvent> };
   isWarningsOpen: boolean;
   isLinksOpen: boolean;
@@ -18,12 +19,14 @@ export default class DetailState {
     const {
       isAttributesOpen,
       isResourceOpen,
+      isSpanFieldsOpen,
       isLinksOpen,
       isWarningsOpen,
       events,
     }: DetailState | Record<string, undefined> = oldState || {};
     this.isAttributesOpen = Boolean(isAttributesOpen);
     this.isResourceOpen = Boolean(isResourceOpen);
+    this.isSpanFieldsOpen = Boolean(isSpanFieldsOpen);
     this.isLinksOpen = Boolean(isLinksOpen);
     this.isWarningsOpen = Boolean(isWarningsOpen);
     this.events = {
@@ -42,6 +45,12 @@ export default class DetailState {
   toggleResource() {
     const next = new DetailState(this);
     next.isResourceOpen = !this.isResourceOpen;
+    return next;
+  }
+
+  toggleSpanFields() {
+    const next = new DetailState(this);
+    next.isSpanFieldsOpen = !this.isSpanFieldsOpen;
     return next;
   }
 
