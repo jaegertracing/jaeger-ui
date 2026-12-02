@@ -1178,10 +1178,11 @@ function UnknownDetails({
 export default function GenAITab({ span }: Props): React.ReactElement {
   const sections = useMemo(() => extractGenAiSections(span.attributes), [span.attributes]);
   const hasOnlyOtherSection = sections.length === 1 && sections[0].type === 'other';
-  // LLM/Agent/Tools/Tool Call/Unknown default open since they're primary content for the
-  // span, unlike Other GenAI Attributes which is genuinely secondary overflow data.
-  const [isLlmOpen, setIsLlmOpen] = useState(true);
-  const [isAgentOpen, setIsAgentOpen] = useState(true);
+  // Tools, Tool Call and Unknown open by default because they are the primary content of the
+  // span. LLM and Agent start collapsed because their values usually fit on the summary line; a
+  // long agent description is cut there and needs the section opened.
+  const [isLlmOpen, setIsLlmOpen] = useState(false);
+  const [isAgentOpen, setIsAgentOpen] = useState(false);
   const [isToolsOpen, setIsToolsOpen] = useState(true);
   const [isToolCallOpen, setIsToolCallOpen] = useState(true);
   const [isUnknownOpen, setIsUnknownOpen] = useState(true);
