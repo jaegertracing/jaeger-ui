@@ -2,12 +2,27 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { KeyValuePair, Span } from '../types/trace';
-import { IOtelSpan, IAttribute, StatusCode } from '../types/otel';
+import { IOtelSpan, IAttribute, SpanKind, StatusCode, UNKNOWN_SCOPE_NAME } from '../types/otel';
 import { TNil } from '../types';
 
-// The search treats a span with an error status as if it had this attribute, because an OTLP
-// span reports an error in its status and need not carry an `error` attribute.
-const ERROR_STATUS_AS_ATTRIBUTE: ReadonlyArray<IAttribute> = [{ key: 'error', value: true }];
+// The search treats the OTLP fields of a span as attributes under the tag names that the
+// backend writes them to in a legacy span, so that a search such as span.kind=client finds the
+// same spans in a trace of either model. An error status also counts as error=true, because
+// an OTLP span reports an error in its status and need not carry an `error` attribute.
+function otlpFieldsAsLegacyTags(span: IOtelSpan): IAttribute[] {
+  const tags: IAttribute[] = [];
+  if (span.kind !== SpanKind.UNSPECIFIED) tags.push({ key: 'span.kind', value: span.kind.toLowerCase() });
+  if (span.status.code === StatusCode.ERROR) tags.push({ key: 'error', value: true });
+  if (span.status.code !== StatusCode.UNSET) {
+    tags.push({ key: 'otel.status_code', value: span.status.code });
+  }
+  if (span.status.message) tags.push({ key: 'otel.status_description', value: span.status.message });
+  const { name, version } = span.instrumentationScope;
+  if (name !== UNKNOWN_SCOPE_NAME) tags.push({ key: 'otel.scope.name', value: name });
+  if (version) tags.push({ key: 'otel.scope.version', value: version });
+  if (span.traceState) tags.push({ key: 'w3c.tracestate', value: span.traceState });
+  return tags;
+}
 
 /** The text of an attribute value as the search and the span filter match it. */
 export function stringifyAttributeValue(value: unknown): string {
@@ -82,7 +97,7 @@ export default function filterSpans(textFilter: string, spans: ReadonlyArray<Spa
       isTextInFilters(includeFilters, span.name) ||
       isTextInFilters(includeFilters, span.resource.serviceName) ||
       isTextInKeyValues(span.attributes.entries()) ||
-      (span.status.code === StatusCode.ERROR && isTextInKeyValues(ERROR_STATUS_AS_ATTRIBUTE)) ||
+      isTextInKeyValues(otlpFieldsAsLegacyTags(span)) ||
       (Array.isArray(span.events) &&
         span.events.some(event => isTextInKeyValues(event.attributes.entries()))) ||
       isTextInKeyValues(span.resource.attributes.entries()) ||
