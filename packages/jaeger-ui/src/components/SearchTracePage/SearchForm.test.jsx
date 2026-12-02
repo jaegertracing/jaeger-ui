@@ -1030,6 +1030,8 @@ describe('validation', () => {
     expect(validateDurationFields('1.2 s')).toBeUndefined();
     expect(validateDurationFields('.5s')).toBeUndefined();
     expect(validateDurationFields('1h')).toBeUndefined();
+    expect(validateDurationFields('1h30m')).toBeUndefined();
+    expect(validateDurationFields('2m500ms')).toBeUndefined();
   });
 });
 
