@@ -22,6 +22,7 @@ import {
   IStatus,
   SpanKind,
   StatusCode,
+  UNKNOWN_SCOPE_NAME,
 } from '../../types/otel';
 import { Microseconds } from '../../types/units';
 import { classifySpan } from '../../utils/genai/detect';
@@ -197,7 +198,7 @@ function convertSpans(data: TracesDataWire): ConvertedSpanData {
 
     for (const scopeSpans of resourceSpans.scopeSpans ?? []) {
       const scope: IScope = {
-        name: scopeSpans.scope?.name || 'unknown',
+        name: scopeSpans.scope?.name || UNKNOWN_SCOPE_NAME,
         version: scopeSpans.scope?.version,
         attributes: scopeSpans.scope?.attributes ? toAttributes(scopeSpans.scope.attributes) : undefined,
       };

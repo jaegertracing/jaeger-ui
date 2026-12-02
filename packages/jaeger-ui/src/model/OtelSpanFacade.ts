@@ -15,6 +15,7 @@ import {
   GenAISpanKind,
   IResource,
   IScope,
+  UNKNOWN_SCOPE_NAME,
 } from '../types/otel';
 import { classifySpan } from '../utils/genai/detect';
 import { makeAttributes } from './attributes';
@@ -118,7 +119,7 @@ export default class OtelSpanFacade implements IOtelSpan {
   // when its otel.scope.* tag is absent or empty.
   private static toOtelScope(fieldTags: ReadonlyMap<string, unknown>): IScope {
     const tagValue = (key: string) => fieldTags.get(key) as string | undefined;
-    const name = tagValue('otel.scope.name') || tagValue('otel.library.name') || 'unknown';
+    const name = tagValue('otel.scope.name') || tagValue('otel.library.name') || UNKNOWN_SCOPE_NAME;
     const version = tagValue('otel.scope.version') || tagValue('otel.library.version');
     return { name, version };
   }

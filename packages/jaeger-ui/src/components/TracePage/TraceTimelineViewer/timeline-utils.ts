@@ -84,7 +84,7 @@ export function getSelectedSpanID(detailStates: Map<string, DetailState | TNil>)
   return detailStates.size > 0 ? (detailStates.keys().next().value as string) : null;
 }
 
-type SubSection = 'tags' | 'process' | 'spanFields' | 'logs' | 'warnings' | 'references';
+type SubSection = 'tags' | 'process' | 'spanFields' | 'scope' | 'logs' | 'warnings' | 'references';
 
 // Centralizes toggle behavior for span detail subsections.
 export function applyDetailSubsectionToggle(
@@ -101,6 +101,8 @@ export function applyDetailSubsectionToggle(
     detailState = old.toggleProcess();
   } else if (subSection === 'spanFields') {
     detailState = old.toggleSpanFields();
+  } else if (subSection === 'scope') {
+    detailState = old.toggleScope();
   } else if (subSection === 'warnings') {
     detailState = old.toggleWarnings();
   } else if (subSection === 'references') {
