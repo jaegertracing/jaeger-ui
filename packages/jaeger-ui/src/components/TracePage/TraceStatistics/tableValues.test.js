@@ -1,11 +1,8 @@
 // Copyright (c) 2020 The Jaeger Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-import transformTraceData from '../../../model/transform-trace-data';
 import { specToTrace } from '../../../model/test/materializer-otlp';
 import { getColumnValues, getColumnValuesSecondDropdown } from './tableValues';
-
-import traceWithSingleChildLongerThanParentAndStartsAfterParent from './tableValuesTestTrace/traceWithSingleChildLongerThanParentAndStartsAfterParent.json';
 
 const databaseQueryAttributes = sql => [
   { key: 'database', value: 'jdbc:hsqldb:mem:testdb' },
@@ -215,9 +212,19 @@ const transformedTraceWithOverlappingChildren = rootWithChildrenTrace(
     { spanID: '2dc4b796e2127e32', name: 'shorter than parent', startTime: 1679437737490194, duration: 8 },
   ]
 );
-const transformedtraceWithSingleChildLongerThanParentAndStartsAfterParent = transformTraceData(
-  traceWithSingleChildLongerThanParentAndStartsAfterParent
-).asOtelTrace();
+const transformedtraceWithSingleChildLongerThanParentAndStartsAfterParent = rootWithChildrenTrace(
+  { kind: 'producer', startTime: 100, duration: 40 },
+  [
+    {
+      spanID: '2dc4b796e2127e32',
+      name: 'async task 1',
+      kind: 'client',
+      startTime: 200,
+      duration: 300,
+      attributes: [{ key: 'http.method', value: 'POST' }],
+    },
+  ]
+);
 const transformedTraceWithThreeShortChildren = rootWithChildrenTrace(
   { startTime: 1679437737490189, duration: 36 },
   [
