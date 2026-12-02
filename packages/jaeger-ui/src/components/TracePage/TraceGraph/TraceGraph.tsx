@@ -5,6 +5,7 @@ import * as React from 'react';
 import { Card, Button, Tooltip } from 'antd';
 import { IoClose, IoHelpCircleOutline } from 'react-icons/io5';
 import cx from 'classnames';
+import type { TLayoutEdge } from '@jaegertracing/plexus/lib/types';
 import { Digraph, LayoutManager, cacheAs } from '@jaegertracing/plexus';
 
 import {
@@ -39,8 +40,8 @@ type Props = {
 
 const { classNameIsSmall, scaleOpacity, scaleStrokeOpacity } = Digraph.propsFactories;
 
-export function setOnEdgePath(e: any) {
-  return e.isNonBlocking ? { strokeDasharray: 4 } : {};
+export function setOnEdgePath({ edge }: TLayoutEdge<{ isNonBlocking: boolean }>) {
+  return edge.isNonBlocking ? { strokeDasharray: 4 } : {};
 }
 
 const getHelpContent = (useOtelTerms: boolean) => (
@@ -153,7 +154,7 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
 
   return (
     <div className={wrapperClassName} style={{ paddingTop: headerHeight + 47 }}>
-      <Digraph<TDagPlexusVertex<TSumSpan & TDenseSpanMembers>>
+      <Digraph<TDagPlexusVertex<TSumSpan & TDenseSpanMembers>, { isNonBlocking: boolean }>
         minimap
         zoom
         className="TraceGraph--dag"
