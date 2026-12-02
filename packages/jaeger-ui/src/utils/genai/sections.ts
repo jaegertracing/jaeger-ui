@@ -4,7 +4,7 @@
 import type { IAttributes, AttributeValue } from '../../types/otel';
 import { makeAttributes } from '../../model/attributes';
 import { detectMediaType, MediaType } from '../media';
-import { GEN_AI_TOOL_DEFINITIONS } from '../../constants/span-attributes';
+import { GEN_AI_NAMESPACE, GEN_AI_TOOL_DEFINITIONS } from '../../constants/span-attributes';
 
 type GenAiRole = 'system' | 'user' | 'assistant' | 'tool' | undefined;
 
@@ -858,6 +858,24 @@ const REGISTRY: SectionBuilder[] = [
   },
 ];
 
+// A "GenAI section key" is a gen_ai.* key that a builder of REGISTRY reads into a section of
+// its own. Only such a key makes a span a GenAI span (see classifySpan). The set is recorded
+// from the builders, so it cannot name a key that no builder reads or miss a key that a
+// builder gains.
+//
+// Each builder is run on a span that has no attributes. A key that a builder reads only after
+// it found another one, such as gen_ai.data_source.id, is therefore not in the set. The
+// unprefixed input and output are left out because a span of any kind may carry them.
+export const GEN_AI_SECTION_KEYS: ReadonlySet<string> = (() => {
+  const keys = new Set<string>();
+  const recordKey: GetAttr = key => {
+    if (key.startsWith(GEN_AI_NAMESPACE)) keys.add(key);
+    return undefined;
+  };
+  REGISTRY.forEach(build => build(recordKey));
+  return keys;
+})();
+
 /**
  * Extracts GenAI span data as a single-pass registry of section builders:
  * each builder above reads whichever keys it needs through get() (which
@@ -902,7 +920,7 @@ export function extractGenAiSections(attributes: IAttributes): GenAiSection[] {
   const sections = REGISTRY.map(build => build(get)).filter((s): s is GenAiSection => s !== undefined);
 
   const other = entries
-    .filter((a, i) => !claimed.has(i) && a.key.startsWith('gen_ai.'))
+    .filter((a, i) => !claimed.has(i) && a.key.startsWith(GEN_AI_NAMESPACE))
     .map(({ key, value }) => ({ key, value }));
   if (other.length) sections.push({ type: 'other', data: { attributes: makeAttributes(other) } });
 

@@ -102,7 +102,7 @@ export interface IOtelSpan {
   // Naming & Classification
   name: string;
   kind: SpanKind;
-  // undefined when the span carries no gen_ai.* attributes.
+  // undefined when classifySpan() does not count the span as a GenAI span.
   genAIKind?: GenAISpanKind;
 
   // Timing
@@ -153,7 +153,7 @@ export interface IOtelTrace {
   // Number of orphan spans (spans with parent references to spans not in the trace)
   orphanSpanCount: number;
 
-  // True if any span in the trace carries a gen_ai.* attribute
+  // True if any span in the trace has a genAIKind
   isGenAITrace: boolean;
 
   // Helper methods

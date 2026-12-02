@@ -2,12 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { IAttributes, GenAISpanKind } from '../../types/otel';
-import {
-  GEN_AI_NAMESPACE,
-  GEN_AI_OPERATION_NAME,
-  GEN_AI_TOOL_CALL_ID,
-  GEN_AI_TOOL_NAME,
-} from '../../constants/span-attributes';
+import { GEN_AI_OPERATION_NAME, GEN_AI_TOOL_NAME } from '../../constants/span-attributes';
+import { GEN_AI_SECTION_KEYS } from './sections';
 
 type SpanAttrs = { attributes: IAttributes };
 
@@ -34,9 +30,10 @@ function classifyBySecondarySignals(attributes: IAttributes): GenAISpanKind | un
   return undefined;
 }
 
-// Looks for gen_ai.operation.name while also tracking whether any gen_ai.*
-// attribute was seen, so a span with GenAI attributes but an unrecognized
-// (or missing) operation name still maps to UNKNOWN_GENAI instead of undefined.
+// A span is a GenAI span only when it has a GenAI section key, because an SDK can stamp a
+// marker under gen_ai.*, such as its version, on every span that it emits, plain HTTP spans
+// included. A span with a GenAI section key but an unrecognized (or missing) operation name
+// maps to UNKNOWN_GENAI instead of undefined.
 export function classifySpan(span: SpanAttrs): GenAISpanKind | undefined {
   const { attributes } = span;
   const operation = attributes.getValue(GEN_AI_OPERATION_NAME);
@@ -47,13 +44,7 @@ export function classifySpan(span: SpanAttrs): GenAISpanKind | undefined {
   const secondary = classifyBySecondarySignals(attributes);
   if (secondary) return secondary;
 
-  // gen_ai.tool.call.id is excluded: it is a reference to a tool call made
-  // elsewhere, so a span carrying only that key describes someone else's work
-  // and is not itself a GenAI span.
-  const hasGenAI = attributes
-    .keys()
-    .some(key => key.startsWith(GEN_AI_NAMESPACE) && key !== GEN_AI_TOOL_CALL_ID);
-  return hasGenAI ? 'UNKNOWN_GENAI' : undefined;
+  return attributes.keys().some(key => GEN_AI_SECTION_KEYS.has(key)) ? 'UNKNOWN_GENAI' : undefined;
 }
 
 export function isGenAISpan(span: SpanAttrs): boolean {
