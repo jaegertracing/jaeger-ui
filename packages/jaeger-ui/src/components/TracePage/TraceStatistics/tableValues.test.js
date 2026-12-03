@@ -744,6 +744,130 @@ describe('tableValues', () => {
   });
 });
 
+describe('grouping by span kind', () => {
+  const traceWithKinds = specToTrace({
+    traceID: 'abcdef0123456789abcdef0123456789',
+    serviceName: 'frontend',
+    spans: [
+      { spanID: 'root', name: 'GET /orders', kind: 'server', startTime: 0, duration: 100 },
+      {
+        spanID: 'query',
+        parentSpanID: 'root',
+        name: 'SELECT',
+        kind: 'client',
+        attributes: [{ key: 'db.system', value: 'postgresql' }],
+        startTime: 10,
+        duration: 20,
+      },
+      {
+        spanID: 'call',
+        parentSpanID: 'root',
+        name: 'GET /stock',
+        kind: 'client',
+        startTime: 40,
+        duration: 30,
+      },
+      {
+        spanID: 'handler',
+        parentSpanID: 'call',
+        serviceName: 'inventory',
+        name: 'GET /stock',
+        kind: 'server',
+        startTime: 45,
+        duration: 20,
+      },
+    ],
+  });
+  const countsByName = rows => rows.map(row => [row.name, row.count, row.isDetail]);
+
+  it('has one row for each kind and no "Without" row', () => {
+    expect(countsByName(getColumnValues('Span Kind', traceWithKinds, true))).toEqual([
+      ['server', 2, false],
+      ['client', 2, false],
+    ]);
+  });
+
+  it('splits each kind by service', () => {
+    const byKind = getColumnValues('Span Kind', traceWithKinds, true);
+    const rows = getColumnValuesSecondDropdown(byKind, 'Span Kind', 'Service Name', traceWithKinds, true);
+    expect(countsByName(rows)).toEqual([
+      ['server', 2, false],
+      ['frontend', 1, true],
+      ['inventory', 1, true],
+      ['client', 2, false],
+      ['frontend', 2, true],
+    ]);
+  });
+
+  it('splits each kind by an attribute, with a row for the spans of the kind without the attribute', () => {
+    const byKind = getColumnValues('Span Kind', traceWithKinds, true);
+    const rows = getColumnValuesSecondDropdown(byKind, 'Span Kind', 'db.system', traceWithKinds, true);
+    expect(countsByName(rows)).toEqual([
+      ['server', 2, false],
+      ['Without Attribute: db.system', 2, true],
+      ['client', 2, false],
+      ['Without Attribute: db.system', 1, true],
+      ['postgresql', 1, true],
+    ]);
+  });
+
+  it('splits each service by kind', () => {
+    const byService = getColumnValues('Service Name', traceWithKinds, true);
+    const rows = getColumnValuesSecondDropdown(byService, 'Service Name', 'Span Kind', traceWithKinds, true);
+    expect(countsByName(rows)).toEqual([
+      ['frontend', 3, false],
+      ['server', 1, true],
+      ['client', 2, true],
+      ['inventory', 1, false],
+      ['server', 1, true],
+    ]);
+  });
+
+  it('keeps the spans of a service named like a kind out of the row of that kind', () => {
+    const traceWithServiceNamedClient = specToTrace({
+      traceID: 'abcdef0123456789abcdef0123456789',
+      serviceName: 'client',
+      spans: [
+        { spanID: 'root', name: 'GET /orders', kind: 'server', startTime: 0, duration: 100 },
+        {
+          spanID: 'query',
+          parentSpanID: 'root',
+          name: 'SELECT',
+          kind: 'client',
+          attributes: [{ key: 'db.system', value: 'postgresql' }],
+          startTime: 10,
+          duration: 20,
+        },
+      ],
+    });
+    const byKind = getColumnValues('Span Kind', traceWithServiceNamedClient, true);
+    const rows = getColumnValuesSecondDropdown(
+      byKind,
+      'Span Kind',
+      'db.system',
+      traceWithServiceNamedClient,
+      true
+    );
+    expect(countsByName(rows)).toEqual([
+      ['server', 1, false],
+      ['Without Attribute: db.system', 1, true],
+      ['client', 1, false],
+      ['postgresql', 1, true],
+    ]);
+  });
+
+  it('groups the spans of unspecified kind under "unspecified"', () => {
+    const traceWithoutKinds = specToTrace({
+      traceID: 'abcdef0123456789abcdef0123456789',
+      serviceName: 'frontend',
+      spans: [{ spanID: 'root', name: 'GET /orders', startTime: 0, duration: 100 }],
+    });
+    expect(countsByName(getColumnValues('Span Kind', traceWithoutKinds, true))).toEqual([
+      ['unspecified', 1, false],
+    ]);
+  });
+});
+
 describe('check self time', () => {
   it('spans among each other', () => {
     let resultArray = getColumnValues('Service Name', transformedTraceSpanAmongEachOthe, false);
