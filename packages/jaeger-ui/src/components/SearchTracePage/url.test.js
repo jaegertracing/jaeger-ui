@@ -317,6 +317,15 @@ describe('SearchTracePage/url', () => {
       expect(endUs - startUs).toBeCloseTo(15 * 60 * 1_000_000, -6);
     });
 
+    it('does not apply the default lookback when service is absent', () => {
+      const result = searchQueryFromUrl('?start=0&end=0');
+
+      expect(result).not.toBeNull();
+      expect(result?.lookback).toBe('');
+      expect(result?.start).toBe('0');
+      expect(result?.end).toBe('0');
+    });
+
     it('derives start/end from lookback when old-style URL omits timestamps', () => {
       const before = Date.now();
       const result = searchQueryFromUrl(
