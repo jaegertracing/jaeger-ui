@@ -9,6 +9,7 @@ import {
   deepParseJson,
   parseToolDefinitions,
   GenAiSection,
+  GEN_AI_SECTION_KEYS,
 } from './sections';
 import type { IAttribute, IAttributes, AttributeValue } from '../../types/otel';
 import { makeAttributes } from '../../model/attributes';
@@ -1276,6 +1277,29 @@ describe('extractGenAiSections', () => {
   it('returns an empty section list for a span with no gen_ai attributes', () => {
     const sections = extractGenAiSections(attrs({ 'http.method': 'GET' }));
     expect(sections).toEqual([]);
+  });
+});
+
+describe('GEN_AI_SECTION_KEYS', () => {
+  // The value is a number because the builders of the numeric keys reject a string.
+  it.each([...GEN_AI_SECTION_KEYS])('%s alone yields a section other than "other"', key => {
+    const sections = extractGenAiSections(attrs({ [key]: 7 }));
+    expect(sections.map(s => s.type)).not.toContain('other');
+    expect(sections).toHaveLength(1);
+  });
+
+  it('holds a key that a builder reads for a section of its own', () => {
+    expect(GEN_AI_SECTION_KEYS.has('gen_ai.tool.call.id')).toBe(true);
+    expect(GEN_AI_SECTION_KEYS.has('gen_ai.usage.cache_creation.input_tokens')).toBe(true);
+  });
+
+  it('leaves out a key that a builder reads only beside another key', () => {
+    expect(GEN_AI_SECTION_KEYS.has('gen_ai.data_source.id')).toBe(false);
+  });
+
+  it('leaves out the unprefixed keys that a builder reads', () => {
+    expect(GEN_AI_SECTION_KEYS.has('input')).toBe(false);
+    expect(GEN_AI_SECTION_KEYS.has('output')).toBe(false);
   });
 });
 
