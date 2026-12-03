@@ -12,7 +12,14 @@ import OperationTableDetails from './operationDetailsTable';
 import ServiceGraph from './serviceGraph';
 import LoadingIndicator from '../../common/LoadingIndicator';
 
-import { Points, ServiceMetricsObject, ServiceOpsMetrics, spanKinds } from '../../../types/metrics';
+import {
+  MetricDimension,
+  MetricFilters,
+  Points,
+  ServiceMetricsObject,
+  ServiceOpsMetrics,
+  spanKinds,
+} from '../../../types/metrics';
 import prefixUrl from '../../../utils/prefix-url';
 import { convertTimeUnitToShortTerm, getSuitableTimeUnit } from '../../../utils/date';
 import { ONE_HOUR_MS, timeFrameOptions, getLoopbackInterval, yAxisTickFormat } from './timeFrameUtils';
@@ -21,6 +28,7 @@ import './index.css';
 import getConfig from '../../../utils/config/get-config';
 import {
   trackSearchOperation,
+  trackSelectDimension,
   trackSelectService,
   trackSelectSpanKind,
   trackSelectTimeframe,
@@ -30,6 +38,7 @@ import withRouteProps from '../../../utils/withRouteProps';
 
 import SearchableSelect from '../../common/SearchableSelect';
 import { useServices } from '../../../hooks/useTraceDiscovery';
+import { useMetricDimensions } from '../../../hooks/useMetricDimensions';
 import { type MetricsQueryParams, useServiceMetricsQuery, useOperationMetricsQuery } from './useMetricsQuery';
 import { getUrl, getUrlState } from '../url';
 
@@ -63,12 +72,30 @@ const resolveService = (candidate: string | undefined, services: string[]): stri
   return services[0];
 };
 
+const NO_DIMENSIONS: MetricDimension[] = [];
+
+const getStoredDimensionFilters = (): MetricFilters => {
+  const stored = store.getJSON('lastAtmSearchFilters');
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return {};
+  return Object.fromEntries(Object.entries(stored).filter(([, value]) => typeof value === 'string'));
+};
+
+// The backend rejects a request that names an unknown dimension or a value outside its list,
+// so only selections that match what it currently advertises can be sent.
+const getApplicableFilters = (selected: MetricFilters, dimensions: MetricDimension[]): MetricFilters =>
+  Object.fromEntries(
+    dimensions
+      .filter(({ name, values }) => Object.hasOwn(selected, name) && values?.includes(selected[name]))
+      .map(({ name }) => [name, selected[name]])
+  );
+
 const getFiltersFromSearch = (search: string) => {
   const urlState = getUrlState(search);
   return {
     selectedService: urlState.service ?? store.getString('lastAtmSearchService'),
     selectedSpanKind: urlState.spanKind ?? getDefaultSpanKind(),
     selectedTimeFrame: urlState.timeframe ?? store.getNumber('lastAtmSearchTimeframe', ONE_HOUR_MS),
+    selectedDimensionFilters: urlState.filters ?? getStoredDimensionFilters(),
     urlOwned: {
       service: urlState.service != null,
       spanKind: urlState.spanKind != null,
@@ -119,6 +146,18 @@ export function MonitorATMServicesViewImpl({ search = '', navigate }: TOwnProps)
   const [selectedService, setSelectedService] = useState<string | undefined>(initialFilters.selectedService);
   const [selectedSpanKind, setSelectedSpanKind] = useState<spanKinds>(initialFilters.selectedSpanKind);
   const [selectedTimeFrame, setSelectedTimeFrame] = useState<number>(initialFilters.selectedTimeFrame);
+  const [selectedDimensionFilters, setSelectedDimensionFilters] = useState<MetricFilters>(
+    initialFilters.selectedDimensionFilters
+  );
+
+  const { data: dimensions = NO_DIMENSIONS, isPending: dimensionsPending } = useMetricDimensions();
+  const applicableFilters = useMemo(
+    () => getApplicableFilters(selectedDimensionFilters, dimensions),
+    [selectedDimensionFilters, dimensions]
+  );
+  const hasApplicableFilters = !_isEmpty(applicableFilters);
+  // Holds back the first metrics request, so unfiltered data is not shown before the filter applies.
+  const awaitingDimensions = dimensionsPending && !_isEmpty(selectedDimensionFilters);
 
   const urlOwned = useRef(initialFilters.urlOwned);
   const isInternalUrlSync = useRef(false);
@@ -138,6 +177,7 @@ export function MonitorATMServicesViewImpl({ search = '', navigate }: TOwnProps)
     setSelectedService(filters.selectedService);
     setSelectedSpanKind(filters.selectedSpanKind);
     setSelectedTimeFrame(filters.selectedTimeFrame);
+    setSelectedDimensionFilters(filters.selectedDimensionFilters);
   }, [search]);
 
   const currentService = resolveService(selectedService, services);
@@ -151,15 +191,25 @@ export function MonitorATMServicesViewImpl({ search = '', navigate }: TOwnProps)
   }, [currentService, timestampedService]);
 
   const metricQueryParams: MetricsQueryParams | undefined = useMemo(() => {
-    if (!currentService || currentService !== timestampedService) return undefined;
+    if (!currentService || currentService !== timestampedService || awaitingDimensions) return undefined;
+    const filter = Object.entries(applicableFilters).map(([name, value]) => `${name}:${value}`);
     return {
       endTs: endTime,
       lookback: selectedTimeFrame,
       step: 60 * 1000,
       ratePer: 10 * 60 * 1000,
       spanKind: selectedSpanKind,
+      ...(filter.length > 0 && { filter }),
     };
-  }, [currentService, endTime, selectedTimeFrame, selectedSpanKind, timestampedService]);
+  }, [
+    applicableFilters,
+    awaitingDimensions,
+    currentService,
+    endTime,
+    selectedTimeFrame,
+    selectedSpanKind,
+    timestampedService,
+  ]);
 
   const {
     data: serviceMetricsData,
@@ -210,12 +260,52 @@ export function MonitorATMServicesViewImpl({ search = '', navigate }: TOwnProps)
   }, [advanceEndTime]);
 
   const syncFiltersToUrl = useCallback(
-    (filters: { service: string; spanKind: spanKinds; timeframe: number }) => {
+    (filters: { service: string; spanKind: spanKinds; timeframe: number; filters?: MetricFilters }) => {
       if (!navigate) return;
       isInternalUrlSync.current = true;
-      navigate(getUrl(filters, search), { replace: true });
+      // With nothing selected, leave the URL's filter parameters alone: dropping an unparsable one
+      // would make the page fall back to the saved selection.
+      const dimensionFilters =
+        filters.filters ?? (_isEmpty(selectedDimensionFilters) ? undefined : selectedDimensionFilters);
+      navigate(getUrl({ ...filters, filters: dimensionFilters }, search), { replace: true });
     },
-    [navigate, search]
+    [navigate, search, selectedDimensionFilters]
+  );
+
+  const handleDimensionChange = useCallback(
+    (name: string, value: string) => {
+      // Starting from the applicable filters drops stale entries once the user takes over.
+      const next = { ...applicableFilters };
+      if (value) {
+        next[name] = value;
+      } else {
+        delete next[name];
+      }
+      setSelectedDimensionFilters(next);
+      // Saved here rather than in an effect, so that filters from a link are not saved until the
+      // user changes them, and the URL sync below cannot restore a selection that was just cleared.
+      store.set('lastAtmSearchFilters', next);
+      advanceEndTime();
+      trackSelectDimension(name, value);
+      const service = resolveService(selectedService, services);
+      if (service) {
+        syncFiltersToUrl({
+          service,
+          spanKind: selectedSpanKind,
+          timeframe: selectedTimeFrame,
+          filters: next,
+        });
+      }
+    },
+    [
+      advanceEndTime,
+      applicableFilters,
+      selectedService,
+      selectedSpanKind,
+      selectedTimeFrame,
+      services,
+      syncFiltersToUrl,
+    ]
   );
 
   const handleServiceChange = useCallback(
@@ -312,10 +402,13 @@ export function MonitorATMServicesViewImpl({ search = '', navigate }: TOwnProps)
   const serviceLatencies = serviceMetrics ? serviceMetrics.service_latencies : null;
   const displayTimeUnit = calcDisplayTimeUnit(serviceLatencies);
   const serviceErrorRate = serviceMetrics ? serviceMetrics.service_error_rate : null;
-  const controlsInitialLoading = serviceMetricsInitialLoading || operationMetricsInitialLoading;
+  const controlsInitialLoading =
+    awaitingDimensions || serviceMetricsInitialLoading || operationMetricsInitialLoading;
   const refreshLoading = refreshRequested && (serviceMetricsFetching || operationMetricsFetching);
+  const serviceMetricsLoading = awaitingDimensions || serviceMetricsFetching;
+  const operationMetricsLoading = awaitingDimensions || operationMetricsFetching;
   const showNoMetricsAlert =
-    !serviceMetricsFetching && !serviceMetricsInitialLoading && _isEmpty(serviceMetrics?.service_latencies);
+    !serviceMetricsLoading && !serviceMetricsInitialLoading && _isEmpty(serviceMetrics?.service_latencies);
 
   if (servicesLoading) {
     return <LoadingIndicator vcentered centered label="Loading services" />;
@@ -326,20 +419,24 @@ export function MonitorATMServicesViewImpl({ search = '', navigate }: TOwnProps)
       {showNoMetricsAlert && (
         <Alert
           message={
-            <>
-              No data yet! Please see these
-              <Link to={{ pathname: docsLink }} target="_blank">
-                &nbsp;instructions&nbsp;
-              </Link>
-              on how to set up your span metrics.
-            </>
+            hasApplicableFilters ? (
+              'No metrics match the selected filters.'
+            ) : (
+              <>
+                No data yet! Please see these
+                <Link to={{ pathname: docsLink }} target="_blank">
+                  &nbsp;instructions&nbsp;
+                </Link>
+                on how to set up your span metrics.
+              </>
+            )
           }
           type="warning"
           showIcon
         />
       )}
       <div className="service-view-container">
-        <Row className="service-span-kind-row" gutter={16} align="bottom">
+        <Row className="service-span-kind-row" gutter={[16, 8]} align="bottom">
           <Col className="service-filter-col">
             <h2 className="service-selector-header">Service</h2>
             <SearchableSelect
@@ -374,6 +471,30 @@ export function MonitorATMServicesViewImpl({ search = '', navigate }: TOwnProps)
               ))}
             </SearchableSelect>
           </Col>
+          {dimensions.map(({ name, displayName, values }) => {
+            if (!values?.length) return null;
+            const label = displayName || name;
+            return (
+              <Col key={name} className="dimension-filter-col">
+                <h2 className="dimension-selector-header">{label}</h2>
+                <SearchableSelect
+                  aria-label={label}
+                  value={Object.hasOwn(applicableFilters, name) ? applicableFilters[name] : ''}
+                  onChange={(value: string) => handleDimensionChange(name, value)}
+                  className="dimension-selector"
+                  disabled={controlsInitialLoading}
+                  loading={controlsInitialLoading}
+                >
+                  <Option value="">All</Option>
+                  {values.map(value => (
+                    <Option key={value} value={value}>
+                      {value}
+                    </Option>
+                  ))}
+                </SearchableSelect>
+              </Col>
+            );
+          })}
           <Col span={4} className="refresh-col">
             <Button
               className="refresh-btn"
@@ -431,7 +552,7 @@ export function MonitorATMServicesViewImpl({ search = '', navigate }: TOwnProps)
                 serviceError.service_latencies_75 &&
                 serviceError.service_latencies_95
               }
-              loading={serviceMetricsFetching}
+              loading={serviceMetricsLoading}
               name={`Latency (${convertTimeUnitToShortTerm(displayTimeUnit)})`}
               width={graphWidth}
               metricsData={serviceLatencies}
@@ -446,7 +567,7 @@ export function MonitorATMServicesViewImpl({ search = '', navigate }: TOwnProps)
             <ServiceGraph
               key="errRate"
               error={serviceError.service_error_rate}
-              loading={serviceMetricsFetching}
+              loading={serviceMetricsLoading}
               name="Error rate (%)"
               width={graphWidth}
               metricsData={convertServiceErrorRateToPercentages(serviceErrorRate)}
@@ -459,7 +580,7 @@ export function MonitorATMServicesViewImpl({ search = '', navigate }: TOwnProps)
           <Col span={8}>
             <ServiceGraph
               key="requests"
-              loading={serviceMetricsFetching}
+              loading={serviceMetricsLoading}
               error={serviceError.service_call_rate}
               name="Request rate (req/s)"
               width={graphWidth}
@@ -497,7 +618,7 @@ export function MonitorATMServicesViewImpl({ search = '', navigate }: TOwnProps)
         </Row>
         <Row>
           <OperationTableDetails
-            loading={operationMetricsFetching}
+            loading={operationMetricsLoading}
             error={opsError}
             data={serviceOpsMetrics === undefined ? fetchedServiceOpsMetrics : serviceOpsMetrics}
             endTime={endTime}
