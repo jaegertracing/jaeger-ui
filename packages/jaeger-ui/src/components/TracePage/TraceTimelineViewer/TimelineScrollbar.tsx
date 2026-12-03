@@ -42,6 +42,12 @@ export default function TimelineScrollbar(props: TimelineScrollbarProps) {
   }, [isVisible]);
 
   React.useEffect(() => {
+    if (!isVisible) {
+      dragCleanupRef.current?.();
+    }
+  }, [isVisible]);
+
+  React.useEffect(() => {
     return () => {
       dragCleanupRef.current?.();
     };
@@ -77,10 +83,12 @@ export default function TimelineScrollbar(props: TimelineScrollbarProps) {
 
     const originX = event.clientX;
     const originStart = viewStart;
+    const activePointerId = event.pointerId;
     let latestStart = originStart;
     let rafId: number | null = null;
 
     const handlePointerMove = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== activePointerId) return;
       const deltaX = moveEvent.clientX - originX;
       latestStart = clamp(originStart + (deltaX / travelDistance) * maxStart, 0, maxStart);
       if (rafId !== null) return;
@@ -90,12 +98,18 @@ export default function TimelineScrollbar(props: TimelineScrollbarProps) {
       });
     };
 
-    const handlePointerUp = () => {
+    const handlePointerUp = (upEvent: PointerEvent) => {
+      if (upEvent.pointerId !== activePointerId) return;
       if (rafId !== null) {
         window.cancelAnimationFrame(rafId);
         rafId = null;
       }
       updateViewRangeTime(latestStart, latestStart + span, 'timeline-scrollbar');
+      cleanup();
+    };
+
+    const handlePointerCancel = (cancelEvent: PointerEvent) => {
+      if (cancelEvent.pointerId !== activePointerId) return;
       cleanup();
     };
 
@@ -106,7 +120,7 @@ export default function TimelineScrollbar(props: TimelineScrollbarProps) {
       }
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
-      window.removeEventListener('pointercancel', cleanup);
+      window.removeEventListener('pointercancel', handlePointerCancel);
       dragCleanupRef.current = null;
     };
 
@@ -114,7 +128,7 @@ export default function TimelineScrollbar(props: TimelineScrollbarProps) {
     dragCleanupRef.current = cleanup;
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp);
-    window.addEventListener('pointercancel', cleanup);
+    window.addEventListener('pointercancel', handlePointerCancel);
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -127,13 +141,14 @@ export default function TimelineScrollbar(props: TimelineScrollbarProps) {
     updateViewRangeTime(nextStart, nextStart + span, 'timeline-scrollbar');
   };
 
-  const valueNow = maxStart > 0 ? Math.round((viewStart / maxStart) * 100) : 0;
+  const clampedStart = clamp(viewStart, 0, maxStart);
+  const valueNow = maxStart > 0 ? Math.round((clampedStart / maxStart) * 100) : 0;
   const thumbWidthPx = trackWidth > 0 ? Math.max(span * trackWidth, MIN_THUMB_WIDTH_PX) : 0;
   const travelDistancePx = trackWidth > 0 ? Math.max(0, trackWidth - thumbWidthPx) : 0;
   const thumbLeft =
     trackWidth > 0 && maxStart > 0
-      ? `${(viewStart / maxStart) * travelDistancePx}px`
-      : `min(${viewStart * 100}%, calc(100% - ${MIN_THUMB_WIDTH_PX}px))`;
+      ? `${(clampedStart / maxStart) * travelDistancePx}px`
+      : `min(${clampedStart * 100}%, calc(100% - ${MIN_THUMB_WIDTH_PX}px))`;
 
   return (
     <div

@@ -97,6 +97,7 @@ describe('<TimelineScrollbar>', () => {
     );
     vi.clearAllMocks();
     fireEvent.pointerMove(window, { clientX: 700 });
+    await new Promise(resolve => window.requestAnimationFrame(resolve));
     expect(defaultProps.updateViewRangeTime).not.toHaveBeenCalled();
   });
 
