@@ -5,7 +5,6 @@
 import * as React from 'react';
 import cx from 'classnames';
 import _sortBy from 'lodash/sortBy';
-import { IoChevronDown, IoChevronForward } from 'react-icons/io5';
 
 import AccordionAttributes from './AccordionAttributes';
 import { formatDuration } from '../../../../utils/date';
@@ -14,7 +13,7 @@ import { Hyperlink } from '../../../../types/hyperlink';
 import { IEvent, IAttributes } from '../../../../types/otel';
 
 import './AccordionEvents.css';
-import accordionToggle from './accordionToggle';
+import AccordionHeader from './AccordionHeader';
 
 type AccordionEventsProps = {
   interactive?: boolean;
@@ -47,9 +46,6 @@ export default function AccordionEvents({
   spanID,
   useOtelTerms,
 }: AccordionEventsProps) {
-  let arrow: React.ReactNode | null = null;
-  let HeaderComponent: 'span' | 'a' = 'span';
-  let headerProps: object | null = null;
   const [showOutOfRangeEvents, setShowOutOfRangeEvents] = React.useState(false);
   const [showAllEvents, setShowAllEvents] = React.useState(false);
   const contentRef = React.useRef<HTMLDivElement | null>(null);
@@ -119,25 +115,17 @@ export default function AccordionEvents({
     );
   }
 
-  if (interactive) {
-    arrow = isOpen ? (
-      <IoChevronDown className="u-align-icon" />
-    ) : (
-      <IoChevronForward className="u-align-icon" />
-    );
-    HeaderComponent = 'a';
-    headerProps = {
-      'aria-checked': isOpen,
-      onClick: accordionToggle(onToggle),
-      role: 'switch',
-    };
-  }
-
   return (
     <div className="AccordionEvents">
-      <HeaderComponent className={cx('AccordionEvents--header', { 'is-open': isOpen })} {...headerProps}>
-        {arrow} <strong>{title}</strong> {toggleLink}
-      </HeaderComponent>
+      <AccordionHeader
+        className={cx('AccordionEvents--header', { 'is-open': isOpen })}
+        interactive={interactive}
+        isOpen={isOpen}
+        onToggle={onToggle}
+      >
+        {' '}
+        <strong>{title}</strong> {toggleLink}
+      </AccordionHeader>
       {isOpen && (
         <div className="AccordionEvents--content" ref={contentRef}>
           {(() => {

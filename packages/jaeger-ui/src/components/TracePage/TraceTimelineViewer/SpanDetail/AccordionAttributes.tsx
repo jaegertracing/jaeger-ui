@@ -3,7 +3,6 @@
 
 import * as React from 'react';
 import cx from 'classnames';
-import { IoChevronDown, IoChevronForward } from 'react-icons/io5';
 
 import * as markers from './AccordionAttributes.markers';
 import AttributesTable, { ValueRenderersByKey } from './AttributesTable';
@@ -12,7 +11,7 @@ import { Hyperlink } from '../../../../types/hyperlink';
 import { AttributeValue, IAttributes } from '../../../../types/otel';
 
 import './AccordionAttributes.css';
-import accordionToggle from './accordionToggle';
+import AccordionHeader from './AccordionHeader';
 
 // The summary is displayed on the initial, collapsed render. It must stay
 // bounded independently of CSS ellipsis, which only hides a value after React
@@ -88,34 +87,24 @@ export default function AccordionAttributes({
   onToggle?: null | (() => void);
 }) {
   const isEmpty = data.size === 0;
-  const iconCls = cx('u-align-icon', { 'AccordionAttributes--emptyIcon': isEmpty });
-  let arrow: React.ReactNode | null = null;
-  let headerProps: object | null = null;
-  if (interactive) {
-    arrow = isOpen ? <IoChevronDown className={iconCls} /> : <IoChevronForward className={iconCls} />;
-    headerProps = {
-      'aria-checked': isOpen,
-      onClick: accordionToggle(onToggle),
-      role: 'switch',
-    };
-  }
-
   return (
     <div className={cx(className, 'u-tx-ellipsis')}>
-      <div
+      <AccordionHeader
         className={cx('AccordionAttributes--header', {
           'is-empty': isEmpty,
           'is-high-contrast': highContrast,
         })}
-        {...headerProps}
+        interactive={interactive}
+        isEmpty={isEmpty}
+        isOpen={isOpen}
+        onToggle={onToggle}
       >
-        {arrow}
         <strong data-test={markers.LABEL}>
           {label}
           {isOpen || ':'}
         </strong>
         {!isOpen && <AttributesSummary data={data} valueRenderers={valueRenderers} />}
-      </div>
+      </AccordionHeader>
       {isOpen && <AttributesTable data={data} valueRenderers={valueRenderers} linksGetter={linksGetter} />}
     </div>
   );
