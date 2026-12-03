@@ -23,7 +23,7 @@ import {
   GenAiTokenUsage,
   GenAiToolCall,
   GenAiToolDefinition,
-} from './genAiData';
+} from '../../../../../utils/genai/sections';
 import { MessageFormat, useMessageFormatStore } from './message-format-store';
 import AccordionAttributes from '../AccordionAttributes';
 import AttributesTable from '../AttributesTable';

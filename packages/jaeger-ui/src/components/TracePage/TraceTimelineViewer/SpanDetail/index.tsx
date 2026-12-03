@@ -11,7 +11,7 @@ import AccordionLinks from './AccordionLinks';
 import AccordionText from './AccordionText';
 import DetailState from './DetailState';
 import GenAITab from './GenAITab';
-import { extractGenAiSections } from './GenAITab/genAiData';
+import { extractGenAiSections } from '../../../../utils/genai/sections';
 import { formatDuration, formatDurationCompact, isErrorSpan } from '../utils';
 import LabeledList from '../../../common/LabeledList';
 import CopyIcon from '../../../common/CopyIcon';

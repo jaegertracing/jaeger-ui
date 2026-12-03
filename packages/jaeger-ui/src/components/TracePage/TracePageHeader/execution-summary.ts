@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { IOtelSpan, StatusCode } from '../../../types/otel';
-import { GenAiTokenUsage, getGenAiTokenUsage } from '../TraceTimelineViewer/SpanDetail/GenAITab/genAiData';
+import { GenAiTokenUsage, getGenAiTokenUsage } from '../../../utils/genai/sections';
 
 export interface IGenAIExecutionSummary {
   callCount: number;

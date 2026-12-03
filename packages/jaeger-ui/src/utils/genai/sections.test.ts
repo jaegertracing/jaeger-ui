@@ -9,9 +9,9 @@ import {
   deepParseJson,
   parseToolDefinitions,
   GenAiSection,
-} from './genAiData';
-import type { IAttribute, IAttributes, AttributeValue } from '../../../../../types/otel';
-import { makeAttributes } from '../../../../../model/attributes';
+} from './sections';
+import type { IAttribute, IAttributes, AttributeValue } from '../../types/otel';
+import { makeAttributes } from '../../model/attributes';
 
 function attrs(pairs: Record<string, unknown>): IAttributes {
   return makeAttributes(Object.entries(pairs).map(([key, value]) => ({ key, value }) as IAttribute));
@@ -1205,7 +1205,7 @@ describe('extractGenAiSections', () => {
   });
 
   // Message attributes are instrumentation output, so any field can be missing or be of
-  // the wrong type. Every read in genAiData is typeof-guarded for that reason; these
+  // the wrong type. Every read in sections.ts is typeof-guarded for that reason; these
   // tests hold that line, and pin the two cases where a malformed value used to produce
   // a data: URI that no browser could decode.
   describe('malformed messages', () => {
