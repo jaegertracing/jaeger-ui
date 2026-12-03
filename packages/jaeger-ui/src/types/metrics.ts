@@ -29,6 +29,9 @@ export type MetricDimension = {
   values?: string[];
 };
 
+/** Selected value per dimension name. */
+export type MetricFilters = Record<string, string>;
+
 type LableObject = {
   name: string;
   value: string;
