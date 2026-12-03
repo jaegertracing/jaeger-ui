@@ -157,8 +157,11 @@ export function formatYAxisTick(
   yAxisTickFormat?: (v: number) => number
 ): string {
   if (yAxisTickFormat) {
-    // Round to two decimals in the chart's own unit: 4.98765 ms reads 4.99 and 0.012 ms reads 12 μs.
-    return String(Number(yAxisTickFormat(value).toFixed(2)));
+    const converted = yAxisTickFormat(value);
+    // Small nonzero values keep their digits, as request rates do: 4 ms on a seconds chart reads 4.00e-3.
+    if (converted !== 0 && Math.abs(converted) < 0.01) return converted.toExponential(2);
+    // Otherwise round to two decimals in the chart's own unit: 4.98765 ms reads 4.99 and 0.012 ms reads 12 μs.
+    return String(Number(converted.toFixed(2)));
   }
 
   if (name.includes('Error rate')) {
