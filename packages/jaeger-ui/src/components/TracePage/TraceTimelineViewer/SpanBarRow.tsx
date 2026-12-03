@@ -5,6 +5,7 @@ import React, { useCallback } from 'react';
 import { Tooltip } from 'antd';
 import { IoAlert, IoGitNetwork, IoCloudUploadOutline, IoArrowForward } from 'react-icons/io5';
 import { RECORDED_TREE, VisibleTree } from './generateRowStates';
+import LazyTooltip from './LazyTooltip';
 import ReferencesButton from './ReferencesButton';
 import TimelineRow from './TimelineRow';
 import { formatDurationCompact, ViewedBoundsFunctionType } from './utils';
@@ -223,7 +224,11 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
                 </Tooltip>
               )}
               {decoration && <SpanDecorationIcon decoration={decoration} />}
-              {hasOwnError && <IoAlert className="SpanBarRow--errorIcon" />}
+              {hasOwnError && (
+                <LazyTooltip title={span.status.message} className="SpanBarRow--errorIconWrap">
+                  <IoAlert className="SpanBarRow--errorIcon" />
+                </LazyTooltip>
+              )}
               {!hasOwnError && hasChildError && (
                 <IoAlert className="SpanBarRow--errorIcon SpanBarRow--errorIcon--hollow" />
               )}

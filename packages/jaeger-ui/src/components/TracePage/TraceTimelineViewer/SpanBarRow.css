@@ -244,6 +244,12 @@ SPDX-License-Identifier: Apache-2.0
   padding: 1px;
 }
 
+/* The wrapper sits above .span-name::after so that it receives the hover that opens the status message tooltip. */
+.SpanBarRow--errorIconWrap {
+  position: relative;
+  z-index: 1;
+}
+
 /* Hollow variant for bubbled errors from collapsed children */
 .SpanBarRow--errorIcon--hollow {
   background: transparent;
