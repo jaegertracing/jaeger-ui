@@ -5,11 +5,12 @@ import { KeyValuePair, Span } from '../types/trace';
 import { IOtelSpan, IAttribute, SpanKind, StatusCode, UNKNOWN_SCOPE_NAME } from '../types/otel';
 import { TNil } from '../types';
 
-// The search treats the OTLP fields of a span as attributes under the tag names that the
-// backend writes them to in a legacy span, so that a search such as span.kind=client finds the
-// same spans in a trace of either model. An error status also counts as error=true, because
-// an OTLP span reports an error in its status and need not carry an `error` attribute.
-function otlpFieldsAsLegacyTags(span: IOtelSpan): IAttribute[] {
+// The search and the attribute criterion of the span filter treat the OTLP fields of a span as
+// attributes under the tag names that the backend gives them in a legacy span, so that the
+// search span.kind=client and the criterion span.kind:client find the same spans in a trace of
+// either model. An error status also counts as an `error` tag with the value true, because an
+// OTLP span reports an error in its status and need not carry an `error` attribute.
+export function otlpFieldsAsLegacyTags(span: IOtelSpan): IAttribute[] {
   const tags: IAttribute[] = [];
   if (span.kind !== SpanKind.UNSPECIFIED) tags.push({ key: 'span.kind', value: span.kind.toLowerCase() });
   if (span.status.code === StatusCode.ERROR) tags.push({ key: 'error', value: true });
