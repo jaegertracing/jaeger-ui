@@ -10,15 +10,15 @@ import './LazyTooltip.css';
 
 type LazyTooltipProps = Omit<React.HTMLAttributes<HTMLSpanElement>, 'title'> & {
   title: React.ReactNode;
-  children: React.ReactNode;
+  children?: React.ReactNode;
 };
 
 /**
- * LazyTooltip renders its children in a wrapper element and loads their tooltip on the first
- * hover of the wrapper, because a tooltip that is mounted with every icon of every span row
+ * LazyTooltip renders a wrapper element, with any children inside it, and loads the tooltip
+ * on the first hover of the wrapper, because a tooltip that is mounted with every span row
  * costs a component per row while the timeline renders and scrolls.
  *
- * The tooltip is attached to an empty element beside the children. Loading it replaces no
+ * The tooltip is attached to an empty element inside the wrapper. Loading it replaces no
  * element under the pointer, so the browser always reports the pointer leaving the wrapper.
  */
 export default function LazyTooltip({ title, children, className, ...wrapperProps }: LazyTooltipProps) {
