@@ -5,6 +5,10 @@ import OtelSpanFacade from './OtelSpanFacade';
 import { Span, Process } from '../types/trace';
 import { SpanKind, StatusCode } from '../types/otel';
 
+// A legacy trace file is not validated on upload, so a tag value can have a type that the
+// legacy span type does not allow.
+const NON_STRING_STATUS_CODE = ['ERROR'] as unknown as string;
+
 describe('OtelSpanFacade', () => {
   const mockProcess: Process = {
     serviceName: 'test-service',
@@ -233,11 +237,35 @@ describe('OtelSpanFacade', () => {
     ]);
   });
 
+  it.each(['error', 'Ok'])(
+    'leaves the otel.status_code tag %s out of the attributes, because the status holds its value',
+    value => {
+      const tags = [
+        { key: 'otel.status_code', value },
+        { key: 'http.method', value: 'GET' },
+      ];
+      expect(new OtelSpanFacade({ ...mockLegacySpan, tags }).attributes.entries()).toEqual([
+        { key: 'http.method', value: 'GET' },
+      ]);
+    }
+  );
+
+  it('keeps an otel.status_code tag that is not a string as an attribute of an error span', () => {
+    const tags = [
+      { key: 'error', value: 'true' },
+      { key: 'otel.status_code', value: NON_STRING_STATUS_CODE },
+    ];
+    const span = new OtelSpanFacade({ ...mockLegacySpan, tags });
+    expect(span.status.code).toBe(StatusCode.ERROR);
+    expect(span.attributes.entries()).toEqual(tags);
+  });
+
   it.each([
     { tag: { key: 'span.kind', value: 'bogus' }, otherTags: [] },
     { tag: { key: 'span.kind', value: 'unspecified' }, otherTags: [] },
-    { tag: { key: 'otel.status_code', value: 'error' }, otherTags: [] },
+    { tag: { key: 'otel.status_code', value: 'failed' }, otherTags: [] },
     { tag: { key: 'otel.status_code', value: 'UNSET' }, otherTags: [] },
+    { tag: { key: 'otel.status_code', value: NON_STRING_STATUS_CODE }, otherTags: [] },
     { tag: { key: 'otel.status_description', value: '' }, otherTags: [] },
     { tag: { key: 'otel.scope.name', value: 'unknown' }, otherTags: [] },
     { tag: { key: 'otel.library.name', value: 'unknown' }, otherTags: [] },
@@ -327,6 +355,13 @@ describe('OtelSpanFacade', () => {
   it.each([
     { tags: [{ key: 'otel.status_code', value: 'ERROR' }], expected: { code: StatusCode.ERROR } },
     { tags: [{ key: 'otel.status_code', value: 'OK' }], expected: { code: StatusCode.OK } },
+    { tags: [{ key: 'otel.status_code', value: 'error' }], expected: { code: StatusCode.ERROR } },
+    { tags: [{ key: 'otel.status_code', value: 'Ok' }], expected: { code: StatusCode.OK } },
+    { tags: [{ key: 'otel.status_code', value: 'failed' }], expected: { code: StatusCode.UNSET } },
+    {
+      tags: [{ key: 'otel.status_code', value: NON_STRING_STATUS_CODE }],
+      expected: { code: StatusCode.UNSET },
+    },
     { tags: [{ key: 'http.method', value: 'GET' }], expected: { code: StatusCode.UNSET } },
     {
       tags: [
