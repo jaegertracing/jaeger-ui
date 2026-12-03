@@ -113,6 +113,40 @@ describe('classifySpan', () => {
     expect(classifySpan(makeSpan([]))).toBeUndefined();
   });
 
+  it('uses the first value of a repeated gen_ai.operation.name', () => {
+    const span = makeSpan([
+      { key: 'gen_ai.operation.name', value: 'chat' },
+      { key: 'gen_ai.operation.name', value: 'execute_tool' },
+    ]);
+    expect(classifySpan(span)).toBe('LLM_CALL');
+  });
+
+  it('ignores a later string gen_ai.operation.name when the first value is not a string', () => {
+    const span = makeSpan([
+      { key: 'gen_ai.operation.name', value: 7 },
+      { key: 'gen_ai.operation.name', value: 'chat' },
+    ]);
+    expect(classifySpan(span)).toBe('UNKNOWN_GENAI');
+  });
+
+  it('classifies a span without a lookup by key, which would build the index', () => {
+    const failLookup = () => {
+      throw new Error('classifySpan looked an attribute up by key');
+    };
+    const entries: IAttribute[] = [
+      { key: 'http.method', value: 'GET' },
+      { key: 'gen_ai.operation.name', value: 'chat' },
+    ];
+    const attributes: IAttributes = {
+      getValue: failLookup,
+      has: failLookup,
+      keys: failLookup,
+      entries: () => entries,
+      size: entries.length,
+    };
+    expect(classifySpan({ attributes })).toBe('LLM_CALL');
+  });
+
   it('classifies gen_ai.tool.name as TOOL_CALL when operation.name is absent', () => {
     expect(classifySpan(makeSpan([{ key: 'gen_ai.tool.name', value: 'get_weather' }]))).toBe('TOOL_CALL');
   });
@@ -125,7 +159,7 @@ describe('classifySpan', () => {
     expect(classifySpan(span)).toBe('LLM_CALL');
   });
 
-  it('falls back to a secondary signal for an unrecognized operation.name', () => {
+  it('classifies an unrecognized operation.name with gen_ai.tool.name as TOOL_CALL', () => {
     const span = makeSpan([
       { key: 'gen_ai.operation.name', value: 'some_new_op' },
       { key: 'gen_ai.tool.name', value: 'get_weather' },
