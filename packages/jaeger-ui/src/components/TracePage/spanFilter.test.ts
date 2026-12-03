@@ -30,7 +30,7 @@ import {
 import genaiTestTrace from './TraceTimelineViewer/genaiTestTrace.json';
 import { wireOTLPToTrace } from '../../model/test/materializer-otlp';
 import { makeAttributes } from '../../model/attributes';
-import { IAttribute, IOtelSpan, SpanKind, StatusCode } from '../../types/otel';
+import { IAttribute, IOtelSpan, SpanKind, StatusCode, UNKNOWN_SCOPE_NAME } from '../../types/otel';
 
 function makeSpan(
   spanID: string,
@@ -45,6 +45,7 @@ function makeSpan(
     parentSpan,
     kind: SpanKind.INTERNAL,
     status: { code: StatusCode.UNSET },
+    instrumentationScope: { name: UNKNOWN_SCOPE_NAME },
     duration: 1000,
     attributes: makeAttributes(attrs),
     events: [],
