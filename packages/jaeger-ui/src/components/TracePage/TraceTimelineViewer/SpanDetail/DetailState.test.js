@@ -5,10 +5,11 @@ import DetailState from './DetailState';
 
 describe('DetailState', () => {
   describe('constructor defaults', () => {
-    it('starts with attributes, resource, warnings, and links closed', () => {
+    it('starts with attributes, resource, span fields, warnings, and links closed', () => {
       const state = new DetailState();
       expect(state.isAttributesOpen).toBe(false);
       expect(state.isResourceOpen).toBe(false);
+      expect(state.isSpanFieldsOpen).toBe(false);
       expect(state.isWarningsOpen).toBe(false);
       expect(state.isLinksOpen).toBe(false);
     });

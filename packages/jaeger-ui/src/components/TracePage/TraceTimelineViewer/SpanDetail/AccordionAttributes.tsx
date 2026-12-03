@@ -6,7 +6,7 @@ import cx from 'classnames';
 import { IoChevronDown, IoChevronForward } from 'react-icons/io5';
 
 import * as markers from './AccordionAttributes.markers';
-import AttributesTable from './AttributesTable';
+import AttributesTable, { ValueRenderersByKey } from './AttributesTable';
 import { TNil } from '../../../../types';
 import { Hyperlink } from '../../../../types/hyperlink';
 import { AttributeValue, IAttributes } from '../../../../types/otel';
@@ -38,21 +38,30 @@ function formatSummaryValue(value: AttributeValue) {
 }
 
 // export for tests
-export function AttributesSummary({ data }: { data: IAttributes }) {
+export function AttributesSummary({
+  data,
+  valueRenderers,
+}: {
+  data: IAttributes;
+  valueRenderers?: ValueRenderersByKey;
+}) {
   if (data.size === 0) {
     return null;
   }
   return (
     <ul className="AccordionAttributes--summary">
-      {data.entries().map((item, i) => (
-        // `i` is necessary in the key because item.key can repeat
+      {data.entries().map((item, i) => {
+        const renderValue = valueRenderers?.get(item.key);
+        return (
+          // `i` is necessary in the key because item.key can repeat
 
-        <li className="AccordionAttributes--summaryItem" key={`${item.key}-${i}`}>
-          <span className="AccordionAttributes--summaryLabel">{item.key}</span>
-          <span className="AccordionAttributes--summaryDelim">=</span>
-          {formatSummaryValue(item.value)}
-        </li>
-      ))}
+          <li className="AccordionAttributes--summaryItem" key={`${item.key}-${i}`}>
+            <span className="AccordionAttributes--summaryLabel">{item.key}</span>
+            <span className="AccordionAttributes--summaryDelim">=</span>
+            {renderValue ? renderValue(item.value, 'summary') : formatSummaryValue(item.value)}
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -60,6 +69,7 @@ export function AttributesSummary({ data }: { data: IAttributes }) {
 export default function AccordionAttributes({
   className = null,
   data,
+  valueRenderers,
   highContrast = false,
   interactive = true,
   isOpen,
@@ -69,6 +79,7 @@ export default function AccordionAttributes({
 }: {
   className?: string | TNil;
   data: IAttributes;
+  valueRenderers?: ValueRenderersByKey;
   highContrast?: boolean;
   interactive?: boolean;
   isOpen: boolean;
@@ -103,9 +114,9 @@ export default function AccordionAttributes({
           {label}
           {isOpen || ':'}
         </strong>
-        {!isOpen && <AttributesSummary data={data} />}
+        {!isOpen && <AttributesSummary data={data} valueRenderers={valueRenderers} />}
       </div>
-      {isOpen && <AttributesTable data={data} linksGetter={linksGetter} />}
+      {isOpen && <AttributesTable data={data} valueRenderers={valueRenderers} linksGetter={linksGetter} />}
     </div>
   );
 }

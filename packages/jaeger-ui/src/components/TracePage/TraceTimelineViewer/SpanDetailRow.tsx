@@ -27,6 +27,7 @@ type SpanDetailRowProps = {
   resourceToggle: (spanID: string) => void;
   linksToggle: (spanID: string) => void;
   warningsToggle: (spanID: string) => void;
+  spanFieldsToggle: (spanID: string) => void;
   span: IOtelSpan;
   tree?: VisibleTree;
   attributesToggle: (spanID: string) => void;
@@ -51,6 +52,7 @@ const SpanDetailRow = React.memo((props: SpanDetailRowProps) => {
     resourceToggle,
     linksToggle,
     warningsToggle,
+    spanFieldsToggle,
     span,
     tree = RECORDED_TREE,
     attributesToggle,
@@ -94,6 +96,7 @@ const SpanDetailRow = React.memo((props: SpanDetailRowProps) => {
             resourceToggle={resourceToggle}
             linksToggle={linksToggle}
             warningsToggle={warningsToggle}
+            spanFieldsToggle={spanFieldsToggle}
             span={span}
             attributesToggle={attributesToggle}
             traceStartTime={traceStartTime}

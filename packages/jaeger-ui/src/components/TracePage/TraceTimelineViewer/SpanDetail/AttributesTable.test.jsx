@@ -118,6 +118,48 @@ describe('<AttributesTable>', () => {
     expect(screen.getByText('b')).toBeInTheDocument();
   });
 
+  it('calls the value renderer of a key with the value of that key, and with no other value', () => {
+    const renderValue = vi.fn(value => <em>rendered {value}</em>);
+    const { container } = render(
+      <AttributesTable
+        data={makeAttributes([
+          { key: 'kind', value: 'client' },
+          { key: 'attempt', value: 2 },
+        ])}
+        valueRenderers={new Map([['attempt', renderValue]])}
+      />
+    );
+    expect(renderValue.mock.calls).toEqual([[2, 'full']]);
+    expect(screen.getByText('rendered 2').tagName).toBe('EM');
+    expect(container.querySelectorAll('em')).toHaveLength(1);
+    expect(screen.getByText('client')).toBeInTheDocument();
+  });
+
+  it('gives a value with a renderer no JSON tree, no links and no expand control', () => {
+    const linksGetter = vi.fn(() => [{ url: 'https://example.com', text: 'More info' }]);
+    const { container } = render(
+      <AttributesTable
+        data={makeAttributes([
+          { key: 'payload', value: { a: 1 } },
+          { key: 'body', value: 'x'.repeat(10_001) },
+        ])}
+        valueRenderers={
+          new Map([
+            ['payload', () => 'rendered payload'],
+            ['body', () => 'rendered body'],
+          ])
+        }
+        linksGetter={linksGetter}
+      />
+    );
+    expect(linksGetter).not.toHaveBeenCalled();
+    expect(container.querySelector('.KeyValueTable--row-jsonKey')).toBeNull();
+    expect(screen.getByText('rendered payload')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /click to expand/i })).toBeNull();
+    expect(screen.getByText('rendered body')).toBeInTheDocument();
+    expect(screen.getAllByTestId('copy-icon')).toHaveLength(4);
+  });
+
   it('renders KeyValueTable container with correct structure', () => {
     render(<AttributesTable data={makeAttributes(data)} />);
 

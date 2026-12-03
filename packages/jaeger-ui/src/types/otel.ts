@@ -110,6 +110,11 @@ export interface IOtelSpan {
   endTime: Microseconds;
   duration: Microseconds;
 
+  // W3C trace context
+  traceState?: string;
+  // The OTLP flags field: the W3C trace flags in the low 8 bits, then the remote-parent bits.
+  flags?: number;
+
   // Core Data
   attributes: IAttributes;
   events: IEvent[];
