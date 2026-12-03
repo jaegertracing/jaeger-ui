@@ -17,6 +17,16 @@ export type MetricsAPIQueryParams = {
   step: number;
   ratePer: number;
   spanKind: spanKinds;
+  /** `key:value` strings, sent as repeated `filter` parameters. All of them must match. */
+  filter?: string[];
+};
+
+/** A filterable dimension that the operator configured on the metrics backend. */
+export type MetricDimension = {
+  name: string;
+  displayName?: string;
+  /** Allowed values. Omitted for free-text dimensions. */
+  values?: string[];
 };
 
 type LableObject = {
