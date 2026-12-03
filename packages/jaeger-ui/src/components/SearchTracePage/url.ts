@@ -149,8 +149,10 @@ export function searchQueryFromUrl(search: string): SearchQuery | null {
   let startStr = firstOf(q.start) ?? '';
   let endStr = firstOf(q.end) ?? '';
 
+  const service = firstOf(q.service);
   const lookback =
-    lookbackFromUrlState(q) || asValidConfigLookback(getConfig().search?.defaultLookback) || DEFAULT_LOOKBACK;
+    lookbackFromUrlState(q) ||
+    (service ? asValidConfigLookback(getConfig().search?.defaultLookback) || DEFAULT_LOOKBACK : '');
 
   // Old-style URLs (e.g. from HotROD) carry only `lookback` without explicit
   // `start`/`end`.  Derive concrete timestamps so the v3 API call always
