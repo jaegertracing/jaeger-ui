@@ -144,6 +144,7 @@ describe('<SpanDetail>', () => {
       attributesToggle: jest.fn(),
       warningsToggle: jest.fn(),
       spanFieldsToggle: jest.fn(),
+      scopeToggle: jest.fn(),
       linksToggle: jest.fn(),
       focusSpan: jest.fn(),
       linksGetter: jest.fn(),
@@ -234,6 +235,28 @@ describe('<SpanDetail>', () => {
     fireEvent.click(toggleButton);
 
     expect(props.attributesToggle).toHaveBeenCalledWith(span.spanID);
+  });
+
+  it('renders the scope accordion below the resource and triggers toggle callback with span ID', () => {
+    const [scopedSpan] = specToTrace({
+      ...traceSpec,
+      spans: [{ ...traceSpec.spans[0], scope: { name: 'library', version: '1.2.3' } }],
+    }).spans;
+    render(<SpanDetail {...props} span={scopedSpan} />);
+
+    const scopeAccordion = screen.getByTestId('accordian-keyvalues-scope');
+    expect(scopeAccordion).toHaveAttribute('data-keys', 'name,version');
+    expect(screen.getByTestId('accordian-keyvalues-process').compareDocumentPosition(scopeAccordion)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+
+    fireEvent.click(screen.getByTestId('toggle-scope'));
+    expect(props.scopeToggle).toHaveBeenCalledWith(scopedSpan.spanID);
+  });
+
+  it('renders no scope accordion for a span without a scope', () => {
+    render(<SpanDetail {...props} />);
+    expect(screen.queryByTestId('accordian-keyvalues-scope')).toBeNull();
   });
 
   it('renders process tags accordian and triggers toggle callback with span ID', () => {

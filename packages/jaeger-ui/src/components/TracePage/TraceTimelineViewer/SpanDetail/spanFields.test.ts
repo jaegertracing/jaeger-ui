@@ -1,7 +1,8 @@
 // Copyright (c) 2026 The Jaeger Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-import { getSpanFields } from './spanFields';
+import { getScopeFields, getSpanFields } from './spanFields';
+import { makeAttributes } from '../../../../model/attributes';
 import { specToTrace } from '../../../../model/test/materializer-otlp';
 import type { IOtelSpan } from '../../../../types/otel';
 
@@ -66,6 +67,43 @@ describe('getSpanFields', () => {
       { key: 'kind', value: root.kind.toLowerCase() },
       { key: 'trace_state', value: 'vendor=value' },
       { key: 'flags', value: '0x101' },
+    ]);
+  });
+});
+
+describe('getScopeFields', () => {
+  const scopeTraceSpec = {
+    ...traceSpec,
+    spans: [
+      { spanID: 'no-scope', name: 'no-scope', startTime: 0, duration: 10 },
+      {
+        spanID: 'scoped',
+        name: 'scoped',
+        startTime: 0,
+        duration: 10,
+        scope: { name: 'library', version: '1.2.3' },
+      },
+    ],
+  };
+
+  it('returns no rows for a span without a scope', () => {
+    const [spanWithoutScope] = specToTrace(scopeTraceSpec).spans;
+    expect(getScopeFields(spanWithoutScope).size).toBe(0);
+  });
+
+  it('returns the name and the version, then the attributes of the scope', () => {
+    const scopedSpan = specToTrace(scopeTraceSpec).spans[1];
+    const span = {
+      ...scopedSpan,
+      instrumentationScope: {
+        ...scopedSpan.instrumentationScope,
+        attributes: makeAttributes([{ key: 'short_name', value: 'lib' }]),
+      },
+    } as IOtelSpan;
+    expect(getScopeFields(span).entries()).toEqual([
+      { key: 'name', value: 'library' },
+      { key: 'version', value: '1.2.3' },
+      { key: 'short_name', value: 'lib' },
     ]);
   });
 });

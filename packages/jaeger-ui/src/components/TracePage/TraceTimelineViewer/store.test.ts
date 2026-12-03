@@ -1444,6 +1444,11 @@ describe('trace timeline zustand stores', () => {
         expect(useTraceTimelineStore.getState().detailStates.get('span-a')!.isSpanFieldsOpen).toBe(true);
       });
 
+      it('detailScopeToggle creates and toggles the scope', () => {
+        useTraceTimelineStore.getState().detailScopeToggle('span-a');
+        expect(useTraceTimelineStore.getState().detailStates.get('span-a')!.isScopeOpen).toBe(true);
+      });
+
       it('detailReferencesToggle creates and toggles links', () => {
         useTraceTimelineStore.getState().detailReferencesToggle('span-a');
         expect(useTraceTimelineStore.getState().detailStates.get('span-a')!.isLinksOpen).toBe(true);
@@ -1472,6 +1477,7 @@ describe('trace timeline zustand stores', () => {
         ['detailLogsToggle', 'toggleLogs'],
         ['detailWarningsToggle', 'toggleWarnings'],
         ['detailSpanFieldsToggle', 'toggleSpanFields'],
+        ['detailScopeToggle', 'toggleScope'],
         ['detailReferencesToggle', 'toggleReferences'],
       ] as const)('%s toggles an open detail both ways without changing earlier states', (action, toggle) => {
         useTraceTimelineStore.getState().detailToggle('span-a');

@@ -68,6 +68,9 @@ export interface IResource {
   serviceName: string; // convenience: attributes.getValue('service.name')
 }
 
+/** The name that an IScope carries when the span has no instrumentation scope, or a scope with no name. */
+export const UNKNOWN_SCOPE_NAME = 'unknown';
+
 export interface IScope {
   name: string;
   version?: string;

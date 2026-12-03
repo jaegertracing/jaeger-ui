@@ -13,7 +13,7 @@ import DetailState from './DetailState';
 import GenAITab from './GenAITab';
 import { extractGenAiSections } from '../../../../utils/genai/sections';
 import type { ValueRenderersByKey } from './AttributesTable';
-import { getSpanFields, STATUS_CODE_FIELD } from './spanFields';
+import { getScopeFields, getSpanFields, STATUS_CODE_FIELD } from './spanFields';
 import StatusPill from './StatusPill';
 import { formatDuration, formatDurationCompact } from '../utils';
 import LabeledList from '../../../common/LabeledList';
@@ -49,6 +49,7 @@ type SpanDetailProps = {
   traceStartTime: number;
   warningsToggle: (spanID: string) => void;
   spanFieldsToggle: (spanID: string) => void;
+  scopeToggle: (spanID: string) => void;
   linksToggle: (spanID: string) => void;
   focusSpan: (uiFind: string) => void;
   currentViewRangeTime: [number, number];
@@ -69,6 +70,7 @@ export default function SpanDetail(props: SpanDetailProps) {
     traceStartTime,
     warningsToggle,
     spanFieldsToggle,
+    scopeToggle,
     linksToggle,
     focusSpan,
     currentViewRangeTime,
@@ -81,11 +83,13 @@ export default function SpanDetail(props: SpanDetailProps) {
     isAttributesOpen,
     isResourceOpen,
     isSpanFieldsOpen,
+    isScopeOpen,
     events: eventsState,
     isWarningsOpen,
     isLinksOpen,
   } = detailState;
   const spanFields = React.useMemo(() => getSpanFields(span), [span]);
+  const scopeFields = React.useMemo(() => getScopeFields(span), [span]);
   const warnings = span.warnings;
 
   // Get links for display in AccordionLinks
@@ -102,7 +106,7 @@ export default function SpanDetail(props: SpanDetailProps) {
 
   const detailsContent = (
     <div>
-      <div>
+      <div className="ub-mb1">
         <AccordionAttributes
           data={span.attributes}
           label={attributesLabel}
@@ -112,12 +116,20 @@ export default function SpanDetail(props: SpanDetailProps) {
         />
         {span.resource.attributes && span.resource.attributes.size > 0 && (
           <AccordionAttributes
-            className="ub-mb1"
             data={span.resource.attributes}
             label={resourceLabel}
             linksGetter={linksGetter}
             isOpen={isResourceOpen}
             onToggle={() => resourceToggle(span.spanID)}
+          />
+        )}
+        {scopeFields.size > 0 && (
+          <AccordionAttributes
+            data={scopeFields}
+            label="Scope"
+            linksGetter={null}
+            isOpen={isScopeOpen}
+            onToggle={() => scopeToggle(span.spanID)}
           />
         )}
       </div>
