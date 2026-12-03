@@ -148,7 +148,6 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
   const liftedPast = tree.liftedPast(span);
   const hiddenErrors = tree.hiddenErrors(span);
   const pills = spanPillsEnabled ? getSpanPillsForSpan(span) : [];
-  // One resolver for namespace + GenAI icons; GenAI wins when both match (#4217).
   const decoration = getSpanDecorationIcon(span);
   const label = formatDurationCompact(duration);
   const viewBounds = getViewedBounds(span.startTime, span.endTime);

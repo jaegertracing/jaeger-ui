@@ -15,8 +15,10 @@ import {
   MdAutoAwesome as GenericGenAIIcon,
 } from 'react-icons/md';
 import { RiGraduationCapFill as LLMCallIcon } from 'react-icons/ri';
+import { PiFunctionDuotone as InternalIcon } from 'react-icons/pi';
 
 import { GEN_AI_REQUEST_MODEL } from '../../../constants/span-attributes';
+import { SpanKind } from '../../../types/otel';
 import type { AttributeValue, GenAISpanKind, IAttributes, IOtelSpan } from '../../../types/otel';
 import { stringifyAttributeValue } from '../../../utils/filter-spans';
 
@@ -110,6 +112,10 @@ export const GEN_AI_KIND_META: Record<GenAISpanKind, ISpanDecorationIcon> = {
   UNKNOWN_GENAI: { icon: GenericGenAIIcon, label: 'GenAI span' },
 };
 
+// Most spans of an instrumented call tree are INTERNAL and match no namespace. This icon keeps
+// their names in line with the names of the rows that have an icon.
+const INTERNAL_SPAN_ICON: ISpanDecorationIcon = { icon: InternalIcon, label: 'Internal span' };
+
 function safeStringify(value: object): string {
   try {
     return JSON.stringify(value);
@@ -176,16 +182,20 @@ function namespaceIconFromAttributes(attributes: IAttributes | undefined): ISpan
 
 /**
  * Single icon for a span row. GenAI kind beats namespace icons so http+gen_ai
- * spans never show two glyphs (#4217).
+ * spans never show two glyphs (#4217). A span of kind INTERNAL with neither
+ * gets the internal span icon.
  */
 export function getSpanDecorationIcon(span: {
   attributes?: IAttributes;
   genAIKind?: GenAISpanKind;
+  kind?: SpanKind;
 }): ISpanDecorationIcon | null {
   if (span.genAIKind !== undefined) {
     return GEN_AI_KIND_META[span.genAIKind] ?? GEN_AI_KIND_META.UNKNOWN_GENAI;
   }
-  return namespaceIconFromAttributes(span.attributes);
+  const namespaceIcon = namespaceIconFromAttributes(span.attributes);
+  if (namespaceIcon) return namespaceIcon;
+  return span.kind === SpanKind.INTERNAL ? INTERNAL_SPAN_ICON : null;
 }
 
 /** Builds pills for a single span from {@link SPAN_DECORATIONS} in list order. */
