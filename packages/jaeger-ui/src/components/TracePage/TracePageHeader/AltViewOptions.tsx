@@ -136,7 +136,12 @@ export default function AltViewOptions(props: Props) {
   const currentItem = MENU_ITEMS.find(item => item.viewType === viewType);
   const dropdownText = currentItem ? currentItem.label : 'Alternate Views';
   return (
-    <Dropdown menu={{ items: dropdownItems }} trigger={['click']}>
+    // autoFocus moves focus into the menu (its root, role="menu") when the
+    // dropdown opens, so the global shortcut guard in TracePage engages and
+    // arrow keys navigate the menu instead of resizing the minimap. This is
+    // Ant Design's own mechanism for it, so it focuses this dropdown's menu
+    // rather than an item in some other, already-closed dropdown's portal.
+    <Dropdown menu={{ items: dropdownItems }} trigger={['click']} autoFocus>
       <Button className="AltViewOptions">
         {`${dropdownText} `}
         <IoChevronDown />

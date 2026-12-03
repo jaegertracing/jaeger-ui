@@ -19,27 +19,46 @@ vi.mock('antd', async () => {
   const originalModule = await vi.importActual('antd');
   return {
     ...originalModule,
-    Dropdown: ({ children, menu }) => (
-      <div data-testid="dropdown">
-        {children}
-        <div data-testid="dropdown-menu">
-          {menu.items.map(item => (
-            <div
-              key={item.key}
-              data-testid={`menu-item-${item.key}`}
-              onClick={() => {
-                // Simulate clicking the link/button inside
-                if (item.label?.props?.onClick) {
-                  item.label.props.onClick();
-                }
-              }}
-            >
-              {item.label}
-            </div>
-          ))}
+    Dropdown: ({ children, menu, onOpenChange, autoFocus }) => {
+      const menuRef = React.useRef(null);
+      return (
+        <div data-testid="dropdown">
+          <div
+            data-testid="dropdown-trigger"
+            onClick={() => {
+              onOpenChange?.(true);
+              // Mirror Ant Design's autoFocus: it focuses this dropdown's
+              // own menu root (role="menu") when the menu opens, never an
+              // item in another dropdown's portal.
+              if (autoFocus) {
+                menuRef.current?.focus();
+              }
+            }}
+          >
+            {children}
+          </div>
+          <div data-testid="dropdown-menu" role="menu" tabIndex={0} ref={menuRef}>
+            {menu.items.map(item => (
+              <div
+                key={item.key}
+                data-testid={`menu-item-${item.key}`}
+                className="ant-dropdown-menu-item"
+                role="menuitem"
+                tabIndex={-1}
+                onClick={() => {
+                  // Simulate clicking the link/button inside
+                  if (item.label?.props?.onClick) {
+                    item.label.props.onClick();
+                  }
+                }}
+              >
+                {item.label}
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
-    ),
+      );
+    },
     message: { error: vi.fn() },
     Button: ({ children, className }) => (
       <button type="button" className={className} data-testid="dropdown-button">
@@ -88,6 +107,41 @@ describe('AltViewOptions', () => {
     renderComponent();
     const button = screen.getByTestId('dropdown-button');
     expect(button).toHaveTextContent('Trace Timeline');
+  });
+
+  it('moves focus inside the menu when the dropdown opens', async () => {
+    renderComponent();
+    const menu = screen.getByTestId('dropdown-menu');
+    expect(document.activeElement).not.toBe(menu);
+    fireEvent.click(screen.getByTestId('dropdown-button'));
+    // Ant Design's autoFocus focuses this dropdown's menu root, so focus is
+    // inside [role="menu"] and the global shortcut guard in TracePage engages.
+    await waitFor(() => expect(document.activeElement).toBe(menu));
+    expect(document.activeElement.closest('[role="menu"]')).toBe(menu);
+  });
+
+  it('does not focus a menu item in a hidden dropdown opened earlier', async () => {
+    // Ant Design keeps closed dropdowns mounted in a portal with
+    // .ant-dropdown-hidden, so a hidden dropdown's items can appear earlier
+    // in the DOM than this dropdown's items. Focus must land in this
+    // dropdown's own menu, not on the hidden item.
+    const hidden = document.createElement('div');
+    hidden.className = 'ant-dropdown ant-dropdown-hidden';
+    hidden.innerHTML =
+      '<ul class="ant-dropdown-menu" role="menu">' +
+      '<li class="ant-dropdown-menu-item" tabindex="-1" data-testid="hidden-menu-item">Hidden</li>' +
+      '</ul>';
+    document.body.appendChild(hidden);
+    try {
+      renderComponent();
+      const menu = screen.getByTestId('dropdown-menu');
+      fireEvent.click(screen.getByTestId('dropdown-button'));
+      await waitFor(() => expect(document.activeElement).toBe(menu));
+      expect(document.activeElement).not.toBe(screen.getByTestId('hidden-menu-item'));
+      expect(document.activeElement.closest('[role="menu"]')).toBe(menu);
+    } finally {
+      hidden.remove();
+    }
   });
 
   it('shows "Alternate Views" when viewType is not in MENU_ITEMS', () => {
