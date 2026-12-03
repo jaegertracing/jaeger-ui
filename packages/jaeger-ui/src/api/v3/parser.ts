@@ -95,6 +95,18 @@ function toStatus(status: SpanWire['status']): IStatus {
   }
 }
 
+// An SDK that exceeds its limits on the attributes, events or links of a span drops the excess
+// and reports only the count. Each non-zero count of the span becomes a warning, because a
+// span that lost data would otherwise look complete in the span detail panel.
+function droppedCountWarnings(span: SpanWire): string[] {
+  const counts: [string, number | undefined][] = [
+    ['attributes', span.droppedAttributesCount],
+    ['events', span.droppedEventsCount],
+    ['links', span.droppedLinksCount],
+  ];
+  return counts.filter(([, count]) => count).map(([itemKind, count]) => `Dropped ${itemKind}: ${count}`);
+}
+
 function decodeBase64Bytes(value: string): Uint8Array {
   const binary = atob(value);
   const bytes = new Uint8Array(binary.length);
@@ -282,6 +294,7 @@ function convertSpans(data: TracesDataWire): ConvertedSpanData {
                 ? [backendWarnings]
                 : []),
             ...attributesInfo.warnings,
+            ...droppedCountWarnings(span),
           ],
         };
         spans.push(convertedSpan);

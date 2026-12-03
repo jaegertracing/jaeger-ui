@@ -407,6 +407,28 @@ describe('transformOtelTrace', () => {
     expect(child.flags).toBeUndefined();
   });
 
+  it('warns about each non-zero count of dropped attributes, events and links', () => {
+    const trace = transformOtelTrace(
+      traces([
+        makeSpan({ droppedAttributesCount: 3, droppedEventsCount: 1, droppedLinksCount: 2 }),
+        makeSpan({
+          spanId: CHILD_ID,
+          parentSpanId: ROOT_ID,
+          droppedAttributesCount: 0,
+          droppedEventsCount: 0,
+          droppedLinksCount: 0,
+        }),
+      ])
+    )!;
+
+    expect(trace.spanMap.get(ROOT_ID)!.warnings).toEqual([
+      'Dropped attributes: 3',
+      'Dropped events: 1',
+      'Dropped links: 2',
+    ]);
+    expect(trace.spanMap.get(CHILD_ID)!.warnings).toEqual([]);
+  });
+
   it('uses explicit fallbacks for missing names and unknown span kinds', () => {
     const data = traces([
       makeSpan({
