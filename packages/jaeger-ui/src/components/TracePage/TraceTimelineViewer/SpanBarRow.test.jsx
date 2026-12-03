@@ -11,7 +11,7 @@ import SpanTreeOffset from './SpanTreeOffset';
 import SpanBar from './SpanBar';
 import colorGenerator from '../../../utils/color-generator';
 import { makeAttributes } from '../../../model/attributes';
-import { GEN_AI_REQUEST_MODEL } from '../../../constants/span-attributes';
+import { GEN_AI_REQUEST_MODEL } from '../../../utils/genai/attributes';
 
 vi.mock('./SpanTreeOffset', () => ({
   default: jest.fn(({ span, childrenVisible, onClick, color }) => (

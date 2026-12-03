@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { IAttributes, GenAISpanKind } from '../../types/otel';
-import { GEN_AI_OPERATION_NAME, GEN_AI_TOOL_NAME } from '../../constants/span-attributes';
+import { GEN_AI_OPERATION_NAME, GEN_AI_TOOL_NAME } from './attributes';
 import { GEN_AI_SECTION_KEYS } from './sections';
 
 type SpanAttrs = { attributes: IAttributes };
