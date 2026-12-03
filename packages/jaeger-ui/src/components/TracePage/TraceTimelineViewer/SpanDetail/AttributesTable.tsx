@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import * as React from 'react';
-import { Dropdown, Tooltip } from 'antd';
-import { IoOpenOutline, IoList, IoCopyOutline, IoInformationCircleOutline } from 'react-icons/io5';
+import { Dropdown } from 'antd';
+import { IoOpenOutline, IoList, IoCopyOutline } from 'react-icons/io5';
 import { JsonView, allExpanded, collapseAllNested } from 'react-json-view-lite';
 
 import jsonViewStyles from '../../../../utils/jsonViewStyles';
@@ -306,19 +306,6 @@ export default function AttributesTable(props: AttributesTableProps) {
             } else {
               valueMarkup = jsonTable;
             }
-            const isOtel = row.key.startsWith('otel.');
-            const keyMarkup = isOtel ? (
-              <span style={{ color: '#666', fontStyle: 'italic' }} className="is-otel-key">
-                {row.key}
-                <Tooltip title="Synthetic Attribute: This tag was generated to map OpenTelemetry semantics to the Jaeger data model. It may not be searchable in the storage directly.">
-                  <IoInformationCircleOutline
-                    style={{ marginLeft: '5px', verticalAlign: 'text-bottom', cursor: 'help' }}
-                  />
-                </Tooltip>
-              </span>
-            ) : (
-              row.key
-            );
             const copyButtons = !shouldDeferValue && (
               <div className="KeyValueTable--copyContainer">
                 <CopyIcon
@@ -349,7 +336,7 @@ export default function AttributesTable(props: AttributesTableProps) {
                 <React.Fragment key={rowKey}>
                   <tr className="KeyValueTable--row KeyValueTable--row-jsonKey">
                     <td className="KeyValueTable--keyColumn" colSpan={2}>
-                      {keyMarkup}
+                      {row.key}
                     </td>
                   </tr>
                   <tr className="KeyValueTable--row KeyValueTable--row-jsonValue">
@@ -364,7 +351,7 @@ export default function AttributesTable(props: AttributesTableProps) {
 
             return (
               <tr className="KeyValueTable--row" key={rowKey}>
-                <td className="KeyValueTable--keyColumn">{keyMarkup}</td>
+                <td className="KeyValueTable--keyColumn">{row.key}</td>
                 <td className="KeyValueTable--valueColumn">
                   {copyButtons}
                   {valueMarkup}

@@ -214,6 +214,43 @@ describe('OtelSpanFacade', () => {
     expect(facade.attributes.entries()).toContainEqual({ key: 'http.method', value: 'GET' });
   });
 
+  it('leaves the tags that it reads into span fields out of the attributes', () => {
+    const tags = [
+      { key: 'span.kind', value: 'client' },
+      { key: 'otel.status_code', value: 'ERROR' },
+      { key: 'otel.status_description', value: 'connection refused' },
+      { key: 'otel.scope.name', value: 'library' },
+      { key: 'otel.scope.version', value: '1.2.3' },
+      { key: 'otel.library.name', value: 'library' },
+      { key: 'otel.library.version', value: '1.2.3' },
+      { key: 'w3c.tracestate', value: 'vendor=value' },
+      { key: 'error', value: 'true' },
+      { key: 'http.method', value: 'GET' },
+    ];
+    expect(new OtelSpanFacade({ ...mockLegacySpan, tags }).attributes.entries()).toEqual([
+      { key: 'error', value: 'true' },
+      { key: 'http.method', value: 'GET' },
+    ]);
+  });
+
+  it.each([
+    { tag: { key: 'span.kind', value: 'bogus' }, otherTags: [] },
+    { tag: { key: 'span.kind', value: 'unspecified' }, otherTags: [] },
+    { tag: { key: 'otel.status_code', value: 'error' }, otherTags: [] },
+    { tag: { key: 'otel.status_code', value: 'UNSET' }, otherTags: [] },
+    { tag: { key: 'otel.status_description', value: '' }, otherTags: [] },
+    { tag: { key: 'otel.scope.name', value: 'unknown' }, otherTags: [] },
+    { tag: { key: 'otel.library.name', value: 'unknown' }, otherTags: [] },
+    { tag: { key: 'otel.library.version', value: '' }, otherTags: [] },
+    {
+      tag: { key: 'otel.library.name', value: 'older-library' },
+      otherTags: [{ key: 'otel.scope.name', value: 'library' }],
+    },
+  ])('keeps the tag $tag as an attribute, because no field holds its value', ({ tag, otherTags }) => {
+    const span = new OtelSpanFacade({ ...mockLegacySpan, tags: [...otherTags, tag] });
+    expect(span.attributes.entries()).toEqual([tag]);
+  });
+
   it('maps events from logs', () => {
     expect(facade.events).toHaveLength(1);
     expect(facade.events[0].timestamp).toBe(1100);

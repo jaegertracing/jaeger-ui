@@ -36,6 +36,37 @@ const FIELD_TAG_KEYS: ReadonlySet<string> = new Set([
   'w3c.tracestate',
 ]);
 
+const isScopeName = (span: IOtelSpan, value: unknown) =>
+  value !== UNKNOWN_SCOPE_NAME && value === span.instrumentationScope.name;
+// The Scope section shows no version row for an empty version.
+const isScopeVersion = (span: IOtelSpan, value: unknown) =>
+  !!span.instrumentationScope.version && value === span.instrumentationScope.version;
+
+// Each entry maps a tag that carries an OTLP span or scope field of a legacy span to a function
+// that reports whether the facade's field equals the tag's value and the UI shows that field.
+// The facade leaves the tag out of the attributes only in that case, because a value that no
+// field shows would otherwise appear nowhere.
+const FIELD_HOLDS_TAG_VALUE: ReadonlyMap<string, (span: IOtelSpan, value: unknown) => boolean> = new Map([
+  [
+    'span.kind',
+    (span: IOtelSpan, value: unknown) =>
+      span.kind !== SpanKind.UNSPECIFIED && String(value).toUpperCase() === span.kind,
+  ],
+  [
+    'otel.status_code',
+    (span: IOtelSpan, value: unknown) => span.status.code !== StatusCode.UNSET && value === span.status.code,
+  ],
+  [
+    'otel.status_description',
+    (span: IOtelSpan, value: unknown) => value !== '' && value === span.status.message,
+  ],
+  ['otel.scope.name', isScopeName],
+  ['otel.scope.version', isScopeVersion],
+  ['otel.library.name', isScopeName],
+  ['otel.library.version', isScopeVersion],
+  ['w3c.tracestate', (span: IOtelSpan, value: unknown) => value === span.traceState],
+]);
+
 export default class OtelSpanFacade implements IOtelSpan {
   private legacySpan: Span;
   private _kind: SpanKind;
@@ -75,7 +106,8 @@ export default class OtelSpanFacade implements IOtelSpan {
 
     this._parentSpanID = getParentSpanID(this.legacySpan);
 
-    this._attributes = makeAttributes(OtelSpanFacade.toOtelAttributes(tags));
+    const attributeTags = tags.filter(tag => !FIELD_HOLDS_TAG_VALUE.get(tag.key)?.(this, tag.value));
+    this._attributes = makeAttributes(OtelSpanFacade.toOtelAttributes(attributeTags));
     this._genAIKind = classifySpan({ attributes: this._attributes });
 
     this._events = logs.map(log => ({
