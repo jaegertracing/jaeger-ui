@@ -44,6 +44,8 @@ export function SpanDetailSidePanelImpl(props: TProps) {
   const detailReferencesToggle = useTraceTimelineStore(s => s.detailReferencesToggle);
   const zustandDetailTagsToggle = useTraceTimelineStore(s => s.detailTagsToggle);
   const detailWarningsToggle = useTraceTimelineStore(s => s.detailWarningsToggle);
+  const detailSpanFieldsToggle = useTraceTimelineStore(s => s.detailSpanFieldsToggle);
+  const detailScopeToggle = useTraceTimelineStore(s => s.detailScopeToggle);
   const focusUiFindMatches = useTraceTimelineStore(s => s.focusUiFindMatches);
 
   // Each tracker reads the pre-update state, so it runs before the store action.
@@ -120,6 +122,8 @@ export function SpanDetailSidePanelImpl(props: TProps) {
           attributesToggle={detailTagsToggle}
           traceStartTime={trace.startTime}
           warningsToggle={detailWarningsToggle}
+          spanFieldsToggle={detailSpanFieldsToggle}
+          scopeToggle={detailScopeToggle}
           linksToggle={detailReferencesToggle}
           focusSpan={focusSpan}
           currentViewRangeTime={currentViewRangeTime}

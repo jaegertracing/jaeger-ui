@@ -5,6 +5,7 @@ import React, { useCallback } from 'react';
 import { Tooltip } from 'antd';
 import { IoAlert, IoGitNetwork, IoCloudUploadOutline, IoArrowForward } from 'react-icons/io5';
 import { RECORDED_TREE, VisibleTree } from './generateRowStates';
+import LazyTooltip from './LazyTooltip';
 import ReferencesButton from './ReferencesButton';
 import TimelineRow from './TimelineRow';
 import { formatDurationCompact, ViewedBoundsFunctionType } from './utils';
@@ -147,7 +148,6 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
   const liftedPast = tree.liftedPast(span);
   const hiddenErrors = tree.hiddenErrors(span);
   const pills = spanPillsEnabled ? getSpanPillsForSpan(span) : [];
-  // One resolver for namespace + GenAI icons; GenAI wins when both match (#4217).
   const decoration = getSpanDecorationIcon(span);
   const label = formatDurationCompact(duration);
   const viewBounds = getViewedBounds(span.startTime, span.endTime);
@@ -223,7 +223,11 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
                 </Tooltip>
               )}
               {decoration && <SpanDecorationIcon decoration={decoration} />}
-              {hasOwnError && <IoAlert className="SpanBarRow--errorIcon" />}
+              {hasOwnError && (
+                <LazyTooltip title={span.status.message} className="SpanBarRow--errorIconWrap">
+                  <IoAlert className="SpanBarRow--errorIcon" />
+                </LazyTooltip>
+              )}
               {!hasOwnError && hasChildError && (
                 <IoAlert className="SpanBarRow--errorIcon SpanBarRow--errorIcon--hollow" />
               )}

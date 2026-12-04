@@ -8,7 +8,14 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 import SpanFilterButton from './index';
 import { makeAttributes } from '../../../../model/attributes';
-import { IAttribute, IOtelTrace, IOtelSpan, SpanKind, StatusCode } from '../../../../types/otel';
+import {
+  IAttribute,
+  IOtelTrace,
+  IOtelSpan,
+  SpanKind,
+  StatusCode,
+  UNKNOWN_SCOPE_NAME,
+} from '../../../../types/otel';
 import { Microseconds } from '../../../../types/units';
 import {
   EMPTY_SPAN_FILTER,
@@ -29,6 +36,7 @@ function makeSpan(spanID: string, serviceName: string, overrides: SpanOverrides 
     name: `op-${spanID}`,
     kind: SpanKind.INTERNAL,
     status: { code: StatusCode.UNSET },
+    instrumentationScope: { name: UNKNOWN_SCOPE_NAME },
     duration: 1000,
     attributes: makeAttributes(attrs),
     resource: { serviceName, attributes: makeAttributes([]) },

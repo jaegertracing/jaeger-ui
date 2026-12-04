@@ -9,6 +9,10 @@ import '@testing-library/jest-dom';
 vi.mock('./tableValues', () => ({
   getServiceName: vi.fn(() => 'Service Name'),
   getOperationName: vi.fn(useOtelTerms => (useOtelTerms ? 'Span Name' : 'Operation Name')),
+  getSpanKindName: vi.fn(() => 'Span Kind'),
+  isSpanFieldGrouping: vi.fn((grouping, useOtelTerms) =>
+    ['Service Name', useOtelTerms ? 'Span Name' : 'Operation Name', 'Span Kind'].includes(grouping)
+  ),
   getColumnValues: vi.fn(() => []),
   getColumnValuesSecondDropdown: vi.fn(() => []),
 }));

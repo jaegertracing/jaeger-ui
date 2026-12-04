@@ -8,6 +8,11 @@ import { IoAlertCircleOutline, IoChevronDown, IoChevronForward, IoCopyOutline } 
 import { JsonView, allExpanded, collapseAllNested } from 'react-json-view-lite';
 
 import {
+  GEN_AI_INPUT_MESSAGES,
+  GEN_AI_OUTPUT_MESSAGES,
+  GEN_AI_SYSTEM_INSTRUCTIONS,
+} from '../../../../../utils/genai/attributes';
+import {
   extractGenAiSections,
   formatTokenCount,
   tryParseJson,
@@ -23,7 +28,7 @@ import {
   GenAiTokenUsage,
   GenAiToolCall,
   GenAiToolDefinition,
-} from './genAiData';
+} from '../../../../../utils/genai/sections';
 import { MessageFormat, useMessageFormatStore } from './message-format-store';
 import AccordionAttributes from '../AccordionAttributes';
 import AttributesTable from '../AttributesTable';
@@ -792,14 +797,14 @@ function ConversationDetails({
     messages.push({
       key: 'system',
       message: { role: 'system', content: systemInstructions, parts: [{ text: systemInstructions }] },
-      attributeKey: 'gen_ai.system_instructions',
+      attributeKey: GEN_AI_SYSTEM_INSTRUCTIONS,
     });
   }
   inputMessages.forEach((message, i) => {
     messages.push({
       key: `input-${i}`,
       message,
-      attributeKey: 'gen_ai.input.messages',
+      attributeKey: GEN_AI_INPUT_MESSAGES,
       source: sources.input,
     });
   });
@@ -807,7 +812,7 @@ function ConversationDetails({
     messages.push({
       key: `output-${i}`,
       message: { ...message, role: message.role || 'assistant' },
-      attributeKey: 'gen_ai.output.messages',
+      attributeKey: GEN_AI_OUTPUT_MESSAGES,
       source: sources.output,
     });
   });
@@ -1178,10 +1183,11 @@ function UnknownDetails({
 export default function GenAITab({ span }: Props): React.ReactElement {
   const sections = useMemo(() => extractGenAiSections(span.attributes), [span.attributes]);
   const hasOnlyOtherSection = sections.length === 1 && sections[0].type === 'other';
-  // LLM/Agent/Tools/Tool Call/Unknown default open since they're primary content for the
-  // span, unlike Other GenAI Attributes which is genuinely secondary overflow data.
-  const [isLlmOpen, setIsLlmOpen] = useState(true);
-  const [isAgentOpen, setIsAgentOpen] = useState(true);
+  // Tools, Tool Call and Unknown open by default because they are the primary content of the
+  // span. LLM and Agent start collapsed because their values usually fit on the summary line; a
+  // long agent description is cut there and needs the section opened.
+  const [isLlmOpen, setIsLlmOpen] = useState(false);
+  const [isAgentOpen, setIsAgentOpen] = useState(false);
   const [isToolsOpen, setIsToolsOpen] = useState(true);
   const [isToolCallOpen, setIsToolCallOpen] = useState(true);
   const [isUnknownOpen, setIsUnknownOpen] = useState(true);

@@ -85,15 +85,17 @@ describe('GenAITab', () => {
         ])}
       />
     );
-    // Open by default (primary content) - header shows the bare label, table is visible.
+    // Collapsed by default: the label has its trailing colon and a one-line key=value
+    // preview stands in for the table, same behavior as the Agent accordion.
+    expect(screen.getByText('LLM:')).toBeInTheDocument();
+    expect(screen.getByText((_, element) => element?.textContent === 'Provider=openai')).toBeInTheDocument();
+    expect(screen.queryByText('Copy')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('LLM:'));
+    // Open: header shows the bare label, table is visible.
     expect(screen.getByText('LLM')).toBeInTheDocument();
     expect(screen.getByText('openai')).toBeInTheDocument();
     expect(screen.getByText('gpt-4o')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('LLM'));
-    // Collapsed: label gains its trailing colon and the table is replaced by a
-    // one-line key=value preview, same behavior as the Agent accordion.
-    expect(screen.getByText('LLM:')).toBeInTheDocument();
-    expect(screen.getByText((_, element) => element?.textContent === 'Provider=openai')).toBeInTheDocument();
+    expect(screen.getAllByText('Copy').length).toBeGreaterThan(0);
   });
 
   it('captions the provider/model section "Model" instead of "LLM" on a non-LLM span that also reports a provider, without hiding the provider itself (Ansh review on #4244)', () => {
@@ -109,7 +111,7 @@ describe('GenAITab', () => {
     // misrepresent an agent invocation as an LLM call, per Ansh's review on #4244.
     expect(screen.queryByText('LLM')).not.toBeInTheDocument();
     expect(screen.queryByText('LLM:')).not.toBeInTheDocument();
-    expect(screen.getByText('Model')).toBeInTheDocument();
+    expect(screen.getByText('Model:')).toBeInTheDocument();
     expect(screen.getByText('anthropic')).toBeInTheDocument();
   });
 
@@ -122,7 +124,7 @@ describe('GenAITab', () => {
         ])}
       />
     );
-    expect(screen.getByText('Agent')).toBeInTheDocument();
+    expect(screen.getByText('Agent:')).toBeInTheDocument();
     expect(screen.getByText('Name')).toBeInTheDocument();
     expect(screen.getByText('jaeger-gemini-sidecar')).toBeInTheDocument();
     expect(screen.getByText('Version')).toBeInTheDocument();
@@ -157,19 +159,17 @@ describe('GenAITab', () => {
         ])}
       />
     );
-    // Agent starts open (it's primary content, unlike Other GenAI Attributes) - the
-    // expanded table's per-row copy button is a marker only the open table renders.
-    expect(screen.getByText('jaeger-gemini-sidecar')).toBeInTheDocument();
-    expect(screen.getAllByText('Copy').length).toBeGreaterThan(0);
-    const header = screen.getByText('Agent');
-    fireEvent.click(header);
-    // Collapsed: full table gone (no more per-row copy buttons), but name-first
-    // ordering still gives a high-signal one-line preview without expanding -
-    // exactly what the review comment asked for.
+    // Agent starts collapsed: no table (the per-row copy button is a marker only the open
+    // table renders), and name-first ordering gives a high-signal one-line preview
+    // without expanding - exactly what the review comment asked for.
     expect(screen.queryByText('Copy')).not.toBeInTheDocument();
     expect(
       screen.getByText((_, element) => element?.textContent === 'Name=jaeger-gemini-sidecar')
     ).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Agent:'));
+    // Open: the table is visible.
+    expect(screen.getByText('jaeger-gemini-sidecar')).toBeInTheDocument();
+    expect(screen.getAllByText('Copy').length).toBeGreaterThan(0);
   });
 
   it('renders token usage including cached and reasoning tokens', () => {
@@ -1530,14 +1530,16 @@ describe('GenAITab defensive fallback for an unrecognized section type', () => {
   // resetModules + a dynamic import so the rest of the file keeps using the
   // real extractor.
   afterEach(() => {
-    vi.doUnmock('./genAiData');
+    vi.doUnmock('../../../../../utils/genai/sections');
     vi.resetModules();
   });
 
   it('renders a generic key/value dump instead of nothing for an unrecognized section type', async () => {
     vi.resetModules();
-    vi.doMock('./genAiData', async () => {
-      const actual = await vi.importActual<typeof import('./genAiData')>('./genAiData');
+    vi.doMock('../../../../../utils/genai/sections', async () => {
+      const actual = await vi.importActual<typeof import('../../../../../utils/genai/sections')>(
+        '../../../../../utils/genai/sections'
+      );
       return {
         ...actual,
         extractGenAiSections: vi.fn(() => [{ type: 'futureSectionType', data: { someField: 'someValue' } }]),

@@ -20,6 +20,16 @@ SPDX-License-Identifier: Apache-2.0
   background: var(--surface-tertiary);
 }
 
+/* An events header that can be toggled shows the pointer cursor and the hover color of a link. */
+.AccordionEvents--header.AccordionHeader {
+  cursor: pointer;
+  transition: color 0.3s;
+}
+
+.AccordionEvents--header.AccordionHeader:hover {
+  color: var(--text-link-hover);
+}
+
 .AccordionEvents--toggle {
   border: none;
   background: transparent;

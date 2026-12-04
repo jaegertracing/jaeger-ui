@@ -1,0 +1,17 @@
+/*
+Copyright (c) 2026 The Jaeger Authors.
+SPDX-License-Identifier: Apache-2.0
+*/
+
+/* :where() gives the rule no specificity, so the class of a caller that positions the wrapper
+   itself wins whatever the order of the stylesheets. */
+:where(.LazyTooltip) {
+  position: relative;
+}
+
+/* The anchor covers the wrapper, so that the tooltip is placed against the whole wrapper. */
+.LazyTooltip--anchor {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
