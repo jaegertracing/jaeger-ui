@@ -13,11 +13,11 @@ import {
   GEN_AI_DATA_SOURCE_ID,
   GEN_AI_INPUT,
   GEN_AI_INPUT_MESSAGES,
+  GEN_AI_KEY_PREFIX,
   GEN_AI_MEMORY_QUERY_TEXT,
   GEN_AI_MEMORY_RECORD_COUNT,
   GEN_AI_MEMORY_RECORDS,
   GEN_AI_MEMORY_STORE_ID,
-  GEN_AI_NAMESPACE,
   GEN_AI_OPERATION_NAME,
   GEN_AI_OUTPUT,
   GEN_AI_OUTPUT_MESSAGES,
@@ -925,7 +925,7 @@ const REGISTRY: SectionBuilder[] = [
 export const GEN_AI_SECTION_KEYS: ReadonlySet<string> = (() => {
   const keys = new Set<string>();
   const recordKey: GetAttr = key => {
-    if (key.startsWith(GEN_AI_NAMESPACE)) keys.add(key);
+    if (key.startsWith(GEN_AI_KEY_PREFIX)) keys.add(key);
     return undefined;
   };
   REGISTRY.forEach(build => build(recordKey));
@@ -976,7 +976,7 @@ export function extractGenAiSections(attributes: IAttributes): GenAiSection[] {
   const sections = REGISTRY.map(build => build(get)).filter((s): s is GenAiSection => s !== undefined);
 
   const other = entries
-    .filter((a, i) => !claimed.has(i) && a.key.startsWith(GEN_AI_NAMESPACE))
+    .filter((a, i) => !claimed.has(i) && a.key.startsWith(GEN_AI_KEY_PREFIX))
     .map(({ key, value }) => ({ key, value }));
   if (other.length) sections.push({ type: 'other', data: { attributes: makeAttributes(other) } });
 

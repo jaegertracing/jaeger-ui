@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  attributeMatchIDs,
   clauseDisabledReason,
   decodeClause,
   describeCriterion,
@@ -30,6 +31,8 @@ import {
 import genaiTestTrace from './TraceTimelineViewer/genaiTestTrace.json';
 import { wireOTLPToTrace } from '../../model/test/materializer-otlp';
 import { makeAttributes } from '../../model/attributes';
+import OtelSpanFacade from '../../model/OtelSpanFacade';
+import { Span } from '../../types/trace';
 import { IAttribute, IOtelSpan, SpanKind, StatusCode, UNKNOWN_SCOPE_NAME } from '../../types/otel';
 
 function makeSpan(
@@ -226,6 +229,56 @@ describe('evaluateSpanFilter', () => {
         .hiddenIDs;
     expect(byAttr('note:null').size).toBe(0);
     expect(byAttr('null').size).toBe(0);
+  });
+
+  describe('attribute criterion on a span field', () => {
+    const clientSpan = makeSpan('client', 'svc-a', undefined, { kind: SpanKind.CLIENT });
+    const errorSpan = makeSpan('failed', 'svc-a', undefined, {
+      status: { code: StatusCode.ERROR, message: 'deadline exceeded' },
+    });
+    const scopedSpan = makeSpan('scoped', 'svc-a', undefined, {
+      instrumentationScope: { name: 'scope-a', version: '1.2.0' },
+      traceState: 'vendor=value',
+    });
+    const fieldSpans = [clientSpan, errorSpan, scopedSpan];
+
+    it.each([
+      ['span.kind:client', ['client']],
+      ['span.kind', ['client', 'failed', 'scoped']],
+      ['otel.status_code:ERROR', ['failed']],
+      ['otel.status_description:deadline', ['failed']],
+      ['error:true', ['failed']],
+      ['otel.scope.name:scope-a', ['scoped']],
+      ['otel.scope.version:1.2.0', ['scoped']],
+      ['w3c.tracestate:vendor=value', ['scoped']],
+    ])('matches %s against the field under its legacy tag name', (text, expected) => {
+      expect(attributeMatchIDs(fieldSpans, text)).toEqual(new Set(expected));
+    });
+
+    it('keeps the spans whose field matches a Keep clause', () => {
+      const f = liftFilterOf({ verb: 'keep', criterion: { shape: 'attr', text: 'span.kind:client' } });
+      expect(evaluateSpanFilter(fieldSpans, f).hiddenIDs).toEqual(new Set(['failed', 'scoped']));
+    });
+
+    it('keeps the client spans of a legacy trace, where span.kind is a tag and not an attribute', () => {
+      const legacySpan = (spanID: string, kind: string) =>
+        new OtelSpanFacade({
+          traceID: 'trace-1',
+          spanID,
+          operationName: `op-${spanID}`,
+          startTime: 0,
+          duration: 1000,
+          processID: 'p1',
+          process: { serviceName: 'svc-a', tags: [] },
+          tags: [{ key: 'span.kind', value: kind }],
+          logs: [],
+          references: [],
+        } as unknown as Span);
+      const legacySpans = [legacySpan('legacy-client', 'client'), legacySpan('legacy-server', 'server')];
+      expect(legacySpans[0].attributes.has('span.kind')).toBe(false);
+      const f = liftFilterOf({ verb: 'keep', criterion: { shape: 'attr', text: 'span.kind:client' } });
+      expect(evaluateSpanFilter(legacySpans, f).hiddenIDs).toEqual(new Set(['legacy-server']));
+    });
   });
 
   it('evaluates a text clause with the search semantics', () => {
