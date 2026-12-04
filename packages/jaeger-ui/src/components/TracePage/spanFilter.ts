@@ -16,7 +16,7 @@ import { Microseconds } from '../../types/units';
 import memoizeOne from 'memoize-one';
 import { formatDuration } from '../../utils/date';
 import filterSpans, { otlpFieldsAsLegacyTags, stringifyAttributeValue } from '../../utils/filter-spans';
-import { getGenAiTokenUsage } from '../../utils/genai/sections';
+import { getGenAiTokenTotals } from '../../utils/genai/sections';
 import { GEN_AI_KIND_META } from './TraceTimelineViewer/spanDecorations';
 import { isErrorSpan } from './TraceTimelineViewer/utils';
 
@@ -90,9 +90,9 @@ function spanSetValue(span: IOtelSpan, property: SetProperty): string {
 // The total is rounded to a count, because the URL carries token bounds as integers, and a
 // total that is not a safe non-negative integer is no usage.
 function spanTokens(span: IOtelSpan): number | null {
-  const usage = getGenAiTokenUsage(span.attributes);
-  if (!usage || (usage.inputTokens == null && usage.outputTokens == null)) return null;
-  const sum = (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0);
+  const { inputTokens, outputTokens } = getGenAiTokenTotals(span.attributes);
+  if (inputTokens == null && outputTokens == null) return null;
+  const sum = (inputTokens ?? 0) + (outputTokens ?? 0);
   if (!Number.isFinite(sum)) return null;
   const total = Math.round(sum) || 0;
   return Number.isSafeInteger(total) && total >= 0 ? total : null;

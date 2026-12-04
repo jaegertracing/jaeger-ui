@@ -24,8 +24,7 @@ import {
   GenAiMessage,
   GenAiPart,
   GenAiRetrieval,
-  GenAiTokenSources,
-  GenAiTokenUsage,
+  GenAiTokenCount,
   GenAiToolCall,
   GenAiToolDefinition,
 } from '../../../../../utils/genai/sections';
@@ -757,50 +756,24 @@ function AgentDetails({
   );
 }
 
-// Cosmetic only - a key missing from here still renders, just under its raw
-// field name instead of a friendly label, so a future token-usage field
-// shows up automatically without needing a matching entry added here.
-const TOKEN_LABELS: Partial<Record<keyof GenAiTokenUsage, string>> = {
-  inputTokens: 'Input',
-  outputTokens: 'Output',
-  reasoningOutputTokens: 'Reasoning',
-  cacheReadInputTokens: 'Cached (read)',
-  cacheWriteInputTokens: 'Cached (write)',
-  textInputTokens: 'Input (text)',
-  imageInputTokens: 'Input (image)',
-  audioInputTokens: 'Input (audio)',
-  textOutputTokens: 'Output (text)',
-  imageOutputTokens: 'Output (image)',
-  audioOutputTokens: 'Output (audio)',
-  textCacheReadInputTokens: 'Cached (read, text)',
-  imageCacheReadInputTokens: 'Cached (read, image)',
-  audioCacheReadInputTokens: 'Cached (read, audio)',
-};
-
 function TokenDetails({
-  usage,
-  sources,
+  counts,
   isOpen,
   onToggle,
 }: {
-  usage: GenAiTokenUsage;
-  sources: GenAiTokenSources;
+  counts: GenAiTokenCount[];
   isOpen: boolean;
   onToggle: () => void;
 }) {
   const { data, valueRenderers } = useMemo(() => {
     const entries: IAttribute[] = [];
     const renderers = new Map<string, ValueRenderer>();
-    (Object.keys(usage) as Array<keyof GenAiTokenUsage>).forEach(key => {
-      const count = usage[key];
-      if (count == null) return;
-      const label = TOKEN_LABELS[key] ?? key;
-      const source = sources[key];
+    for (const { label, count, source } of counts) {
       entries.push({ key: label, value: count });
       renderers.set(label, source ? withNonStandardNameMark(renderTokenCount, source) : renderTokenCount);
-    });
+    }
     return { data: makeAttributes(entries), valueRenderers: renderers };
-  }, [usage, sources]);
+  }, [counts]);
   return (
     <AccordionAttributes
       className="GenAITab--section"
@@ -1290,8 +1263,7 @@ export default function GenAITab({ span }: Props): React.ReactElement {
             return (
               <TokenDetails
                 key="tokens"
-                usage={section.data}
-                sources={section.sources}
+                counts={section.data}
                 isOpen={isTokensOpen}
                 onToggle={() => setIsTokensOpen(o => !o)}
               />
