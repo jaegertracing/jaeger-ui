@@ -40,6 +40,8 @@ type TraceTimelineInteractionStore = {
   detailToggle: (spanID: string) => void;
   detailTagsToggle: (spanID: string) => void;
   detailProcessToggle: (spanID: string) => void;
+  detailSpanFieldsToggle: (spanID: string) => void;
+  detailScopeToggle: (spanID: string) => void;
   detailLogsToggle: (spanID: string) => void;
   detailLogItemToggle: (spanID: string, logItem: IEvent) => void;
   detailWarningsToggle: (spanID: string) => void;
@@ -219,6 +221,18 @@ export const useTraceTimelineStore = create<TraceTimelineInteractionStore>()((se
     const detailPanelMode = useDisplayedLayoutStore.getState().detailPanelMode;
     const { detailStates } = get();
     set({ detailStates: applyDetailSubsectionToggle(detailStates, detailPanelMode, spanID, 'process') });
+  },
+
+  detailSpanFieldsToggle: (spanID: string) => {
+    const detailPanelMode = useDisplayedLayoutStore.getState().detailPanelMode;
+    const { detailStates } = get();
+    set({ detailStates: applyDetailSubsectionToggle(detailStates, detailPanelMode, spanID, 'spanFields') });
+  },
+
+  detailScopeToggle: (spanID: string) => {
+    const detailPanelMode = useDisplayedLayoutStore.getState().detailPanelMode;
+    const { detailStates } = get();
+    set({ detailStates: applyDetailSubsectionToggle(detailStates, detailPanelMode, spanID, 'scope') });
   },
 
   detailLogsToggle: (spanID: string) => {

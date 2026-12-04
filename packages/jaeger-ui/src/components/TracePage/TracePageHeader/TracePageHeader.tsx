@@ -214,7 +214,7 @@ export function TracePageHeaderFn(props: TracePageHeaderEmbedProps & { forwarded
       <TraceId traceId={trace.traceID} />
       {orphanCount > 0 && (
         <span className="TracePageHeader--incompleteActions" data-testid="header-item-incomplete">
-          <Tooltip title={getIncompleteTraceTooltip(orphanCount)}>
+          <Tooltip title={getIncompleteTraceTooltip(orphanCount, Boolean(onReloadTrace))}>
             <span className="TracePageHeader--incompleteTag">
               <IoWarning className="TracePageHeader--incompleteIcon" />
               Incomplete

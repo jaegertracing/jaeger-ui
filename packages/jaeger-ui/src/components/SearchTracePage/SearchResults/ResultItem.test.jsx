@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { MemoryRouter, createMemoryRouter, RouterProvider, useLocation } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
@@ -170,6 +170,28 @@ it('renders Uploaded tag when isUploaded is true', () => {
     />
   );
   expect(screen.getByText('Uploaded')).toBeInTheDocument();
+});
+
+it.each([
+  ['suggests a reload of an incomplete trace from the backend', false, true],
+  ['makes no reload suggestion for an incomplete uploaded trace', true, false],
+])('%s', async (_title, isUploaded, hasReloadSuggestion) => {
+  renderWithRouter(
+    <ResultItem
+      traceSummary={{ ...traceSummary, orphanSpanCount: 3 }}
+      durationPercent={50}
+      linkTo={{ pathname: '/' }}
+      toggleComparison={() => {}}
+      isInDiffCohort={false}
+      disableComparision={false}
+      isUploaded={isUploaded}
+    />
+  );
+
+  fireEvent.mouseEnter(screen.getByText('Incomplete'));
+  const tooltip = await screen.findByRole('tooltip');
+  expect(tooltip).toHaveTextContent('3 spans have missing parent spans.');
+  expect(tooltip.textContent.includes('reloading the trace')).toBe(hasReloadSuggestion);
 });
 
 it('does not render Uploaded tag when isUploaded is false', () => {

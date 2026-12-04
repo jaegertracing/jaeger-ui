@@ -22,6 +22,7 @@ import {
   IStatus,
   SpanKind,
   StatusCode,
+  UNKNOWN_SCOPE_NAME,
 } from '../../types/otel';
 import { Microseconds } from '../../types/units';
 import { classifySpan } from '../../utils/genai/detect';
@@ -92,6 +93,18 @@ function toStatus(status: SpanWire['status']): IStatus {
     default:
       return { code: StatusCode.UNSET, message: status?.message };
   }
+}
+
+// An SDK that exceeds its limits on the attributes, events or links of a span drops the excess
+// and reports only the count. Each non-zero count of the span becomes a warning, because a
+// span that lost data would otherwise look complete in the span detail panel.
+function droppedCountWarnings(span: SpanWire): string[] {
+  const counts: [string, number | undefined][] = [
+    ['attributes', span.droppedAttributesCount],
+    ['events', span.droppedEventsCount],
+    ['links', span.droppedLinksCount],
+  ];
+  return counts.filter(([, count]) => count).map(([itemKind, count]) => `Dropped ${itemKind}: ${count}`);
 }
 
 function decodeBase64Bytes(value: string): Uint8Array {
@@ -197,7 +210,7 @@ function convertSpans(data: TracesDataWire): ConvertedSpanData {
 
     for (const scopeSpans of resourceSpans.scopeSpans ?? []) {
       const scope: IScope = {
-        name: scopeSpans.scope?.name || 'unknown',
+        name: scopeSpans.scope?.name || UNKNOWN_SCOPE_NAME,
         version: scopeSpans.scope?.version,
         attributes: scopeSpans.scope?.attributes ? toAttributes(scopeSpans.scope.attributes) : undefined,
       };
@@ -249,6 +262,8 @@ function convertSpans(data: TracesDataWire): ConvertedSpanData {
           parentSpanID: span.parentSpanId?.toLowerCase() || undefined,
           name: span.name || 'no-name',
           kind: toSpanKind(span.kind),
+          traceState: span.traceState || undefined,
+          flags: span.flags || undefined,
           startTime,
           endTime,
           duration,
@@ -279,6 +294,7 @@ function convertSpans(data: TracesDataWire): ConvertedSpanData {
                 ? [backendWarnings]
                 : []),
             ...attributesInfo.warnings,
+            ...droppedCountWarnings(span),
           ],
         };
         spans.push(convertedSpan);

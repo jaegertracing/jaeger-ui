@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import genaiTestTrace from './genaiTestTrace.json';
 import DetailState from './SpanDetail/DetailState';
 import { wireOTLPToTrace } from '../../../model/test/materializer-otlp';
-import { IOtelSpan, StatusCode } from '../../../types/otel';
+import { IOtelSpan, SpanKind, StatusCode, UNKNOWN_SCOPE_NAME } from '../../../types/otel';
 import { makeAttributes } from '../../../model/attributes';
 import filterSpans from '../../../utils/filter-spans';
 import generateRowStates, { collapseTargets, RECORDED_TREE } from './generateRowStates';
@@ -19,7 +19,9 @@ function makeSpan(overrides: Partial<IOtelSpan> & { spanID: string; depth: numbe
     parentSpan: undefined,
     attributes: makeAttributes(),
     resource: { serviceName: 'default-svc', attributes: makeAttributes() },
+    kind: SpanKind.INTERNAL,
     status: { code: StatusCode.UNSET },
+    instrumentationScope: { name: UNKNOWN_SCOPE_NAME },
     ...overrides,
   } as unknown as IOtelSpan;
 }

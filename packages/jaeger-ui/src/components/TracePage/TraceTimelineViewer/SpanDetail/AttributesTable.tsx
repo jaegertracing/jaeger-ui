@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import * as React from 'react';
-import { Dropdown, Tooltip } from 'antd';
-import { IoOpenOutline, IoList, IoCopyOutline, IoInformationCircleOutline } from 'react-icons/io5';
+import { Dropdown } from 'antd';
+import { IoOpenOutline, IoList, IoCopyOutline } from 'react-icons/io5';
 import { JsonView, allExpanded, collapseAllNested } from 'react-json-view-lite';
 
 import jsonViewStyles from '../../../../utils/jsonViewStyles';
@@ -12,7 +12,7 @@ import CopyIcon from '../../../common/CopyIcon';
 
 import { TNil } from '../../../../types';
 import { Hyperlink } from '../../../../types/hyperlink';
-import { IAttribute, IAttributes } from '../../../../types/otel';
+import { AttributeValue, IAttribute, IAttributes } from '../../../../types/otel';
 
 import './AttributesTable.css';
 
@@ -138,15 +138,34 @@ function toSearchText(row: IAttribute): string {
   return `${row.key}\n${valueText}`.toLowerCase();
 }
 
+/**
+ * ValueRenderMode says where the output of a value renderer goes. In 'full' mode the output
+ * replaces the value cell of the table. In 'summary' mode it goes inline into the one-line
+ * collapsed summary, so the renderer keeps it short and does not stringify a large value.
+ */
+type ValueRenderMode = 'full' | 'summary';
+
+/**
+ * ValueRenderersByKey maps an attribute key to a function that renders the value of that
+ * attribute. The function receives the value as the attribute holds it and owns its whole
+ * formatting: a value whose key has a renderer gets no default markup, links, expand
+ * control or shortening.
+ */
+export type ValueRenderersByKey = ReadonlyMap<
+  string,
+  (value: AttributeValue, mode: ValueRenderMode) => React.ReactNode
+>;
+
 type AttributesTableProps = {
   data: IAttributes;
+  valueRenderers?: ValueRenderersByKey;
   linksGetter: ((pairs: IAttributes, index: number) => Hyperlink[]) | TNil;
 };
 
 // AttributesTable is displayed as a menu at span level.
 // Example: https://github.com/jaegertracing/jaeger-ui/assets/94157520/b518cad9-cb37-4775-a3d6-b667a1235f89
 export default function AttributesTable(props: AttributesTableProps) {
-  const { data, linksGetter } = props;
+  const { data, valueRenderers, linksGetter } = props;
   // Attribute entries are stable for a given IAttributes collection. Keeping
   // them in the set means a replacement entry starts collapsed automatically.
   const [expandedRows, setExpandedRows] = React.useState<Set<object>>(() => new Set());
@@ -238,14 +257,18 @@ export default function AttributesTable(props: AttributesTableProps) {
           )}
           {visibleRows.map(({ row, index: i }) => {
             const isLarge = typeof row.value === 'string' && row.value.length >= LARGE_VALUE_THRESHOLD_CHARS;
-            const shouldDeferValue = isLarge && !expandedRows.has(row);
-            const { node: jsonTable, isJsonTree } = shouldDeferValue
-              ? { node: null, isJsonTree: false }
-              : formatValue(row.key, row.value);
-            const links = shouldDeferValue || !linksGetter ? null : linksGetter(data, i);
+            const renderValue = valueRenderers?.get(row.key);
+            const shouldDeferValue = isLarge && !renderValue && !expandedRows.has(row);
+            const hasDefaultMarkup = !shouldDeferValue && !renderValue;
+            const { node: jsonTable, isJsonTree } = hasDefaultMarkup
+              ? formatValue(row.key, row.value)
+              : { node: null, isJsonTree: false };
+            const links = hasDefaultMarkup && linksGetter ? linksGetter(data, i) : null;
 
             let valueMarkup;
-            if (shouldDeferValue) {
+            if (renderValue) {
+              valueMarkup = renderValue(row.value, 'full');
+            } else if (shouldDeferValue) {
               const isExpanding = isPending && pendingRows.has(row);
               valueMarkup = (
                 <button
@@ -283,19 +306,6 @@ export default function AttributesTable(props: AttributesTableProps) {
             } else {
               valueMarkup = jsonTable;
             }
-            const isOtel = row.key.startsWith('otel.');
-            const keyMarkup = isOtel ? (
-              <span style={{ color: '#666', fontStyle: 'italic' }} className="is-otel-key">
-                {row.key}
-                <Tooltip title="Synthetic Attribute: This tag was generated to map OpenTelemetry semantics to the Jaeger data model. It may not be searchable in the storage directly.">
-                  <IoInformationCircleOutline
-                    style={{ marginLeft: '5px', verticalAlign: 'text-bottom', cursor: 'help' }}
-                  />
-                </Tooltip>
-              </span>
-            ) : (
-              row.key
-            );
             const copyButtons = !shouldDeferValue && (
               <div className="KeyValueTable--copyContainer">
                 <CopyIcon
@@ -326,7 +336,7 @@ export default function AttributesTable(props: AttributesTableProps) {
                 <React.Fragment key={rowKey}>
                   <tr className="KeyValueTable--row KeyValueTable--row-jsonKey">
                     <td className="KeyValueTable--keyColumn" colSpan={2}>
-                      {keyMarkup}
+                      {row.key}
                     </td>
                   </tr>
                   <tr className="KeyValueTable--row KeyValueTable--row-jsonValue">
@@ -341,7 +351,7 @@ export default function AttributesTable(props: AttributesTableProps) {
 
             return (
               <tr className="KeyValueTable--row" key={rowKey}>
-                <td className="KeyValueTable--keyColumn">{keyMarkup}</td>
+                <td className="KeyValueTable--keyColumn">{row.key}</td>
                 <td className="KeyValueTable--valueColumn">
                   {copyButtons}
                   {valueMarkup}

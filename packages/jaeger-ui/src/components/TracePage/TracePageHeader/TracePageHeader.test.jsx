@@ -213,6 +213,22 @@ describe('<TracePageHeader>', () => {
     expect(incompleteItem).toHaveTextContent('Incomplete');
   });
 
+  it.each([
+    ['suggests a reload of a trace that can be reloaded', jest.fn(), true],
+    ['makes no reload suggestion for a trace that cannot be reloaded', undefined, false],
+  ])('%s in the tooltip of the Incomplete tag', async (_title, onReloadTrace, hasReloadSuggestion) => {
+    const incompleteTrace = Object.create(defaultProps.trace);
+    Object.defineProperty(incompleteTrace, 'orphanSpanCount', { value: 3 });
+    renderWithRouter(
+      <TracePageHeader {...defaultProps} trace={incompleteTrace} onReloadTrace={onReloadTrace} />
+    );
+
+    fireEvent.mouseEnter(screen.getByText('Incomplete'));
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('3 spans have missing parent spans.');
+    expect(tooltip.textContent.includes('reloading the trace')).toBe(hasReloadSuggestion);
+  });
+
   it('keeps the reload action visible when the summary is collapsed', () => {
     const incompleteTrace = Object.create(defaultProps.trace);
     Object.defineProperty(incompleteTrace, 'orphanSpanCount', { value: 3 });
