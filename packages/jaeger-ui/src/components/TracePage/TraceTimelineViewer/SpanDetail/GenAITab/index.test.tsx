@@ -115,6 +115,34 @@ describe('GenAITab', () => {
     expect(screen.getByText('anthropic')).toBeInTheDocument();
   });
 
+  it('shows the operation as the first line of the tab, with the icon of the span', () => {
+    const { container } = render(
+      <GenAITab
+        span={makeSpan([
+          { key: 'gen_ai.agent.name', value: 'planner' },
+          { key: 'gen_ai.operation.name', value: 'execute_tool' },
+        ])}
+      />
+    );
+    const firstLine = container.querySelector('.GenAITab')!.firstElementChild as HTMLElement;
+    expect(firstLine).toHaveTextContent('Operation: execute_tool');
+    expect(within(firstLine).getByRole('img', { name: 'MCP Tool call' })).toBeInTheDocument();
+  });
+
+  it('shows no provider and model section on a span that has neither', () => {
+    render(
+      <GenAITab
+        span={makeSpan([
+          { key: 'gen_ai.agent.name', value: 'planner' },
+          { key: 'gen_ai.operation.name', value: 'execute_tool' },
+        ])}
+      />
+    );
+    expect(screen.queryByText('Model:')).not.toBeInTheDocument();
+    expect(screen.queryByText('LLM:')).not.toBeInTheDocument();
+    expect(screen.getByText('Agent:')).toBeInTheDocument();
+  });
+
   it('elevates gen_ai.agent.* attributes into their own Agent section instead of the raw Other GenAI Attributes dump (#4237)', () => {
     render(
       <GenAITab

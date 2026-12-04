@@ -1126,17 +1126,28 @@ describe('extractGenAiSections', () => {
       expect(section(sections, 'other')).toBeUndefined();
     });
 
-    it('shows the operation beside the model that performed it', () => {
+    it('reads the operation into a section of its own, ahead of every other section', () => {
       const sections = extractGenAiSections(
-        attrs({ 'gen_ai.operation.name': 'chat', 'gen_ai.request.model': 'gpt-4o' })
+        attrs({
+          'gen_ai.agent.name': 'planner',
+          'gen_ai.request.model': 'gpt-4o',
+          'gen_ai.operation.name': 'chat',
+        })
       );
-      expect(section(sections, 'meta')).toEqual({
-        operation: 'chat',
-        provider: undefined,
-        model: 'gpt-4o',
-      });
-      // The operation alone no longer leaves a section holding just it.
+      expect(sections.map(s => s.type)).toEqual(['operation', 'agent', 'meta']);
+      expect(section(sections, 'operation')).toEqual({ name: 'chat' });
+      expect(section(sections, 'meta')).toEqual({ provider: undefined, model: 'gpt-4o' });
       expect(section(sections, 'other')).toBeUndefined();
+    });
+
+    it('builds no provider and model section for a span that has the operation alone', () => {
+      const sections = extractGenAiSections(attrs({ 'gen_ai.operation.name': 'execute_tool' }));
+      expect(sections.map(s => s.type)).toEqual(['operation']);
+    });
+
+    it('keeps an empty operation name as a section', () => {
+      const sections = extractGenAiSections(attrs({ 'gen_ai.operation.name': '' }));
+      expect(section(sections, 'operation')).toEqual({ name: '' });
     });
 
     it('reads a compaction part as what happened to the conversation', () => {
