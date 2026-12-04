@@ -12,7 +12,7 @@ import AccordionText from './AccordionText';
 import DetailState from './DetailState';
 import GenAITab from './GenAITab';
 import { extractGenAiSections } from '../../../../utils/genai/sections';
-import type { ValueRenderersByKey } from './valueRenderer';
+import type { ValueRenderer } from './valueRenderer';
 import { getScopeFields, getSpanFields, STATUS_CODE_FIELD } from './spanFields';
 import StatusPill from './StatusPill';
 import { formatDuration, formatDurationCompact } from '../utils';
@@ -27,14 +27,16 @@ import { IOtelSpan, IAttributes, IEvent, StatusCode } from '../../../../types/ot
 import './index.css';
 
 // The status code row holds "ok" or "error"; getSpanFields() adds no row for an unset status.
-const SPAN_FIELD_RENDERERS: ValueRenderersByKey = new Map([
+const SPAN_FIELD_RENDERERS: ReadonlyMap<string, ValueRenderer> = new Map([
   [
     STATUS_CODE_FIELD,
-    value => (
-      <StatusPill status={value === StatusCode.ERROR.toLowerCase() ? StatusCode.ERROR : StatusCode.OK}>
-        {String(value)}
-      </StatusPill>
-    ),
+    value => ({
+      node: (
+        <StatusPill status={value === StatusCode.ERROR.toLowerCase() ? StatusCode.ERROR : StatusCode.OK}>
+          {String(value)}
+        </StatusPill>
+      ),
+    }),
   ],
 ]);
 
