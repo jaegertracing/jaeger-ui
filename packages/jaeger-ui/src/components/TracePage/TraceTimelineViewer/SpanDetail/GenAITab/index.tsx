@@ -32,6 +32,7 @@ import {
 import { MessageFormat, useMessageFormatStore } from './message-format-store';
 import AccordionAttributes from '../AccordionAttributes';
 import AttributesTable from '../AttributesTable';
+import type { ValueRenderMode } from '../AttributesTable';
 import { sharedMarkdownOptions } from '../../../../../utils/markdownOptions';
 import { isEmbeddedMedia, MediaType } from '../../../../../utils/media';
 import jsonViewStyles from '../../../../../utils/jsonViewStyles';
@@ -748,22 +749,59 @@ const TOKEN_LABELS: Partial<Record<keyof GenAiTokenUsage, string>> = {
   audioCacheReadInputTokens: 'Cached (read, audio)',
 };
 
-function TokenDetails({ usage, sources }: { usage: GenAiTokenUsage; sources: GenAiTokenSources }) {
+function TokenDetails({
+  usage,
+  sources,
+  isOpen,
+  onToggle,
+}: {
+  usage: GenAiTokenUsage;
+  sources: GenAiTokenSources;
+  isOpen: boolean;
+  onToggle: () => void;
+}) {
+  const { data, valueRenderers } = useMemo(() => {
+    const entries: IAttribute[] = [];
+    const renderers = new Map<string, (value: AttributeValue, mode: ValueRenderMode) => React.ReactNode>();
+    (Object.keys(usage) as Array<keyof GenAiTokenUsage>).forEach(key => {
+      const count = usage[key];
+      if (count == null) return;
+      const label = TOKEN_LABELS[key] ?? key;
+      const source = sources[key];
+      entries.push({ key: label, value: count });
+      // Every count has a renderer, because the default markup of the table does not group the
+      // digits of a number.
+      renderers.set(label, (value, mode) => (
+        <>
+          {mode === 'full' ? (
+            // A renderer replaces the default markup of the table, so the count carries the classes
+            // that the table gives a number, to look like the numbers of the other sections.
+            <span className="json-markup json-markup-number">{formatTokenCount(value as number)}</span>
+          ) : (
+            formatTokenCount(value as number)
+          )}
+          {source && (
+            // On the summary line the mark is inside the header of the section. The wrapper keeps
+            // a click on the mark from toggling the section.
+            <span onClick={event => event.stopPropagation()}>
+              <NonStandardNameMark source={source} />
+            </span>
+          )}
+        </>
+      ));
+    });
+    return { data: makeAttributes(entries), valueRenderers: renderers };
+  }, [usage, sources]);
   return (
-    <div className="GenAITab--tokens">
-      <span className="GenAITab--tokensPrefix">Tokens:</span>
-      {(Object.keys(usage) as Array<keyof GenAiTokenUsage>).map(key => {
-        const value = usage[key];
-        if (value == null) return null;
-        const source = sources[key];
-        return (
-          <span key={key} className="GenAITab--tokenItem">
-            <span className="GenAITab--tokenLabel">{TOKEN_LABELS[key] ?? key}</span> {formatTokenCount(value)}
-            {source && <NonStandardNameMark source={source} />}
-          </span>
-        );
-      })}
-    </div>
+    <AccordionAttributes
+      className="GenAITab--section"
+      label="Tokens"
+      data={data}
+      valueRenderers={valueRenderers}
+      linksGetter={null}
+      isOpen={isOpen}
+      onToggle={onToggle}
+    />
   );
 }
 
@@ -1194,10 +1232,11 @@ export default function GenAITab({ span }: Props): React.ReactElement {
   const sections = useMemo(() => extractGenAiSections(span.attributes), [span.attributes]);
   const hasOnlyOtherSection = sections.length === 1 && sections[0].type === 'other';
   // Tools, Tool Call and Unknown open by default because they are the primary content of the
-  // span. LLM and Agent start collapsed because their values usually fit on the summary line; a
-  // long agent description is cut there and needs the section opened.
+  // span. LLM, Agent and Tokens start collapsed because their values usually fit on the summary
+  // line; a long agent description is cut there and needs the section opened.
   const [isLlmOpen, setIsLlmOpen] = useState(false);
   const [isAgentOpen, setIsAgentOpen] = useState(false);
+  const [isTokensOpen, setIsTokensOpen] = useState(false);
   const [isToolsOpen, setIsToolsOpen] = useState(true);
   const [isToolCallOpen, setIsToolCallOpen] = useState(true);
   const [isUnknownOpen, setIsUnknownOpen] = useState(true);
@@ -1239,7 +1278,15 @@ export default function GenAITab({ span }: Props): React.ReactElement {
               />
             );
           case 'tokens':
-            return <TokenDetails key="tokens" usage={section.data} sources={section.sources} />;
+            return (
+              <TokenDetails
+                key="tokens"
+                usage={section.data}
+                sources={section.sources}
+                isOpen={isTokensOpen}
+                onToggle={() => setIsTokensOpen(o => !o)}
+              />
+            );
           case 'conversation':
             return <ConversationDetails key="conversation" {...section.data} sources={section.sources} />;
           case 'retrieval':

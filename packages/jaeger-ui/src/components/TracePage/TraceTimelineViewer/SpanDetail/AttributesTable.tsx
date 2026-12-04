@@ -143,7 +143,7 @@ function toSearchText(row: IAttribute): string {
  * replaces the value cell of the table. In 'summary' mode it goes inline into the one-line
  * collapsed summary, so the renderer keeps it short and does not stringify a large value.
  */
-type ValueRenderMode = 'full' | 'summary';
+export type ValueRenderMode = 'full' | 'summary';
 
 /**
  * ValueRenderersByKey maps an attribute key to a function that renders the value of that

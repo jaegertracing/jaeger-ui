@@ -18,32 +18,6 @@ SPDX-License-Identifier: Apache-2.0
   font-weight: 600;
 }
 
-.GenAITab--tokens {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  padding: 8px 12px;
-  background: var(--surface-secondary);
-  border: 1px solid var(--border-default);
-  border-radius: 4px;
-}
-
-.GenAITab--tokenItem {
-  font-size: 13px;
-  color: var(--text-primary);
-}
-
-.GenAITab--tokenLabel {
-  color: var(--text-secondary);
-  margin-right: 4px;
-}
-
-.GenAITab--tokensPrefix {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
 /* Sits after the value it marks, in the muted color of a label: noticeable on a scan,
    not a warning banner. */
 .GenAITab--nonStandardMark {

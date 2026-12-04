@@ -217,8 +217,8 @@ describe('GenAITab', () => {
     expect(screen.getByText('20')).toBeInTheDocument();
   });
 
-  it('prefixes the token usage row with "Tokens:" so the numbers are labeled as a group (#4219)', () => {
-    const { container } = render(
+  it('labels the Tokens section "Tokens:" ahead of the counts (#4219)', () => {
+    render(
       <GenAITab
         span={makeSpan([
           { key: 'gen_ai.usage.input_tokens', value: 100 },
@@ -226,13 +226,35 @@ describe('GenAITab', () => {
         ])}
       />
     );
-    const prefix = screen.getByText('Tokens:');
-    expect(prefix).toBeInTheDocument();
-    expect(prefix).toHaveClass('GenAITab--tokensPrefix');
-    // The prefix must actually lead the row, not just be present somewhere on
-    // the page - assert it precedes the Input/Output items in document order.
-    const tokensRow = container.querySelector('.GenAITab--tokens');
-    expect(tokensRow?.firstElementChild).toBe(prefix);
+    const header = screen.getByText('Tokens:').closest('[role="switch"]');
+    // The label leads the header, and the counts follow it on the summary line.
+    expect(header).toHaveTextContent('Tokens:Input=100Output=50');
+  });
+
+  it('shows the token counts in a section that opens into a table, like the LLM section', () => {
+    render(
+      <GenAITab
+        span={makeSpan([
+          { key: 'gen_ai.usage.input_tokens', value: 1840 },
+          { key: 'gen_ai.usage.output_tokens', value: 312 },
+        ])}
+      />
+    );
+    const header = screen.getByText('Tokens:').closest('[role="switch"]') as HTMLElement;
+    expect(header).toHaveAttribute('aria-checked', 'false');
+    // The digits are grouped on the summary line.
+    expect(header).toHaveTextContent('Input=1,840');
+    // The summary line keeps its own font: the markup of a table number is for the table only.
+    expect(header.querySelector('.json-markup')).toBeNull();
+    expect(screen.queryByText('Copy')).not.toBeInTheDocument();
+
+    fireEvent.click(header);
+
+    expect(header).toHaveAttribute('aria-checked', 'true');
+    const row = screen.getByText('Input').closest('tr') as HTMLElement;
+    // The digits are grouped in the table as well.
+    expect(within(row).getByText('1,840')).toHaveClass('json-markup', 'json-markup-number');
+    expect(within(row).getByText('Copy')).toBeInTheDocument();
   });
 
   it('renders a zero input token count, not treating it as missing', () => {
@@ -260,7 +282,19 @@ describe('GenAITab', () => {
         markName('gen_ai.usage.completion_tokens', 'gen_ai.usage.output_tokens')
       );
       // The mark belongs to the item it describes, after that item's value.
-      expect(marks[0].closest('.GenAITab--tokenItem')).toHaveTextContent('Output 50');
+      expect(marks[0].closest('.AccordionAttributes--summaryItem')).toHaveTextContent('Output=50');
+    });
+
+    it('keeps the mark of a token count when the section is open, and a click on it does not toggle the section', () => {
+      render(<GenAITab span={makeSpan([{ key: 'gen_ai.usage.completion_tokens', value: 50 }])} />);
+      const header = screen.getByText('Tokens:').closest('[role="switch"]') as HTMLElement;
+
+      fireEvent.click(screen.getByRole('img', { name: /attribute name/ }));
+      expect(header).toHaveAttribute('aria-checked', 'false');
+
+      fireEvent.click(header);
+      const mark = screen.getByRole('img', { name: /attribute name/ });
+      expect(mark.closest('tr')).toHaveTextContent('Output');
     });
 
     it('names both attributes in the tooltip', async () => {
