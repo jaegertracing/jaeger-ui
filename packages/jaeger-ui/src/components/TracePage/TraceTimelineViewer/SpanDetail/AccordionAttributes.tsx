@@ -6,7 +6,7 @@ import cx from 'classnames';
 
 import * as markers from './AccordionAttributes.markers';
 import AttributesTable from './AttributesTable';
-import { formatSummaryValue, ValueRenderersByKey } from './valueRenderer';
+import { defaultValueRenderer, ValueRenderer } from './valueRenderer';
 import { TNil } from '../../../../types';
 import { Hyperlink } from '../../../../types/hyperlink';
 import { IAttributes } from '../../../../types/otel';
@@ -20,7 +20,7 @@ export function AttributesSummary({
   valueRenderers,
 }: {
   data: IAttributes;
-  valueRenderers?: ValueRenderersByKey;
+  valueRenderers?: ReadonlyMap<string, ValueRenderer>;
 }) {
   if (data.size === 0) {
     return null;
@@ -28,14 +28,14 @@ export function AttributesSummary({
   return (
     <ul className="AccordionAttributes--summary">
       {data.entries().map((item, i) => {
-        const renderValue = valueRenderers?.get(item.key);
+        const renderValue = valueRenderers?.get(item.key) ?? defaultValueRenderer;
         return (
           // `i` is necessary in the key because item.key can repeat
 
           <li className="AccordionAttributes--summaryItem" key={`${item.key}-${i}`}>
             <span className="AccordionAttributes--summaryLabel">{item.key}</span>
             <span className="AccordionAttributes--summaryDelim">=</span>
-            {renderValue ? renderValue(item.value, 'summary') : formatSummaryValue(item.value)}
+            {renderValue(item.value, { mode: 'summary', attributeKey: item.key }).node}
           </li>
         );
       })}
@@ -56,7 +56,7 @@ export default function AccordionAttributes({
 }: {
   className?: string | TNil;
   data: IAttributes;
-  valueRenderers?: ValueRenderersByKey;
+  valueRenderers?: ReadonlyMap<string, ValueRenderer>;
   highContrast?: boolean;
   interactive?: boolean;
   isOpen: boolean;

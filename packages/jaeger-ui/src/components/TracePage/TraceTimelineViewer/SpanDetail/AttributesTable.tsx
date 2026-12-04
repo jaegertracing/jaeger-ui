@@ -10,7 +10,7 @@ import CopyIcon from '../../../common/CopyIcon';
 import { TNil } from '../../../../types';
 import { Hyperlink } from '../../../../types/hyperlink';
 import { IAttribute, IAttributes } from '../../../../types/otel';
-import { formatValue, ValueRenderersByKey } from './valueRenderer';
+import { defaultValueRenderer, RenderedValue, ValueRenderer } from './valueRenderer';
 
 import './AttributesTable.css';
 
@@ -55,7 +55,9 @@ function toSearchText(row: IAttribute): string {
 
 type AttributesTableProps = {
   data: IAttributes;
-  valueRenderers?: ValueRenderersByKey;
+  // The renderer of a value, by attribute key. A key that is not in the map gets
+  // defaultValueRenderer.
+  valueRenderers?: ReadonlyMap<string, ValueRenderer>;
   linksGetter: ((pairs: IAttributes, index: number) => Hyperlink[]) | TNil;
 };
 
@@ -154,18 +156,15 @@ export default function AttributesTable(props: AttributesTableProps) {
           )}
           {visibleRows.map(({ row, index: i }) => {
             const isLarge = typeof row.value === 'string' && row.value.length >= LARGE_VALUE_THRESHOLD_CHARS;
-            const renderValue = valueRenderers?.get(row.key);
-            const shouldDeferValue = isLarge && !renderValue && !expandedRows.has(row);
-            const hasDefaultMarkup = !shouldDeferValue && !renderValue;
-            const { node: jsonTable, isJsonTree } = hasDefaultMarkup
-              ? formatValue(row.key, row.value)
-              : { node: null, isJsonTree: false };
-            const links = hasDefaultMarkup && linksGetter ? linksGetter(data, i) : null;
+            const shouldDeferValue = isLarge && !expandedRows.has(row);
+            const renderValue = valueRenderers?.get(row.key) ?? defaultValueRenderer;
+            const { node: valueNode, needsOwnRow = false }: RenderedValue = shouldDeferValue
+              ? { node: null }
+              : renderValue(row.value, { mode: 'full', attributeKey: row.key });
+            const links = !shouldDeferValue && linksGetter ? linksGetter(data, i) : null;
 
             let valueMarkup;
-            if (renderValue) {
-              valueMarkup = renderValue(row.value, 'full');
-            } else if (shouldDeferValue) {
+            if (shouldDeferValue) {
               const isExpanding = isPending && pendingRows.has(row);
               valueMarkup = (
                 <button
@@ -182,7 +181,7 @@ export default function AttributesTable(props: AttributesTableProps) {
               valueMarkup = (
                 <div>
                   <LinkValue href={links[0].url} title={links[0].text}>
-                    {jsonTable}
+                    {valueNode}
                   </LinkValue>
                 </div>
               );
@@ -195,13 +194,13 @@ export default function AttributesTable(props: AttributesTableProps) {
                     trigger={['click']}
                   >
                     <a>
-                      {jsonTable} <IoList className="KeyValueTable--linkIcon" />
+                      {valueNode} <IoList className="KeyValueTable--linkIcon" />
                     </a>
                   </Dropdown>
                 </div>
               );
             } else {
-              valueMarkup = jsonTable;
+              valueMarkup = valueNode;
             }
             const copyButtons = !shouldDeferValue && (
               <div className="KeyValueTable--copyContainer">
@@ -224,11 +223,11 @@ export default function AttributesTable(props: AttributesTableProps) {
             // `i` is necessary in the key because row.key can repeat
             const rowKey = `${row.key}-${i}`;
 
-            // A JsonView tree needs real width to be readable - squeezed into the
-            // key:value column split, deep/wide objects force horizontal scrolling
-            // inside a narrow cell. Give it the key on its own row and the tree a
+            // A wide value, such as a JsonView tree, needs real width to be readable -
+            // squeezed into the key:value column split, deep/wide objects force horizontal
+            // scrolling inside a narrow cell. Give it the key on its own row and the value a
             // full-width row below, instead of sharing one row with the key column.
-            if (isJsonTree) {
+            if (needsOwnRow) {
               return (
                 <React.Fragment key={rowKey}>
                   <tr className="KeyValueTable--row KeyValueTable--row-jsonKey">

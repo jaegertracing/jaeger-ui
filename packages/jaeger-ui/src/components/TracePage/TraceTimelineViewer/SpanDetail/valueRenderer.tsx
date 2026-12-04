@@ -58,15 +58,12 @@ const scalarMarkup = (value: string | number | boolean) => {
   );
 };
 
-// isJsonTree distinguishes a parsed object/array (rendered as an interactive JsonView
-// tree, which needs real width to be readable) from every other value shape (a scalar
-// or a short string list, both fine sharing a row with the key). Callers use it to give
-// JSON content its own full-width row instead of squeezing a tree into the narrow
-// key:value column layout.
-export function formatValue(key: string, value: any): { node: React.ReactNode; isJsonTree: boolean } {
+// Builds the markup of a value for the value cell of the table, and says whether that markup
+// needs a row of its own.
+function formatFullValue(key: string, value: any): { node: React.ReactNode; needsOwnRow: boolean } {
   let content;
   let parsed = value;
-  let isJsonTree = false;
+  let needsOwnRow = false;
 
   if (typeof value === 'string') {
     parsed = tryParseJson(value);
@@ -83,12 +80,14 @@ export function formatValue(key: string, value: any): { node: React.ReactNode; i
         style={jsonViewStyles}
       />
     );
-    isJsonTree = true;
+    // A parsed object or array is drawn as an interactive JsonView tree, which needs real
+    // width to be readable. A scalar or a short string list is fine sharing a row with the key.
+    needsOwnRow = true;
   } else {
     content = scalarMarkup(parsed);
   }
 
-  return { node: <div className="ub-inline-block">{content}</div>, isJsonTree };
+  return { node: <div className="ub-inline-block">{content}</div>, needsOwnRow };
 }
 
 // The summary is displayed on the initial, collapsed render. It must stay
@@ -96,7 +95,7 @@ export function formatValue(key: string, value: any): { node: React.ReactNode; i
 // has already converted it to text.
 const SUMMARY_VALUE_MAX_CHARS = 200;
 
-export function formatSummaryValue(value: AttributeValue) {
+function formatSummaryValue(value: AttributeValue) {
   if (typeof value === 'string') {
     return value.length > SUMMARY_VALUE_MAX_CHARS ? `${value.length.toLocaleString()} chars` : value;
   }
@@ -116,18 +115,32 @@ export function formatSummaryValue(value: AttributeValue) {
 
 /**
  * ValueRenderMode says where the output of a value renderer goes. In 'full' mode the output
- * replaces the value cell of the table. In 'summary' mode it goes inline into the one-line
+ * goes into the value cell of the table. In 'summary' mode it goes inline into the one-line
  * collapsed summary, so the renderer keeps it short and does not stringify a large value.
  */
 type ValueRenderMode = 'full' | 'summary';
 
 /**
- * ValueRenderersByKey maps an attribute key to a function that renders the value of that
- * attribute. The function receives the value as the attribute holds it and owns its whole
- * formatting: a value whose key has a renderer gets no default markup, links, expand
- * control or shortening.
+ * RenderedValue is what a value renderer returns: the markup of the value, and whether that
+ * markup needs a row of its own in the table, below the key, because it is too wide to share
+ * a row with the key.
  */
-export type ValueRenderersByKey = ReadonlyMap<
-  string,
-  (value: AttributeValue, mode: ValueRenderMode) => React.ReactNode
->;
+export type RenderedValue = { node: React.ReactNode; needsOwnRow?: boolean };
+
+/**
+ * A ValueRenderer renders the value of one attribute, in the table and on the summary line.
+ * It receives the value as the attribute holds it. In the table, the links of the attribute
+ * go around the markup that it returns, and it is not called for a string of 10,000
+ * characters or more until the reader expands that value.
+ */
+export type ValueRenderer = (
+  value: AttributeValue,
+  params: { mode: ValueRenderMode; attributeKey: string }
+) => RenderedValue;
+
+/**
+ * defaultValueRenderer renders a value whose key has no custom renderer. A custom renderer
+ * that adds to the default markup wraps this one.
+ */
+export const defaultValueRenderer: ValueRenderer = (value, { mode, attributeKey }) =>
+  mode === 'summary' ? { node: formatSummaryValue(value) } : formatFullValue(attributeKey, value);

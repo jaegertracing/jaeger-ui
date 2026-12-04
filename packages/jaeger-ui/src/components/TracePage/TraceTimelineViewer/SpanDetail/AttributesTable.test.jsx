@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 
 import AttributesTable, { FILTER_THRESHOLD, LinkValue } from './AttributesTable';
+import { defaultValueRenderer } from './valueRenderer';
 import { makeAttributes } from '../../../../model/attributes';
 
 vi.mock('../../../common/CopyIcon', () => {
@@ -119,7 +120,7 @@ describe('<AttributesTable>', () => {
   });
 
   it('calls the value renderer of a key with the value of that key, and with no other value', () => {
-    const renderValue = vi.fn(value => <em>rendered {value}</em>);
+    const renderValue = vi.fn(value => ({ node: <em>rendered {value}</em> }));
     const { container } = render(
       <AttributesTable
         data={makeAttributes([
@@ -129,35 +130,66 @@ describe('<AttributesTable>', () => {
         valueRenderers={new Map([['attempt', renderValue]])}
       />
     );
-    expect(renderValue.mock.calls).toEqual([[2, 'full']]);
+    expect(renderValue.mock.calls).toEqual([[2, { mode: 'full', attributeKey: 'attempt' }]]);
     expect(screen.getByText('rendered 2').tagName).toBe('EM');
     expect(container.querySelectorAll('em')).toHaveLength(1);
     expect(screen.getByText('client')).toBeInTheDocument();
   });
 
-  it('gives a value with a renderer no JSON tree, no links and no expand control', () => {
+  it('gives a value with a renderer its links and expand control, and no JSON tree row', () => {
     const linksGetter = vi.fn(() => [{ url: 'https://example.com', text: 'More info' }]);
+    const largeValue = 'x'.repeat(10_001);
+    const renderBody = vi.fn(() => ({ node: 'rendered body' }));
     const { container } = render(
       <AttributesTable
         data={makeAttributes([
           { key: 'payload', value: { a: 1 } },
-          { key: 'body', value: 'x'.repeat(10_001) },
+          { key: 'body', value: largeValue },
         ])}
         valueRenderers={
           new Map([
-            ['payload', () => 'rendered payload'],
-            ['body', () => 'rendered body'],
+            ['payload', () => ({ node: 'rendered payload' })],
+            ['body', renderBody],
           ])
         }
         linksGetter={linksGetter}
       />
     );
-    expect(linksGetter).not.toHaveBeenCalled();
+    // The large value is not rendered, and its links are not asked for, until it is expanded.
+    expect(renderBody).not.toHaveBeenCalled();
+    expect(linksGetter).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('rendered payload').closest('a')).toHaveAttribute('href', 'https://example.com');
     expect(container.querySelector('.KeyValueTable--row-jsonKey')).toBeNull();
-    expect(screen.getByText('rendered payload')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /click to expand/i })).toBeNull();
-    expect(screen.getByText('rendered body')).toBeInTheDocument();
+    expect(screen.getAllByTestId('copy-icon')).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole('button', { name: /click to expand/i }));
+    expect(renderBody).toHaveBeenCalledWith(largeValue, { mode: 'full', attributeKey: 'body' });
+    expect(screen.getByText('rendered body').closest('a')).toHaveAttribute('href', 'https://example.com');
     expect(screen.getAllByTestId('copy-icon')).toHaveLength(4);
+  });
+
+  it('gives a JSON tree drawn by a renderer that wraps the default renderer a row of its own', () => {
+    const withSuffix = (value, params) => {
+      const renderedValue = defaultValueRenderer(value, params);
+      return { ...renderedValue, node: <>{renderedValue.node} (checked)</> };
+    };
+    const { container } = render(
+      <AttributesTable
+        data={makeAttributes([
+          { key: 'payload', value: { a: 1 } },
+          { key: 'attempt', value: 2 },
+        ])}
+        valueRenderers={
+          new Map([
+            ['payload', withSuffix],
+            ['attempt', withSuffix],
+          ])
+        }
+      />
+    );
+    expect(container.querySelectorAll('.KeyValueTable--row-jsonKey')).toHaveLength(1);
+    expect(container.querySelector('.KeyValueTable--row-jsonValue')).toHaveTextContent('(checked)');
+    expect(screen.getByText('2')).toHaveClass('json-markup-number');
   });
 
   it('renders an otel.* key as plain text, like any other key', () => {
