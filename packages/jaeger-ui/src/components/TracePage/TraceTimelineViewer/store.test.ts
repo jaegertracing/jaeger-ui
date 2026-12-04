@@ -25,6 +25,7 @@ vi.mock('../../../utils/config/get-config', () => ({
 vi.mock('../../../utils/filter-spans');
 vi.mock('../../../utils/span-ancestor-ids');
 
+import defaultConfig from '../../../constants/default-config';
 import getConfig from '../../../utils/config/get-config';
 import filterSpans from '../../../utils/filter-spans';
 import spanAncestorIds from '../../../utils/span-ancestor-ids';
@@ -186,6 +187,11 @@ describe('layout preference hydration', () => {
     vi.mocked(getConfig).mockReturnValue({
       traceTimeline: { enableSidePanel: true, defaultDetailPanelMode: 'sidepanel' },
     } as ReturnType<typeof getConfig>);
+    expect((await rehydrateLayoutPrefs()).detailPanelMode).toBe('sidepanel');
+  });
+
+  it('shows span details in the side panel under the default config when no mode is stored', async () => {
+    vi.mocked(getConfig).mockReturnValue(defaultConfig);
     expect((await rehydrateLayoutPrefs()).detailPanelMode).toBe('sidepanel');
   });
 
