@@ -188,7 +188,10 @@ export type GenAiToolDefinition = {
 // conventions define, which attribute it came from, so the view can say so.
 export type GenAiSection =
   | { type: 'agent'; data: GenAiAgent }
-  | { type: 'meta'; data: { operation?: string; provider?: string; model?: string } }
+  // The operation that the span performed, such as "chat" or "execute_tool". It is a section of
+  // its own because it describes the span and not the agent, the model or the tool.
+  | { type: 'operation'; data: { name: string } }
+  | { type: 'meta'; data: { provider?: string; model?: string } }
   | {
       type: 'tokens';
       data: GenAiTokenUsage;
@@ -798,6 +801,10 @@ type SectionBuilder = (get: GetAttr) => GenAiSection | undefined;
 // order), not the span's attributes (whose order is instrumentation-dependent).
 const REGISTRY: SectionBuilder[] = [
   get => {
+    const name = asString(get(GEN_AI_OPERATION_NAME));
+    return name !== undefined ? { type: 'operation', data: { name } } : undefined;
+  },
+  get => {
     const id = asString(get(GEN_AI_AGENT_ID));
     const name = asString(get(GEN_AI_AGENT_NAME));
     const version = asString(get(GEN_AI_AGENT_VERSION));
@@ -811,11 +818,6 @@ const REGISTRY: SectionBuilder[] = [
       : undefined;
   },
   get => {
-    // Every GenAI span carries gen_ai.operation.name ("chat", "execute_tool", ...), so
-    // leaving it unclaimed gave most spans an "Other GenAI Attributes" section holding
-    // nothing else. It says what the span did, which belongs beside the model that did it.
-    const operation = asString(get(GEN_AI_OPERATION_NAME));
-
     // gen_ai.provider.name/gen_ai.system is a genuine current/deprecated pair -
     // `||` short-circuits so gen_ai.system is only read (and claimed) when
     // gen_ai.provider.name is absent/empty, leaving a disagreeing legacy value
@@ -836,9 +838,7 @@ const REGISTRY: SectionBuilder[] = [
         ? `${responseModel} (requested: ${requestModel})`
         : responseModel || requestModel;
 
-    return operation || provider || model
-      ? { type: 'meta', data: { operation, provider, model } }
-      : undefined;
+    return provider || model ? { type: 'meta', data: { provider, model } } : undefined;
   },
   get => {
     const usage = getGenAiTokenUsageFromGetter(get);

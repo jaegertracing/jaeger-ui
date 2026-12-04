@@ -9,6 +9,15 @@ SPDX-License-Identifier: Apache-2.0
   gap: 16px;
 }
 
+.GenAITab--operation {
+  font-size: 14px;
+  color: var(--text-primary);
+}
+
+.GenAITab--operationPrefix {
+  font-weight: 600;
+}
+
 .GenAITab--tokens {
   display: flex;
   flex-wrap: wrap;

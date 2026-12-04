@@ -38,6 +38,9 @@ import jsonViewStyles from '../../../../../utils/jsonViewStyles';
 import CopyIcon from '../../../../common/CopyIcon';
 import { makeAttributes } from '../../../../../model/attributes';
 import type { AttributeValue, IAttribute, IOtelSpan } from '../../../../../types/otel';
+import { SpanDecorationIcon } from '../../SpanDecorationIcon';
+import { getSpanDecorationIcon } from '../../spanDecorations';
+import type { ISpanDecorationIcon } from '../../spanDecorations';
 
 import './index.css';
 
@@ -637,15 +640,23 @@ function MessageBlock({
   );
 }
 
+// The operation is a plain line and not an accordion, because it holds one value.
+function OperationDetails({ name, decoration }: { name: string; decoration: ISpanDecorationIcon | null }) {
+  return (
+    <div className="GenAITab--operation">
+      {decoration && <SpanDecorationIcon decoration={decoration} />}
+      <span className="GenAITab--operationPrefix">Operation:</span> {name}
+    </div>
+  );
+}
+
 function LLMDetails({
-  operation,
   provider,
   model,
   isLlmCall,
   isOpen,
   onToggle,
 }: {
-  operation?: string;
   provider?: string;
   model?: string;
   isLlmCall: boolean;
@@ -654,11 +665,10 @@ function LLMDetails({
 }) {
   const data = useMemo(() => {
     const entries: IAttribute[] = [];
-    if (operation) entries.push({ key: 'Operation', value: operation });
     if (provider) entries.push({ key: 'Provider', value: provider });
     if (model) entries.push({ key: 'Model', value: model });
     return makeAttributes(entries);
-  }, [operation, provider, model]);
+  }, [provider, model]);
   return (
     <AccordionAttributes
       className="GenAITab--section"
@@ -1201,6 +1211,14 @@ export default function GenAITab({ span }: Props): React.ReactElement {
     <div className="GenAITab">
       {sections.map(section => {
         switch (section.type) {
+          case 'operation':
+            return (
+              <OperationDetails
+                key="operation"
+                name={section.data.name}
+                decoration={getSpanDecorationIcon(span)}
+              />
+            );
           case 'agent':
             return (
               <AgentDetails
