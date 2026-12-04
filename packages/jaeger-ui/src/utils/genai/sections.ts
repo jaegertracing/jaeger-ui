@@ -384,9 +384,9 @@ const jsonObjectOrArrayStartRegex = /^\s*[[{]/;
 
 /**
  * Only attempts JSON.parse when the string looks like an object/array literal,
- * a similar guard to AttributesTable.tryParseJson - avoids relying on try/catch
- * exceptions for control flow on the common case of plain, non-JSON strings.
- * Unlike AttributesTable's guard, leading whitespace is tolerated here so
+ * a similar guard to tryParseJson in SpanDetail/valueRenderer.tsx - avoids relying on
+ * try/catch exceptions for control flow on the common case of plain, non-JSON strings.
+ * Unlike that guard, leading whitespace is tolerated here so
  * pretty-printed/indented JSON (e.g. "\n{...}") is still detected - JSON.parse
  * itself already ignores it.
  */

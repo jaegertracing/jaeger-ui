@@ -12,7 +12,7 @@ import AccordionText from './AccordionText';
 import DetailState from './DetailState';
 import GenAITab from './GenAITab';
 import { extractGenAiSections } from '../../../../utils/genai/sections';
-import type { ValueRenderersByKey } from './AttributesTable';
+import type { ValueRenderersByKey } from './valueRenderer';
 import { getScopeFields, getSpanFields, STATUS_CODE_FIELD } from './spanFields';
 import StatusPill from './StatusPill';
 import { formatDuration, formatDurationCompact } from '../utils';
