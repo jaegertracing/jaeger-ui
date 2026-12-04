@@ -185,6 +185,7 @@ describe('convertToTimeUnit', () => {
   it('convert duration to microseconds', () => {
     const input = 999;
     expect(convertToTimeUnit(input, 'microseconds')).toBe(999);
+    expect(convertToTimeUnit(1500, 'microseconds')).toBe(1500);
   });
   it('convert duration to milliseconds', () => {
     const input = 5000;

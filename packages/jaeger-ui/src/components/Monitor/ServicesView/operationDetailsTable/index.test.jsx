@@ -97,7 +97,14 @@ describe('<OperationTableDetails> with data', () => {
     const cloneServiceOpsMetrics = { ...serviceOpsMetrics[0] };
     cloneServiceOpsMetrics.requests = 0.2888;
     render(<OperationTableDetails {...props} data={[cloneServiceOpsMetrics]} loading={false} />);
-    expect(screen.getByText('0.28 req/s')).toBeInTheDocument();
+    expect(screen.getByText('0.29 req/s')).toBeInTheDocument();
+  });
+
+  it('rounds an averaged request rate instead of truncating it', () => {
+    const cloneServiceOpsMetrics = { ...serviceOpsMetrics[0] };
+    cloneServiceOpsMetrics.requests = (0.3 + 0.6) / 2;
+    render(<OperationTableDetails {...props} data={[cloneServiceOpsMetrics]} loading={false} />);
+    expect(screen.getByText('0.45 req/s')).toBeInTheDocument();
   });
 
   it('render lower than 0.1 error rate', () => {

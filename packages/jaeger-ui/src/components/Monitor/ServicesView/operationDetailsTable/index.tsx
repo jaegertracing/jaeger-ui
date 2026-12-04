@@ -43,8 +43,8 @@ function formatValue(value: number) {
     return `< 0.1`;
   }
 
-  // Truncate number to two decimal places
-  return `${value.toString().match(/^-?\d+(?:\.\d{0,2})?/)![0]}`;
+  // Round to two decimal places, so an average like 0.44999999999999996 reads 0.45
+  return String(Number(value.toFixed(2)));
 }
 
 function formatTimeValue(value: number) {

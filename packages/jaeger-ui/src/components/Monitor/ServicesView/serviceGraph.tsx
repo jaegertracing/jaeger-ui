@@ -158,10 +158,10 @@ export function formatYAxisTick(
 ): string {
   if (yAxisTickFormat) {
     const converted = yAxisTickFormat(value);
-    // Small nonzero values keep their digits, as request rates do: 4 ms on a seconds chart reads 4.00e-3.
-    if (converted !== 0 && Math.abs(converted) < 0.01) return converted.toExponential(2);
-    // Otherwise round to two decimals in the chart's own unit: 4.98765 ms reads 4.99 and 0.012 ms reads 12 μs.
-    return String(Number(converted.toFixed(2)));
+    // Round in the chart's own unit. Under 1, keep three significant digits, so 14 ms on a seconds
+    // chart reads 0.014 and 4 ms reads 0.004; otherwise two decimals: 4.98765 ms reads 4.99.
+    const rounded = Math.abs(converted) < 1 ? Number(converted.toPrecision(3)) : Number(converted.toFixed(2));
+    return String(rounded);
   }
 
   if (name.includes('Error rate')) {
