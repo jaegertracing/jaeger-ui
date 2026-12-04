@@ -4,15 +4,13 @@
 import * as React from 'react';
 import { Dropdown } from 'antd';
 import { IoOpenOutline, IoList, IoCopyOutline } from 'react-icons/io5';
-import { JsonView, allExpanded, collapseAllNested } from 'react-json-view-lite';
-
-import jsonViewStyles from '../../../../utils/jsonViewStyles';
 
 import CopyIcon from '../../../common/CopyIcon';
 
 import { TNil } from '../../../../types';
 import { Hyperlink } from '../../../../types/hyperlink';
-import { AttributeValue, IAttribute, IAttributes } from '../../../../types/otel';
+import { IAttribute, IAttributes } from '../../../../types/otel';
+import { formatValue, ValueRenderersByKey } from './valueRenderer';
 
 import './AttributesTable.css';
 
@@ -20,89 +18,6 @@ import './AttributesTable.css';
 // normal attributes while deferring JSON.parse and JsonView for large GenAI
 // payloads until the user asks to see them.
 const LARGE_VALUE_THRESHOLD_CHARS = 10_000;
-
-const jsonObjectOrArrayStartRegex = /^(\[|\{)/;
-
-function tryParseJson(value: string) {
-  // if the value is a string representing actual json object or array, then use json-markup
-  // otherwise just return as is
-  try {
-    return jsonObjectOrArrayStartRegex.test(value) ? JSON.parse(value) : value;
-  } catch {
-    return value;
-  }
-}
-
-function shouldDisplayAsStringList(key: string) {
-  return key.startsWith('http.request.header.') || key.startsWith('http.response.header.');
-}
-
-const stringListMarkup = (value: any[]) => (
-  <div className="json-markup">
-    {value.map((item, i) => (
-      <React.Fragment key={i}>
-        {i > 0 && ', '}
-        {/* A header value is normally a list of strings; anything else would crash as a React child. */}
-        <span className="json-markup-string">{typeof item === 'string' ? item : JSON.stringify(item)}</span>
-      </React.Fragment>
-    ))}
-  </div>
-);
-
-const scalarMarkup = (value: string | number | boolean) => {
-  let className;
-  switch (typeof value) {
-    case 'boolean': {
-      className = 'json-markup-bool';
-      break;
-    }
-    case 'number': {
-      className = 'json-markup-number';
-      break;
-    }
-    default: {
-      className = 'json-markup-string';
-    }
-  }
-  return (
-    <div className="json-markup">
-      <span className={className}>{value.toString()}</span>
-    </div>
-  );
-};
-
-// isJsonTree distinguishes a parsed object/array (rendered as an interactive JsonView
-// tree, which needs real width to be readable) from every other value shape (a scalar
-// or a short string list, both fine sharing a row with the key). Callers use it to give
-// JSON content its own full-width row instead of squeezing a tree into the narrow
-// key:value column layout.
-function formatValue(key: string, value: any): { node: React.ReactNode; isJsonTree: boolean } {
-  let content;
-  let parsed = value;
-  let isJsonTree = false;
-
-  if (typeof value === 'string') {
-    parsed = tryParseJson(value);
-  }
-
-  if (Array.isArray(parsed) && shouldDisplayAsStringList(key)) {
-    content = stringListMarkup(parsed);
-  } else if (typeof parsed === 'object') {
-    const shouldJsonTreeExpand = Object.keys(parsed).length <= 10;
-    content = (
-      <JsonView
-        data={parsed}
-        shouldExpandNode={shouldJsonTreeExpand ? allExpanded : collapseAllNested}
-        style={jsonViewStyles}
-      />
-    );
-    isJsonTree = true;
-  } else {
-    content = scalarMarkup(parsed);
-  }
-
-  return { node: <div className="ub-inline-block">{content}</div>, isJsonTree };
-}
 
 export const LinkValue = (props: { href: string; title?: string; children: React.ReactNode }) => (
   <a href={props.href} title={props.title || ''} target="_blank" rel="noopener noreferrer">
@@ -137,24 +52,6 @@ function toSearchText(row: IAttribute): string {
   }
   return `${row.key}\n${valueText}`.toLowerCase();
 }
-
-/**
- * ValueRenderMode says where the output of a value renderer goes. In 'full' mode the output
- * replaces the value cell of the table. In 'summary' mode it goes inline into the one-line
- * collapsed summary, so the renderer keeps it short and does not stringify a large value.
- */
-type ValueRenderMode = 'full' | 'summary';
-
-/**
- * ValueRenderersByKey maps an attribute key to a function that renders the value of that
- * attribute. The function receives the value as the attribute holds it and owns its whole
- * formatting: a value whose key has a renderer gets no default markup, links, expand
- * control or shortening.
- */
-export type ValueRenderersByKey = ReadonlyMap<
-  string,
-  (value: AttributeValue, mode: ValueRenderMode) => React.ReactNode
->;
 
 type AttributesTableProps = {
   data: IAttributes;
