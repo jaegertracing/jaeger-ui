@@ -84,6 +84,8 @@ export default function TimelineScrollbar(props: TimelineScrollbarProps) {
     const originX = event.clientX;
     const originStart = viewStart;
     const activePointerId = event.pointerId;
+    const prevUserSelect = document.body.style.userSelect;
+    document.body.style.userSelect = 'none';
     let latestStart = originStart;
     let rafId: number | null = null;
 
@@ -118,6 +120,7 @@ export default function TimelineScrollbar(props: TimelineScrollbarProps) {
         window.cancelAnimationFrame(rafId);
         rafId = null;
       }
+      document.body.style.userSelect = prevUserSelect;
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerCancel);
