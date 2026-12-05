@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import React from 'react';
-import { render, screen, cleanup, waitFor } from '@testing-library/react';
+import { render, screen, cleanup, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import '@testing-library/jest-dom';
 import { MonitorATMServicesViewImpl as MonitorATMServicesView } from '.';
 import { getLoopbackInterval, timeFrameOptions, yAxisTickFormat } from './timeFrameUtils';
 import { useServices } from '../../../hooks/useTraceDiscovery';
+import { useMetricDimensions } from '../../../hooks/useMetricDimensions';
 import { useServiceMetricsQuery, useOperationMetricsQuery } from './useMetricsQuery';
 import { ONE_HOUR_MS, TIME_RANGE_OPTIONS } from '../../../utils/time-range-options';
 import store from '../../../utils/storage';
@@ -47,6 +48,10 @@ vi.mock('../../../utils/storage', async () => ({
 
 vi.mock('../../../hooks/useTraceDiscovery', async () => ({
   useServices: jest.fn(() => ({ data: ['service1', 'service2'], isLoading: false })),
+}));
+
+vi.mock('../../../hooks/useMetricDimensions', async () => ({
+  useMetricDimensions: jest.fn(() => ({ data: [], isPending: false })),
 }));
 
 vi.mock('./useMetricsQuery', async () => ({
@@ -127,9 +132,11 @@ vi.mock('../../common/SearchableSelect', async () => {
     placeholder,
     disabled,
     className,
+    'aria-label': ariaLabel,
   }) {
     return (
       <select
+        aria-label={ariaLabel}
         data-testid={className}
         value={value}
         onChange={e => {
@@ -828,6 +835,257 @@ describe('<MonitorATMServicesView> on page load', () => {
       'apple',
       expect.objectContaining({ endTs: 1466424490000 })
     );
+  });
+});
+
+describe('<MonitorATMServicesView> dimension filters', () => {
+  const dimensions = [
+    { name: 'deployment.environment', displayName: 'Environment', values: ['prod', 'staging'] },
+    { name: 'k8s.cluster', values: ['east', 'west'] },
+    { name: 'free.text' },
+  ];
+  const emptyMetrics = () => ({
+    data: {
+      serviceMetrics: { service_latencies: null, service_call_rate: null, service_error_rate: null },
+      serviceError: originInitialState.serviceError,
+    },
+    isFetching: false,
+    isLoading: false,
+  });
+  const NO_MATCH = 'No metrics match the selected filters.';
+
+  const advertise = (data, isPending = false) => useMetricDimensions.mockReturnValue({ data, isPending });
+  const saveFilters = filters => store.getJSON.mockReturnValue(filters);
+  const dropdown = (name = 'Environment') => screen.getByRole('combobox', { name });
+  const choose = async (value, name) => {
+    const select = dropdown(name);
+    await userEvent.selectOptions(select, within(select).getByRole('option', { name: value }));
+  };
+  const lastQuery = () => useServiceMetricsQuery.mock.lastCall[1];
+  const queries = () => useServiceMetricsQuery.mock.calls.map(([, query]) => query).filter(Boolean);
+  const savedFilters = () =>
+    store.set.mock.calls.filter(([key]) => key === 'lastAtmSearchFilters').map(([, value]) => value);
+
+  // Renders the view with a router stand-in that feeds each navigation back in as the new search.
+  const renderView = (initialSearch = '') => {
+    let rerender;
+    const view = search => (
+      <MemoryRouter>
+        <MonitorATMServicesView navigate={navigate} search={search} />
+      </MemoryRouter>
+    );
+    const navigate = jest.fn(url => rerender(view(url.slice(url.indexOf('?')))));
+    ({ rerender } = render(view(initialSearch)));
+    const urlFilters = () => new URLSearchParams(navigate.mock.lastCall[0].split('?')[1]).getAll('filter');
+    return { navigate, urlFilters, setSearch: search => rerender(view(search)) };
+  };
+
+  beforeEach(() => {
+    cleanup();
+    jest.clearAllMocks();
+    useServices.mockImplementation(defaultUseServicesImpl);
+    useServiceMetricsQuery.mockImplementation(defaultServiceMetricsImpl);
+    useOperationMetricsQuery.mockImplementation(defaultOperationMetricsImpl);
+    advertise(dimensions);
+  });
+
+  afterEach(() => {
+    cleanup();
+    store.getJSON.mockReset();
+    store.set.mockReset();
+    useMetricDimensions.mockReturnValue({ data: [], isPending: false });
+    useServiceMetricsQuery.mockImplementation(defaultServiceMetricsImpl);
+    useOperationMetricsQuery.mockImplementation(defaultOperationMetricsImpl);
+  });
+
+  it('shows a dropdown per dimension with values, labelled by display name or name', () => {
+    renderView();
+
+    expect(screen.getByRole('heading', { name: 'Environment' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'k8s.cluster' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'free.text' })).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('dimension-selector')).toHaveLength(2);
+    expect(within(dropdown()).getAllByRole('option', { name: /./ })[0]).toHaveTextContent('All');
+    expect(lastQuery()).not.toHaveProperty('filter');
+  });
+
+  it.each([
+    ['an empty list', { data: [], isPending: false }],
+    ['a discovery error', { data: undefined, isPending: false, isError: true }],
+  ])('shows no dropdown and queries unfiltered data on %s', (_case, discovery) => {
+    saveFilters({ 'deployment.environment': 'prod' });
+    useMetricDimensions.mockReturnValue(discovery);
+    renderView('?filter=deployment.environment:prod');
+
+    expect(screen.queryByTestId('dimension-selector')).not.toBeInTheDocument();
+    expect(screen.getByText('Span Kind')).toBeInTheDocument();
+    expect(lastQuery()).toBeDefined();
+    expect(lastQuery()).not.toHaveProperty('filter');
+  });
+
+  it('sends the selections with all metrics queries, adds them to the URL and saves them', async () => {
+    const trackSpy = jest.spyOn(track, 'trackSelectDimension');
+    const { urlFilters } = renderView();
+    const previousEndTime = lastQuery().endTs;
+
+    await choose('prod');
+    await choose('west', 'k8s.cluster');
+
+    const expected = ['deployment.environment:prod', 'k8s.cluster:west'];
+    expect(lastQuery().filter).toEqual(expected);
+    expect(lastQuery().endTs).toBeGreaterThan(previousEndTime);
+    expect(useOperationMetricsQuery.mock.lastCall[1]).toBe(lastQuery());
+    expect(urlFilters()).toEqual(expected);
+    expect(savedFilters().at(-1)).toEqual({ 'deployment.environment': 'prod', 'k8s.cluster': 'west' });
+    expect(dropdown()).toHaveValue('prod');
+    expect(trackSpy).toHaveBeenCalledWith('k8s.cluster', 'west');
+  });
+
+  it('removes the filter on "All" and does not bring back the saved one', async () => {
+    saveFilters({ 'deployment.environment': 'prod' });
+    store.set.mockImplementation((key, value) => {
+      if (key === 'lastAtmSearchFilters') saveFilters(value);
+    });
+    const { urlFilters } = renderView();
+    expect(lastQuery().filter).toEqual(['deployment.environment:prod']);
+
+    await choose('All');
+
+    expect(urlFilters()).toEqual([]);
+    expect(lastQuery()).not.toHaveProperty('filter');
+    expect(dropdown()).toHaveValue('');
+  });
+
+  it('keeps the selections on Refresh', async () => {
+    renderView('?filter=deployment.environment:prod');
+    const previousEndTime = lastQuery().endTs;
+
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+
+    expect(lastQuery().filter).toEqual(['deployment.environment:prod']);
+    expect(lastQuery().endTs).toBeGreaterThan(previousEndTime);
+  });
+
+  it('prefers URL filters over saved ones, without merging or saving them', async () => {
+    saveFilters({ 'deployment.environment': 'prod', 'k8s.cluster': 'west' });
+    const { urlFilters } = renderView('?filter=deployment.environment:staging');
+
+    await userEvent.selectOptions(screen.getByTestId('span-kind-selector'), 'client');
+
+    expect(lastQuery().filter).toEqual(['deployment.environment:staging']);
+    expect(urlFilters()).toEqual(['deployment.environment:staging']);
+    expect(savedFilters()).toEqual([]);
+  });
+
+  it('restores saved filters and adds them to the URL when another control changes', async () => {
+    saveFilters({ 'k8s.cluster': 'west' });
+    const { urlFilters } = renderView();
+    expect(lastQuery().filter).toEqual(['k8s.cluster:west']);
+    expect(dropdown('k8s.cluster')).toHaveValue('west');
+
+    await userEvent.selectOptions(screen.getByTestId('select-a-service-input'), 'service2');
+    expect(urlFilters()).toEqual(['k8s.cluster:west']);
+
+    await userEvent.selectOptions(screen.getByTestId('select-a-timeframe-input'), String(2 * ONE_HOUR_MS));
+    expect(urlFilters()).toEqual(['k8s.cluster:west']);
+  });
+
+  it('follows an external URL change', () => {
+    const { setSearch } = renderView('?filter=deployment.environment:prod');
+
+    setSearch('?filter=deployment.environment:staging');
+
+    expect(lastQuery().filter).toEqual(['deployment.environment:staging']);
+    expect(dropdown()).toHaveValue('staging');
+  });
+
+  it('does not remove an unparsable URL filter when another control changes', async () => {
+    saveFilters({ 'k8s.cluster': 'west' });
+    const { urlFilters } = renderView('?filter=junk');
+
+    await userEvent.selectOptions(screen.getByTestId('span-kind-selector'), 'client');
+
+    expect(urlFilters()).toEqual(['junk']);
+    expect(lastQuery()).not.toHaveProperty('filter');
+  });
+
+  it.each([
+    ['a removed value', '?filter=deployment.environment:qa'],
+    ['a removed dimension', '?filter=removed.dimension:x'],
+    ['a free-text dimension', '?filter=free.text:x'],
+  ])('shows "All" and sends no filter for %s', (_case, search) => {
+    renderView(search);
+
+    expect(dropdown()).toHaveValue('');
+    expect(lastQuery()).not.toHaveProperty('filter');
+  });
+
+  it('drops stale entries once the user changes a selection', async () => {
+    const { urlFilters } = renderView('?filter=removed.dimension:x');
+
+    await choose('prod');
+
+    expect(urlFilters()).toEqual(['deployment.environment:prod']);
+    expect(savedFilters().at(-1)).toEqual({ 'deployment.environment': 'prod' });
+  });
+
+  it.each([['prod'], [['prod']], [{ 'deployment.environment': 1 }], [null]])(
+    'ignores the malformed saved value %j',
+    stored => {
+      saveFilters(stored);
+      advertise([], true);
+      renderView();
+
+      expect(lastQuery()).toBeDefined();
+      expect(lastQuery()).not.toHaveProperty('filter');
+    }
+  );
+
+  it.each([
+    ['the URL', '?filter=deployment.environment:prod', undefined],
+    ['localStorage', '', { 'deployment.environment': 'prod' }],
+  ])(
+    'waits for discovery before the first metrics request when %s holds a filter',
+    (_source, search, stored) => {
+      saveFilters(stored);
+      advertise(undefined, true);
+      useServiceMetricsQuery.mockImplementation(emptyMetrics);
+      const { setSearch } = renderView(search);
+
+      expect(queries()).toEqual([]);
+      expect(screen.getByTestId('select-a-service-input')).toBeDisabled();
+      expect(screen.getByTestId('table-loading')).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+      advertise(dimensions);
+      setSearch(search);
+
+      expect(queries().length).toBeGreaterThan(0);
+      queries().forEach(query => expect(query.filter).toEqual(['deployment.environment:prod']));
+    }
+  );
+
+  it('does not wait for discovery when no filter is held', () => {
+    advertise(undefined, true);
+    renderView();
+
+    expect(lastQuery()).toBeDefined();
+  });
+
+  it('says no metrics match when a filtered result is empty', () => {
+    useServiceMetricsQuery.mockImplementation(emptyMetrics);
+    renderView('?filter=deployment.environment:prod');
+
+    expect(screen.getByRole('alert')).toHaveTextContent(NO_MATCH);
+    expect(screen.queryByText(/No data yet/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the setup instructions when an unfiltered result is empty', () => {
+    useServiceMetricsQuery.mockImplementation(emptyMetrics);
+    renderView('?filter=deployment.environment:qa');
+
+    expect(screen.getByRole('alert')).toHaveTextContent('No data yet!');
+    expect(screen.queryByText(NO_MATCH)).not.toBeInTheDocument();
   });
 });
 

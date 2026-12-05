@@ -34,6 +34,10 @@ vi.mock('../../hooks/useTraceDiscovery', () => {
   };
 });
 
+vi.mock('../../hooks/useMetricDimensions', () => ({
+  useMetricDimensions: jest.fn(() => ({ data: [], isPending: false })),
+}));
+
 vi.mock('./ServicesView/useMetricsQuery', () => ({
   useServiceMetricsQuery: jest.fn(() => ({
     data: { serviceMetrics, serviceError: originInitialState.serviceError },
