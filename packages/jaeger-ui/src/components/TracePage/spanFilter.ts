@@ -15,8 +15,8 @@ import { GenAISpanKind, IAttribute, IOtelSpan } from '../../types/otel';
 import { Microseconds } from '../../types/units';
 import memoizeOne from 'memoize-one';
 import { formatDuration } from '../../utils/date';
-import filterSpans, { stringifyAttributeValue } from '../../utils/filter-spans';
-import { getGenAiTokenUsage } from '../../utils/genai/sections';
+import filterSpans, { otlpFieldsAsLegacyTags, stringifyAttributeValue } from '../../utils/filter-spans';
+import { getGenAiTokenTotals } from '../../utils/genai/sections';
 import { GEN_AI_KIND_META } from './TraceTimelineViewer/spanDecorations';
 import { isErrorSpan } from './TraceTimelineViewer/utils';
 
@@ -90,9 +90,9 @@ function spanSetValue(span: IOtelSpan, property: SetProperty): string {
 // The total is rounded to a count, because the URL carries token bounds as integers, and a
 // total that is not a safe non-negative integer is no usage.
 function spanTokens(span: IOtelSpan): number | null {
-  const usage = getGenAiTokenUsage(span.attributes);
-  if (!usage || (usage.inputTokens == null && usage.outputTokens == null)) return null;
-  const sum = (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0);
+  const { inputTokens, outputTokens } = getGenAiTokenTotals(span.attributes);
+  if (inputTokens == null && outputTokens == null) return null;
+  const sum = (inputTokens ?? 0) + (outputTokens ?? 0);
   if (!Number.isFinite(sum)) return null;
   const total = Math.round(sum) || 0;
   return Number.isSafeInteger(total) && total >= 0 ? total : null;
@@ -143,11 +143,17 @@ function attributeText({ key, value }: IAttribute): string {
 
 // The attribute criterion matches when `key:value` is a substring of the `key:value` text of a
 // span attribute or a resource attribute; a bare key or a bare value therefore matches too. An
-// attribute without a value is skipped, as filterSpans skips it.
+// attribute without a value is skipped, as filterSpans skips it. The kind, the status, the scope
+// and the trace state of a span are fields and not attributes, so otlpFieldsAsLegacyTags()
+// supplies them; a criterion such as span.kind:client would otherwise match no span.
 function matchesAttribute(span: IOtelSpan, needle: string): boolean {
   if (!needle) return false;
   const matches = (kv: IAttribute) => kv.value != null && attributeText(kv).includes(needle);
-  return span.attributes.entries().some(matches) || span.resource.attributes.entries().some(matches);
+  return (
+    span.attributes.entries().some(matches) ||
+    otlpFieldsAsLegacyTags(span).some(matches) ||
+    span.resource.attributes.entries().some(matches)
+  );
 }
 
 /** The IDs of the spans that an attribute criterion with this text matches. */

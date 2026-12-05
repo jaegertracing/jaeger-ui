@@ -56,25 +56,25 @@ describe('<AttributesSummary />', () => {
   });
 
   it('calls the value renderer of a key with the value of that key, and with no other value', () => {
-    const renderValue = vi.fn(value => <em>rendered {value}</em>);
+    const renderValue = vi.fn(value => ({ node: <em>rendered {value}</em> }));
     const { container } = render(
       <AttributesSummary data={tags} valueRenderers={new Map([['omg', renderValue]])} />
     );
-    expect(renderValue.mock.calls).toEqual([['mos-def', 'summary']]);
+    expect(renderValue.mock.calls).toEqual([['mos-def', { mode: 'summary', attributeKey: 'omg' }]]);
     expect(screen.getByText('rendered mos-def').tagName).toBe('EM');
     expect(container.querySelectorAll('em')).toHaveLength(1);
   });
 
   it('passes a long value to its value renderer without shortening it', () => {
     const longValue = 'x'.repeat(201);
-    const renderValue = vi.fn(() => null);
+    const renderValue = vi.fn(() => ({ node: null }));
     render(
       <AttributesSummary
         data={makeAttributes([{ key: 'large', value: longValue }])}
         valueRenderers={new Map([['large', renderValue]])}
       />
     );
-    expect(renderValue.mock.calls).toEqual([[longValue, 'summary']]);
+    expect(renderValue.mock.calls).toEqual([[longValue, { mode: 'summary', attributeKey: 'large' }]]);
   });
 
   it('keeps large values out of the collapsed summary', () => {
@@ -166,7 +166,7 @@ describe('<AccordionAttributes />', () => {
   });
 
   it('passes the value renderers to the summary when collapsed and to the table when expanded', () => {
-    const valueRenderers = new Map([['omg', value => <em>rendered {value}</em>]]);
+    const valueRenderers = new Map([['omg', value => ({ node: <em>rendered {value}</em> })]]);
     const { rerender } = render(<AccordionAttributes {...defaultProps} valueRenderers={valueRenderers} />);
     expect(screen.getByText('rendered mos-def')).toBeInTheDocument();
 

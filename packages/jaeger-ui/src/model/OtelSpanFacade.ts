@@ -54,7 +54,10 @@ const FIELD_HOLDS_TAG_VALUE: ReadonlyMap<string, (span: IOtelSpan, value: unknow
   ],
   [
     'otel.status_code',
-    (span: IOtelSpan, value: unknown) => span.status.code !== StatusCode.UNSET && value === span.status.code,
+    (span: IOtelSpan, value: unknown) =>
+      span.status.code !== StatusCode.UNSET &&
+      typeof value === 'string' &&
+      value.toUpperCase() === span.status.code,
   ],
   [
     'otel.status_description',
@@ -160,7 +163,8 @@ export default class OtelSpanFacade implements IOtelSpan {
   // tags, and has no otel.status_code tag when the status is unset. A truthy error tag gives
   // the status ERROR whatever otel.status_code says.
   private static toOtelStatus(fieldTags: ReadonlyMap<string, unknown>): IStatus {
-    const statusCode = fieldTags.get('otel.status_code');
+    const statusCodeTag = fieldTags.get('otel.status_code');
+    const statusCode = typeof statusCodeTag === 'string' ? statusCodeTag.toUpperCase() : undefined;
     const description = fieldTags.get('otel.status_description');
     const message = typeof description === 'string' ? description : undefined;
     if (fieldTags.get('error') || statusCode === 'ERROR') return { code: StatusCode.ERROR, message };
