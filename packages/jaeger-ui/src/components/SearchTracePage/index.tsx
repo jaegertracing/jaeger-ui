@@ -142,8 +142,8 @@ export function SearchTracePageImpl() {
 
   const { uploadedSummaries, uploadedRawTraces, handleTracesLoaded } = useUploadedTraces();
 
-  // Merge API, URL-requested and uploaded summaries, deduplicating by traceID (API results take
-  // precedence, then the traces the URL named by ID).
+  // Merge API, uploaded and URL-requested summaries, deduplicating by traceID. Precedence runs
+  // API results, then uploads, then the traces the URL named by ID.
   // Duplicates arise when the same file is uploaded twice or an uploaded trace also appears
   // in API results; without dedup the list gets duplicate React keys and may render incorrectly.
   // `seen` is updated as each uploaded entry is accepted so duplicates within uploads are
