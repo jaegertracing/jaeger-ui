@@ -802,6 +802,29 @@ describe('<SearchTracePage> handleTracesLoaded and diffCohort', () => {
       expect([...lastSearchResultsProps.uploadedTraceIDs]).toEqual([canonicalId]);
     });
 
+    it('matches an uploaded trace whose ID the URL spells in upper case', () => {
+      const canonicalId = '00000000000000000123456789abcdef';
+      queryClient.setQueryData(
+        ['uploadedSummaries'],
+        [
+          {
+            traceID: canonicalId,
+            traceName: 'uploaded trace',
+            rootServiceName: 'svc',
+            rootOperationName: 'op',
+            startTime: 1000,
+            duration: 500,
+            services: [],
+          },
+        ]
+      );
+
+      renderAt('/search?traceID=0123456789ABCDEF');
+
+      expect(useTracesMock).toHaveBeenCalledWith([]);
+      expect(lastSearchResultsProps.traceSummaries.map(s => s.traceName)).toEqual(['uploaded trace']);
+    });
+
     it('joins the span selections of two spellings of one trace', () => {
       const shortId = '0123456789abcdef';
       const canonicalId = `0000000000000000${shortId}`;
