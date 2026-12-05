@@ -19,6 +19,7 @@ import ServiceGraph, {
   COLORS,
 } from './serviceGraph';
 import { serviceMetrics } from '../metrics.mock';
+import { yAxisTickFormat } from './timeFrameUtils';
 import getConfig from '../../../utils/config/get-config';
 
 vi.mock('../../../utils/config/get-config', () => mockDefault(vi.fn(() => ({}))));
@@ -384,6 +385,70 @@ describe('<ServiceGraph>', () => {
   });
 
   describe('tooltip and legend formatting', () => {
+    it('rounds latency values in ms in the tooltip', () => {
+      const rendered = ServiceGraphImpl({
+        width: 100,
+        name: 'Latency (ms)',
+        metricsData: mockMetricsData,
+        loading: false,
+        error: null,
+        xDomain: [0, 100],
+        showLegend: true,
+        yAxisTickFormat: timeInMs => yAxisTickFormat(timeInMs, 'ms'),
+      });
+      const tooltipProps = rendered.props.children.props.children.props.children.find(
+        child => child.type === Tooltip
+      ).props;
+
+      expect(tooltipProps.formatter(4.98765, '0.95')).toEqual(['4.99', 'P95']);
+      expect(tooltipProps.formatter(0.999, '0.95')).toEqual(['0.999', 'P95']);
+      expect(tooltipProps.formatter(0.98765, '0.95')).toEqual(['0.988', 'P95']);
+      expect(tooltipProps.formatter(0.5, '0.95')).toEqual(['0.5', 'P95']);
+    });
+
+    it('rounds latency values in microseconds on a microsecond chart', () => {
+      const rendered = ServiceGraphImpl({
+        width: 100,
+        name: 'Latency (μs)',
+        metricsData: mockMetricsData,
+        loading: false,
+        error: null,
+        xDomain: [0, 100],
+        showLegend: true,
+        yAxisTickFormat: timeInMs => yAxisTickFormat(timeInMs, 'microseconds'),
+      });
+      const tooltipProps = rendered.props.children.props.children.props.children.find(
+        child => child.type === Tooltip
+      ).props;
+
+      expect(tooltipProps.formatter(0.012, '0.95')).toEqual(['12', 'P95']);
+      expect(tooltipProps.formatter(0.004, '0.95')).toEqual(['4', 'P95']);
+      expect(tooltipProps.formatter(0.0123456, '0.95')).toEqual(['12.35', 'P95']);
+    });
+
+    it('keeps small latencies on a seconds chart', () => {
+      const rendered = ServiceGraphImpl({
+        width: 100,
+        name: 'Latency (s)',
+        metricsData: mockMetricsData,
+        loading: false,
+        error: null,
+        xDomain: [0, 100],
+        showLegend: true,
+        yAxisTickFormat: timeInMs => yAxisTickFormat(timeInMs, 'seconds'),
+      });
+      const tooltipProps = rendered.props.children.props.children.props.children.find(
+        child => child.type === Tooltip
+      ).props;
+
+      expect(tooltipProps.formatter(1500, '0.95')).toEqual(['1.5', 'P95']);
+      expect(tooltipProps.formatter(14, '0.5')).toEqual(['0.014', 'P50']);
+      expect(tooltipProps.formatter(9, '0.5')).toEqual(['0.009', 'P50']);
+      expect(tooltipProps.formatter(4, '0.5')).toEqual(['0.004', 'P50']);
+      expect(tooltipProps.formatter(0.4, '0.5')).toEqual(['0.0004', 'P50']);
+      expect(tooltipProps.formatter(0, '0.5')).toEqual(['0', 'P50']);
+    });
+
     it('formats tooltip values correctly', () => {
       const testProps = {
         width: 100,
@@ -572,7 +637,10 @@ describe('ServiceGraphImpl helper functions', () => {
 
   describe('formatYAxisTick', () => {
     it('handles error rate values', () => {
-      expect(formatYAxisTick(1.23, 'Error rate')).toBe('1');
+      expect(formatYAxisTick(1.23, 'Error rate')).toBe('1.23');
+      expect(formatYAxisTick(0.4, 'Error rate (%)')).toBe('0.4');
+      expect(formatYAxisTick(0, 'Error rate (%)')).toBe('0');
+      expect(formatYAxisTick(50, 'Error rate (%)')).toBe('50');
     });
 
     it('handles custom formatter', () => {
