@@ -22,13 +22,13 @@
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.1.0",
-    "@vitest/coverage-v8": "5.0.5",
+    "@vitest/coverage-v8": "5.1.1",
     "babel-plugin-react-remove-properties": "0.3.1",
     "identity-obj-proxy": "3.0.0",
     "less": "4.9.0",
     "terser": "5.51.2",
     "vite": "8.3.5",
-    "vitest": "5.0.5"
+    "vitest": "5.1.1"
   },
   "dependencies": {
     "@ag-ui/client": "1.0.3",
