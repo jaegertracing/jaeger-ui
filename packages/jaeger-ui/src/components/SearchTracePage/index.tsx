@@ -35,6 +35,7 @@ import { useSearchPanelStore, PANEL_WIDTH_MIN, PANEL_WIDTH_MAX } from './search-
 import './index.css';
 import JaegerLogo from '../../img/jaeger-logo.svg';
 import withRouteProps from '../../utils/withRouteProps';
+import { toTraceIdHex } from '../../utils/trace-id';
 import { useTraceDiffStore } from '../../stores/trace-diff-store';
 import { useEmbeddedState } from '../../stores/embedded-store';
 import { useShallow } from 'zustand/react/shallow';
@@ -78,11 +79,14 @@ export function SearchTracePageImpl() {
     searchQuery?.service === ALL_SERVICES && !backendCapabilities?.searchWithoutServiceName
   );
 
+  // A URL that names trace IDs is skipped rather than passed as null: null makes the hook
+  // subscribe to the most recent cached search, whose results would then be merged into the
+  // IDs' results and whose query would be restored over the URL by the effect below.
   const {
     data: searchData,
     isFetching: loadingTraces,
     error: searchError,
-  } = useSearchTraces(searchQuery, { skip: allServicesUnsupported });
+  } = useSearchTraces(searchQuery, { skip: allServicesUnsupported || urlTraceIDs.length > 0 });
 
   // When the user returns to /search via TopNav (URL loses query params), restore the URL
   // from the cached query so the address bar remains shareable and bookmarkable.
@@ -90,10 +94,10 @@ export function SearchTracePageImpl() {
   // isQueryEmpty guards against navigating to a URL that would still parse as null,
   // which would re-trigger this effect on the next render.
   useEffect(() => {
-    if (!searchQuery && searchData?.query && !isQueryEmpty(searchData.query)) {
+    if (isHomepage && searchData?.query && !isQueryEmpty(searchData.query)) {
       navigate(getUrl(searchQueryToUrlState(searchData.query)), { replace: true });
     }
-  }, [searchQuery, searchData?.query, navigate]);
+  }, [isHomepage, searchData?.query, navigate]);
 
   // Upgrade legacy URLs that carry only `lookback` without `start`/`end`
   // (e.g. links from HotROD). searchQueryFromUrl derives the timestamps in
@@ -105,6 +109,18 @@ export function SearchTracePageImpl() {
       navigate(getUrl(searchQueryToUrlState(searchQuery)), { replace: true });
     }
   }, [searchQuery, rawUrlState, navigate]);
+
+  // spanLinks is keyed by the trace ID as the URL spelled it, which may be a short hex or a
+  // base64 form, while a summary carries the canonical ID the backend returned. SearchResults
+  // looks the links up by the summary's ID, so the keys are converted the same way the fetch
+  // converts them.
+  const spanLinks = useMemo(() => {
+    const links = urlQueryParams?.spanLinks;
+    if (!links) return undefined;
+    return Object.fromEntries(
+      Object.entries(links).map(([traceID, spanIDs]) => [toTraceIdHex(traceID), spanIDs])
+    );
+  }, [urlQueryParams]);
 
   const { uploadedSummaries, uploadedRawTraces, handleTracesLoaded } = useUploadedTraces();
 
@@ -200,6 +216,11 @@ export function SearchTracePageImpl() {
     // Keep the HTTP details so ErrorMessage shows the Status, URL, Query, and body rows.
     errors.push(toApiError(searchError));
   }
+
+  // Only the first URL lookup blocks the results area. Once one trace or one failure is in hand it
+  // is rendered, so a slow ID cannot hide the lookups that finished, the uploads or a search.
+  const awaitingFirstUrlTrace =
+    loadingUrlTraces && traceSummaries.length === 0 && traceLookupErrors.length === 0;
 
   const hasTraceResults = traceSummaries.length > 0;
   const showErrors = errors.length > 0 && !loadingTraces;
@@ -311,11 +332,11 @@ export function SearchTracePageImpl() {
               diffCohort,
               disableComparisons: !!embedded,
               hideGraph: Boolean(embedded?.searchHideGraph),
-              loading: loadingTraces || isStale || loadingUrlTraces,
+              loading: loadingTraces || isStale || awaitingFirstUrlTrace,
               maxTraceDuration,
               showStandaloneLink: Boolean(embedded),
               skipMessage: isHomepage,
-              spanLinks: urlQueryParams?.spanLinks,
+              spanLinks,
               searchLatency: searchData?.searchLatency,
               traceSummaries,
               traceLookupErrors,
