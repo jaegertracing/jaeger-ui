@@ -146,6 +146,23 @@ describe('useTrace', () => {
     expect(appQueryClient.getQueryData(['trace', otelTrace.traceID])).toBeDefined();
   });
 
+  it('leaves an uploaded trace alone when a fetch resolves to its canonical ID', async () => {
+    // FileLoader owns the uploaded entry, and a fetch for another spelling of the same ID must not
+    // replace it — the fetch may already have been in flight when the upload arrived.
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const uploaded = { traceID: otelTrace.traceID, source: 'UPLOAD' };
+    appQueryClient.setQueryData(['trace', otelTrace.traceID], uploaded);
+    appQueryClient.setQueryData(['uploadedSummaries'], [{ traceID: otelTrace.traceID }]);
+    mockFetchTrace.mockResolvedValue(wireTrace);
+
+    const { result } = renderHook(() => useTrace('UPPERCASE_VERSION'), {
+      wrapper: makeWrapper(client),
+    });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(appQueryClient.getQueryData(['trace', otelTrace.traceID])).toBe(uploaded);
+  });
+
   it('serves data from cache without fetching when already populated', async () => {
     // populateTraceCache writes into the singleton appQueryClient.
     // useTrace also uses the same singleton, so pre-populating it means the
