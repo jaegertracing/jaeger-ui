@@ -775,6 +775,33 @@ describe('<SearchTracePage> handleTracesLoaded and diffCohort', () => {
       expect([...lastSearchResultsProps.uploadedTraceIDs]).toEqual(['aaa']);
     });
 
+    it('does not fetch an ID that names an uploaded trace, by either spelling', () => {
+      const shortId = '0123456789abcdef';
+      const canonicalId = `0000000000000000${shortId}`;
+      queryClient.setQueryData(
+        ['uploadedSummaries'],
+        [
+          {
+            traceID: canonicalId,
+            traceName: 'uploaded trace',
+            rootServiceName: 'svc',
+            rootOperationName: 'op',
+            startTime: 1000,
+            duration: 500,
+            services: [],
+          },
+        ]
+      );
+
+      renderAt(`/search?traceID=${shortId}`);
+
+      // Fetching the alias would have written the backend copy over the uploaded trace in the
+      // ['trace', id] cache the two share.
+      expect(useTracesMock).toHaveBeenCalledWith([]);
+      expect(lastSearchResultsProps.traceSummaries.map(s => s.traceName)).toEqual(['uploaded trace']);
+      expect([...lastSearchResultsProps.uploadedTraceIDs]).toEqual([canonicalId]);
+    });
+
     it('joins the span selections of two spellings of one trace', () => {
       const shortId = '0123456789abcdef';
       const canonicalId = `0000000000000000${shortId}`;

@@ -306,7 +306,8 @@ export function UnconnectedSearchResults({
         </div>
       )}
       {traceResultsView && diffSelection}
-      {traceResultsView && lookupErrorRows}
+      {/* Rendered in the graph view as well, so a failed lookup is not hidden by the toggle. */}
+      {lookupErrorRows}
       {traceResultsView && viewMode === 'table' && (
         <TraceTable
           traceSummaries={sortedTraceSummaries}

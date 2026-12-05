@@ -60,11 +60,26 @@ export function SearchTracePageImpl() {
   // a search for them. searchQueryFromUrl() returns null for such a URL, so the page is only the
   // homepage when neither form is present.
   const urlTraceIDs = useMemo(() => traceIDsFromUrlState(urlQueryParams), [urlQueryParams]);
+
+  const { uploadedSummaries, uploadedRawTraces, handleTracesLoaded } = useUploadedTraces();
+
+  // An ID that names an uploaded trace is not fetched. The upload already supplies the summary, and
+  // a fetch through another spelling of the ID would write the backend's copy over the uploaded one
+  // in the ['trace', id] cache the two share, while the trace page still treats it as an upload.
+  const uploadedTraceIDSet = useMemo(
+    () => new Set(uploadedSummaries.map(summary => summary.traceID)),
+    [uploadedSummaries]
+  );
+  const urlTraceIDsToLoad = useMemo(
+    () => urlTraceIDs.filter(traceID => !uploadedTraceIDSet.has(toTraceIdHex(traceID))),
+    [urlTraceIDs, uploadedTraceIDSet]
+  );
+
   const {
     summaries: urlTraceSummaries,
     errors: traceLookupErrors,
     loading: loadingUrlTraces,
-  } = useUrlTraces(urlTraceIDs);
+  } = useUrlTraces(urlTraceIDsToLoad);
 
   const isHomepage = searchQuery === null && urlTraceIDs.length === 0;
 
@@ -139,8 +154,6 @@ export function SearchTracePageImpl() {
     });
     return Object.fromEntries(merged);
   }, [urlQueryParams]);
-
-  const { uploadedSummaries, uploadedRawTraces, handleTracesLoaded } = useUploadedTraces();
 
   // Merge API, uploaded and URL-requested summaries, deduplicating by traceID. Precedence runs
   // API results, then uploads, then the traces the URL named by ID.
