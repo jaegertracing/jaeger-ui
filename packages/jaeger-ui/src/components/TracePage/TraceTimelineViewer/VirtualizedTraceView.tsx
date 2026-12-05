@@ -455,7 +455,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       // Check for direct child "server" span if the span is a "client" span.
       let rpc = null;
       if (isCollapsed) {
-        const rpcSpan = findServerChildSpan(spans.slice(spanIndex));
+        const rpcSpan = findServerChildSpan(span);
         if (rpcSpan) {
           const rpcViewBounds = getViewedBounds()(rpcSpan.startTime, rpcSpan.endTime);
           rpc = {
