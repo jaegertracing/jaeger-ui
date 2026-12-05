@@ -645,6 +645,18 @@ describe('<SearchResults>', () => {
       expect(screen.queryByText(/No trace results\. Try another query\./i)).not.toBeInTheDocument();
     });
 
+    it('still reports a failed lookup in the graph view', () => {
+      const { container } = renderWithRouter(
+        <SearchResults
+          {...baseProps}
+          location={{ pathname: '/search', search: '?view=ddg' }}
+          traceLookupErrors={lookupErrors}
+        />
+      );
+      expect(screen.getByTestId('ddg')).toBeInTheDocument();
+      expect(errorRows(container)).toHaveTextContent('Failed to fetch trace c0ffee: 404 Not Found');
+    });
+
     it('renders nothing extra when no lookup failed', () => {
       const { container } = renderWithRouter(<SearchResults {...baseProps} />);
       expect(errorRows(container)).toBeNull();
