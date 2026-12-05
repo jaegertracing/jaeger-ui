@@ -1,7 +1,7 @@
 // Copyright (c) 2017 Uber Technologies, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const { useEmbeddedStateMock, getConfigMock, useSearchTracesMock } = vi.hoisted(() => ({
@@ -123,8 +123,55 @@ describe('<SearchTracePage>', () => {
     expect(query.service).toBe('svc-a');
   });
 
+  it('preserves additional URL parameters when upgrading service URLs', async () => {
+    let currentSearch = '';
+
+    function LocationCapture() {
+      currentSearch = useLocation().search;
+      return null;
+    }
+
+    render(
+      <AllProvider initialEntries={['/search?service=svc-a&uiEmbed=true&view=trace']}>
+        <SearchTracePage />
+        <LocationCapture />
+      </AllProvider>
+    );
+
+    await waitFor(() => {
+      const params = new URLSearchParams(currentSearch);
+      expect(params.has('start')).toBe(true);
+      expect(params.has('end')).toBe(true);
+      expect(params.get('service')).toBe('svc-a');
+      expect(params.get('uiEmbed')).toBe('true');
+      expect(params.get('view')).toBe('trace');
+    });
+  });
+
   describe('an all-services link on a backend that cannot serve it', () => {
     const allServicesUrl = [`/search?service=${ALL_SERVICES}&start=1&end=2`];
+
+    it('does not rewrite all-services URLs', async () => {
+      let currentSearch = '';
+
+      function LocationCapture() {
+        currentSearch = useLocation().search;
+        return null;
+      }
+
+      const originalSearch = `?service=${ALL_SERVICES}&view=trace`;
+
+      render(
+        <AllProvider initialEntries={[`/search${originalSearch}`]}>
+          <SearchTracePage />
+          <LocationCapture />
+        </AllProvider>
+      );
+
+      await waitFor(() => {
+        expect(currentSearch).toBe(originalSearch);
+      });
+    });
 
     it('skips the search and explains why', () => {
       render(
@@ -158,6 +205,38 @@ describe('<SearchTracePage>', () => {
       expect(query.service).toBe(ALL_SERVICES);
       expect(options).toEqual({ skip: false });
       expect(screen.queryByText(/does not support/)).not.toBeInTheDocument();
+    });
+
+    it('upgrades supported all-services lookback URLs to fixed timestamps', async () => {
+      getConfigMock.mockReturnValue({
+        disableFileUploadControl: false,
+        backendCapabilities: { searchWithoutServiceName: true },
+        tracking: { gaID: null, trackErrors: false, customWebAnalytics: null },
+      });
+
+      let currentSearch = '';
+
+      function LocationCapture() {
+        currentSearch = useLocation().search;
+        return null;
+      }
+
+      render(
+        <AllProvider
+          initialEntries={[`/search?service=${ALL_SERVICES}&lookback=1h&view=trace`]}
+        >
+          <SearchTracePage />
+          <LocationCapture />
+        </AllProvider>
+      );
+
+      await waitFor(() => {
+        const params = new URLSearchParams(currentSearch);
+        expect(params.has('start')).toBe(true);
+        expect(params.has('end')).toBe(true);
+        expect(params.get('service')).toBe(ALL_SERVICES);
+        expect(params.get('view')).toBe('trace');
+      });
     });
   });
 
