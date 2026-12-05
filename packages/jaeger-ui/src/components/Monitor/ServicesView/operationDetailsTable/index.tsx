@@ -4,6 +4,7 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import isEqual from 'lodash/isEqual';
 import isArray from 'lodash/isArray';
+import dayjs from 'dayjs';
 import { Table, Progress, Button, Tooltip, Col, TablePaginationConfig } from 'antd';
 import { IoInformationCircleOutline } from 'react-icons/io5';
 import REDGraph from './opsGraph';
@@ -49,9 +50,15 @@ function formatValue(value: number) {
 
 function formatTimeValue(value: number) {
   const timeUnit = getSuitableTimeUnit(value);
+  const rounded = Number(convertToTimeUnit(value, timeUnit).toFixed(2));
+  // Rounding can reach the next unit: 999.996μs rounds to 1000μs and 999.996ms to 1000ms.
+  // Pick the unit again for the rounded value, so those read 1ms and 1s.
+  const roundedMicroseconds =
+    timeUnit === 'microseconds' ? rounded : dayjs.duration(rounded, timeUnit).asMilliseconds() * 1000;
+  const roundedTimeUnit = getSuitableTimeUnit(roundedMicroseconds);
 
-  const formattedTime = formatValue(convertToTimeUnit(value, timeUnit));
-  return `${formattedTime}${convertTimeUnitToShortTerm(timeUnit)}`;
+  const formattedTime = formatValue(convertToTimeUnit(roundedMicroseconds, roundedTimeUnit));
+  return `${formattedTime}${convertTimeUnitToShortTerm(roundedTimeUnit)}`;
 }
 
 const OperationTableDetails: React.FC<TProps> = ({
