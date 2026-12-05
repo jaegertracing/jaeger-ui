@@ -39,9 +39,9 @@ vi.mock('./AccordionAttributes', () => {
 });
 
 vi.mock('./AccordionEvents', () => {
-  return mockDefault(function MockAccordionEvents({ onToggle, onItemToggle }) {
+  return mockDefault(function MockAccordionEvents({ onToggle, onItemToggle, spanStartTime }) {
     return (
-      <div data-testid="accordian-logs">
+      <div data-testid="accordian-logs" data-span-start-time={spanStartTime}>
         <button type="button" onClick={onToggle} data-testid="toggle-logs">
           Toggle Logs
         </button>
@@ -276,6 +276,7 @@ describe('<SpanDetail>', () => {
 
     const logsAccordian = screen.getByTestId('accordian-logs');
     expect(logsAccordian).toBeInTheDocument();
+    expect(logsAccordian).toHaveAttribute('data-span-start-time', String(span.startTime));
 
     const toggleButton = screen.getByTestId('toggle-logs');
     fireEvent.click(toggleButton);
