@@ -129,4 +129,89 @@ describe('<TimelineScrollbar>', () => {
       document.body.removeEventListener('keydown', bodyKeyDown);
     }
   });
+
+  it('tears down active drag when zoom resets to full trace [0, 1]', async () => {
+    const { container, rerender } = render(<TimelineScrollbar {...defaultProps} />);
+    const track = screen.getByRole('scrollbar');
+    const thumb = container.querySelector('.TimelineScrollbar--thumb') as HTMLElement;
+
+    vi.spyOn(track, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      width: 1000,
+      top: 0,
+      right: 1000,
+      bottom: 10,
+      height: 10,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    fireEvent.pointerDown(thumb, { button: 0, clientX: 300, pointerId: 1 });
+    rerender(<TimelineScrollbar {...defaultProps} viewStart={0} viewEnd={1} />);
+    vi.clearAllMocks();
+
+    fireEvent.pointerMove(window, { clientX: 500, pointerId: 1 });
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    await new Promise(resolve => window.requestAnimationFrame(resolve));
+    expect(defaultProps.updateViewRangeTime).not.toHaveBeenCalled();
+  });
+
+  it('ignores pointer events from other pointerIds during drag', async () => {
+    const { container } = render(<TimelineScrollbar {...defaultProps} />);
+    const track = screen.getByRole('scrollbar');
+    const thumb = container.querySelector('.TimelineScrollbar--thumb') as HTMLElement;
+
+    vi.spyOn(track, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      width: 1000,
+      top: 0,
+      right: 1000,
+      bottom: 10,
+      height: 10,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    fireEvent.pointerDown(thumb, { button: 0, clientX: 300, pointerId: 1 });
+    fireEvent.pointerMove(window, { clientX: 500, pointerId: 2 });
+    fireEvent.pointerUp(window, { pointerId: 2 });
+    await new Promise(resolve => window.requestAnimationFrame(resolve));
+    expect(defaultProps.updateViewRangeTime).not.toHaveBeenCalled();
+
+    fireEvent.pointerUp(window, { pointerId: 1 });
+  });
+
+  it('positions thumb in px when track width is measured and drags min-width thumb to end', () => {
+    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      width: 200,
+      top: 0,
+      right: 200,
+      bottom: 10,
+      height: 10,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    try {
+      const { container } = render(<TimelineScrollbar {...defaultProps} viewStart={0.99} viewEnd={1} />);
+      const thumb = container.querySelector('.TimelineScrollbar--thumb') as HTMLElement;
+      // travelDistance = 200 - 16 = 184px; at viewStart=0.99, maxStart=0.99 -> left = 184px
+      expect(thumb.style.left).toBe('184px');
+
+      fireEvent.pointerDown(thumb, { button: 0, clientX: 100, pointerId: 1 });
+      fireEvent.pointerMove(window, { clientX: 284, pointerId: 1 });
+      fireEvent.pointerUp(window, { pointerId: 1 });
+      expect(defaultProps.updateViewRangeTime).toHaveBeenLastCalledWith(
+        expect.closeTo(0.99),
+        expect.closeTo(1),
+        'timeline-scrollbar'
+      );
+    } finally {
+      rectSpy.mockRestore();
+    }
+  });
 });
