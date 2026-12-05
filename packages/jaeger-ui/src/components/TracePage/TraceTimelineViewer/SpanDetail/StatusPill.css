@@ -1,0 +1,19 @@
+/*
+Copyright (c) 2026 The Jaeger Authors.
+SPDX-License-Identifier: Apache-2.0
+*/
+
+.StatusPill {
+  border-left-width: 6px;
+  line-height: 1.2;
+  margin: 0;
+  vertical-align: baseline;
+}
+
+.StatusPill.is-ok {
+  border-left-color: var(--feedback-success);
+}
+
+.StatusPill.is-error {
+  border-left-color: var(--feedback-error);
+}

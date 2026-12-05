@@ -12,7 +12,7 @@ import SpanDetailRow from './SpanDetailRow';
 import { makeCriticalPathContext } from './criticalPath';
 import { RECORDED_TREE } from './generateRowStates';
 import { EMPTY_SPAN_FILTER, evaluateSpanFilter, withHiddenServices } from '../spanFilter';
-import { useTraceTimelineStore } from './store';
+import { useDisplayedLayoutStore, useTraceTimelineStore } from './store';
 import * as track from './store.track';
 import VirtualizedTraceView, { DEFAULT_HEIGHTS, VirtualizedTraceViewImpl } from './VirtualizedTraceView';
 import traceGenerator from '../../../demo/trace-generators';
@@ -1242,9 +1242,12 @@ describe('<VirtualizedTraceView> wrapper', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     useTraceTimelineStore.setState(useTraceTimelineStore.getInitialState(), true);
+    useDisplayedLayoutStore.setState(useDisplayedLayoutStore.getInitialState(), true);
   });
 
   it('tracks each toggle before updating the store', () => {
+    // The toggles of a detail row exist only in the inline detail mode.
+    useDisplayedLayoutStore.setState({ detailPanelMode: 'inline' });
     const storeActions = Object.fromEntries(
       actionNames.map(name => [name, vi.spyOn(useTraceTimelineStore.getState(), name)])
     );

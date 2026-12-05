@@ -183,6 +183,8 @@ const expectedEvents = [
 function resetStores() {
   useTraceTimelineStore.setState(useTraceTimelineStore.getInitialState(), true);
   useDisplayedLayoutStore.setState(useDisplayedLayoutStore.getInitialState(), true);
+  // The scripted session was recorded starting from the inline detail mode.
+  useDisplayedLayoutStore.setState({ detailPanelMode: 'inline' });
   useSavedLayoutPrefsStore.setState({}, true);
   localStorage.clear();
   vi.mocked(trackEvent).mockClear();

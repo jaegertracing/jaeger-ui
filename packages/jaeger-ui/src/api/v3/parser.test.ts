@@ -391,6 +391,44 @@ describe('transformOtelTrace', () => {
     });
   });
 
+  it('maps the trace state and the flags, and leaves both undefined when the span has neither', () => {
+    const trace = transformOtelTrace(
+      traces([
+        makeSpan({ traceState: 'vendor=value', flags: 257 }),
+        makeSpan({ spanId: CHILD_ID, parentSpanId: ROOT_ID, traceState: '', flags: 0 }),
+      ])
+    )!;
+
+    const root = trace.spanMap.get(ROOT_ID)!;
+    expect(root.traceState).toBe('vendor=value');
+    expect(root.flags).toBe(257);
+    const child = trace.spanMap.get(CHILD_ID)!;
+    expect(child.traceState).toBeUndefined();
+    expect(child.flags).toBeUndefined();
+  });
+
+  it('warns about each non-zero count of dropped attributes, events and links', () => {
+    const trace = transformOtelTrace(
+      traces([
+        makeSpan({ droppedAttributesCount: 3, droppedEventsCount: 1, droppedLinksCount: 2 }),
+        makeSpan({
+          spanId: CHILD_ID,
+          parentSpanId: ROOT_ID,
+          droppedAttributesCount: 0,
+          droppedEventsCount: 0,
+          droppedLinksCount: 0,
+        }),
+      ])
+    )!;
+
+    expect(trace.spanMap.get(ROOT_ID)!.warnings).toEqual([
+      'Dropped attributes: 3',
+      'Dropped events: 1',
+      'Dropped links: 2',
+    ]);
+    expect(trace.spanMap.get(CHILD_ID)!.warnings).toEqual([]);
+  });
+
   it('uses explicit fallbacks for missing names and unknown span kinds', () => {
     const data = traces([
       makeSpan({

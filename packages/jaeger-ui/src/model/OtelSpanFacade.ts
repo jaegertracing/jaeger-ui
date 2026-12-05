@@ -15,10 +15,60 @@ import {
   GenAISpanKind,
   IResource,
   IScope,
+  UNKNOWN_SCOPE_NAME,
 } from '../types/otel';
 import { classifySpan } from '../utils/genai/detect';
 import { makeAttributes } from './attributes';
 import { getParentSpanID, getNonParentReferences } from './span';
+
+// A "field tag" is a tag of a legacy span from which the facade computes a field of the span.
+// The facade collects the field tags in one pass, because a lookup per field walks the tags
+// of every span of a trace once for each field.
+const FIELD_TAG_KEYS: ReadonlySet<string> = new Set([
+  'span.kind',
+  'error',
+  'otel.status_code',
+  'otel.status_description',
+  'otel.scope.name',
+  'otel.scope.version',
+  'otel.library.name',
+  'otel.library.version',
+  'w3c.tracestate',
+]);
+
+const isScopeName = (span: IOtelSpan, value: unknown) =>
+  value !== UNKNOWN_SCOPE_NAME && value === span.instrumentationScope.name;
+// The Scope section shows no version row for an empty version.
+const isScopeVersion = (span: IOtelSpan, value: unknown) =>
+  !!span.instrumentationScope.version && value === span.instrumentationScope.version;
+
+// Each entry maps a tag that carries an OTLP span or scope field of a legacy span to a function
+// that reports whether the facade's field equals the tag's value and the UI shows that field.
+// The facade leaves the tag out of the attributes only in that case, because a value that no
+// field shows would otherwise appear nowhere.
+const FIELD_HOLDS_TAG_VALUE: ReadonlyMap<string, (span: IOtelSpan, value: unknown) => boolean> = new Map([
+  [
+    'span.kind',
+    (span: IOtelSpan, value: unknown) =>
+      span.kind !== SpanKind.UNSPECIFIED && String(value).toUpperCase() === span.kind,
+  ],
+  [
+    'otel.status_code',
+    (span: IOtelSpan, value: unknown) =>
+      span.status.code !== StatusCode.UNSET &&
+      typeof value === 'string' &&
+      value.toUpperCase() === span.status.code,
+  ],
+  [
+    'otel.status_description',
+    (span: IOtelSpan, value: unknown) => value !== '' && value === span.status.message,
+  ],
+  ['otel.scope.name', isScopeName],
+  ['otel.scope.version', isScopeVersion],
+  ['otel.library.name', isScopeName],
+  ['otel.library.version', isScopeVersion],
+  ['w3c.tracestate', (span: IOtelSpan, value: unknown) => value === span.traceState],
+]);
 
 export default class OtelSpanFacade implements IOtelSpan {
   private legacySpan: Span;
@@ -29,6 +79,8 @@ export default class OtelSpanFacade implements IOtelSpan {
   private _events: IEvent[];
   private _links: ILink[];
   private _status: IStatus;
+  private _instrumentationScope: IScope;
+  private _traceState: string | undefined;
   private _resource: IResource;
   private _inboundLinks: ILink[];
   private _childSpans: ReadonlyArray<IOtelSpan> = [];
@@ -42,18 +94,23 @@ export default class OtelSpanFacade implements IOtelSpan {
     const subsidiarilyReferencedBy = this.legacySpan.subsidiarilyReferencedBy ?? [];
 
     // Pre-compute expensive fields
-    const kindTag = tags.find(t => t.key === 'span.kind');
+    const fieldTags = OtelSpanFacade.collectFieldTags(tags);
     this._kind = SpanKind.UNSPECIFIED;
-    if (kindTag) {
-      const val = String(kindTag.value).toUpperCase();
+    if (fieldTags.has('span.kind')) {
+      const val = String(fieldTags.get('span.kind')).toUpperCase();
       if (val in SpanKind) {
         this._kind = SpanKind[val as keyof typeof SpanKind];
       }
     }
+    this._status = OtelSpanFacade.toOtelStatus(fieldTags);
+    this._instrumentationScope = OtelSpanFacade.toOtelScope(fieldTags);
+    const traceState = fieldTags.get('w3c.tracestate');
+    this._traceState = typeof traceState === 'string' && traceState ? traceState : undefined;
 
     this._parentSpanID = getParentSpanID(this.legacySpan);
 
-    this._attributes = makeAttributes(OtelSpanFacade.toOtelAttributes(tags));
+    const attributeTags = tags.filter(tag => !FIELD_HOLDS_TAG_VALUE.get(tag.key)?.(this, tag.value));
+    this._attributes = makeAttributes(OtelSpanFacade.toOtelAttributes(attributeTags));
     this._genAIKind = classifySpan({ attributes: this._attributes });
 
     this._events = logs.map(log => ({
@@ -68,10 +125,6 @@ export default class OtelSpanFacade implements IOtelSpan {
       attributes: makeAttributes(), // Legacy references don't have attributes
     }));
 
-    const errorTag = tags.find(t => t.key === 'error');
-    this._status =
-      errorTag && errorTag.value ? { code: StatusCode.ERROR, message: 'error' } : { code: StatusCode.OK };
-
     const process = this.legacySpan.process;
     this._resource = {
       attributes: makeAttributes(process ? OtelSpanFacade.toOtelAttributes(process.tags) : []),
@@ -83,6 +136,40 @@ export default class OtelSpanFacade implements IOtelSpan {
       spanID: ref.spanID,
       attributes: makeAttributes(),
     }));
+  }
+
+  // Returns the value of each field tag of the span, by tag key. A repeated tag keeps its
+  // first value.
+  private static collectFieldTags(tags: ReadonlyArray<{ key: string; value: any }>): Map<string, unknown> {
+    const fieldTags = new Map<string, unknown>();
+    for (const tag of tags) {
+      if (FIELD_TAG_KEYS.has(tag.key) && !fieldTags.has(tag.key)) fieldTags.set(tag.key, tag.value);
+    }
+    return fieldTags;
+  }
+
+  // Legacy Jaeger doesn't have explicit instrumentation scope,
+  // but we can look for it in tags if it was mapped there by exporters.
+  // otel.library.* are the older names of the otel.scope.* tags, and each is read only
+  // when its otel.scope.* tag is absent or empty.
+  private static toOtelScope(fieldTags: ReadonlyMap<string, unknown>): IScope {
+    const tagValue = (key: string) => fieldTags.get(key) as string | undefined;
+    const name = tagValue('otel.scope.name') || tagValue('otel.library.name') || UNKNOWN_SCOPE_NAME;
+    const version = tagValue('otel.scope.version') || tagValue('otel.library.version');
+    return { name, version };
+  }
+
+  // A legacy span holds an OTLP status as the otel.status_code and otel.status_description
+  // tags, and has no otel.status_code tag when the status is unset. A truthy error tag gives
+  // the status ERROR whatever otel.status_code says.
+  private static toOtelStatus(fieldTags: ReadonlyMap<string, unknown>): IStatus {
+    const statusCodeTag = fieldTags.get('otel.status_code');
+    const statusCode = typeof statusCodeTag === 'string' ? statusCodeTag.toUpperCase() : undefined;
+    const description = fieldTags.get('otel.status_description');
+    const message = typeof description === 'string' ? description : undefined;
+    if (fieldTags.get('error') || statusCode === 'ERROR') return { code: StatusCode.ERROR, message };
+    if (statusCode === 'OK') return { code: StatusCode.OK, message };
+    return { code: StatusCode.UNSET, message };
   }
 
   private static toOtelAttributes(tags?: ReadonlyArray<{ key: string; value: any }>): IAttribute[] {
@@ -113,6 +200,10 @@ export default class OtelSpanFacade implements IOtelSpan {
 
   get kind(): SpanKind {
     return this._kind;
+  }
+
+  get traceState(): string | undefined {
+    return this._traceState;
   }
 
   get genAIKind(): GenAISpanKind | undefined {
@@ -160,12 +251,7 @@ export default class OtelSpanFacade implements IOtelSpan {
   }
 
   get instrumentationScope(): IScope {
-    // Legacy Jaeger doesn't have explicit instrumentation scope,
-    // but we can look for it in tags if it was mapped there by exporters.
-    const tags = this.legacySpan.tags ?? [];
-    const name = (tags.find(t => t.key === 'otel.library.name')?.value as string) || 'unknown';
-    const version = tags.find(t => t.key === 'otel.library.version')?.value as string;
-    return { name, version };
+    return this._instrumentationScope;
   }
 
   get depth(): number {

@@ -11,7 +11,7 @@ import SpanTreeOffset from './SpanTreeOffset';
 import SpanBar from './SpanBar';
 import colorGenerator from '../../../utils/color-generator';
 import { makeAttributes } from '../../../model/attributes';
-import { GEN_AI_REQUEST_MODEL } from '../../../constants/span-attributes';
+import { GEN_AI_REQUEST_MODEL } from '../../../utils/genai/attributes';
 
 vi.mock('./SpanTreeOffset', () => ({
   default: jest.fn(({ span, childrenVisible, onClick, color }) => (
@@ -226,6 +226,23 @@ describe('<SpanBarRow>', () => {
     };
     render(<SpanBarRow {...props} />);
     expect(document.querySelector('.SpanBarRow--errorIcon')).toBeInTheDocument();
+  });
+
+  it('shows the status message of the span in the tooltip of the error icon', async () => {
+    const span = { ...defaultProps.span, status: { code: 'ERROR', message: 'connection refused' } };
+    render(<SpanBarRow {...defaultProps} span={span} hasOwnError />);
+    fireEvent.mouseEnter(document.querySelector('.SpanBarRow--errorIconWrap'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('connection refused');
+  });
+
+  it('loads the tooltip of the error icon on the first hover', () => {
+    const span = { ...defaultProps.span, status: { code: 'ERROR', message: 'connection refused' } };
+    render(<SpanBarRow {...defaultProps} span={span} hasOwnError />);
+    const errorIconWrap = document.querySelector('.SpanBarRow--errorIconWrap');
+    expect(errorIconWrap.querySelector('.LazyTooltip--anchor')).not.toBeInTheDocument();
+    fireEvent.mouseEnter(errorIconWrap);
+    expect(errorIconWrap.querySelector('.LazyTooltip--anchor')).toBeInTheDocument();
+    expect(screen.getByRole('tooltip')).toHaveTextContent('connection refused');
   });
 
   it('applies is-detail-expanded class when isDetailExpanded is true', () => {

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 The Jaeger Authors.
 // Copyright (c) 2017 Uber Technologies, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -14,7 +15,9 @@ import traceGenerator from '../../../demo/trace-generators';
 import { getTraceName } from '../../../model/trace-display-helpers';
 import transformTraceData from '../../../model/transform-trace-data';
 import { ETraceViewType } from '../types';
-import * as getConfigModule from '../../../utils/config/get-config';
+import getConfig, * as getConfigModule from '../../../utils/config/get-config';
+
+vi.mock('../../../utils/config/get-config', () => mockDefault(vi.fn(() => ({}))));
 
 vi.mock('./AltViewOptions', () => {
   return mockDefault(function MockAltViewOptions(props) {
@@ -137,11 +140,24 @@ describe('<TracePageHeader>', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    getConfig.mockReturnValue({});
     wrapper = renderWithRouter(<TracePageHeader {...defaultProps} />);
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['12h', 'October 15 2026, 3:04:05.123 pm'],
+    ['24h', 'October 15 2026, 15:04:05.123'],
+  ])('displays the %s trace start with millisecond detail', (timeFormat, expected) => {
+    getConfig.mockReturnValue({ timeFormat });
+    const startTime = new Date(2026, 9, 15, 15, 4, 5, 123).getTime() * 1000;
+    const { container } = render(HEADER_ITEMS.find(item => item.key === 'timestamp').renderer({ startTime }));
+
+    expect(container).toHaveTextContent(expected);
+    expect(container.querySelector('.TracePageHeader--overviewItem--valueDetail')).toHaveTextContent('.123');
   });
 
   it('renders a <header />', () => {
@@ -195,6 +211,22 @@ describe('<TracePageHeader>', () => {
     const incompleteItem = getByTestId('header-item-incomplete');
     expect(incompleteItem).toBeInTheDocument();
     expect(incompleteItem).toHaveTextContent('Incomplete');
+  });
+
+  it.each([
+    ['suggests a reload of a trace that can be reloaded', jest.fn(), true],
+    ['makes no reload suggestion for a trace that cannot be reloaded', undefined, false],
+  ])('%s in the tooltip of the Incomplete tag', async (_title, onReloadTrace, hasReloadSuggestion) => {
+    const incompleteTrace = Object.create(defaultProps.trace);
+    Object.defineProperty(incompleteTrace, 'orphanSpanCount', { value: 3 });
+    renderWithRouter(
+      <TracePageHeader {...defaultProps} trace={incompleteTrace} onReloadTrace={onReloadTrace} />
+    );
+
+    fireEvent.mouseEnter(screen.getByText('Incomplete'));
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('3 spans have missing parent spans.');
+    expect(tooltip.textContent.includes('reloading the trace')).toBe(hasReloadSuggestion);
   });
 
   it('keeps the reload action visible when the summary is collapsed', () => {

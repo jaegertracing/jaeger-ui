@@ -3,6 +3,7 @@
 * **Status**: Implemented
 * **Date**: 2026-03-07
 * **Update**: [#4742](https://github.com/jaegertracing/jaeger-ui/pull/4742) deleted `TraceTimelineViewer/duck.ts` and its Redux state. The Zustand stores in `store.timeline.ts` and `store.layout.ts` now hold this state; the rest of this ADR records the original Redux design.
+* **Update**: [#4924](https://github.com/jaegertracing/jaeger-ui/pull/4924) made the side panel the default detail panel mode: `defaultDetailPanelMode` is `'sidepanel'` in `default-config.ts`. The inline mode stays available through the settings menu, and a deployment makes it the default again by setting `traceTimeline.defaultDetailPanelMode` to `'inline'`. The keys of `traceTimeline` that a deployment does not set keep their defaults. The sections below record the original default, `'inline'`.
 
 ## Context
 
