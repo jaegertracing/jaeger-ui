@@ -15,21 +15,13 @@ let parentChildOfMap: Record<string, IOtelSpan[]>;
 
 export function mapNonBlocking(
   edges: TEdge[],
-  nodes: TDagNode<TSumSpan & TDenseSpanMembers>[]
+  nodes: ReadonlyMap<string, TDagNode<TSumSpan & TDenseSpanMembers>>
 ): TEdge<{ isNonBlocking: boolean }>[] {
-  return edges.map(e => {
-    // In OTEL model, the blocking nature of child spans is determined by span kind:
-    // - CONSUMER child of PRODUCER parent is non-blocking (isNonBlocking: true)
-    // - INTERNAL/CLIENT/SERVER/PRODUCER spans are blocking (isNonBlocking: false)
-    let isNonBlocking = false;
-    if (typeof e.to === 'number') {
-      const node = nodes[e.to];
-      // A node represents a non-blocking relationship if any of its members are CONSUMER spans
-      // (which implies a PRODUCER-CONSUMER pair in the parent-child relationship)
-      isNonBlocking = node.members.some(m => m.span.kind === SpanKind.CONSUMER);
-    }
-    return { ...e, isNonBlocking };
-  });
+  return edges.map(edge => ({
+    ...edge,
+    isNonBlocking:
+      nodes.get(edge.to)?.members.some(member => member.span.kind === SpanKind.CONSUMER) ?? false,
+  }));
 }
 
 /**
@@ -92,10 +84,48 @@ function calculateTraceDag(trace: IOtelTrace): TraceDag<TSumSpan & TDenseSpanMem
   return dag;
 }
 
+function getSpanLinkEdges(trace: IOtelTrace, nodes: TDagNode<TSumSpan & TDenseSpanMembers>[]): TEv['edges'] {
+  if (!trace.spans.some(span => span.links.length)) return [];
+
+  const nodeBySpan = new Map<string, TDagNode<TSumSpan & TDenseSpanMembers>>();
+  for (const node of nodes) {
+    for (const member of node.members) nodeBySpan.set(member.id, node);
+  }
+  // DenseTrace folds some single-child spans into their visible descendant.
+  for (const node of nodes) {
+    for (const member of node.members) {
+      let parent = member.span.parentSpan;
+      while (parent && !nodeBySpan.has(parent.spanID)) {
+        nodeBySpan.set(parent.spanID, node);
+        parent = parent.parentSpan;
+      }
+    }
+  }
+
+  const edges: TEv['edges'] = [];
+  const sourcesByTarget = new Map<string, Set<string>>();
+  for (const span of trace.spans) {
+    const target = nodeBySpan.get(span.spanID);
+    if (!target) continue;
+    for (const link of span.links) {
+      if (link.traceID !== trace.traceID) continue;
+      const source = nodeBySpan.get(link.spanID);
+      if (!source || source === target || source.id === target.parentID) continue;
+
+      const sources = sourcesByTarget.get(target.id) ?? new Set<string>();
+      if (sources.has(source.id)) continue;
+      sources.add(source.id);
+      sourcesByTarget.set(target.id, sources);
+      edges.push({ from: source.id, to: target.id, isNonBlocking: true });
+    }
+  }
+  return edges;
+}
+
 export default function calculateTraceDagEV(trace: IOtelTrace): TEv {
   const traceDag = calculateTraceDag(trace);
   const nodes = [...traceDag.nodesMap.values()];
   const ev = convPlexus(traceDag.nodesMap);
-  const edges = mapNonBlocking(ev.edges, nodes);
+  const edges = [...mapNonBlocking(ev.edges, traceDag.nodesMap), ...getSpanLinkEdges(trace, nodes)];
   return { ...ev, edges };
 }
