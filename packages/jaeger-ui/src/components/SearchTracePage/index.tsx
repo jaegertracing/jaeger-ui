@@ -66,12 +66,14 @@ export function SearchTracePageImpl() {
   // An ID that names an uploaded trace is not fetched. The upload already supplies the summary, and
   // a fetch through another spelling of the ID would write the backend's copy over the uploaded one
   // in the ['trace', id] cache the two share, while the trace page still treats it as an upload.
+  // Hex is case-insensitive and toTraceIdHex() keeps the case it was given, so both sides are
+  // lowered before they are compared.
   const uploadedTraceIDSet = useMemo(
-    () => new Set(uploadedSummaries.map(summary => summary.traceID)),
+    () => new Set(uploadedSummaries.map(summary => summary.traceID.toLowerCase())),
     [uploadedSummaries]
   );
   const urlTraceIDsToLoad = useMemo(
-    () => urlTraceIDs.filter(traceID => !uploadedTraceIDSet.has(toTraceIdHex(traceID))),
+    () => urlTraceIDs.filter(traceID => !uploadedTraceIDSet.has(toTraceIdHex(traceID).toLowerCase())),
     [urlTraceIDs, uploadedTraceIDSet]
   );
 
