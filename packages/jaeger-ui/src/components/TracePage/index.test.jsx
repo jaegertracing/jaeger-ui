@@ -243,6 +243,40 @@ describe('makeShortcutCallbacks()', () => {
       expect(adjRange).toHaveBeenLastCalledWith(...shortcutConfig[key]);
     });
   });
+
+  it('does not adjust the range when the key event target is inside a menu', () => {
+    const menu = document.createElement('ul');
+    menu.setAttribute('role', 'menu');
+    const menuItem = document.createElement('li');
+    menu.appendChild(menuItem);
+    document.body.appendChild(menu);
+    try {
+      const preventDefault = jest.fn();
+      const callbacks = makeShortcutCallbacks(adjRange);
+      Object.keys(shortcutConfig).forEach(key => {
+        callbacks[key]({ preventDefault, target: menuItem });
+      });
+      expect(adjRange).not.toHaveBeenCalled();
+      expect(preventDefault).not.toHaveBeenCalled();
+    } finally {
+      menu.remove();
+    }
+  });
+
+  it('adjusts the range when the key event target is outside a menu', () => {
+    const outside = document.createElement('div');
+    document.body.appendChild(outside);
+    try {
+      const preventDefault = jest.fn();
+      const callbacks = makeShortcutCallbacks(adjRange);
+      callbacks.zoomIn({ preventDefault, target: outside });
+      expect(adjRange).toHaveBeenCalledTimes(1);
+      expect(adjRange).toHaveBeenCalledWith(...shortcutConfig.zoomIn);
+      expect(preventDefault).toHaveBeenCalledTimes(1);
+    } finally {
+      outside.remove();
+    }
+  });
 });
 
 describe('<TracePage>', () => {
