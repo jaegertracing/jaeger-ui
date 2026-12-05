@@ -149,7 +149,43 @@ describe('transformOtelTrace', () => {
     }
   );
 
-  it('derives a root start from the earliest descendant at any depth', () => {
+  it('uses the earliest start at any depth below a root with no start', () => {
+    const trace = transformOtelTrace(
+      traces([
+        makeSpan({ spanId: ROOT_ID, startTimeUnixNano: undefined, endTimeUnixNano: '9000000' }),
+        makeSpan({
+          spanId: CHILD_ID,
+          parentSpanId: ROOT_ID,
+          startTimeUnixNano: '6000000',
+          endTimeUnixNano: '7000000',
+        }),
+        makeSpan({
+          spanId: GRANDCHILD_ID,
+          parentSpanId: CHILD_ID,
+          startTimeUnixNano: '3000000',
+          endTimeUnixNano: '4000000',
+        }),
+        makeSpan({
+          spanId: ORPHAN_ID,
+          parentSpanId: ROOT_ID,
+          startTimeUnixNano: '5000000',
+          endTimeUnixNano: '8000000',
+        }),
+      ])
+    )!;
+    const root = trace.spanMap.get(ROOT_ID)!;
+
+    expect(root.startTime).toBe(3000);
+    expect(root.endTime).toBe(9000);
+    expect(root.duration).toBe(6000);
+    expect(trace.startTime).toBe(3000);
+    expect(trace.duration).toBe(6000);
+    expect(trace.spanMap.get(GRANDCHILD_ID)!.relativeStartTime).toBe(0);
+    expect(trace.spanMap.get(CHILD_ID)!.relativeStartTime).toBe(3000);
+    expect(trace.spanMap.get(ORPHAN_ID)!.relativeStartTime).toBe(2000);
+  });
+
+  it('derives a root start through descendants that lack one', () => {
     const trace = transformOtelTrace(
       traces([
         makeSpan({ spanId: ROOT_ID, startTimeUnixNano: undefined, endTimeUnixNano: '9000000' }),
@@ -320,19 +356,29 @@ describe('transformOtelTrace', () => {
     expect(trace.spanMap.get(CYCLE_B_ID)!.relativeStartTime).toBe(11000);
   });
 
-  it('uses the earliest start in the trace for a root with no timed descendants', () => {
+  it('derives a safe root duration near the microsecond limit', () => {
     const trace = transformOtelTrace(
       traces([
-        makeSpan({ spanId: ROOT_ID, startTimeUnixNano: undefined, endTimeUnixNano: '9000000' }),
-        makeSpan({ spanId: CHILD_ID, startTimeUnixNano: '4000000', endTimeUnixNano: '5000000' }),
+        makeSpan({
+          spanId: ROOT_ID,
+          startTimeUnixNano: undefined,
+          endTimeUnixNano: '9007199254740000000',
+        }),
+        makeSpan({
+          spanId: CHILD_ID,
+          parentSpanId: ROOT_ID,
+          startTimeUnixNano: '1000',
+          endTimeUnixNano: '2000',
+        }),
       ])
     )!;
     const root = trace.spanMap.get(ROOT_ID)!;
 
-    expect(root.startTime).toBe(4000);
-    expect(root.duration).toBe(5000);
-    expect(trace.startTime).toBe(4000);
-    expect(trace.duration).toBe(5000);
+    expect(root.startTime).toBe(1);
+    expect(root.endTime).toBe(9007199254740000);
+    expect(root.duration).toBe(9007199254739999);
+    expect(trace.startTime).toBe(1);
+    expect(trace.duration).toBe(9007199254739999);
   });
 
   it('keeps a root with no timestamps at all and starts the trace at zero', () => {

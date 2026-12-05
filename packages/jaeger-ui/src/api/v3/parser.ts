@@ -37,7 +37,6 @@ type ConvertedSpanData = {
   spans: MutableOtelSpan[];
   spansWithoutStartTime: Map<MutableOtelSpan, Microseconds>;
   eventsWithoutTimestamp: Map<MutableOtelSpan, IEvent[]>;
-  earliestStartTime: Microseconds | undefined;
 };
 
 const NANOS_PER_MICROSECOND = 1000n;
@@ -196,7 +195,6 @@ function convertSpans(data: TracesDataWire): ConvertedSpanData {
   const spanIdCounts = new Map<string, number>();
   const { topTagPrefixes } = getConfig();
   let traceID: string | undefined;
-  let earliestStartTime: Microseconds | undefined;
 
   for (const resourceSpans of data.resourceSpans ?? []) {
     const resourceAttributes = toAttributes(resourceSpans.resource?.attributes);
@@ -220,9 +218,6 @@ function convertSpans(data: TracesDataWire): ConvertedSpanData {
         traceID ??= spanTraceID;
         const startTime = nanoToMicros(span.startTimeUnixNano);
         const hasUsableStartTime = startTime > 0;
-        if (hasUsableStartTime && (earliestStartTime === undefined || startTime < earliestStartTime)) {
-          earliestStartTime = startTime;
-        }
         const duration = durationMicros(span.startTimeUnixNano ?? '0', span.endTimeUnixNano);
         const endTime = toSafeMicroseconds(BigInt(startTime) + BigInt(duration), 'end timestamp');
         const eventTimesToRepair: IEvent[] = [];
@@ -306,7 +301,7 @@ function convertSpans(data: TracesDataWire): ConvertedSpanData {
     }
   }
 
-  return { spans, spansWithoutStartTime, eventsWithoutTimestamp, earliestStartTime };
+  return { spans, spansWithoutStartTime, eventsWithoutTimestamp };
 }
 
 /**
@@ -334,14 +329,9 @@ function repairMissingStartTime(
   if (!spanData.spansWithoutStartTime.has(span)) return;
 
   // A root has no parent to inherit from, so use the earliest start reported by
-  // one of its descendants, which is an upper bound for the root's real start.
-  // Without one, use the earliest start in the trace so that this root does not
-  // pull the trace back to the epoch. Zero remains only if no span has a start.
-  const startTime =
-    parent?.startTime ??
-    earliestDescendantStartTime(span) ??
-    spanData.earliestStartTime ??
-    (0 as Microseconds);
+  // one of its descendants. That is a lower bound for the root's real start.
+  // If no descendant reports a usable start, retain the epoch fallback.
+  const startTime = parent?.startTime ?? earliestDescendantStartTime(span) ?? (0 as Microseconds);
   const wireEndTime = spanData.spansWithoutStartTime.get(span)!;
   // OTLP ends are absolute. An end before the inherited or derived start cannot
   // provide a usable duration, so clamp it instead of retaining an epoch-based interval.
