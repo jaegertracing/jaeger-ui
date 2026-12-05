@@ -90,7 +90,7 @@ export function SearchTracePageImpl() {
   useEffect(() => {
     if (
       searchQuery?.service &&
-      searchQuery.service !== ALL_SERVICES &&
+      !allServicesUnsupported &&
       searchQuery.start &&
       searchQuery.end &&
       !rawUrlState.start &&
