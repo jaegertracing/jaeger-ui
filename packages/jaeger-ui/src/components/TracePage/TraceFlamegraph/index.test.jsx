@@ -94,9 +94,30 @@ describe('<TraceFlamegraph />', () => {
     callbacks.searchMatch = null;
   });
 
-  it('renders the flamegraph wrapper', () => {
+  it('renders initial layout, toolbar, table, chart, caption, and default control states', () => {
     render(<TraceFlamegraph trace={otelTrace} />);
     expect(screen.getByTestId('flamegraph-wrapper')).toBeInTheDocument();
+    expect(screen.getByRole('toolbar')).toBeInTheDocument();
+    expect(screen.getByText('Table')).toBeInTheDocument();
+    expect(screen.getByText('Both')).toBeInTheDocument();
+    expect(screen.getByText('Flamegraph')).toBeInTheDocument();
+
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    expect(screen.getByTestId('flamegraph-chart')).toBeInTheDocument();
+    expect(screen.getByTestId('vertical-resizer')).toBeInTheDocument();
+    expect(screen.getByRole('table').closest('.Flamegraph-content--table')).toHaveStyle({
+      maxWidth: '50%',
+    });
+
+    expect(screen.getAllByText('load-generator').length).toBeGreaterThan(0);
+    expect(screen.getByText('OrderVehicle')).toBeInTheDocument();
+    expect(screen.getAllByText('ride-sharing-app').length).toBeGreaterThan(0);
+    expect(screen.getByText('FindNearestVehicle')).toBeInTheDocument();
+
+    expect(screen.getByText(/total resource cost/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Flamegraph explanation')).toBeInTheDocument();
+    expect(screen.getByTestId('flamegraph-reset')).toBeDisabled();
+    expect(screen.getByTestId('flamegraph-collapse')).toBeDisabled();
   });
 
   it('renders empty state when trace is null', () => {
@@ -104,141 +125,57 @@ describe('<TraceFlamegraph />', () => {
     expect(screen.getByTestId('flamegraph-empty')).toBeInTheDocument();
   });
 
-  it('renders the toolbar with view mode toggle', () => {
-    render(<TraceFlamegraph trace={otelTrace} />);
-    expect(screen.getByRole('toolbar')).toBeInTheDocument();
-    expect(screen.getByText('Table')).toBeInTheDocument();
-    expect(screen.getByText('Both')).toBeInTheDocument();
-    expect(screen.getByText('Flamegraph')).toBeInTheDocument();
-  });
-
-  it('renders both table and chart in "both" mode (default)', () => {
-    render(<TraceFlamegraph trace={otelTrace} />);
-    expect(screen.getByRole('table')).toBeInTheDocument();
-    expect(screen.getByTestId('flamegraph-chart')).toBeInTheDocument();
-  });
-
-  it('renders table with correct data', () => {
-    render(<TraceFlamegraph trace={otelTrace} />);
-    expect(screen.getAllByText('load-generator').length).toBeGreaterThan(0);
-    expect(screen.getByText('OrderVehicle')).toBeInTheDocument();
-    expect(screen.getAllByText('ride-sharing-app').length).toBeGreaterThan(0);
-    expect(screen.getByText('FindNearestVehicle')).toBeInTheDocument();
-  });
-
-  it('search input filters table rows', () => {
+  it('filters table rows, searches chart, enables reset, and clears when search is emptied', () => {
     render(<TraceFlamegraph trace={otelTrace} />);
     const searchInput = screen.getByTestId('flamegraph-search');
+
     fireEvent.change(searchInput, { target: { value: 'OrderVehicle' } });
     expect(screen.getByText('OrderVehicle')).toBeInTheDocument();
     expect(screen.queryByText('FindNearestVehicle')).not.toBeInTheDocument();
-  });
-
-  it('reset button is disabled when state is clean', () => {
-    render(<TraceFlamegraph trace={otelTrace} />);
-    expect(screen.getByTestId('flamegraph-reset')).toBeDisabled();
-  });
-
-  it('reset button becomes enabled after searching', () => {
-    render(<TraceFlamegraph trace={otelTrace} />);
-    const searchInput = screen.getByTestId('flamegraph-search');
-    fireEvent.change(searchInput, { target: { value: 'test' } });
     expect(screen.getByTestId('flamegraph-reset')).not.toBeDisabled();
-  });
+    expect(mockChart.search).toHaveBeenCalledWith('OrderVehicle');
 
-  it('clicking reset clears search query', () => {
-    render(<TraceFlamegraph trace={otelTrace} />);
-    const searchInput = screen.getByTestId('flamegraph-search');
-    fireEvent.change(searchInput, { target: { value: 'test' } });
-    fireEvent.click(screen.getByTestId('flamegraph-reset'));
-    expect(searchInput).toHaveValue('');
-  });
-
-  it('calls chart.search when search query changes', () => {
-    render(<TraceFlamegraph trace={otelTrace} />);
-    const searchInput = screen.getByTestId('flamegraph-search');
-    fireEvent.change(searchInput, { target: { value: 'load' } });
-    expect(mockChart.search).toHaveBeenCalledWith('load');
-  });
-
-  it('calls chart.clear when search is emptied', () => {
-    render(<TraceFlamegraph trace={otelTrace} />);
-    const searchInput = screen.getByTestId('flamegraph-search');
-    fireEvent.change(searchInput, { target: { value: 'test' } });
     mockChart.clear.mockClear();
     fireEvent.change(searchInput, { target: { value: '' } });
     expect(mockChart.clear).toHaveBeenCalled();
   });
 
-  it('clicking a table row triggers chart.search with row name', () => {
-    render(<TraceFlamegraph trace={otelTrace} />);
-    const row = screen.getByText('OrderVehicle').closest('tr');
-    fireEvent.click(row);
-    expect(mockChart.search).toHaveBeenCalledWith('load-generator: OrderVehicle');
-  });
-
-  it('clicking same table row again deselects and clears search', () => {
-    render(<TraceFlamegraph trace={otelTrace} />);
-    const row = screen.getByText('OrderVehicle').closest('tr');
-    fireEvent.click(row);
-    mockChart.clear.mockClear();
-    fireEvent.click(row);
-    expect(mockChart.clear).toHaveBeenCalled();
-  });
-
-  it('switching to table-only mode hides chart', () => {
-    render(<TraceFlamegraph trace={otelTrace} />);
-    fireEvent.click(screen.getByText('Table'));
-    expect(screen.queryByTestId('flamegraph-chart')).not.toBeInTheDocument();
-    expect(screen.getByRole('table')).toBeInTheDocument();
-  });
-
-  it('switching to flamegraph-only mode hides table', () => {
-    render(<TraceFlamegraph trace={otelTrace} />);
-    fireEvent.click(screen.getByText('Flamegraph'));
-    expect(screen.getByTestId('flamegraph-chart')).toBeInTheDocument();
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
-  });
-
-  it('renders a resizer in "both" mode with the table at the default 50% split', () => {
-    render(<TraceFlamegraph trace={otelTrace} />);
-    expect(screen.getByTestId('vertical-resizer')).toBeInTheDocument();
-    const tablePanel = screen.getByRole('table').closest('.Flamegraph-content--table');
-    expect(tablePanel).toHaveStyle({ maxWidth: '50%' });
-  });
-
-  it('does not render the resizer in table-only mode', () => {
-    render(<TraceFlamegraph trace={otelTrace} />);
-    fireEvent.click(screen.getByText('Table'));
-    expect(screen.queryByTestId('vertical-resizer')).not.toBeInTheDocument();
-  });
-
-  it('does not render the resizer in flamegraph-only mode', () => {
-    render(<TraceFlamegraph trace={otelTrace} />);
-    fireEvent.click(screen.getByText('Flamegraph'));
-    expect(screen.queryByTestId('vertical-resizer')).not.toBeInTheDocument();
-  });
-
-  it('reset calls chart.resetZoom and chart.clear', () => {
+  it('reset clears search query and calls chart.resetZoom and chart.clear', () => {
     render(<TraceFlamegraph trace={otelTrace} />);
     const searchInput = screen.getByTestId('flamegraph-search');
     fireEvent.change(searchInput, { target: { value: 'test' } });
     mockChart.resetZoom.mockClear();
     mockChart.clear.mockClear();
     fireEvent.click(screen.getByTestId('flamegraph-reset'));
+    expect(searchInput).toHaveValue('');
     expect(mockChart.resetZoom).toHaveBeenCalled();
     expect(mockChart.clear).toHaveBeenCalled();
   });
 
-  it('shows chart caption with help tooltip', () => {
+  it('clicking a table row searches chart and clicking it again clears search', () => {
     render(<TraceFlamegraph trace={otelTrace} />);
-    expect(screen.getByText(/total resource cost/)).toBeInTheDocument();
-    expect(screen.getByLabelText('Flamegraph explanation')).toBeInTheDocument();
+    const row = screen.getByText('OrderVehicle').closest('tr');
+    fireEvent.click(row);
+    expect(mockChart.search).toHaveBeenCalledWith('load-generator: OrderVehicle');
+    mockChart.clear.mockClear();
+    fireEvent.click(row);
+    expect(mockChart.clear).toHaveBeenCalled();
   });
 
-  it('collapse button is disabled when not zoomed', () => {
+  it('switching to table-only mode hides chart and resizer', () => {
     render(<TraceFlamegraph trace={otelTrace} />);
-    expect(screen.getByTestId('flamegraph-collapse')).toBeDisabled();
+    fireEvent.click(screen.getByText('Table'));
+    expect(screen.queryByTestId('flamegraph-chart')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('vertical-resizer')).not.toBeInTheDocument();
+    expect(screen.getByRole('table')).toBeInTheDocument();
+  });
+
+  it('switching to flamegraph-only mode hides table and resizer', () => {
+    render(<TraceFlamegraph trace={otelTrace} />);
+    fireEvent.click(screen.getByText('Flamegraph'));
+    expect(screen.getByTestId('flamegraph-chart')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('vertical-resizer')).not.toBeInTheDocument();
   });
 
   it('search clears selected item', () => {
@@ -265,77 +202,49 @@ describe('<TraceFlamegraph />', () => {
       render(<TraceFlamegraph trace={otelTrace} />);
     });
 
-    it('getName returns formatted label with percentage and duration', () => {
-      const result = callbacks.getName({ data: { name: 'svc: op', value: 500000, duration: 500000 } });
-      expect(result).toContain('svc: op');
-      expect(result).toMatch(/\d+\.\d+%/);
-      expect(result).toContain('500ms');
-    });
-
-    it('getName uses duration over value when both present', () => {
-      const result = callbacks.getName({ data: { name: 'svc: op', value: 1000000, duration: 500000 } });
-      expect(result).toContain('500ms');
-    });
-
-    it('getName returns empty for null data', () => {
+    it('registers getName, labelHandler, colorMapper, and searchMatch callbacks', () => {
+      const nameResult = callbacks.getName({ data: { name: 'svc: op', value: 500000, duration: 500000 } });
+      expect(nameResult).toContain('svc: op');
+      expect(nameResult).toMatch(/\d+\.\d+%/);
+      expect(nameResult).toContain('500ms');
+      expect(callbacks.getName({ data: { name: 'svc: op', value: 1000000, duration: 500000 } })).toContain(
+        '500ms'
+      );
       expect(callbacks.getName(null)).toBe('');
       expect(callbacks.getName({ data: null })).toBe('');
-    });
 
-    it('labelHandler returns formatted label', () => {
-      const result = callbacks.labelHandler({ data: { name: 'svc: op', value: 500000, duration: 500000 } });
-      expect(result).toContain('svc: op');
-    });
-
-    it('labelHandler returns empty for null data', () => {
+      expect(
+        callbacks.labelHandler({ data: { name: 'svc: op', value: 500000, duration: 500000 } })
+      ).toContain('svc: op');
       expect(callbacks.labelHandler(null)).toBe('');
-    });
 
-    it('colorMapper returns highlight color when d.highlight is true', () => {
       expect(
         callbacks.colorMapper({ highlight: true, data: { name: 'svc: op', serviceName: 'svc' } }, '#000')
       ).toBe('#E600E6');
-    });
-
-    it('colorMapper returns service color normally', () => {
-      const color = callbacks.colorMapper(
+      const serviceColor = callbacks.colorMapper(
         { data: { name: 'load-generator: op', serviceName: 'load-generator' } },
         '#000'
       );
-      expect(color).toBeTruthy();
-      expect(color).not.toBe('#ccc');
-    });
-
-    it('colorMapper returns #ccc for invalid data', () => {
+      expect(serviceColor).toBeTruthy();
+      expect(serviceColor).not.toBe('#ccc');
       expect(callbacks.colorMapper({}, '#000')).toBe('#ccc');
       expect(callbacks.colorMapper({ data: {} }, '#000')).toBe('#ccc');
       expect(callbacks.colorMapper({ data: { serviceName: '' } }, '#000')).toBe('#ccc');
-    });
 
-    it('searchMatch performs case-insensitive substring matching', () => {
       expect(callbacks.searchMatch({ data: { name: 'Load-Generator: Op' } }, 'load')).toBe(true);
       expect(callbacks.searchMatch({ data: { name: 'Load-Generator: Op' } }, 'LOAD')).toBe(true);
       expect(callbacks.searchMatch({ data: { name: 'Load-Generator: Op' } }, 'xyz')).toBe(false);
-    });
-
-    it('searchMatch returns false for empty term or missing data', () => {
       expect(callbacks.searchMatch({ data: { name: 'test' } }, '')).toBe(false);
       expect(callbacks.searchMatch({ data: {} }, 'test')).toBe(false);
       expect(callbacks.searchMatch(null, 'test')).toBe(false);
     });
 
-    it('onClick with non-root sets chartZoomed', () => {
+    it('onClick toggles chartZoomed for non-root and root nodes', () => {
       act(() => {
         callbacks.onClick({ parent: {}, data: { name: 'svc: op' } });
       });
-      // Collapse button should be enabled now
       expect(screen.getByTestId('flamegraph-collapse')).not.toBeDisabled();
-    });
 
-    it('onClick with root (no parent) clears chartZoomed', () => {
-      act(() => {
-        callbacks.onClick({ parent: {}, data: { name: 'svc: op' } });
-      });
       act(() => {
         callbacks.onClick({ parent: null, data: { name: 'total' } });
       });
@@ -477,7 +386,7 @@ describe('<TraceFlamegraph />', () => {
   });
 
   describe('SVG event handlers', () => {
-    it('contextmenu on a g.frame shows the context menu', async () => {
+    it('contextmenu on a g.frame shows the context menu and closes on outside mousedown', async () => {
       const { container } = render(<TraceFlamegraph trace={otelTrace} />);
       const svg = screen.getByTestId('flamegraph-chart').querySelector('svg');
       const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -491,6 +400,9 @@ describe('<TraceFlamegraph />', () => {
       expect(container.querySelector('.Flamegraph-context-menu')).toBeInTheDocument();
       expect(screen.getByText('Copy function name')).toBeInTheDocument();
       expect(screen.getByText('Highlight similar nodes')).toBeInTheDocument();
+
+      fireEvent.mouseDown(document);
+      expect(screen.queryByText('Copy function name')).not.toBeInTheDocument();
     });
 
     it('contextmenu without g.frame does not show menu', async () => {
@@ -537,7 +449,7 @@ describe('<TraceFlamegraph />', () => {
       expect(mockChart.search).toHaveBeenCalledWith('svc-a: myOp');
     });
 
-    it('mousemove over g.frame shows tooltip', async () => {
+    it('mousemove over g.frame shows tooltip, follows cursor, and hides outside frames', async () => {
       render(<TraceFlamegraph trace={otelTrace} />);
       const svg = screen.getByTestId('flamegraph-chart').querySelector('svg');
       const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -550,19 +462,6 @@ describe('<TraceFlamegraph />', () => {
       });
       expect(screen.getByText('svc: op')).toBeInTheDocument();
       expect(screen.getByText('3')).toBeInTheDocument();
-    });
-
-    it('tooltip follows the cursor while moving within the same g.frame', async () => {
-      render(<TraceFlamegraph trace={otelTrace} />);
-      const svg = screen.getByTestId('flamegraph-chart').querySelector('svg');
-      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-      g.classList.add('frame');
-      g.__data__ = { data: { name: 'svc: op', value: 100, duration: 100, count: 1 } };
-      svg.appendChild(g);
-
-      await act(() => {
-        g.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 200, clientY: 300 }));
-      });
       const tooltip = screen.getByText('svc: op').closest('.Flamegraph-tooltip');
       expect(tooltip).toHaveStyle({ left: '210px', top: '310px' });
 
@@ -570,6 +469,11 @@ describe('<TraceFlamegraph />', () => {
         g.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 250, clientY: 320 }));
       });
       expect(tooltip).toHaveStyle({ left: '260px', top: '330px' });
+
+      await act(() => {
+        svg.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 10, clientY: 10 }));
+      });
+      expect(screen.queryByText('svc: op')).not.toBeInTheDocument();
     });
 
     it('tooltip stays hidden when moving within the g.frame that opened the context menu', async () => {
@@ -591,25 +495,6 @@ describe('<TraceFlamegraph />', () => {
         g.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 250, clientY: 320 }));
       });
       expect(document.querySelector('.Flamegraph-tooltip')).not.toBeInTheDocument();
-    });
-
-    it('mousemove without g.frame hides tooltip', async () => {
-      render(<TraceFlamegraph trace={otelTrace} />);
-      const svg = screen.getByTestId('flamegraph-chart').querySelector('svg');
-      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-      g.classList.add('frame');
-      g.__data__ = { data: { name: 'svc: op', value: 100, duration: 100, count: 1 } };
-      svg.appendChild(g);
-
-      await act(() => {
-        g.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 200, clientY: 300 }));
-      });
-      expect(screen.getByText('svc: op')).toBeInTheDocument();
-
-      await act(() => {
-        svg.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 10, clientY: 10 }));
-      });
-      expect(screen.queryByText('svc: op')).not.toBeInTheDocument();
     });
 
     it('mouseleave hides tooltip', async () => {
@@ -656,50 +541,29 @@ describe('<TraceFlamegraph />', () => {
       expect(mockChart.resetZoom).toHaveBeenCalled();
       expect(menu()).toBeNull();
     });
-
-    it('context menu closes on close handler', async () => {
-      render(<TraceFlamegraph trace={otelTrace} />);
-      const svg = screen.getByTestId('flamegraph-chart').querySelector('svg');
-      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-      g.classList.add('frame');
-      g.setAttribute('name', 'svc: op');
-      svg.appendChild(g);
-
-      await act(() => {
-        g.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }));
-      });
-      expect(screen.getByText('Copy function name')).toBeInTheDocument();
-      fireEvent.mouseDown(document);
-      expect(screen.queryByText('Copy function name')).not.toBeInTheDocument();
-    });
   });
 
   describe('colorMapper with search active', () => {
     // The dimmed color must stay a token reference rather than resolved numbers:
     // the chart only redraws on its own data or search changes, so resolved values
     // would keep the previous theme's colors after a theme switch.
-    it('dims via color-mix over the palette token when search is active', () => {
+    it('dims via color-mix over the palette token and keeps highlight color when search is active', () => {
       render(<TraceFlamegraph trace={otelTrace} />);
       // Trigger a search to set searchActiveRef = true
       const searchInput = screen.getByTestId('flamegraph-search');
       fireEvent.change(searchInput, { target: { value: 'test' } });
       // Now the colorMapper should return faded colors for non-highlighted nodes
-      const color = callbacks.colorMapper(
+      const dimmedColor = callbacks.colorMapper(
         { data: { name: 'load-generator: op', serviceName: 'load-generator' } },
         '#000'
       );
-      expect(color).toMatch(/^color-mix\(in srgb, var\(--span-color-\d+\) 30%, transparent\)$/);
-    });
+      expect(dimmedColor).toMatch(/^color-mix\(in srgb, var\(--span-color-\d+\) 30%, transparent\)$/);
 
-    it('returns highlight color even when search is active', () => {
-      render(<TraceFlamegraph trace={otelTrace} />);
-      const searchInput = screen.getByTestId('flamegraph-search');
-      fireEvent.change(searchInput, { target: { value: 'test' } });
-      const color = callbacks.colorMapper(
+      const highlightColor = callbacks.colorMapper(
         { highlight: true, data: { name: 'svc: op', serviceName: 'svc' } },
         '#000'
       );
-      expect(color).toBe('#E600E6');
+      expect(highlightColor).toBe('#E600E6');
     });
   });
 });
