@@ -130,6 +130,7 @@ const {
   mockSubmitTraceToArchive,
   mockAcknowledge,
   mockSetDetailPanelMode,
+  mockSaveLayoutPrefs,
   mockDisplayedLayoutStore,
   mockTraceTimelineStore,
   useEmbeddedStateMock,
@@ -139,6 +140,7 @@ const {
   mockSubmitTraceToArchive: jest.fn(),
   mockAcknowledge: jest.fn(),
   mockSetDetailPanelMode: jest.fn(),
+  mockSaveLayoutPrefs: jest.fn(),
   mockDisplayedLayoutStore: {
     detailPanelMode: 'inline',
     timelineBarsVisible: true,
@@ -174,10 +176,21 @@ vi.mock('../../hooks/useTraceLoading', () => ({
 vi.mock('./TraceTimelineViewer/store.track');
 
 vi.mock('./TraceTimelineViewer/store', () => {
+  const useDisplayedLayoutStore = jest.fn(selector => selector(mockDisplayedLayoutStore));
+  useDisplayedLayoutStore.getState = () => mockDisplayedLayoutStore;
+  useDisplayedLayoutStore.setState = jest.fn();
+  const useSavedLayoutPrefsStore = jest.fn(selector => selector({}));
+  useSavedLayoutPrefsStore.setState = mockSaveLayoutPrefs;
+  useSavedLayoutPrefsStore.getState = () => ({});
   const useTraceTimelineStore = jest.fn(selector => selector(mockTraceTimelineStore));
   useTraceTimelineStore.getState = () => mockTraceTimelineStore;
   return {
-    useDisplayedLayoutStore: jest.fn(selector => selector(mockDisplayedLayoutStore)),
+    useDisplayedLayoutStore,
+    useSavedLayoutPrefsStore,
+    normalizeLayoutPrefs: () => ({
+      detailPanelMode: mockDisplayedLayoutStore.detailPanelMode,
+      timelineBarsVisible: mockDisplayedLayoutStore.timelineBarsVisible,
+    }),
     useTraceTimelineStore,
     getSelectedSpanID: () => null,
     setDetailPanelMode: (...args) => mockSetDetailPanelMode(...args),
@@ -1266,39 +1279,55 @@ describe('<TracePage>', () => {
   describe('layout toggle handlers', () => {
     beforeEach(() => {
       mockSetDetailPanelMode.mockClear();
+      mockSaveLayoutPrefs.mockClear();
       mockDisplayedLayoutStore.setTimelineBarsVisible.mockClear();
     });
 
-    it('calls setDetailPanelMode (Zustand + tracking) with sidepanel when detailPanelMode is inline', () => {
+    it('writes, saves and tracks sidepanel when detailPanelMode is inline', () => {
       mockDisplayedLayoutStore.detailPanelMode = 'inline';
-      render(<TracePage {...defaultProps} />);
+      render(<TracePage {...defaultProps} enableSidePanel />);
       capturedHeaderProps.onDetailPanelModeToggle();
-      expect(mockSetDetailPanelMode).toHaveBeenCalledWith('sidepanel');
+      expect(mockNavigate.mock.lastCall[0].search).toContain('sidebar=sidepanel');
+      expect(mockSaveLayoutPrefs).toHaveBeenCalledWith({ detailPanelMode: 'sidepanel' });
       expect(trackDetailPanelMode).toHaveBeenCalledWith('sidepanel');
     });
 
-    it('calls setDetailPanelMode (Zustand + tracking) with inline when detailPanelMode is sidepanel', () => {
+    it('writes, saves and tracks inline when detailPanelMode is sidepanel', () => {
       mockDisplayedLayoutStore.detailPanelMode = 'sidepanel';
-      render(<TracePage {...defaultProps} />);
+      render(<TracePage {...defaultProps} enableSidePanel />);
       capturedHeaderProps.onDetailPanelModeToggle();
-      expect(mockSetDetailPanelMode).toHaveBeenCalledWith('inline');
+      expect(mockNavigate.mock.lastCall[0].search).toContain('sidebar=inline');
+      expect(mockSaveLayoutPrefs).toHaveBeenCalledWith({ detailPanelMode: 'inline' });
       expect(trackDetailPanelMode).toHaveBeenCalledWith('inline');
     });
 
-    it('calls setTimelineBarsVisible (Zustand + tracking) with false when timelineBarsVisible is true', () => {
+    it('writes, saves and tracks timeline off when timelineBarsVisible is true', () => {
       mockDisplayedLayoutStore.timelineBarsVisible = true;
       render(<TracePage {...defaultProps} />);
       capturedHeaderProps.onTimelineToggle();
-      expect(mockDisplayedLayoutStore.setTimelineBarsVisible).toHaveBeenCalledWith(false);
+      expect(mockNavigate.mock.lastCall[0].search).toContain('timeline=off');
+      expect(mockSaveLayoutPrefs).toHaveBeenCalledWith({ timelineBarsVisible: false });
       expect(trackTimelineBarsVisible).toHaveBeenCalledWith(false);
     });
 
-    it('calls setTimelineBarsVisible (Zustand + tracking) with true when timelineBarsVisible is false', () => {
+    it('writes, saves and tracks timeline on when timelineBarsVisible is false', () => {
       mockDisplayedLayoutStore.timelineBarsVisible = false;
       render(<TracePage {...defaultProps} />);
       capturedHeaderProps.onTimelineToggle();
-      expect(mockDisplayedLayoutStore.setTimelineBarsVisible).toHaveBeenCalledWith(true);
+      expect(mockNavigate.mock.lastCall[0].search).toContain('timeline=on');
+      expect(mockSaveLayoutPrefs).toHaveBeenCalledWith({ timelineBarsVisible: true });
       expect(trackTimelineBarsVisible).toHaveBeenCalledWith(true);
+    });
+
+    it('renders the shared layout without tracking or saving it as a user toggle', () => {
+      const location = { pathname: '/trace/one', search: '?timeline=off&sidebar=sidepanel', state: null };
+      render(<TracePage {...defaultProps} location={location} enableSidePanel />);
+
+      expect(capturedHeaderProps.timelineBarsVisible).toBe(false);
+      expect(capturedHeaderProps.detailPanelMode).toBe('sidepanel');
+      expect(trackTimelineBarsVisible).not.toHaveBeenCalled();
+      expect(trackDetailPanelMode).not.toHaveBeenCalled();
+      expect(mockSaveLayoutPrefs).not.toHaveBeenCalled();
     });
   });
 

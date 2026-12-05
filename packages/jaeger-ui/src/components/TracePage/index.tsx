@@ -14,11 +14,8 @@ import memoizeOne from 'memoize-one';
 import ArchiveNotifier from './ArchiveNotifier';
 import { useArchiveStore } from '../../stores/archive-store';
 import { useEmbeddedState } from '../../stores/embedded-store';
-import {
-  setDetailPanelMode as setDetailPanelModeZustand,
-  useDisplayedLayoutStore,
-  useTraceTimelineStore,
-} from './TraceTimelineViewer/store';
+import { useTraceTimelineStore } from './TraceTimelineViewer/store';
+import { useLayoutSettings } from './useLayoutSettings';
 import { trackFilter, trackFocusMatches, trackNextMatch, trackPrevMatch, trackRange } from './index.track';
 import {
   CombokeysHandler,
@@ -63,7 +60,7 @@ import TraceStatistics from './TraceStatistics/index';
 import TraceSpanView from './TraceSpanView/index';
 import TraceFlamegraph from './TraceFlamegraph/index';
 import TraceLogsView from './TraceLogsView/index';
-import type { BackendCapabilities, SpanDetailPanelMode, TraceGraphConfig } from '../../types/config';
+import type { BackendCapabilities, TraceGraphConfig } from '../../types/config';
 
 import './index.css';
 import memoizedTraceCriticalPath from './CriticalPath/index';
@@ -167,10 +164,13 @@ export function TracePageImpl(props: TProps) {
     error: traceQueryError,
   } = useTrace(id);
 
-  // Layout preferences are owned by Zustand. Each setter tracks before it updates the store.
-  const detailPanelMode = useDisplayedLayoutStore(s => s.detailPanelMode);
-  const timelineBarsVisible = useDisplayedLayoutStore(s => s.timelineBarsVisible);
-  const zustandSetTimelineBarsVisible = useDisplayedLayoutStore(s => s.setTimelineBarsVisible);
+  // Layout settings resolve from the URL, heuristics and saved preferences.
+  const {
+    detailPanelMode: { value: detailPanelMode },
+    timelineBarsVisible: { value: timelineBarsVisible },
+    setDetailPanelMode,
+    setTimelineBarsVisible,
+  } = useLayoutSettings(location, enableSidePanel);
   const zustandFocusUiFindMatches = useTraceTimelineStore(s => s.focusUiFindMatches);
   const zustandClearTrace = useTraceTimelineStore(s => s.clearTrace);
   // Read the trace's own verdict rather than re-deriving it here. It is computed
@@ -197,19 +197,6 @@ export function TracePageImpl(props: TProps) {
   const { hiddenIDs } = useMemo(
     () => evaluateSpanFilter(traceData?.spans, spanFilter),
     [traceData?.spans, spanFilter]
-  );
-
-  const setDetailPanelMode = useCallback((mode: SpanDetailPanelMode) => {
-    trackDetailPanelMode(mode);
-    setDetailPanelModeZustand(mode);
-  }, []);
-
-  const setTimelineBarsVisible = useCallback(
-    (visible: boolean) => {
-      trackTimelineBarsVisible(visible);
-      zustandSetTimelineBarsVisible(visible);
-    },
-    [zustandSetTimelineBarsVisible]
   );
 
   const navigate = useNavigate();
@@ -427,11 +414,15 @@ export function TracePageImpl(props: TProps) {
     scrollManagerRef.current.scrollToPrevVisibleSpan();
   }, []);
 
+  // Each toggle tracks before it updates the layout.
   const onDetailPanelModeToggle = useCallback(() => {
-    setDetailPanelMode(detailPanelMode === 'inline' ? 'sidepanel' : 'inline');
+    const mode = detailPanelMode === 'inline' ? 'sidepanel' : 'inline';
+    trackDetailPanelMode(mode);
+    setDetailPanelMode(mode);
   }, [detailPanelMode, setDetailPanelMode]);
 
   const onTimelineToggle = useCallback(() => {
+    trackTimelineBarsVisible(!timelineBarsVisible);
     setTimelineBarsVisible(!timelineBarsVisible);
   }, [setTimelineBarsVisible, timelineBarsVisible]);
 

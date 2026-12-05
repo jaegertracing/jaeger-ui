@@ -1,12 +1,12 @@
 # RFC 0007: Layout Settings Priority Stack
 
-* **Status**: Partially Implemented. PR 1's URL utilities are implemented in [#4759](https://github.com/jaegertracing/jaeger-ui/pull/4759), and PR 2's persistence controls in [#4777](https://github.com/jaegertracing/jaeger-ui/pull/4777); PRs 3–5 remain outstanding.
+* **Status**: Partially Implemented. PR 1's URL utilities are implemented in [#4759](https://github.com/jaegertracing/jaeger-ui/pull/4759), PR 2's persistence controls in [#4777](https://github.com/jaegertracing/jaeger-ui/pull/4777), and PR 4's resolver and wiring in [#4805](https://github.com/jaegertracing/jaeger-ui/pull/4805); PRs 3 and 5 remain outstanding.
 * **Created**: 2026-05-10
-* **Last Updated**: 2026-11-17
+* **Last Updated**: 2026-12-02
 
 > Originally filed as ADR-0010. It is a proposal, and an unimplemented one, so it now lives here; [ADR-0010](../adr/0010-layout-settings-priority-stack.md) is a pointer at this document.
 
-**Where this stands.** [#4759](https://github.com/jaegertracing/jaeger-ui/pull/4759) implements PR 1's layout URL utilities, adapting closed, unmerged [#3852](https://github.com/jaegertracing/jaeger-ui/pull/3852). The helpers parse and serialize layout settings, remove all overrides or only one, and include settings in trace links. They do not yet apply URL settings to the view. [#4112](https://github.com/jaegertracing/jaeger-ui/pull/4112) has migrated the layout preferences to Zustand's `persist` middleware with the `jaeger.layout` storage key. PR 2's `persist` flag is implemented by keeping the saved preferences in their own persisted store, `useSavedLayoutPrefsStore`, apart from the displayed layout in `useDisplayedLayoutStore`. The flag adapts closed, unmerged [#3853](https://github.com/jaegertracing/jaeger-ui/pull/3853). Nothing passes `persist: false` yet. There is no `useLayoutSettings` or heuristic layer, and `TraceViewSettings` remains an antd `Dropdown`. The remaining work must apply URL settings through `persist: false` so they do not overwrite saved preferences.
+**Where this stands.** [#4759](https://github.com/jaegertracing/jaeger-ui/pull/4759) implements PR 1's layout URL utilities, adapting closed, unmerged [#3852](https://github.com/jaegertracing/jaeger-ui/pull/3852). The helpers parse and serialize layout settings, remove all overrides or only one, and include settings in trace links. [#4112](https://github.com/jaegertracing/jaeger-ui/pull/4112) has migrated the layout preferences to Zustand's `persist` middleware with the `jaeger.layout` storage key. PR 2's `persist` flag is implemented by keeping the saved preferences in their own persisted store, `useSavedLayoutPrefsStore`, apart from the displayed layout in `useDisplayedLayoutStore`. The flag adapts closed, unmerged [#3853](https://github.com/jaegertracing/jaeger-ui/pull/3853). [#4805](https://github.com/jaegertracing/jaeger-ui/pull/4805) adds `useLayoutSettings`, which resolves each setting from the URL, optional heuristic inputs, and saved preferences, and applies the result through `persist: false`. No trace heuristics are supplied yet. A toggle writes its URL parameter and, until "Set as my default" lands in PR 5, also saves its setting. `TraceViewSettings` remains an antd `Dropdown`.
 
 PR 2 overlaps with [#3981](https://github.com/jaegertracing/jaeger-ui/issues/3981) / [#4112](https://github.com/jaegertracing/jaeger-ui/pull/4112), which move `store.layout.ts` onto Zustand's `persist` middleware. Sequence the middleware migration first: the `persist` flag PR 2 needs is a property of whatever persistence mechanism the store ends up with, and adding it to the manual `localStorage.setItem` calls only to move them again is wasted work — so the flag belonged on top of #4112 rather than the reverse. That order held: #4112 merged first, and #3853's flag was adapted onto it.
 
@@ -53,7 +53,7 @@ If a higher-priority source provides a value, lower-priority sources are ignored
 
 ### A toggle writes its value to the URL
 
-When a user flips a toggle, the new value takes effect immediately and is written to the URL as that setting's parameter (`?timeline=off`), whether or not the URL carried the parameter before. It is not written to localStorage. A refresh or a copied link therefore keeps the value.
+When a user flips a toggle, the new value takes effect immediately and is written to the URL as that setting's parameter (`?timeline=off`), whether or not the URL carried the parameter before. Once PR 5 lands, a toggle only writes the URL. See PR 4 below for the interim save behavior. A refresh or a copied link therefore keeps the value.
 
 To make a value permanent, the user must explicitly click "Set as my default", which writes to localStorage.
 
@@ -74,7 +74,7 @@ The implementation is delivered in five independent PRs. PRs 1, 2, and 3 have no
 
 ### PR 1 — URL utilities (`url/index.ts`)
 
-Implemented in [#4759](https://github.com/jaegertracing/jaeger-ui/pull/4759). The original sketch names below are retained. The implementation uses `parseLayoutSettingsFromUrl` for `parseSettingsFromUrl` and `stringifyLayoutSettings` for `stringifySettings`. Instead of `rebaseSettings`, it provides `stripLayoutSettings` to remove all layout overrides and `stripLayoutSettingParam` to remove only the acted-on setting's override, preserving the other override and unrelated parameters. `getUrl` and `getTracePageLink` accept an optional layout-settings argument.
+Implemented in [#4759](https://github.com/jaegertracing/jaeger-ui/pull/4759). The original sketch names below are retained. The implementation uses `parseLayoutSettingsFromUrl` for `parseSettingsFromUrl` and `stringifyLayoutSettings` for `stringifySettings`. Instead of `rebaseSettings`, it provides `stripLayoutSettings` to remove all layout overrides and `stripLayoutSettingParam` to remove a single layout parameter, preserving the other override and unrelated parameters. `getUrl` and `getTracePageLink` accept an optional layout-settings argument.
 
 Pure functions with no React dependency:
 
@@ -86,15 +86,17 @@ Pure functions with no React dependency:
 
 Implemented in [#4777](https://github.com/jaegertracing/jaeger-ui/pull/4777) and [#4798](https://github.com/jaegertracing/jaeger-ui/pull/4798) on top of #4112's `persist` middleware. The Zustand setters (`setTimelineBarsVisible`, `applyDetailPanelModeToLayout`) accept an optional options object with `persist?: boolean`, defaulting to `true`. The `setDetailPanelMode` coordinator in `store.ts` forwards the options. With `{ persist: false }`, a setter changes the displayed layout in `useDisplayedLayoutStore` and leaves the saved preferences in `useSavedLayoutPrefsStore` alone. Nothing is written to `localStorage`, so a temporary change does not overwrite defaults saved by another tab.
 
-Existing callers omit the options and still save their changes. No caller passes `{ persist: false }` yet; URL-driven updates will use it when `useLayoutSettings` lands. Moving toggles to temporary updates waits for "Set as my default".
+Existing callers omit the options and still save their changes. `useLayoutSettings` passes `{ persist: false }` when it applies the resolved layout. Moving toggles to temporary updates waits for "Set as my default".
 
-Switching to the side panel narrows the span name column to fit, and switching back to inline does not restore the width until the next load. The saved width stays unchanged.
+A manual switch to the side panel narrows the span name column to fit. Switching back to inline keeps that narrower width until the next load. Leaving a temporary side panel restores the saved name-column width without writing to storage.
 
 ### PR 3 — `TraceViewSettings` UI redesign
 
 Redesigns the settings control from a `Dropdown` to a `Popover` panel with `Switch` controls. This is a self-contained UX improvement with no dependency on the URL or priority stack logic.
 
-### PR 4 — `useLayoutSettings` hook + wiring
+### PR 4 ✅ — `useLayoutSettings` hook + wiring
+
+Implemented in [#4805](https://github.com/jaegertracing/jaeger-ui/pull/4805).
 
 The central hook. Returns a `ResolvedSetting<T>` for each setting:
 
@@ -108,19 +110,23 @@ type ResolvedSetting<T> = {
 
 Resolution order per setting:
 
-1. If a URL param is present and valid → `source: 'url'`, `isOverridden: urlValue !== lsDefault`.
-2. Else if a heuristic override is present → `source: 'heuristic'`, `isOverridden: heuristicValue !== lsDefault`.
-3. Else → `source: 'localstorage'`, `isOverridden: storeValue !== lsDefault`.
+1. If a URL param is present and valid → `source: 'url'`, `isOverridden: urlValue !== savedDefault`.
+2. Else if a heuristic override is present → `source: 'heuristic'`, `isOverridden: heuristicValue !== savedDefault`.
+3. Else → `source: 'localstorage'`, `isOverridden: false`.
 
-The hook also keeps the Zustand store in sync with URL values via a `useEffect` so that components reading Zustand directly (e.g. `TraceTimelineViewer`) see the correct values without going through the hook.
+The hook also keeps the displayed Zustand store in sync with the resolved values via a `useLayoutEffect`, before paint and with `{ persist: false }`, so that components reading Zustand directly (e.g. `TraceTimelineViewer`) see the correct values without going through the hook.
 
 When a trace page opens, the hook sets the store from that page's URL: a setting with a parameter takes the parameter's value, and a setting without one takes the heuristic value, or else the localStorage default. A value shown on a trace that was open before does not carry over.
 
-`TracePage` calls `useLayoutSettings(location.search)` and uses `resolvedSetting.value` for rendering instead of raw Zustand store values. This is the single resolution point; all child components receive the effective value via props.
+`TracePage` calls `useLayoutSettings(location, enableSidePanel)` and uses `resolvedSetting.value` for rendering instead of raw Zustand store values. The hook ignores URL and heuristic requests for the side panel when `enableSidePanel` is off.
+
+A toggle replaces only its own URL parameter and keeps the other parameters, the hash, and the router state. Until PR 5, the toggle also saves its setting to `useSavedLayoutPrefsStore`, as toggles did before the URL took part, and leaves the displayed layout to the effect. A user can then still make a mode or visibility permanent. The toggle does not save the other setting, so a value displayed from a shared link stays unsaved.
 
 ### PR 5 — Source badges + "Set as my default"
 
-Adds the override indicator UI to `TraceViewSettings`: a source badge (*Set by shared link*, *Optimized for this trace*) and a "Set as my default" button. These are purely additive on top of a working priority stack and have no effect when no override is active.
+Adds the override indicator UI to `TraceViewSettings`: a source badge (*Set by shared link*, *Optimized for this trace*) and a "Set as my default" button. Tracked in [#4730](https://github.com/jaegertracing/jaeger-ui/issues/4730).
+
+The same PR removes the save from the toggles, so a toggle writes only the URL as described in "A toggle writes its value to the URL". Every release therefore gives the user a way to save a toggled value.
 
 ## Consequences
 
@@ -137,5 +143,5 @@ Adds the override indicator UI to `TraceViewSettings`: a source badge (*Set by s
 
 ### Future work
 
-- Heuristic overrides are currently stubbed (`computeHeuristicOverrides` returns `null` for all fields). The infrastructure is in place; heuristics will be implemented when trace-type detection is added.
+- `useLayoutSettings` accepts heuristic overrides, but no caller supplies them yet. Heuristics will be implemented when trace-type detection is added.
 - Additional settings (e.g. zoom level, collapsed state) could be added to the priority stack using the same pattern.
