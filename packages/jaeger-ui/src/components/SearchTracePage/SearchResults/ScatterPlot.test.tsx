@@ -6,26 +6,33 @@ import { render, fireEvent, act, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 
+import { XAxis } from 'recharts';
+
 import ScatterPlot, { CustomTooltip, durationAxisProps } from './ScatterPlot';
 import { ONE_MILLISECOND } from '../../../utils/date';
 import { FALLBACK_TRACE_NAME } from '../../../constants';
+import getConfig from '../../../utils/config/get-config';
+
+vi.mock('../../../utils/config/get-config', () => mockDefault(vi.fn(() => ({}))));
 
 type TYAxisProps = { ticks?: number[]; tickFormatter: (duration: number) => string };
 
 // Records the props of every rendered Y axis and renders the real axis.
 const yAxisProps = vi.hoisted(() => [] as TYAxisProps[]);
 vi.mock('recharts', async importOriginal => {
-  const recharts = await importOriginal<typeof import('recharts')>();
+  const actual = await importOriginal<typeof import('recharts')>();
   return {
-    ...recharts,
-    YAxis: (props: React.ComponentProps<typeof recharts.YAxis>) => {
+    ...actual,
+    XAxis: vi.fn((props: React.ComponentProps<typeof actual.XAxis>) => <actual.XAxis {...props} />),
+    YAxis: (props: React.ComponentProps<typeof actual.YAxis>) => {
       yAxisProps.push(props as TYAxisProps);
-      return <recharts.YAxis {...props} />;
+      return <actual.YAxis {...props} />;
     },
   };
 });
 
 type TScatterPlotPoint = React.ComponentProps<typeof ScatterPlot>['data'][number];
+const mockGetConfig = getConfig as unknown as ReturnType<typeof vi.fn>;
 
 // Mock ResizeObserver which is not available in JSDOM but required by Recharts
 class MockResizeObserver implements ResizeObserver {
@@ -117,10 +124,32 @@ describe('ScatterPlot', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGetConfig.mockReturnValue({});
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it.each([
+    [undefined, '03:04:05 pm'],
+    ['12h', '03:04:05 pm'],
+    ['24h', '15:04:05'],
+  ])('uses %s time on the x axis', (timeFormat, label) => {
+    mockGetConfig.mockReturnValue({ timeFormat });
+    renderScatterPlot({ onValueClick: mockOnValueClick });
+
+    expect(XAxis).toHaveBeenCalled();
+    const axisProps = vi.mocked(XAxis).mock.calls.at(-1)?.[0];
+    if (axisProps == null) {
+      throw new Error('XAxis was not called');
+    }
+    const { tickFormatter, ticks } = axisProps as {
+      tickFormatter: (value: number) => string;
+      ticks: number[];
+    };
+    expect(tickFormatter(generateTimestamp(15, 4, 5))).toBe(label);
+    expect(new Set(ticks.map(tickFormatter)).size).toBe(ticks.length);
   });
 
   it('should render base case correctly', () => {
