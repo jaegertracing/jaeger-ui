@@ -25,8 +25,10 @@ import {
 import ErrorMessage from '../common/ErrorMessage';
 import { toApiError } from '../../types/api-error';
 import type { ApiError } from '../../types/api-error';
+import type { TraceSummary } from '../../types/trace-summary';
 import FileLoader from './FileLoader';
 import { useUploadedTraces } from './useUploadedTraces';
+import { traceIDsFromUrlState, useUrlTraces } from './useUrlTraces';
 import VerticalResizer from '../common/VerticalResizer';
 import { useSearchPanelStore, PANEL_WIDTH_MIN, PANEL_WIDTH_MAX } from './search-panel-store';
 
@@ -52,7 +54,18 @@ export function SearchTracePageImpl() {
   }, [location.search]);
 
   const searchQuery = useMemo(() => searchQueryFromUrl(location.search), [location.search]);
-  const isHomepage = searchQuery === null;
+
+  // Trace IDs in the URL are a query of their own: they name the results instead of describing
+  // a search for them. searchQueryFromUrl() returns null for such a URL, so the page is only the
+  // homepage when neither form is present.
+  const urlTraceIDs = useMemo(() => traceIDsFromUrlState(urlQueryParams), [urlQueryParams]);
+  const {
+    summaries: urlTraceSummaries,
+    errors: traceLookupErrors,
+    loading: loadingUrlTraces,
+  } = useUrlTraces(urlTraceIDs);
+
+  const isHomepage = searchQuery === null && urlTraceIDs.length === 0;
 
   const navigate = useNavigate();
 
@@ -95,7 +108,8 @@ export function SearchTracePageImpl() {
 
   const { uploadedSummaries, uploadedRawTraces, handleTracesLoaded } = useUploadedTraces();
 
-  // Merge API and uploaded summaries, deduplicating by traceID (API results take precedence).
+  // Merge API, URL-requested and uploaded summaries, deduplicating by traceID (API results take
+  // precedence, then the traces the URL named by ID).
   // Duplicates arise when the same file is uploaded twice or an uploaded trace also appears
   // in API results; without dedup the list gets duplicate React keys and may render incorrectly.
   // `seen` is updated as each uploaded entry is accepted so duplicates within uploads are
@@ -107,16 +121,19 @@ export function SearchTracePageImpl() {
   const { traceSummaries, uploadedTraceIDs } = useMemo(() => {
     const apiTraceSummaries = searchData?.results ?? [];
     const seen = new Set(apiTraceSummaries.map(s => s.traceID));
-    const uniqueUploaded = uploadedSummaries.filter(s => {
-      if (seen.has(s.traceID)) return false;
-      seen.add(s.traceID);
-      return true;
-    });
+    const dedupe = (summaries: TraceSummary[]) =>
+      summaries.filter(s => {
+        if (seen.has(s.traceID)) return false;
+        seen.add(s.traceID);
+        return true;
+      });
+    const uniqueUrlTraces = dedupe(urlTraceSummaries);
+    const uniqueUploaded = dedupe(uploadedSummaries);
     return {
-      traceSummaries: [...apiTraceSummaries, ...uniqueUploaded],
+      traceSummaries: [...apiTraceSummaries, ...uniqueUrlTraces, ...uniqueUploaded],
       uploadedTraceIDs: new Set(uniqueUploaded.map(s => s.traceID)),
     };
-  }, [searchData, uploadedSummaries]);
+  }, [searchData, urlTraceSummaries, uploadedSummaries]);
 
   const [activeTab, setActiveTab] = useState<'searchForm' | 'fileLoader'>('searchForm');
 
@@ -294,13 +311,14 @@ export function SearchTracePageImpl() {
               diffCohort,
               disableComparisons: !!embedded,
               hideGraph: Boolean(embedded?.searchHideGraph),
-              loading: loadingTraces || isStale,
+              loading: loadingTraces || isStale || loadingUrlTraces,
               maxTraceDuration,
               showStandaloneLink: Boolean(embedded),
               skipMessage: isHomepage,
               spanLinks: urlQueryParams?.spanLinks,
               searchLatency: searchData?.searchLatency,
               traceSummaries,
+              traceLookupErrors,
               uploadedTraceIDs,
               rawTraces: uploadedRawTraces,
             } as any)}

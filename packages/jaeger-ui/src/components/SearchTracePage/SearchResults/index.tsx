@@ -14,9 +14,12 @@ import DiffSelection from './DiffSelection';
 import * as markers from './index.markers';
 import { EAltViewActions, trackAltView } from './index.track';
 import ResultItem from './ResultItem';
+import ResultItemTitle from './ResultItemTitle';
 import ScatterPlot from './ScatterPlot';
 import TraceTable from './TraceTable';
 import { getUrl } from '../url';
+import { fetchedState } from '../../../constants';
+import type { TTraceLookupError } from '../useUrlTraces';
 import LoadingIndicator from '../../common/LoadingIndicator';
 import NewWindowIcon from '../../common/NewWindowIcon';
 import SearchResultsDDG from '../../DeepDependencies/traces';
@@ -51,6 +54,8 @@ type SearchResultsProps = {
   spanLinks?: Record<string, string> | undefined;
   searchLatency?: Microseconds;
   traceSummaries: TraceSummary[];
+  /** Traces the URL asked for by ID that could not be loaded; rendered as error rows. */
+  traceLookupErrors?: TTraceLookupError[];
   uploadedTraceIDs: ReadonlySet<string>;
   rawTraces: unknown[];
 };
@@ -97,6 +102,7 @@ export function UnconnectedSearchResults({
   spanLinks,
   searchLatency,
   traceSummaries,
+  traceLookupErrors = [],
   uploadedTraceIDs,
   rawTraces,
   addTraceToCohort,
@@ -184,6 +190,28 @@ export function UnconnectedSearchResults({
       onClearAll={clearAllComparisons}
     />
   );
+  // A trace the URL named that could not be loaded is shown rather than dropped. These rows carry
+  // no summary, so they stay outside the table, the scatterplot and the comparison selection.
+  const lookupErrorRows = traceLookupErrors.length > 0 && (
+    <ul className="ub-list-reset" data-test={markers.TRACE_LOOKUP_ERRORS}>
+      {traceLookupErrors.map(({ traceID, error }) => (
+        <li className="ub-my3" key={traceID}>
+          <div className="ResultItem">
+            <ResultItemTitle
+              error={error}
+              isInDiffCohort={false}
+              linkTo={null}
+              state={fetchedState.ERROR}
+              toggleComparison={toggleComparison}
+              traceID={traceID}
+              disableComparision
+            />
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+
   if (loading) {
     return (
       <React.Fragment key="loading">
@@ -196,7 +224,8 @@ export function UnconnectedSearchResults({
     return (
       <React.Fragment key="no-results">
         {diffCohort.length > 0 && diffSelection}
-        {!skipMessage && (
+        {lookupErrorRows}
+        {!skipMessage && !lookupErrorRows && (
           <div className="u-simple-card" data-test={markers.NO_RESULTS}>
             No trace results. Try another query.
           </div>
@@ -277,6 +306,7 @@ export function UnconnectedSearchResults({
         </div>
       )}
       {traceResultsView && diffSelection}
+      {traceResultsView && lookupErrorRows}
       {traceResultsView && viewMode === 'table' && (
         <TraceTable
           traceSummaries={sortedTraceSummaries}
