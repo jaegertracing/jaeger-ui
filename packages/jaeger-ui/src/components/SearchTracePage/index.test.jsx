@@ -206,6 +206,38 @@ describe('<SearchTracePage>', () => {
       expect(options).toEqual({ skip: false });
       expect(screen.queryByText(/does not support/)).not.toBeInTheDocument();
     });
+
+    it('upgrades supported all-services lookback URLs to fixed timestamps', async () => {
+      getConfigMock.mockReturnValue({
+        disableFileUploadControl: false,
+        backendCapabilities: { searchWithoutServiceName: true },
+        tracking: { gaID: null, trackErrors: false, customWebAnalytics: null },
+      });
+
+      let currentSearch = '';
+
+      function LocationCapture() {
+        currentSearch = useLocation().search;
+        return null;
+      }
+
+      render(
+        <AllProvider
+          initialEntries={[`/search?service=${ALL_SERVICES}&lookback=1h&view=trace`]}
+        >
+          <SearchTracePage />
+          <LocationCapture />
+        </AllProvider>
+      );
+
+      await waitFor(() => {
+        const params = new URLSearchParams(currentSearch);
+        expect(params.has('start')).toBe(true);
+        expect(params.has('end')).toBe(true);
+        expect(params.get('service')).toBe(ALL_SERVICES);
+        expect(params.get('view')).toBe('trace');
+      });
+    });
   });
 
   it('passes null query to useSearchTraces when no service is in URL params', () => {
