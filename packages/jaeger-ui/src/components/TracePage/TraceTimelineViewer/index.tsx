@@ -22,6 +22,7 @@ import {
 } from './store.track';
 import SpanDetailSidePanel from './SpanDetailSidePanel';
 import TimelineHeaderRow from './TimelineHeaderRow';
+import TimelineScrollbar from './TimelineScrollbar';
 import { collapseTargets } from './generateRowStates';
 import { evaluateSpanFilter } from '../spanFilter';
 import { useSpanPillsEnabled } from './spanPills';
@@ -270,6 +271,19 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
       : undefined;
   const legend = heatmapEnabled && <HeatmapLegend onHeightChange={setLegendHeight} />;
 
+  const [viewStart, viewEnd] = viewRange.time.current;
+  const timelineId = 'trace-timeline-viewer';
+  const scrollbar = timelineBarsVisible && (
+    <TimelineScrollbar
+      ariaControls={timelineId}
+      nameColumnWidth={nameColumnWidth}
+      timelineColumnWidth={1 - nameColumnWidth}
+      updateViewRangeTime={updateViewRangeTime}
+      viewStart={viewStart}
+      viewEnd={viewEnd}
+    />
+  );
+
   if (sidePanelActive) {
     const mainWidth = (1 - effectiveSidePanelWidth) * 100;
     // The header row height stays in CSS so that vars.css remains its only definition. The
@@ -285,12 +299,13 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
       }),
     };
     return (
-      <div className={rootClassName} style={rootStyle}>
+      <div id={timelineId} className={rootClassName} style={rootStyle}>
         {headerRow}
         {legend}
         <div className="TraceTimelineViewer--sidePanelLayout" ref={layoutRef}>
           <div className="TraceTimelineViewer--main" style={{ width: `${mainWidth}%` }}>
             {virtualizedView}
+            {scrollbar}
           </div>
           <div className="TraceTimelineViewer--sidePanel" style={sidePanelStyle}>
             <SpanDetailSidePanel
@@ -305,10 +320,11 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
   }
 
   return (
-    <div className={rootClassName} style={rootStyle}>
+    <div id={timelineId} className={rootClassName} style={rootStyle}>
       {headerRow}
       {legend}
       {virtualizedView}
+      {scrollbar}
     </div>
   );
 };
