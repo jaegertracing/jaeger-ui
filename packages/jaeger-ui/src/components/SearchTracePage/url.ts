@@ -37,15 +37,18 @@ export function getUrl(query?: TUrlState) {
   if (spanLinks && traceID) {
     ids = (Array.isArray(traceID) ? traceID : [traceID]).filter((id: string) => !spanLinks[id]);
   }
-  const stringifyArg = {
+  const stringifyArg: TUrlState = {
     ...rest,
-    span:
-      spanLinks &&
-      Object.keys(spanLinks).reduce((res: string[], trace: string) => {
-        return [...res, `${spanLinks[trace]}@${trace}`];
-      }, []),
     traceID: ids && ids.length ? ids : undefined,
   };
+  // The span param is built from spanLinks, and only when the caller passes them. A caller that
+  // hands back an already-serialised state — the results view toggle passes the parsed URL through
+  // — has no spanLinks, and its own span param is left alone instead of being replaced.
+  if (spanLinks) {
+    stringifyArg.span = Object.keys(spanLinks).reduce((res: string[], trace: string) => {
+      return [...res, `${spanLinks[trace]}@${trace}`];
+    }, []);
+  }
 
   const fullUrl = `${searchUrl}?${queryString.stringify(stringifyArg)}`;
   if (fullUrl.length <= MAX_LENGTH) return fullUrl;
