@@ -27,7 +27,7 @@ vi.mock('./AccordionAttributes', () => {
         {valueRenderers &&
           data.entries().map(({ key, value }) => (
             <span key={key} data-testid={`rendered-${label.toLowerCase()}-${key}`}>
-              {valueRenderers.get(key)?.(value, 'full')}
+              {valueRenderers.get(key)?.(value, { mode: 'full', attributeKey: key }).node}
             </span>
           ))}
         <button type="button" onClick={onToggle} data-testid={`toggle-${label.toLowerCase()}`}>

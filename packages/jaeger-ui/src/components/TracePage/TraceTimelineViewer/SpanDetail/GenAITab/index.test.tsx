@@ -5,6 +5,7 @@ import React from 'react';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
+import copy from 'copy-to-clipboard';
 
 import GenAITab from '.';
 import { useMessageFormatStore } from './message-format-store';
@@ -12,6 +13,8 @@ import type { IAttribute, AttributeValue } from '../../../../../types/otel';
 import { makeAttributes } from '../../../../../model/attributes';
 import { classifySpan } from '../../../../../utils/genai/detect';
 import { makeOtelSpan } from '../../../../../utils/test/makeOtelSpan';
+
+vi.mock('copy-to-clipboard');
 
 // genAIKind is always attribute-derived in production (OtelSpanFacade computes it via
 // classifySpan, never set independently) - deriving it here the same way keeps these
@@ -115,6 +118,34 @@ describe('GenAITab', () => {
     expect(screen.getByText('anthropic')).toBeInTheDocument();
   });
 
+  it('shows the operation as the first line of the tab, with the icon of the span', () => {
+    const { container } = render(
+      <GenAITab
+        span={makeSpan([
+          { key: 'gen_ai.agent.name', value: 'planner' },
+          { key: 'gen_ai.operation.name', value: 'execute_tool' },
+        ])}
+      />
+    );
+    const firstLine = container.querySelector('.GenAITab')!.firstElementChild as HTMLElement;
+    expect(firstLine).toHaveTextContent('Operation: execute_tool');
+    expect(within(firstLine).getByRole('img', { name: 'MCP Tool call' })).toBeInTheDocument();
+  });
+
+  it('shows no provider and model section on a span that has neither', () => {
+    render(
+      <GenAITab
+        span={makeSpan([
+          { key: 'gen_ai.agent.name', value: 'planner' },
+          { key: 'gen_ai.operation.name', value: 'execute_tool' },
+        ])}
+      />
+    );
+    expect(screen.queryByText('Model:')).not.toBeInTheDocument();
+    expect(screen.queryByText('LLM:')).not.toBeInTheDocument();
+    expect(screen.getByText('Agent:')).toBeInTheDocument();
+  });
+
   it('elevates gen_ai.agent.* attributes into their own Agent section instead of the raw Other GenAI Attributes dump (#4237)', () => {
     render(
       <GenAITab
@@ -189,8 +220,8 @@ describe('GenAITab', () => {
     expect(screen.getByText('20')).toBeInTheDocument();
   });
 
-  it('prefixes the token usage row with "Tokens:" so the numbers are labeled as a group (#4219)', () => {
-    const { container } = render(
+  it('labels the Tokens section "Tokens:" ahead of the counts (#4219)', () => {
+    render(
       <GenAITab
         span={makeSpan([
           { key: 'gen_ai.usage.input_tokens', value: 100 },
@@ -198,13 +229,37 @@ describe('GenAITab', () => {
         ])}
       />
     );
-    const prefix = screen.getByText('Tokens:');
-    expect(prefix).toBeInTheDocument();
-    expect(prefix).toHaveClass('GenAITab--tokensPrefix');
-    // The prefix must actually lead the row, not just be present somewhere on
-    // the page - assert it precedes the Input/Output items in document order.
-    const tokensRow = container.querySelector('.GenAITab--tokens');
-    expect(tokensRow?.firstElementChild).toBe(prefix);
+    const header = screen.getByText('Tokens:').closest('[role="switch"]');
+    // The label leads the header, and the counts follow it on the summary line.
+    expect(header).toHaveTextContent('Tokens:Input=100Output=50');
+  });
+
+  it('shows the token counts in a section that opens into a table, like the LLM section', () => {
+    render(
+      <GenAITab
+        span={makeSpan([
+          { key: 'gen_ai.usage.input_tokens', value: 1840 },
+          { key: 'gen_ai.usage.output_tokens', value: 312 },
+        ])}
+      />
+    );
+    const header = screen.getByText('Tokens:').closest('[role="switch"]') as HTMLElement;
+    expect(header).toHaveAttribute('aria-checked', 'false');
+    // The digits are grouped on the summary line.
+    expect(header).toHaveTextContent('Input=1,840');
+    // The summary line keeps its own font: the markup of a table value is for the table only.
+    expect(header.querySelector('.json-markup')).toBeNull();
+    expect(screen.queryByText('Copy')).not.toBeInTheDocument();
+
+    fireEvent.click(header);
+
+    expect(header).toHaveAttribute('aria-checked', 'true');
+    const row = screen.getByText('Input').closest('tr') as HTMLElement;
+    // The digits are grouped in the table as well, in the default markup of the table.
+    expect(within(row).getByText('1,840').closest('.json-markup')).not.toBeNull();
+    // The attribute holds the count as a number, so the copy button gives it without the grouping.
+    fireEvent.click(within(row).getByText('Copy'));
+    expect(copy).toHaveBeenCalledWith('1840');
   });
 
   it('renders a zero input token count, not treating it as missing', () => {
@@ -232,7 +287,19 @@ describe('GenAITab', () => {
         markName('gen_ai.usage.completion_tokens', 'gen_ai.usage.output_tokens')
       );
       // The mark belongs to the item it describes, after that item's value.
-      expect(marks[0].closest('.GenAITab--tokenItem')).toHaveTextContent('Output 50');
+      expect(marks[0].closest('.AccordionAttributes--summaryItem')).toHaveTextContent('Output=50');
+    });
+
+    it('keeps the mark of a token count when the section is open, and a click on it does not toggle the section', () => {
+      render(<GenAITab span={makeSpan([{ key: 'gen_ai.usage.completion_tokens', value: 50 }])} />);
+      const header = screen.getByText('Tokens:').closest('[role="switch"]') as HTMLElement;
+
+      fireEvent.click(screen.getByRole('img', { name: /attribute name/ }));
+      expect(header).toHaveAttribute('aria-checked', 'false');
+
+      fireEvent.click(header);
+      const mark = screen.getByRole('img', { name: /attribute name/ });
+      expect(mark.closest('tr')).toHaveTextContent('Output');
     });
 
     it('names both attributes in the tooltip', async () => {

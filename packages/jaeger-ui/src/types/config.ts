@@ -238,14 +238,14 @@ export type Config = {
   traceTimeline?: {
     // enableSidePanel enables the side panel layout option in the trace timeline.
     // When false, the side panel toggle is hidden and only inline detail mode is available.
-    // Default: true (experimental, opt-out).
+    // Default: true.
     enableSidePanel?: boolean;
 
     // defaultDetailPanelMode sets the initial detail panel mode when enableSidePanel is true
     // and the user has not yet stored a preference in localStorage.
-    // 'inline' preserves the current behavior as the default.
-    // 'sidepanel' makes the side panel the default experience for new users.
-    // Default: 'inline'.
+    // 'inline' expands the detail of a span below its row in the timeline.
+    // 'sidepanel' shows the detail of the selected span in a panel beside the timeline.
+    // Default: 'sidepanel'.
     defaultDetailPanelMode?: SpanDetailPanelMode;
 
     // spanPillsEnabled controls span pill overlays in the trace timeline.
