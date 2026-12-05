@@ -178,8 +178,10 @@ vi.mock('./TraceTimelineViewer/store.track');
 vi.mock('./TraceTimelineViewer/store', () => {
   const useDisplayedLayoutStore = jest.fn(selector => selector(mockDisplayedLayoutStore));
   useDisplayedLayoutStore.getState = () => mockDisplayedLayoutStore;
+  useDisplayedLayoutStore.setState = jest.fn();
   const useSavedLayoutPrefsStore = jest.fn(selector => selector({}));
   useSavedLayoutPrefsStore.setState = mockSaveLayoutPrefs;
+  useSavedLayoutPrefsStore.getState = () => ({});
   const useTraceTimelineStore = jest.fn(selector => selector(mockTraceTimelineStore));
   useTraceTimelineStore.getState = () => mockTraceTimelineStore;
   return {
