@@ -65,9 +65,9 @@ describe('DiffSelection', () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByText('1 Selected for comparison')).toBeInTheDocument();
+    expect(screen.getByText('1 Selected')).toBeInTheDocument();
     expect(screen.getByText('Compare Traces')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '1 Selected for comparison' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '1 Selected' })).toBeInTheDocument();
     expect(screen.getByTestId('traceName')).toHaveTextContent('trace-name-0');
     expect(screen.getByRole('button', { name: /Deselect All/i })).toBeInTheDocument();
   });
@@ -85,7 +85,7 @@ describe('DiffSelection', () => {
     expect(traceNames[1]).toHaveTextContent('trace-name-1');
     expect(traceNames[2]).toHaveTextContent('trace-name-2');
 
-    expect(screen.getByText('3 Selected for comparison')).toBeInTheDocument();
+    expect(screen.getByText('3 Selected')).toBeInTheDocument();
     expect(screen.getByText('Compare Traces')).toBeInTheDocument();
 
     const compareLink = screen.getByRole('link', { name: /Compare Traces/i });
@@ -150,7 +150,7 @@ describe('DiffSelection', () => {
     );
 
     expect(screen.queryByTestId('traceName')).not.toBeInTheDocument();
-    expect(screen.getByText('3 Selected for comparison')).toBeInTheDocument();
+    expect(screen.getByText('3 Selected')).toBeInTheDocument();
   });
 
   it('invokes toggleComparison when an item checkbox is toggled', () => {
