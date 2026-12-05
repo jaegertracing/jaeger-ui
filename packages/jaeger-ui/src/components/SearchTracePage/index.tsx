@@ -75,8 +75,12 @@ export function SearchTracePageImpl() {
   // search would go out unscoped and come back empty with nothing to explain why. Skip it
   // and say so instead. The URL is left as it is — rewriting it would destroy the link the
   // user was given, and it works again against a deployment that supports the query.
+  // Only a filter search is restricted. An ID query does not go through the search endpoint, so
+  // the capability cannot stop it, and the error must not take the results area from it.
   const allServicesUnsupported = Boolean(
-    searchQuery?.service === ALL_SERVICES && !backendCapabilities?.searchWithoutServiceName
+    urlTraceIDs.length === 0 &&
+    searchQuery?.service === ALL_SERVICES &&
+    !backendCapabilities?.searchWithoutServiceName
   );
 
   // A URL that names trace IDs is skipped rather than passed as null: null makes the hook
@@ -103,12 +107,20 @@ export function SearchTracePageImpl() {
   // (e.g. links from HotROD). searchQueryFromUrl derives the timestamps in
   // memory so the API call succeeds, then we rewrite the URL to the canonical
   // form so the link becomes repeatable and shareable.
+  // An ID URL is left alone: searchQueryToUrlState() carries no trace IDs, so rewriting it would
+  // drop them and turn the link into a plain service search.
   const rawUrlState = useMemo(() => getUrlState(location.search), [location.search]);
   useEffect(() => {
-    if (searchQuery?.start && searchQuery?.end && !rawUrlState.start && !rawUrlState.end) {
+    if (
+      urlTraceIDs.length === 0 &&
+      searchQuery?.start &&
+      searchQuery?.end &&
+      !rawUrlState.start &&
+      !rawUrlState.end
+    ) {
       navigate(getUrl(searchQueryToUrlState(searchQuery)), { replace: true });
     }
-  }, [searchQuery, rawUrlState, navigate]);
+  }, [urlTraceIDs, searchQuery, rawUrlState, navigate]);
 
   // spanLinks is keyed by the trace ID as the URL spelled it, which may be a short hex or a
   // base64 form, while a summary carries the canonical ID the backend returned. SearchResults
@@ -117,9 +129,15 @@ export function SearchTracePageImpl() {
   const spanLinks = useMemo(() => {
     const links = urlQueryParams?.spanLinks;
     if (!links) return undefined;
-    return Object.fromEntries(
-      Object.entries(links).map(([traceID, spanIDs]) => [toTraceIdHex(traceID), spanIDs])
-    );
+    // Two spellings of one trace collapse to one key, so their selections are joined the way
+    // getUrlState() already joins repeated span params for a single trace.
+    const merged = new Map<string, string>();
+    Object.entries(links).forEach(([traceID, spanIDs]) => {
+      const key = toTraceIdHex(traceID);
+      const prior = merged.get(key);
+      merged.set(key, prior ? `${prior} ${spanIDs}` : spanIDs);
+    });
+    return Object.fromEntries(merged);
   }, [urlQueryParams]);
 
   const { uploadedSummaries, uploadedRawTraces, handleTracesLoaded } = useUploadedTraces();
@@ -143,10 +161,13 @@ export function SearchTracePageImpl() {
         seen.add(s.traceID);
         return true;
       });
-    const uniqueUrlTraces = dedupe(urlTraceSummaries);
+    // Uploads are deduplicated before the URL lookups: FileLoader and useTraces share the
+    // ['trace', id] cache, so an ID naming an uploaded trace is answered from that cache, and the
+    // upload has to win the tie or the same data would lose its Uploaded badge.
     const uniqueUploaded = dedupe(uploadedSummaries);
+    const uniqueUrlTraces = dedupe(urlTraceSummaries);
     return {
-      traceSummaries: [...apiTraceSummaries, ...uniqueUrlTraces, ...uniqueUploaded],
+      traceSummaries: [...apiTraceSummaries, ...uniqueUploaded, ...uniqueUrlTraces],
       uploadedTraceIDs: new Set(uniqueUploaded.map(s => s.traceID)),
     };
   }, [searchData, urlTraceSummaries, uploadedSummaries]);
