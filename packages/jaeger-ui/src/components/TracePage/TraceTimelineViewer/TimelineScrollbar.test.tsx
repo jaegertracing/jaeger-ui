@@ -197,11 +197,14 @@ describe('<TimelineScrollbar>', () => {
     });
 
     try {
-      const { container } = render(<TimelineScrollbar {...defaultProps} viewStart={0.99} viewEnd={1} />);
+      const { container, rerender } = render(
+        <TimelineScrollbar {...defaultProps} viewStart={0.99} viewEnd={1} />
+      );
       const thumb = container.querySelector('.TimelineScrollbar--thumb') as HTMLElement;
       // travelDistance = 200 - 16 = 184px; at viewStart=0.99, maxStart=0.99 -> left = 184px
       expect(thumb.style.left).toBe('184px');
 
+      rerender(<TimelineScrollbar {...defaultProps} viewStart={0} viewEnd={0.01} />);
       fireEvent.pointerDown(thumb, { button: 0, clientX: 100, pointerId: 1 });
       fireEvent.pointerMove(window, { clientX: 284, pointerId: 1 });
       fireEvent.pointerUp(window, { pointerId: 1 });
@@ -213,5 +216,34 @@ describe('<TimelineScrollbar>', () => {
     } finally {
       rectSpy.mockRestore();
     }
+  });
+
+  it('sets and restores document.body.style.userSelect across single and consecutive drags', () => {
+    document.body.style.userSelect = 'text';
+    const { container } = render(<TimelineScrollbar {...defaultProps} />);
+    const track = screen.getByRole('scrollbar');
+    const thumb = container.querySelector('.TimelineScrollbar--thumb') as HTMLElement;
+
+    vi.spyOn(track, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      width: 1000,
+      top: 0,
+      right: 1000,
+      bottom: 10,
+      height: 10,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    fireEvent.pointerDown(thumb, { button: 0, clientX: 100, pointerId: 1 });
+    expect(document.body.style.userSelect).toBe('none');
+
+    fireEvent.pointerDown(thumb, { button: 0, clientX: 120, pointerId: 2 });
+    expect(document.body.style.userSelect).toBe('none');
+
+    fireEvent.pointerUp(window, { pointerId: 2 });
+    expect(document.body.style.userSelect).toBe('text');
+    document.body.style.userSelect = '';
   });
 });

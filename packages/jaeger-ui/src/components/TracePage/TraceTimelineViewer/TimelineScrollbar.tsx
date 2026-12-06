@@ -81,6 +81,8 @@ export default function TimelineScrollbar(props: TimelineScrollbarProps) {
     const travelDistance = rect.width - thumbWidth;
     if (travelDistance <= 0 || maxStart <= 0) return;
 
+    dragCleanupRef.current?.();
+
     const originX = event.clientX;
     const originStart = viewStart;
     const activePointerId = event.pointerId;
@@ -127,7 +129,6 @@ export default function TimelineScrollbar(props: TimelineScrollbarProps) {
       dragCleanupRef.current = null;
     };
 
-    dragCleanupRef.current?.();
     dragCleanupRef.current = cleanup;
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp);
