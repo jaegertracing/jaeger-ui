@@ -60,6 +60,23 @@ export function useLayoutSettings(
     savedDefault.detailPanelMode
   );
 
+  const temporarySidePanel = detailPanelMode.value === 'sidepanel' && detailPanelMode.isOverridden;
+  // This effect is declared before the one that applies the mode, so that it reads the name width
+  // before the side panel narrows it.
+  useLayoutEffect(() => {
+    if (!temporarySidePanel) return;
+    const { spanNameColumnWidth } = useDisplayedLayoutStore.getState();
+    const savedWidth = useSavedLayoutPrefsStore.getState().spanNameColumnWidth;
+    return () => {
+      const saved = useSavedLayoutPrefsStore.getState();
+      const savedMode = normalizeLayoutPrefs({ detailPanelMode: saved.detailPanelMode }).detailPanelMode;
+      // A side panel that became the saved mode stays, and so does a width that the user dragged.
+      if (savedMode === 'inline' && saved.spanNameColumnWidth === savedWidth) {
+        useDisplayedLayoutStore.setState({ detailPanelMode: 'inline', spanNameColumnWidth });
+      }
+    };
+  }, [temporarySidePanel]);
+
   useLayoutEffect(() => {
     const layout = useDisplayedLayoutStore.getState();
     if (layout.timelineBarsVisible !== timelineBarsVisible.value) {
@@ -69,22 +86,6 @@ export function useLayoutSettings(
       applyDetailPanelMode(detailPanelMode.value, { persist: false });
     }
   }, [timelineBarsVisible.value, detailPanelMode.value]);
-
-  const temporarySidePanel = detailPanelMode.value === 'sidepanel' && detailPanelMode.isOverridden;
-  useLayoutEffect(() => {
-    if (!temporarySidePanel) return;
-    return () => {
-      const saved = useSavedLayoutPrefsStore.getState();
-      const { detailPanelMode: savedMode, spanNameColumnWidth } = normalizeLayoutPrefs({
-        detailPanelMode: saved.detailPanelMode,
-        spanNameColumnWidth: saved.spanNameColumnWidth,
-      });
-      // Undo the temporary clamp. A width dragged by the user is already saved.
-      if (savedMode === 'inline') {
-        useDisplayedLayoutStore.setState({ detailPanelMode: savedMode, spanNameColumnWidth });
-      }
-    };
-  }, [temporarySidePanel]);
 
   const updateUrl = useCallback(
     (settings: Partial<LayoutOverrides>) => {

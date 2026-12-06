@@ -53,7 +53,7 @@ If a higher-priority source provides a value, lower-priority sources are ignored
 
 ### A toggle writes its value to the URL
 
-When a user flips a toggle, the new value takes effect immediately and is written to the URL as that setting's parameter (`?timeline=off`), whether or not the URL carried the parameter before. Once PR 5 lands, a toggle only writes the URL. See PR 4 below for the interim save behavior. A refresh or a copied link therefore keeps the value.
+When a user flips a toggle, the new value takes effect immediately and is written to the URL as that setting's parameter (`?timeline=off`), whether or not the URL carried the parameter before. A refresh or a copied link therefore keeps the value. Once PR 5 lands, a toggle only writes the URL. See PR 4 below for the interim save behavior.
 
 To make a value permanent, the user must explicitly click "Set as my default", which writes to localStorage.
 
@@ -88,7 +88,7 @@ Implemented in [#4777](https://github.com/jaegertracing/jaeger-ui/pull/4777) and
 
 Existing callers omit the options and still save their changes. `useLayoutSettings` passes `{ persist: false }` when it applies the resolved layout. Moving toggles to temporary updates waits for "Set as my default".
 
-A manual switch to the side panel narrows the span name column to fit. Switching back to inline keeps that narrower width until the next load. Leaving a temporary side panel restores the saved name-column width without writing to storage.
+A manual switch to the side panel narrows the span name column to fit. Switching back to inline keeps that narrower width until the next load. Leaving a temporary side panel restores the name-column width that was shown before it, without writing to storage.
 
 ### PR 3 — `TraceViewSettings` UI redesign
 

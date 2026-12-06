@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import getConfig from '../../utils/config/get-config';
 import {
+  normalizeLayoutPrefs,
   setDetailPanelMode,
   useDisplayedLayoutStore,
   useSavedLayoutPrefsStore,
@@ -233,6 +234,21 @@ describe('useLayoutSettings', () => {
       expect(localStorage.getItem('jaeger.layout')).toBe(saved);
     }
   );
+
+  it('restores the name width that a page load showed when leaving a shared side panel', () => {
+    // A load resets a saved name width that leaves no room beside the saved side panel width.
+    useSavedLayoutPrefsStore.setState({ spanNameColumnWidth: 0.8, sidePanelWidth: 0.3 });
+    useDisplayedLayoutStore.setState(normalizeLayoutPrefs(useSavedLayoutPrefsStore.getState()));
+    expect(useDisplayedLayoutStore.getState().spanNameColumnWidth).toBe(0.25);
+    const { result } = renderLayout(['/trace/one?sidebar=sidepanel']);
+
+    act(() => result.current.navigate('/trace/two'));
+
+    expect(useDisplayedLayoutStore.getState()).toMatchObject({
+      detailPanelMode: 'inline',
+      spanNameColumnWidth: 0.25,
+    });
+  });
 
   it('keeps a deliberate resize when leaving a shared side panel', () => {
     const { result } = renderLayout(['/trace/one?sidebar=sidepanel']);
