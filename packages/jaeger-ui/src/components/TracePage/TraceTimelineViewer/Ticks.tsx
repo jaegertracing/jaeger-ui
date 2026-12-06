@@ -3,7 +3,7 @@
 
 import * as React from 'react';
 
-import { formatDurationTickLabel, formatDurationTickLabels } from '../../../utils/date';
+import { formatDurationTickLabels } from '../../../utils/date';
 import { TNil } from '../../../types';
 import { IOtelSpan } from '../../../types/otel';
 import { Microseconds } from '../../../types/units';
@@ -13,23 +13,14 @@ import './Ticks.css';
 // The last label is right-anchored so the final interval needs ~2× a single label's width.
 const MIN_LABEL_SPACING_PX = 130;
 
-// Labels ticks that are unevenly spaced in time with the precision that the closest pair needs.
-function formatUnevenTickLabels(tickTimes: ReadonlyArray<number>): string[] {
-  let minDistance = Infinity;
-  for (let i = 1; i < tickTimes.length; i++) {
-    minDistance = Math.min(minDistance, tickTimes[i] - tickTimes[i - 1]);
-  }
-  const tickDistance = Number.isFinite(minDistance) ? minDistance : 0;
-  return tickTimes.map(time => formatDurationTickLabel(time as Microseconds, tickDistance));
-}
-
 type TicksProps = {
   numTicks: number;
   showLabels?: boolean | TNil;
   startTime?: IOtelSpan['startTime'] | TNil;
   endTime?: IOtelSpan['endTime'] | TNil;
-  // The time at each tick, when the ticks are not evenly spaced in time (collapsed gaps).
-  tickTimes?: ReadonlyArray<number> | TNil;
+  // Labels that replace the ones computed from startTime and endTime, e.g. on a timeline with
+  // collapsed gaps. An empty label leaves its tick unlabelled.
+  tickLabels?: ReadonlyArray<string> | TNil;
 };
 
 export default function Ticks({
@@ -37,7 +28,7 @@ export default function Ticks({
   numTicks,
   showLabels = null,
   startTime = null,
-  tickTimes = null,
+  tickLabels = null,
 }: TicksProps) {
   const containerRef = React.useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = React.useState(0);
@@ -54,9 +45,9 @@ export default function Ticks({
     return () => observer.disconnect();
   }, [showLabels]);
 
-  let labels: string[] | undefined;
-  if (showLabels && tickTimes) {
-    labels = formatUnevenTickLabels(tickTimes);
+  let labels: ReadonlyArray<string> | undefined;
+  if (showLabels && tickLabels) {
+    labels = tickLabels;
   } else if (showLabels) {
     labels = formatDurationTickLabels(
       (startTime || 0) as Microseconds,
@@ -87,7 +78,7 @@ export default function Ticks({
           left: `${portion * 100}%`,
         }}
       >
-        {showLabel && (
+        {showLabel && labels![i] && (
           <span className={`Ticks--tickLabel ${portion >= 1 ? 'isEndAnchor' : ''}`}>{labels![i]}</span>
         )}
       </div>
