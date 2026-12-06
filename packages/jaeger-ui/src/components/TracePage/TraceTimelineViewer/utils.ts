@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { IOtelSpan, SpanKind, StatusCode } from '../../../types/otel';
+import type { ITimelineScale } from './collapsedGaps';
 
 export type ViewedBoundsFunctionType = (start: number, end: number) => { start: number; end: number };
 /**
@@ -16,16 +17,27 @@ export type ViewedBoundsFunctionType = (start: number, end: number) => { start: 
  *                            relative to the `min`, `max`.
  * @param  {number} viewEnd   The end of the zoom, on a range of [0, 1],
  *                            relative to the `min`, `max`.
+ * @param  {ITimelineScale} [scale] Draws collapsed gaps narrower than their duration.
  * @returns {(number, number) => Object} Created view bounds function
  */
-export function createViewedBoundsFunc(viewRange: {
-  min: number;
-  max: number;
-  viewStart: number;
-  viewEnd: number;
-}) {
+export function createViewedBoundsFunc(
+  viewRange: {
+    min: number;
+    max: number;
+    viewStart: number;
+    viewEnd: number;
+  },
+  scale?: ITimelineScale | null
+) {
   const { min, max, viewStart, viewEnd } = viewRange;
   const duration = max - min;
+  if (scale) {
+    const displayStart = scale.toDisplay(viewStart);
+    const displayWindow = scale.toDisplay(viewEnd) - displayStart;
+    const toView = (time: number) =>
+      (scale.toDisplay((time - min) / duration) - displayStart) / displayWindow;
+    return (start: number, end: number) => ({ start: toView(start), end: toView(end) });
+  }
   const viewMin = min + viewStart * duration;
   const viewMax = max - (1 - viewEnd) * duration;
   const viewWindow = viewMax - viewMin;

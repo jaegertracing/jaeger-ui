@@ -161,6 +161,23 @@ describe('layout preference hydration', () => {
     expect((await rehydrateLayoutPrefs()).timelineBarsVisible).toBe(true);
   });
 
+  it('reads collapseGapsEnabled from localStorage and defaults it to false', async () => {
+    expect((await rehydrateLayoutPrefs()).collapseGapsEnabled).toBe(false);
+    localStorage.setItem(
+      'jaeger.layout',
+      JSON.stringify({ state: { collapseGapsEnabled: true }, version: 1 })
+    );
+    expect((await rehydrateLayoutPrefs()).collapseGapsEnabled).toBe(true);
+  });
+
+  it('ignores a collapseGapsEnabled value that is not a boolean', async () => {
+    localStorage.setItem(
+      'jaeger.layout',
+      JSON.stringify({ state: { collapseGapsEnabled: 'yes' }, version: 1 })
+    );
+    expect((await rehydrateLayoutPrefs()).collapseGapsEnabled).toBe(false);
+  });
+
   it('defaults detailPanelMode to inline when enableSidePanel is false', async () => {
     localStorage.setItem('detailPanelMode', 'sidepanel');
     vi.mocked(getConfig).mockReturnValue({
@@ -674,6 +691,29 @@ describe('trace timeline zustand stores', () => {
         expect(useDisplayedLayoutStore.getState().detailPanelMode).toBe('sidepanel');
         expect(JSON.parse(localStorage.getItem('jaeger.layout')!).state).toEqual({
           detailPanelMode: 'inline',
+        });
+      });
+    });
+
+    describe('toggleCollapseGaps', () => {
+      it('flips collapseGapsEnabled and persists it to localStorage', () => {
+        useDisplayedLayoutStore.setState({ collapseGapsEnabled: false });
+        useDisplayedLayoutStore.getState().toggleCollapseGaps();
+        expect(useDisplayedLayoutStore.getState().collapseGapsEnabled).toBe(true);
+        expect(JSON.parse(localStorage.getItem('jaeger.layout')!).state.collapseGapsEnabled).toBe(true);
+
+        useDisplayedLayoutStore.getState().toggleCollapseGaps();
+        expect(useDisplayedLayoutStore.getState().collapseGapsEnabled).toBe(false);
+        expect(JSON.parse(localStorage.getItem('jaeger.layout')!).state.collapseGapsEnabled).toBe(false);
+      });
+
+      it('saves only collapseGapsEnabled after temporary layout changes', () => {
+        useDisplayedLayoutStore.setState({ collapseGapsEnabled: false });
+        useDisplayedLayoutStore.getState().setTimelineBarsVisible(false, { persist: false });
+        useDisplayedLayoutStore.getState().applyDetailPanelModeToLayout('sidepanel', { persist: false });
+        useDisplayedLayoutStore.getState().toggleCollapseGaps();
+        expect(JSON.parse(localStorage.getItem('jaeger.layout')!).state).toEqual({
+          collapseGapsEnabled: true,
         });
       });
     });

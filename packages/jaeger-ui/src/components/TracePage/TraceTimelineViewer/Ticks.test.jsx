@@ -62,4 +62,12 @@ describe('<Ticks>', () => {
 
     vi.unstubAllGlobals();
   });
+
+  it('labels unevenly spaced ticks with their own times', () => {
+    const { container } = render(
+      <Ticks numTicks={3} showLabels tickTimes={[0, 10, 1000000]} startTime={0} endTime={1000000} />
+    );
+    const labels = [...container.querySelectorAll('.Ticks--tickLabel')].map(label => label.textContent);
+    expect(labels).toEqual(['0μs', '10μs', '1s']);
+  });
 });

@@ -6,6 +6,7 @@ import cx from 'classnames';
 
 import { TUpdateViewRangeTimeFunction, IViewRangeTime, ViewRangeTimeUpdate } from '../../types';
 import { TNil } from '../../../../types';
+import type { ITimelineScale } from '../collapsedGaps';
 import DraggableManager, { DraggableBounds, DraggingUpdate } from '../../../../utils/DraggableManager';
 
 import './TimelineViewingLayer.css';
@@ -20,6 +21,8 @@ type TimelineViewingLayerProps = {
   updateNextViewRangeTime: (update: ViewRangeTimeUpdate) => void;
   updateViewRangeTime: TUpdateViewRangeTimeFunction;
   viewRangeTime: IViewRangeTime;
+  // Draws collapsed gaps narrower than their duration; null keeps the timeline linear.
+  timelineScale?: ITimelineScale | null;
 };
 
 type TDraggingLeftLayout = {
@@ -41,7 +44,16 @@ function isOutOfView(layout: TDraggingLeftLayout | TOutOfViewLayout): layout is 
  * the middle half ([0.25, 0.75]), a value of 0.25 befomes 3/8.
  * @returns {number}
  */
-function mapFromViewSubRange(viewStart: number, viewEnd: number, value: number) {
+function mapFromViewSubRange(
+  viewStart: number,
+  viewEnd: number,
+  value: number,
+  scale?: ITimelineScale | null
+) {
+  if (scale) {
+    const displayStart = scale.toDisplay(viewStart);
+    return scale.fromDisplay(displayStart + value * (scale.toDisplay(viewEnd) - displayStart));
+  }
   return viewStart + value * (viewEnd - viewStart);
 }
 
@@ -50,7 +62,11 @@ function mapFromViewSubRange(viewStart: number, viewEnd: number, value: number) 
  * the middle half ([0.25, 0.75]), a value of 3/8 becomes 1/4.
  * @returns {number}
  */
-function mapToViewSubRange(viewStart: number, viewEnd: number, value: number) {
+function mapToViewSubRange(viewStart: number, viewEnd: number, value: number, scale?: ITimelineScale | null) {
+  if (scale) {
+    const displayStart = scale.toDisplay(viewStart);
+    return (scale.toDisplay(value) - displayStart) / (scale.toDisplay(viewEnd) - displayStart);
+  }
   return (value - viewStart) / (viewEnd - viewStart);
 }
 
@@ -86,10 +102,11 @@ function getMarkers(
   viewEnd: number,
   from: number,
   to: number,
-  isShift: boolean
+  isShift: boolean,
+  scale: ITimelineScale | null | undefined
 ): React.ReactNode {
-  const mappedFrom = mapToViewSubRange(viewStart, viewEnd, from);
-  const mappedTo = mapToViewSubRange(viewStart, viewEnd, to);
+  const mappedFrom = mapToViewSubRange(viewStart, viewEnd, from, scale);
+  const mappedTo = mapToViewSubRange(viewStart, viewEnd, to, scale);
   const layout = getNextViewLayout(mappedFrom, mappedTo);
   if (isOutOfView(layout)) {
     return null;
@@ -127,16 +144,18 @@ function TimelineViewingLayer(props: TimelineViewingLayerProps) {
   }, []);
 
   const getAnchorAndShift = React.useCallback((value: number) => {
-    const { current, reframe } = propsRef.current.viewRangeTime;
+    const { viewRangeTime: rangeTime, timelineScale } = propsRef.current;
+    const { current, reframe } = rangeTime;
     const [viewStart, viewEnd] = current;
-    const shift = mapFromViewSubRange(viewStart, viewEnd, value);
+    const shift = mapFromViewSubRange(viewStart, viewEnd, value, timelineScale);
     const anchor = reframe ? reframe.anchor : shift;
     return { anchor, shift };
   }, []);
 
   const handleReframeMouseMove = React.useCallback(({ value }: DraggingUpdate) => {
-    const [viewStart, viewEnd] = propsRef.current.viewRangeTime.current;
-    const cursor = mapFromViewSubRange(viewStart, viewEnd, value);
+    const { viewRangeTime: rangeTime, timelineScale } = propsRef.current;
+    const [viewStart, viewEnd] = rangeTime.current;
+    const cursor = mapFromViewSubRange(viewStart, viewEnd, value, timelineScale);
     propsRef.current.updateNextViewRangeTime({ cursor });
   }, []);
 
@@ -213,12 +232,13 @@ function TimelineViewingLayer(props: TimelineViewingLayerProps) {
     }
   }, [boundsInvalidator]);
 
+  const { timelineScale } = props;
   const { current, cursor, reframe, shiftEnd, shiftStart } = viewRangeTime;
   const [viewStart, viewEnd] = current;
   const haveNextTimeRange = reframe != null || shiftEnd != null || shiftStart != null;
   let cursorPosition: string | TNil;
   if (!haveNextTimeRange && cursor != null && cursor >= viewStart && cursor <= viewEnd) {
-    cursorPosition = `${mapToViewSubRange(viewStart, viewEnd, cursor) * 100}%`;
+    cursorPosition = `${mapToViewSubRange(viewStart, viewEnd, cursor, timelineScale) * 100}%`;
   }
 
   return (
@@ -233,9 +253,9 @@ function TimelineViewingLayer(props: TimelineViewingLayerProps) {
       {cursorPosition != null && (
         <div className="TimelineViewingLayer--cursorGuide" style={{ left: cursorPosition }} />
       )}
-      {reframe != null && getMarkers(viewStart, viewEnd, reframe.anchor, reframe.shift, false)}
-      {shiftEnd != null && getMarkers(viewStart, viewEnd, viewEnd, shiftEnd, true)}
-      {shiftStart != null && getMarkers(viewStart, viewEnd, viewStart, shiftStart, true)}
+      {reframe != null && getMarkers(viewStart, viewEnd, reframe.anchor, reframe.shift, false, timelineScale)}
+      {shiftEnd != null && getMarkers(viewStart, viewEnd, viewEnd, shiftEnd, true, timelineScale)}
+      {shiftStart != null && getMarkers(viewStart, viewEnd, viewStart, shiftStart, true, timelineScale)}
     </div>
   );
 }

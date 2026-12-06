@@ -6,6 +6,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
 import TimelineHeaderRow from './TimelineHeaderRow';
+import { getTickTimes } from './TimelineHeaderRow';
+import { createTimelineScaleForTrace } from '../collapsedGaps';
 
 vi.mock('../TimelineRow', () => {
   const TimelineRowMock = ({ children, className }) => (
@@ -296,6 +298,48 @@ describe('<TimelineHeaderRow>', () => {
         expect(resizers).toHaveLength(1);
         expect(resizers[0]).not.toHaveClass('is-flipped');
       });
+    });
+  });
+
+  describe('with collapsed gaps', () => {
+    // Spans cover 0-20µs and 1000-1010µs of a 1010µs trace; the gap between them is collapsed.
+    const scale = createTimelineScaleForTrace({
+      spans: [
+        { startTime: 0, endTime: 20 },
+        { startTime: 1000, endTime: 1010 },
+      ],
+      startTime: 0,
+      endTime: 1010,
+    });
+
+    it('labels the page tear with the skipped duration', () => {
+      render(
+        <TimelineHeaderRow
+          {...props}
+          duration={1010}
+          viewRangeTime={{ current: [0, 1] }}
+          timelineScale={scale}
+        />
+      );
+      expect(screen.getByTestId('collapsed-gap')).toHaveTextContent('980μs skipped');
+    });
+
+    it('draws no page tear without a scale', () => {
+      render(<TimelineHeaderRow {...props} />);
+      expect(screen.queryByTestId('collapsed-gap')).not.toBeInTheDocument();
+    });
+
+    it('places the ticks evenly on the collapsed timeline', () => {
+      const times = getTickTimes(scale, 0, 1, 1010, 5);
+      expect(times).toHaveLength(5);
+      times.forEach((time, i) => {
+        expect(scale.toDisplay(time / 1010)).toBeCloseTo(i / 4);
+      });
+      expect(times[4]).toBeCloseTo(1010);
+    });
+
+    it('keeps the ticks linear without a scale', () => {
+      expect(getTickTimes(null, 0, 1, 1010, 5)).toBeNull();
     });
   });
 });
