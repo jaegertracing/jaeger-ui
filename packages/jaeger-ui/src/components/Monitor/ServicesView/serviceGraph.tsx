@@ -157,11 +157,16 @@ export function formatYAxisTick(
   yAxisTickFormat?: (v: number) => number
 ): string {
   if (yAxisTickFormat) {
-    return String(yAxisTickFormat(value));
+    const converted = yAxisTickFormat(value);
+    // Round in the chart's own unit. Under 1, keep three significant digits, so 14 ms on a seconds
+    // chart reads 0.014 and 4 ms reads 0.004; otherwise two decimals: 4.98765 ms reads 4.99.
+    const rounded = Math.abs(converted) < 1 ? Number(converted.toPrecision(3)) : Number(converted.toFixed(2));
+    return String(rounded);
   }
 
   if (name.includes('Error rate')) {
-    return value.toFixed(0);
+    // Up to two decimals, so 0.4% isn't shown as 0; a whole percent stays "1", not "1.00".
+    return String(Number(value.toFixed(2)));
   }
 
   if (value === 0) return '0';

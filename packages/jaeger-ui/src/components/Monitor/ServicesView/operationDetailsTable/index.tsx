@@ -4,6 +4,7 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import isEqual from 'lodash/isEqual';
 import isArray from 'lodash/isArray';
+import dayjs from 'dayjs';
 import { Table, Progress, Button, Tooltip, Col, TablePaginationConfig } from 'antd';
 import { IoInformationCircleOutline } from 'react-icons/io5';
 import REDGraph from './opsGraph';
@@ -43,15 +44,21 @@ function formatValue(value: number) {
     return `< 0.1`;
   }
 
-  // Truncate number to two decimal places
-  return `${value.toString().match(/^-?\d+(?:\.\d{0,2})?/)![0]}`;
+  // Round to two decimal places, so an average like 0.44999999999999996 reads 0.45
+  return String(Number(value.toFixed(2)));
 }
 
 function formatTimeValue(value: number) {
   const timeUnit = getSuitableTimeUnit(value);
+  const rounded = Number(convertToTimeUnit(value, timeUnit).toFixed(2));
+  // Rounding can reach the next unit: 999.996μs rounds to 1000μs and 999.996ms to 1000ms.
+  // Pick the unit again for the rounded value, so those read 1ms and 1s.
+  const roundedMicroseconds =
+    timeUnit === 'microseconds' ? rounded : dayjs.duration(rounded, timeUnit).asMilliseconds() * 1000;
+  const roundedTimeUnit = getSuitableTimeUnit(roundedMicroseconds);
 
-  const formattedTime = formatValue(convertToTimeUnit(value, timeUnit));
-  return `${formattedTime}${convertTimeUnitToShortTerm(timeUnit)}`;
+  const formattedTime = formatValue(convertToTimeUnit(roundedMicroseconds, roundedTimeUnit));
+  return `${formattedTime}${convertTimeUnitToShortTerm(roundedTimeUnit)}`;
 }
 
 const OperationTableDetails: React.FC<TProps> = ({
