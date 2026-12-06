@@ -7,6 +7,7 @@ import '@testing-library/jest-dom';
 
 import ReferencesButton from './ReferencesButton';
 import { specToTrace } from '../../../model/test/materializer-otlp';
+import { readFileSync } from 'fs';
 
 vi.mock('../url/ReferenceLink', () => {
   const MockReferenceLink = ({ children, className, link, focusSpan }) => (
@@ -121,5 +122,12 @@ describe('<ReferencesButton>', () => {
     // Check that the external span has the new window icon
     const externalLinkText = linkItems.find(item => item.textContent.includes(externalSpanID));
     expect(externalLinkText).toBeInTheDocument();
+  });
+
+  it('does not hard-code a text color that is invisible in dark mode', () => {
+    // The multi-parent trigger must use a theme token, not a fixed black.
+    // Vitest runs from packages/jaeger-ui, so the path is relative to that package root.
+    const css = readFileSync('src/components/TracePage/TraceTimelineViewer/ReferencesButton.css', 'utf8');
+    expect(css).not.toMatch(/color:\s*#000\b/);
   });
 });
