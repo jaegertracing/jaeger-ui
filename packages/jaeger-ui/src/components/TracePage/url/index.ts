@@ -10,7 +10,7 @@ import type { SpanDetailPanelMode } from '../../../types/config';
 
 export const ROUTE_PATH = prefixUrl('/trace/:id');
 
-export type UrlLayoutSettings = {
+export type LayoutOverrides = {
   timelineBarsVisible: boolean | null;
   detailPanelMode: SpanDetailPanelMode | null;
 };
@@ -20,7 +20,7 @@ const layoutParamNames = {
   detailPanelMode: 'sidebar',
 } as const;
 
-export function parseLayoutSettingsFromUrl(search: string): UrlLayoutSettings {
+export function parseLayoutSettingsFromUrl(search: string): LayoutOverrides {
   const params = queryString.parse(search);
   const timeline = Array.isArray(params.timeline) ? params.timeline[0] : params.timeline;
   const sidebar = Array.isArray(params.sidebar) ? params.sidebar[0] : params.sidebar;
@@ -30,7 +30,7 @@ export function parseLayoutSettingsFromUrl(search: string): UrlLayoutSettings {
   };
 }
 
-export function stringifyLayoutSettings(settings: Partial<UrlLayoutSettings>): Record<string, string> {
+export function stringifyLayoutSettings(settings: Partial<LayoutOverrides>): Record<string, string> {
   const params: Record<string, string> = {};
   if (settings.timelineBarsVisible != null) {
     params.timeline = settings.timelineBarsVisible ? 'on' : 'off';
@@ -54,19 +54,19 @@ export function stripLayoutSettings(search: string): string {
   return stripLayoutParams(search, Object.values(layoutParamNames));
 }
 
-// A manual toggle clears only its own URL override.
-export function stripLayoutSettingParam(search: string, key: keyof UrlLayoutSettings): string {
+// Remove one layout parameter while preserving the other query parameters.
+export function stripLayoutSettingParam(search: string, key: keyof LayoutOverrides): string {
   return stripLayoutParams(search, [layoutParamNames[key]]);
 }
 
-function buildTraceQuery(uiFind?: string, settings?: Partial<UrlLayoutSettings>): string {
+function buildTraceQuery(uiFind?: string, settings?: Partial<LayoutOverrides>): string {
   return queryString.stringify({
     ...(uiFind ? { uiFind } : {}),
     ...(settings ? stringifyLayoutSettings(settings) : {}),
   });
 }
 
-export function getUrl(id: string, uiFind?: string, settings?: Partial<UrlLayoutSettings>): string {
+export function getUrl(id: string, uiFind?: string, settings?: Partial<LayoutOverrides>): string {
   const traceUrl = prefixUrl(`/trace/${encodeURIComponent(id)}`);
   const search = buildTraceQuery(uiFind, settings);
   return search ? `${traceUrl}?${search}` : traceUrl;
@@ -88,7 +88,7 @@ export function getTracePageLink(
   id: string,
   state?: LocationState,
   uiFind?: string,
-  settings?: Partial<UrlLayoutSettings>
+  settings?: Partial<LayoutOverrides>
 ): TracePageLink {
   const link: TracePageLink = { state, pathname: getUrl(id) };
   const search = buildTraceQuery(uiFind, settings);
