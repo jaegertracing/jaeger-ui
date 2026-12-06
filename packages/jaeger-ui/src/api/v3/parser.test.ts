@@ -24,6 +24,7 @@ const ORPHAN_ID = '3333333333333333';
 const CYCLE_A_ID = '4444444444444444';
 const CYCLE_B_ID = '5555555555555555';
 const GRANDCHILD_ID = '6666666666666666';
+const EARLIER_ROOT_ID = '7777777777777777';
 
 function makeSpan(overrides: Partial<SpanWire> = {}): SpanWire {
   return {
@@ -144,6 +145,11 @@ describe('transformOtelTrace', () => {
           startTimeUnixNano: '6000000',
           endTimeUnixNano: '7000000',
         }),
+        makeSpan({
+          spanId: EARLIER_ROOT_ID,
+          startTimeUnixNano: '1000000',
+          endTimeUnixNano: '2000000',
+        }),
       ])
     )!;
     const root = trace.spanMap.get(ROOT_ID)!;
@@ -153,7 +159,7 @@ describe('transformOtelTrace', () => {
     expect(trace.spanMap.get(CHILD_ID)!.startTime).toBe(3000);
     expect(trace.spanMap.get(GRANDCHILD_ID)!.startTime).toBe(3000);
     expect(trace.spanMap.get(ORPHAN_ID)!.startTime).toBe(6000);
-    expect(trace.startTime).toBe(3000);
+    expect(trace.startTime).toBe(1000);
   });
 
   it('falls back to the earliest trace start when the root has no timed descendants', () => {
