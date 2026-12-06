@@ -20,6 +20,7 @@ import { TSumSpan } from './types';
 import { TDenseSpanMembers } from '../../../model/trace-dag/types';
 import TDagPlexusVertex from '../../../model/trace-dag/types/TDagPlexusVertex';
 import { TNil } from '../../../types';
+import { TOnSearchResults } from '../types';
 import { TraceGraphConfig } from '../../../types/config';
 import calculateTraceDagEV from './calculateTraceDagEV';
 import { getUiFindVertexKeys } from '../../TraceDiff/TraceDiffGraph/traceDiffGraphUtils';
@@ -31,7 +32,7 @@ type Props = {
   headerHeight: number;
   trace: IOtelTrace;
   uiFind: string | TNil;
-  onSearchResults: (matches: Set<string> | TNil) => void;
+  onSearchResults: TOnSearchResults;
   traceGraphConfig?: TraceGraphConfig;
   useOtelTerms: boolean;
 };
