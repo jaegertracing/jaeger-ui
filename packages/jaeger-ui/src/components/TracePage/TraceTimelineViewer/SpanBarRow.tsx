@@ -12,6 +12,8 @@ import { formatDurationCompact, ViewedBoundsFunctionType } from './utils';
 import SpanTreeOffset from './SpanTreeOffset';
 import SpanBar from './SpanBar';
 import { SpanDecorationIcon } from './SpanDecorationIcon';
+import CollapsedGapMarkers from './CollapsedGapMarkers';
+import type { ICollapsedGapLayout } from './collapsedGaps';
 import Ticks from './Ticks';
 
 import { TNil } from '../../../types';
@@ -62,7 +64,10 @@ type SpanBarRowProps = {
   useOtelTerms: boolean;
   // The tree the rows draw; it differs from the span tree when the filter lifts children.
   tree?: VisibleTree;
+  collapsedGaps?: ReadonlyArray<ICollapsedGapLayout>;
 };
+
+const NO_GAPS: ReadonlyArray<ICollapsedGapLayout> = [];
 
 // Hover text on the connector glyph and the hidden-errors badge names this many spans at most.
 export const TOOLTIP_SPAN_LIMIT = 6;
@@ -153,6 +158,7 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
   onChildrenToggled,
   useOtelTerms,
   tree = RECORDED_TREE,
+  collapsedGaps = NO_GAPS,
 }) => {
   const {
     duration,
@@ -394,6 +400,7 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
           onClick={_detailToggle}
         >
           <Ticks numTicks={numTicks} />
+          <CollapsedGapMarkers gaps={collapsedGaps} />
           <SpanBar
             criticalPath={criticalPath}
             rpc={rpc}
