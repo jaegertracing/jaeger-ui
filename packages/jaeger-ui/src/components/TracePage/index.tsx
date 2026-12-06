@@ -41,6 +41,7 @@ import {
   IViewRange,
   ViewRangeTimeUpdate,
   ETraceViewType,
+  TOnSearchResults,
   viewTypeIsNavigable,
   viewTypeShowsMinimap,
 } from './types';
@@ -88,7 +89,9 @@ export const VIEW_MIN_RANGE = 0.01;
 const VIEW_CHANGE_BASE = 0.005;
 const VIEW_CHANGE_FAST = 0.05;
 const NO_SPAN_IDS: ReadonlySet<string> = new Set();
-const NO_VIEW_FIND: { matches: Set<string> | TNil; hiddenCount: number } = { matches: null, hiddenCount: 0 };
+// A view's last search report, tagged with the view that sent it.
+type TViewFind = { view: ETraceViewType | null; matches: Set<string> | TNil; hiddenCount: number };
+const NO_VIEW_FIND: TViewFind = { view: null, matches: null, hiddenCount: 0 };
 const EMPTY_TRACE = { spans: [], rootSpans: [] };
 
 // export for tests
@@ -224,10 +227,21 @@ export function TracePageImpl(props: TProps) {
   // matches computed below in this component, which keeps the header count working for views
   // without search wiring (flamegraph, logs).
   const [viewFind, setViewFind] = useState(NO_VIEW_FIND);
-  const onSearchResults = useCallback(
-    (matches: Set<string> | TNil, hiddenCount = 0) => setViewFind({ matches, hiddenCount }),
-    []
-  );
+  // One reporter per view, so that each report says which view sent it and the page counts only the
+  // current view's report. On a trace without GenAI spans, the timeline and GenAI views render the
+  // same TraceTimelineViewer in the same place, so a switch between them keeps the instance; the new
+  // reporter is what makes it report again.
+  const searchReporters = useMemo(() => {
+    const reportFor =
+      (view: ETraceViewType): TOnSearchResults =>
+      (matches, hiddenCount = 0) =>
+        setViewFind({ view, matches, hiddenCount });
+    return {
+      timeline: reportFor(ETraceViewType.TraceTimelineViewer),
+      genAI: reportFor(ETraceViewType.GenAITimelineViewer),
+      graph: reportFor(ETraceViewType.TraceGraph),
+    };
+  }, []);
 
   const searchBarRef = useRef<InputRef>(null);
   const headerElmRef = useRef<HTMLElement | TNil>(null);
@@ -242,14 +256,15 @@ export function TracePageImpl(props: TProps) {
     if (viewType === ETraceViewType.TraceGraph || viewTypeIsNavigable(viewType)) return null;
     return filterSpansMemo(uiFind, traceData.spans);
   }, [traceData, viewType, uiFind, filterSpansMemo]);
-  // A report is ignored once the search is cleared, so that a view's last report is never counted
-  // for an empty search.
-  const viewFindMatches = uiFind ? viewFind.matches : null;
+  // The current view's report. A report is ignored once the search is cleared, so that a view's
+  // last report is never counted for an empty search.
+  const currentViewFind = uiFind && viewFind.view === viewType ? viewFind : NO_VIEW_FIND;
+  const viewFindMatches = currentViewFind.matches;
   // The span matches the header acts on. The graph view has none: its matches are vertex keys.
   const timelineFindMatches = viewTypeIsNavigable(viewType) ? viewFindMatches : pageFindMatches;
   // The text matches the filter hides, reported beside the match count so that a match the filter
   // hides is not mistaken for no match.
-  const hiddenFindCount = viewTypeIsNavigable(viewType) && uiFind ? viewFind.hiddenCount : 0;
+  const hiddenFindCount = viewTypeIsNavigable(viewType) ? currentViewFind.hiddenCount : 0;
 
   const keepDisabledReason = clauseDisabledReason(
     'keep',
@@ -375,7 +390,6 @@ export function TracePageImpl(props: TProps) {
 
   const onUserViewChange = useCallback((newViewType: ETraceViewType) => {
     setPickedView(newViewType);
-    setViewFind(NO_VIEW_FIND);
   }, []);
 
   const archiveTrace = useCallback(() => {
@@ -511,7 +525,7 @@ export function TracePageImpl(props: TProps) {
         scrollToFirstVisibleSpan={sm.scrollToFirstVisibleSpan}
         uiFind={uiFind}
         hiddenIDs={hiddenIDs}
-        onSearchResults={onSearchResults}
+        onSearchResults={searchReporters.timeline}
         pageHeaderHeight={headerHeight}
         trace={traceData}
         filterTrace={filterTrace}
@@ -530,7 +544,7 @@ export function TracePageImpl(props: TProps) {
         scrollToFirstVisibleSpan={sm.scrollToFirstVisibleSpan}
         uiFind={uiFind}
         hiddenIDs={hiddenIDs}
-        onSearchResults={onSearchResults}
+        onSearchResults={searchReporters.genAI}
         pageHeaderHeight={headerHeight}
         trace={traceData}
         filterTrace={filterTrace}
@@ -548,7 +562,7 @@ export function TracePageImpl(props: TProps) {
         headerHeight={headerHeight}
         trace={traceData}
         uiFind={uiFind}
-        onSearchResults={onSearchResults}
+        onSearchResults={searchReporters.graph}
         traceGraphConfig={traceGraphConfig}
         useOtelTerms={useOtelTerms}
       />

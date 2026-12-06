@@ -663,6 +663,44 @@ describe('<TracePage>', () => {
     }
   });
 
+  it('keeps the matches when a trace without GenAI spans switches between the timeline and GenAI views', () => {
+    mockHeaderHeight();
+    // Both views draw the same timeline in the same place here, so the switch keeps its instance.
+    const matched = new Set(trace.spans.slice(0, 2).map(s => s.spanID));
+    filterSpansSpy.mockReturnValue(matched);
+    try {
+      render(<TracePage {...defaultProps} uiFind="text" />);
+      expect(capturedHeaderProps.resultCount).toBe(matched.size);
+
+      act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.GenAITimelineViewer));
+      expect(screen.getByTestId('mock-timeline-viewer')).toBeInTheDocument();
+      expect(capturedHeaderProps.resultCount).toBe(matched.size);
+      capturedHeaderProps.focusUiFindMatches();
+      expect(mockTraceTimelineStore.focusUiFindMatches).toHaveBeenLastCalledWith(trace, matched);
+
+      act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.TraceTimelineViewer));
+      expect(capturedHeaderProps.resultCount).toBe(matched.size);
+    } finally {
+      filterSpansSpy.mockImplementation(() => new Set());
+    }
+  });
+
+  it('ignores the graph view report once the page is back on the timeline', () => {
+    mockHeaderHeight();
+    filterSpansSpy.mockReturnValue(new Set());
+    try {
+      render(<TracePage {...defaultProps} uiFind="text" />);
+      act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.TraceGraph));
+      // The mocked graph reports one vertex key.
+      expect(capturedHeaderProps.resultCount).toBe(1);
+
+      act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.TraceTimelineViewer));
+      expect(capturedHeaderProps.resultCount).toBe(0);
+    } finally {
+      filterSpansSpy.mockImplementation(() => new Set());
+    }
+  });
+
   it('hands the header no funnel in the graph view, which draws the whole trace', () => {
     render(<TracePage {...defaultProps} />);
     expect(capturedHeaderProps.spanFilterNode).toBeTruthy();

@@ -6,14 +6,9 @@ import memoizeOne from 'memoize-one';
 
 import filterSpans from '../../../utils/filter-spans';
 import { withoutHiddenSpans } from '../spanFilter';
+import { TOnSearchResults } from '../types';
 import { TNil } from '../../../types';
 import { IOtelSpan } from '../../../types/otel';
-
-/**
- * Reports a view's search matches to the page, which shows the count in the header. `hiddenCount`
- * is the number of text matches that the span filter hides; views that do not filter omit it.
- */
-export type TOnSearchResults = (matches: Set<string> | TNil, hiddenCount?: number) => void;
 
 type TTimelineSearch = { matches: Set<string> | TNil; hiddenCount: number };
 
