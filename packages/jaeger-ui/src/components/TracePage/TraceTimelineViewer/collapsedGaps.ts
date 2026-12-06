@@ -1,6 +1,9 @@
 // Copyright (c) 2026 The Jaeger Authors.
 // SPDX-License-Identifier: Apache-2.0
 
+import { formatDurationTickLabel } from '../../../utils/date';
+import { Microseconds } from '../../../types/units';
+
 // The share of the timeline width that one collapsed gap takes.
 const COLLAPSED_GAP_WIDTH = 0.02;
 // Collapsed gaps together never take more than this share of the timeline width.
@@ -160,4 +163,58 @@ export function getCollapsedGapLayout(
     }
   });
   return layout;
+}
+
+/**
+ * Labels evenly spaced ticks on the collapsed timeline. A tick before the first collapsed gap is
+ * labelled with its offset from the trace start, as on the linear timeline. A tick after a gap is
+ * labelled with its offset from the end of that gap, e.g. "+20.8ms", because the time since the
+ * trace start, e.g. "2h45m0.015s", is mostly the skipped time. A tick inside a gap has no label;
+ * the gap's own label says what it skipped.
+ *
+ * @param duration - The trace duration, in microseconds.
+ * @returns One label per tick, or null when there is no scale and the ticks are linear.
+ */
+export function getCollapsedTickLabels(
+  scale: ITimelineScale | null | undefined,
+  viewStart: number,
+  viewEnd: number,
+  duration: number,
+  numTicks: number
+): string[] | null {
+  if (!scale || numTicks < 2) return null;
+  const displayStart = scale.toDisplay(viewStart);
+  const displayWindow = scale.toDisplay(viewEnd) - displayStart;
+  const ticks = Array.from({ length: numTicks }, (_, i) => {
+    const fraction = scale.fromDisplay(displayStart + (i / (numTicks - 1)) * displayWindow);
+    const inGap = scale.gaps.some(gap => fraction > gap.start && fraction < gap.end);
+    // The gaps are sorted, so the last one that ends at or before the tick is the one it follows.
+    let segmentStart = 0;
+    let afterGap = false;
+    scale.gaps.forEach(gap => {
+      if (gap.end <= fraction) {
+        segmentStart = gap.end;
+        afterGap = true;
+      }
+    });
+    return { inGap, afterGap, segmentStart, offset: (fraction - segmentStart) * duration };
+  });
+
+  // Round every label to the resolution that the closest pair of ticks in one segment needs.
+  let tickDistance = Infinity;
+  for (let i = 1; i < ticks.length; i++) {
+    const [prev, next] = [ticks[i - 1], ticks[i]];
+    if (!prev.inGap && !next.inGap && prev.segmentStart === next.segmentStart) {
+      tickDistance = Math.min(tickDistance, next.offset - prev.offset);
+    }
+  }
+  if (!Number.isFinite(tickDistance)) {
+    tickDistance = ((viewEnd - viewStart) * duration) / (numTicks - 1);
+  }
+
+  return ticks.map(({ inGap, afterGap, offset }) => {
+    if (inGap) return '';
+    const label = formatDurationTickLabel(Math.max(offset, 0) as Microseconds, tickDistance);
+    return afterGap ? `+${label}` : label;
+  });
 }

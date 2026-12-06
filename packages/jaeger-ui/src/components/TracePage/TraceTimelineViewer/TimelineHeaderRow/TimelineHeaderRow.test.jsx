@@ -6,8 +6,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
 import TimelineHeaderRow from './TimelineHeaderRow';
-import { getTickTimes } from './TimelineHeaderRow';
-import { createTimelineScaleForTrace } from '../collapsedGaps';
+import { createTimelineScaleForTrace, getCollapsedTickLabels } from '../collapsedGaps';
 
 vi.mock('../TimelineRow', () => {
   const TimelineRowMock = ({ children, className }) => (
@@ -34,8 +33,9 @@ vi.mock('./TimelineViewingLayer', () => ({
 }));
 
 vi.mock('../Ticks', () => ({
-  default: ({ numTicks, startTime, endTime, showLabels }) => (
+  default: ({ numTicks, startTime, endTime, showLabels, tickLabels }) => (
     <div
+      data-tick-labels={tickLabels ? JSON.stringify(tickLabels) : undefined}
       data-testid="ticks"
       data-num-ticks={numTicks}
       data-start-time={startTime}
@@ -329,17 +329,24 @@ describe('<TimelineHeaderRow>', () => {
       expect(screen.queryByTestId('collapsed-gap')).not.toBeInTheDocument();
     });
 
-    it('places the ticks evenly on the collapsed timeline', () => {
-      const times = getTickTimes(scale, 0, 1, 1010, 5);
-      expect(times).toHaveLength(5);
-      times.forEach((time, i) => {
-        expect(scale.toDisplay(time / 1010)).toBeCloseTo(i / 4);
-      });
-      expect(times[4]).toBeCloseTo(1010);
+    it('passes the collapsed tick labels to the Ticks', () => {
+      render(
+        <TimelineHeaderRow
+          {...props}
+          duration={1010}
+          viewRangeTime={{ current: [0, 1] }}
+          timelineScale={scale}
+        />
+      );
+      expect(screen.getByTestId('ticks')).toHaveAttribute(
+        'data-tick-labels',
+        JSON.stringify(getCollapsedTickLabels(scale, 0, 1, 1010, props.numTicks))
+      );
     });
 
-    it('keeps the ticks linear without a scale', () => {
-      expect(getTickTimes(null, 0, 1, 1010, 5)).toBeNull();
+    it('passes no tick labels without a scale', () => {
+      render(<TimelineHeaderRow {...props} />);
+      expect(screen.getByTestId('ticks')).not.toHaveAttribute('data-tick-labels');
     });
   });
 });

@@ -6,6 +6,7 @@ import {
   createTimelineScaleForTrace,
   findCollapsibleGaps,
   getCollapsedGapLayout,
+  getCollapsedTickLabels,
 } from './collapsedGaps';
 
 const span = (startTime: number, endTime: number) => ({ startTime, endTime });
@@ -100,5 +101,48 @@ describe('getCollapsedGapLayout', () => {
     expect(gap.left).toBe(0);
     expect(gap.width).toBeGreaterThan(0);
     expect(getCollapsedGapLayout(scale, 0, 0.01)).toEqual([]);
+  });
+});
+
+describe('getCollapsedTickLabels', () => {
+  // A 40ms request, a callback 2h later and an email 45m after that, as in the screenshots of the PR.
+  const ms = 1000;
+  const hour = 3600 * 1000 * ms;
+  const trace = {
+    spans: [span(0, 40 * ms), span(2 * hour, 2 * hour + 25 * ms), span(2.75 * hour, 2.75 * hour + 15 * ms)],
+    startTime: 0,
+    endTime: 2.75 * hour + 15 * ms,
+  };
+  const scale = createTimelineScaleForTrace(trace)!;
+  const duration = trace.endTime;
+
+  it('returns null without a scale, so the linear labels are used', () => {
+    expect(getCollapsedTickLabels(null, 0, 1, duration, 5)).toBeNull();
+  });
+
+  it('labels ticks after a gap with their offset from the end of the gap', () => {
+    const labels = getCollapsedTickLabels(scale, 0, 1, duration, 5)!;
+    expect(labels).toHaveLength(5);
+    expect(labels[0]).toBe('0μs');
+    expect(labels.slice(2).every(label => label === '' || label.startsWith('+'))).toBe(true);
+    // No label repeats the skipped hours.
+    expect(labels.some(label => label.includes('h'))).toBe(false);
+    expect(labels[4]).toBe('+15ms');
+  });
+
+  it('leaves a tick that falls inside a gap unlabelled', () => {
+    // Zoomed so that the middle tick falls inside the first gap.
+    const gap = scale.gaps[0];
+    const mid = scale.fromDisplay((scale.toDisplay(gap.start) + scale.toDisplay(gap.end)) / 2);
+    const viewStart = scale.fromDisplay(2 * scale.toDisplay(mid) - scale.toDisplay(1));
+    const labels = getCollapsedTickLabels(scale, Math.max(viewStart, 0), 1, duration, 3)!;
+    expect(labels[1]).toBe('');
+  });
+
+  it('labels a view that starts after a gap relative to that gap', () => {
+    const viewStart = scale.gaps[0].end;
+    const labels = getCollapsedTickLabels(scale, viewStart, scale.gaps[1].start, duration, 3)!;
+    expect(labels[0]).toBe('+0μs');
+    expect(labels[2]).toBe('+25ms');
   });
 });

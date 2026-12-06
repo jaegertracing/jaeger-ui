@@ -8,7 +8,7 @@ import TimelineCollapser from './TimelineCollapser';
 import TimelineViewingLayer from './TimelineViewingLayer';
 import Ticks from '../Ticks';
 import CollapsedGapMarkers from '../CollapsedGapMarkers';
-import { getCollapsedGapLayout, type ITimelineScale } from '../collapsedGaps';
+import { getCollapsedGapLayout, getCollapsedTickLabels, type ITimelineScale } from '../collapsedGaps';
 import TimelineRow from '../TimelineRow';
 import { TUpdateViewRangeTimeFunction, IViewRangeTime, ViewRangeTimeUpdate } from '../../types';
 import { IOtelSpan } from '../../../../types/otel';
@@ -49,23 +49,6 @@ type TimelineHeaderRowProps = {
   useOtelTerms: boolean;
 };
 
-// The time, relative to the trace start, of each evenly spaced tick when gaps are collapsed.
-export function getTickTimes(
-  scale: ITimelineScale | null,
-  viewStart: number,
-  viewEnd: number,
-  duration: number,
-  numTicks: number
-): number[] | null {
-  if (!scale || numTicks < 2) return null;
-  const displayStart = scale.toDisplay(viewStart);
-  const displayWindow = scale.toDisplay(viewEnd) - displayStart;
-  return Array.from(
-    { length: numTicks },
-    (_, i) => scale.fromDisplay(displayStart + (i / (numTicks - 1)) * displayWindow) * duration
-  );
-}
-
 export default function TimelineHeaderRow(props: TimelineHeaderRowProps) {
   const {
     duration,
@@ -95,8 +78,8 @@ export default function TimelineHeaderRow(props: TimelineHeaderRowProps) {
   const [viewStart, viewEnd] = viewRangeTime.current;
   const startTime = (viewStart * duration) as IOtelSpan['startTime'];
   const endTime = (viewEnd * duration) as IOtelSpan['endTime'];
-  const tickTimes = React.useMemo(
-    () => getTickTimes(timelineScale, viewStart, viewEnd, duration, numTicks),
+  const tickLabels = React.useMemo(
+    () => getCollapsedTickLabels(timelineScale, viewStart, viewEnd, duration, numTicks),
     [timelineScale, viewStart, viewEnd, duration, numTicks]
   );
   const collapsedGaps = React.useMemo(
@@ -127,14 +110,15 @@ export default function TimelineHeaderRow(props: TimelineHeaderRowProps) {
             viewRangeTime={viewRangeTime}
             timelineScale={timelineScale}
           />
+          {/* The page tears are drawn first, so that a tick label that runs into one stays on top. */}
+          <CollapsedGapMarkers gaps={collapsedGaps} showLabels />
           <Ticks
             numTicks={numTicks}
             startTime={startTime}
             endTime={endTime}
-            tickTimes={tickTimes}
+            tickLabels={tickLabels}
             showLabels
           />
-          <CollapsedGapMarkers gaps={collapsedGaps} showLabels />
         </TimelineRow.Cell>
       )}
       {sidePanelVisible && (
