@@ -235,6 +235,8 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
       useOtelTerms={useOtelTerms}
       currentViewRangeTime={viewRange.time.current}
       nameColumnWidth={nameColumnWidth}
+      // TracePage pads this view down by the page header, so a change of its height moves the list.
+      listTopOffsetKey={pageHeaderHeight}
       spanPillsEnabled={spanPillsEnabled}
     />
   );

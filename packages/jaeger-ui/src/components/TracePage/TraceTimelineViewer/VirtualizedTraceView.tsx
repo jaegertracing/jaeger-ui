@@ -65,6 +65,8 @@ type TVirtualizedTraceViewOwnProps = {
   criticalPath: CriticalPathSection[];
   spanPillsEnabled: boolean;
   useOtelTerms: boolean;
+  // Changes when content above the list moves it; see ListView.
+  listTopOffsetKey?: unknown;
 };
 
 type TDispatchProps = {
@@ -638,6 +640,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
         itemsWrapperClassName="VirtualizedTraceView--rowsWrapper"
         getKeyFromIndex={getKeyFromIndex}
         getIndexFromKey={getIndexFromKey}
+        topOffsetKey={props.listTopOffsetKey}
         windowScroller
       />
     </div>
