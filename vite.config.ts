@@ -192,8 +192,8 @@ export default defineConfig({
         },
       },
       {
-        // These files implement and test the upload of legacy Jaeger JSON, which stays supported
-        // until v2.29.0. The exemption is removed together with that feature.
+        // These files implement and test the upload of legacy Jaeger JSON. That feature is
+        // removed in v2.29.0, and this exemption is removed with it.
         files: [
           'packages/jaeger-ui/src/components/SearchTracePage/FileLoader.tsx',
           'packages/jaeger-ui/src/components/SearchTracePage/FileLoader.test.jsx',
@@ -214,8 +214,8 @@ export default defineConfig({
         },
       },
       {
-        // These files are still to be moved to the OTLP model. A pull request that moves one
-        // removes its line, and no line is added.
+        // These files still use the legacy model. A pull request that ports one to OTLP deletes
+        // its line, and no pull request adds a line.
         files: [
           'packages/jaeger-ui/src/components/SearchTracePage/SearchResults/ResultItem.test.jsx',
           'packages/jaeger-ui/src/components/TraceDiff/TraceDiffGraph/TraceDiffGraph.test.jsx',
