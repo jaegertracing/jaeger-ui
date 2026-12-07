@@ -106,6 +106,20 @@ describe('getCollapsedGapLayout', () => {
   });
 });
 
+describe('getCollapsedGapLayout with many gaps', () => {
+  it('merges gaps that would be drawn almost touching into a bounded number of markers', () => {
+    // 10,000 one-microsecond spans a second apart: 9,999 gaps qualify.
+    const spans = Array.from({ length: 10_000 }, (_, i) => span(i * 1e6, i * 1e6 + 1));
+    const trace = { spans, startTime: 0, endTime: 9_999 * 1e6 + 1 };
+    const scale = createTimelineScaleForTrace(trace)!;
+    expect(scale.gaps).toHaveLength(9_999);
+    const layout = getCollapsedGapLayout(scale, 0, 1);
+    expect(layout.length).toBeLessThanOrEqual(200);
+    const total = layout.reduce((sum, gap) => sum + gap.duration, 0);
+    expect(total).toBe(9_999 * (1e6 - 1));
+  });
+});
+
 describe('getCollapsedTickLabels', () => {
   // A 40ms request, a callback 2h later and an email 45m after that, as in the screenshots of the PR.
   const ms = 1000;

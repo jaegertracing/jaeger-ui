@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 
 import CollapsedGapMarkers from './CollapsedGapMarkers';
@@ -35,15 +35,65 @@ describe('<CollapsedGapMarkers>', () => {
     expect(markers[1]).toHaveTextContent('1.5ms skipped');
   });
 
-  it('hides a label that would overlap the previous one but keeps its accessible name', () => {
-    const crowded = Array.from({ length: 20 }, (_, i) => ({ left: i * 0.05, width: 0, duration: 999_000 }));
-    render(<CollapsedGapMarkers gaps={crowded} showLabels />);
-    const markers = screen.getAllByRole('img');
-    expect(markers).toHaveLength(20);
-    markers.forEach(marker => expect(marker).toHaveAccessibleName('999ms skipped'));
-    // Markers 5% apart need 12% between labels, so every third marker is labelled.
-    const labelled = markers.flatMap((marker, i) => (marker.textContent ? [i] : []));
-    expect(labelled).toEqual([0, 3, 6, 9, 12, 15, 18]);
+  describe('label overlap', () => {
+    const crowded = [0.1, 0.25, 0.4, 0.55].map(left => ({ left, width: 0, duration: 999_000 }));
+    let timelineWidth = 1000;
+    let observed: ResizeObserverCallback | undefined;
+
+    beforeEach(() => {
+      // jsdom does no layout: a label is 80px wide and centered on its marker.
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function rect(
+        this: HTMLElement
+      ) {
+        const center = parseFloat(this.parentElement!.style.left) * 0.01 * timelineWidth;
+        return { left: center - 40, right: center + 40 } as DOMRect;
+      });
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(callback: ResizeObserverCallback) {
+            observed = callback;
+          }
+          observe() {}
+          disconnect() {}
+        }
+      );
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+      timelineWidth = 1000;
+    });
+
+    const visible = () =>
+      screen.getAllByRole('img').flatMap((marker, i) => {
+        const label = marker.firstElementChild as HTMLElement;
+        return label.style.visibility === 'hidden' ? [] : [i];
+      });
+
+    it('shows every label when there is room', () => {
+      render(<CollapsedGapMarkers gaps={crowded} showLabels />);
+      expect(visible()).toEqual([0, 1, 2, 3]);
+    });
+
+    it('hides labels that would overlap on a narrow timeline and keeps their accessible names', () => {
+      timelineWidth = 300;
+      render(<CollapsedGapMarkers gaps={crowded} showLabels />);
+      // Labels are 45px apart and 80px wide, so only every other one fits.
+      expect(visible()).toEqual([0, 2]);
+      screen.getAllByRole('img').forEach(marker => expect(marker).toHaveAccessibleName('999ms skipped'));
+    });
+
+    it('lays the labels out again when the timeline is resized', () => {
+      render(<CollapsedGapMarkers gaps={crowded} showLabels />);
+      timelineWidth = 300;
+      act(() => observed!([], {} as ResizeObserver));
+      expect(visible()).toEqual([0, 2]);
+      timelineWidth = 1000;
+      act(() => observed!([], {} as ResizeObserver));
+      expect(visible()).toEqual([0, 1, 2, 3]);
+    });
   });
 
   it('names no marker for assistive technology when it shows no labels', () => {

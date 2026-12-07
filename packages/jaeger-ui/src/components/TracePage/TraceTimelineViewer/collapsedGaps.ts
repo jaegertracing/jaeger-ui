@@ -8,6 +8,9 @@ import { Microseconds } from '../../../types/units';
 const COLLAPSED_GAP_WIDTH = 0.02;
 // Collapsed gaps together never take more than this share of the timeline width.
 const MAX_TOTAL_COLLAPSED_WIDTH = 0.5;
+// Gaps closer together than this share of the visible width are drawn as one marker, so a trace
+// with thousands of gaps still draws at most a few hundred markers in each row.
+const MIN_MARKER_SPACING = 0.005;
 
 /** The part of a span that the gap search reads. */
 interface ITimeRange {
@@ -149,7 +152,10 @@ export interface ICollapsedGapLayout {
   duration: number;
 }
 
-/** Lays out the collapsed gaps that are visible in the zoomed view range. */
+/**
+ * Lays out the collapsed gaps that are visible in the zoomed view range. Gaps that would be drawn
+ * almost touching are merged into one marker that reports their total duration.
+ */
 export function getCollapsedGapLayout(
   scale: ITimelineScale | null | undefined,
   viewStart: number,
@@ -162,7 +168,12 @@ export function getCollapsedGapLayout(
   scale.gaps.forEach(gap => {
     const left = Math.max((scale.toDisplay(gap.start) - displayStart) / displayWindow, 0);
     const right = Math.min((scale.toDisplay(gap.end) - displayStart) / displayWindow, 1);
-    if (right > left) {
+    if (right <= left) return;
+    const last = layout[layout.length - 1];
+    if (last && left - (last.left + last.width) < MIN_MARKER_SPACING) {
+      last.width = right - last.left;
+      last.duration += gap.duration;
+    } else {
       layout.push({ left, width: right - left, duration: gap.duration });
     }
   });
