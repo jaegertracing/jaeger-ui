@@ -31,7 +31,23 @@ describe('<CollapsedGapMarkers>', () => {
     render(<CollapsedGapMarkers gaps={gaps} showLabels />);
     const markers = screen.getAllByTestId('collapsed-gap');
     expect(markers[0]).toHaveTextContent('2h skipped');
-    expect(markers[0]).toHaveAttribute('title', '2h skipped');
+    expect(markers[0]).toHaveAccessibleName('2h skipped');
     expect(markers[1]).toHaveTextContent('1.5ms skipped');
+  });
+
+  it('hides a label that would overlap the previous one but keeps its accessible name', () => {
+    const crowded = Array.from({ length: 20 }, (_, i) => ({ left: i * 0.05, width: 0, duration: 999_000 }));
+    render(<CollapsedGapMarkers gaps={crowded} showLabels />);
+    const markers = screen.getAllByRole('img');
+    expect(markers).toHaveLength(20);
+    markers.forEach(marker => expect(marker).toHaveAccessibleName('999ms skipped'));
+    // Markers 5% apart need 12% between labels, so every third marker is labelled.
+    const labelled = markers.flatMap((marker, i) => (marker.textContent ? [i] : []));
+    expect(labelled).toEqual([0, 3, 6, 9, 12, 15, 18]);
+  });
+
+  it('names no marker for assistive technology when it shows no labels', () => {
+    render(<CollapsedGapMarkers gaps={gaps} />);
+    expect(screen.queryAllByRole('img')).toHaveLength(0);
   });
 });

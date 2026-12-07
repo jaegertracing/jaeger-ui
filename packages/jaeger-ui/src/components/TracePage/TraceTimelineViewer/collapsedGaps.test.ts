@@ -15,6 +15,8 @@ const span = (startTime: number, endTime: number) => ({ startTime, endTime });
 const SPARSE_SPANS = [span(0, 10), span(1000, 1010), span(5, 20)];
 const SPARSE_TRACE = { spans: SPARSE_SPANS, startTime: 0, endTime: 1010 };
 
+const HOUR = 3_600_000_000;
+
 describe('findCollapsibleGaps', () => {
   it('finds a gap that is longer than the time covered by all spans', () => {
     expect(findCollapsibleGaps(SPARSE_SPANS)).toEqual([{ start: 20, end: 1000 }]);
@@ -144,5 +146,19 @@ describe('getCollapsedTickLabels', () => {
     const labels = getCollapsedTickLabels(scale, viewStart, scale.gaps[1].start, duration, 3)!;
     expect(labels[0]).toBe('+0μs');
     expect(labels[2]).toBe('+25ms');
+  });
+
+  it('rounds to the spacing of the ticks even when no two of them share a segment', () => {
+    // Five 10ms spans an hour apart: every tick lands in its own segment.
+    const spans = [0, 1, 2, 3, 4].map(i => ({ startTime: i * HOUR, endTime: i * HOUR + 10_000 }));
+    const trace = { spans, startTime: 0, endTime: 4 * HOUR + 10_000 };
+    const scale = createTimelineScaleForTrace(trace);
+    expect(getCollapsedTickLabels(scale, 0, 1, trace.endTime, 5)).toEqual([
+      '0μs',
+      '+2.5ms',
+      '+5ms',
+      '+7.5ms',
+      '+10ms',
+    ]);
   });
 });
