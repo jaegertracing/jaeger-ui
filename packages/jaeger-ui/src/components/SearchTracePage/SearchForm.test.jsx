@@ -631,9 +631,10 @@ describe('<SearchForm>', () => {
     expect(submitButton).not.toBeDisabled();
 
     const minDurationInput = container.querySelector('input[name="minDuration"]');
-    fireEvent.change(minDurationInput, { target: { value: '1kg' } });
-
-    expect(submitButton).toBeDisabled();
+    for (const invalidValue of ['1kg', '1,000ms', 'abs1s']) {
+      fireEvent.change(minDurationInput, { target: { value: invalidValue } });
+      expect(submitButton).toBeDisabled();
+    }
   });
 
   it('uses config.search.maxLimit', () => {
@@ -1011,10 +1012,13 @@ describe('validation', () => {
   });
 
   it('should return Popover-compliant error object if the value is a populated string that does not adhere to expected format', () => {
-    expect(validateDurationFields('100')).toEqual({
+    const expectedError = {
       content: 'Please enter a number followed by a duration unit, e.g. 1.2s, 100ms, 500us',
       title: 'Please match the requested format.',
-    });
+    };
+    for (const invalid of ['100', '1,000ms', 'a1ms', 'abs1s', '1.2.3ms', '1..2s', '.ms', '-10ms', '100msx']) {
+      expect(validateDurationFields(invalid)).toEqual(expectedError);
+    }
   });
 
   it('should return `undefined` if the value is a populated string that adheres to expected format', () => {
@@ -1024,7 +1028,10 @@ describe('validation', () => {
     expect(validateDurationFields('500 us')).toBeUndefined();
     expect(validateDurationFields('1.2s')).toBeUndefined();
     expect(validateDurationFields('1.2 s')).toBeUndefined();
+    expect(validateDurationFields('.5s')).toBeUndefined();
     expect(validateDurationFields('1h')).toBeUndefined();
+    expect(validateDurationFields('1h30m')).toBeUndefined();
+    expect(validateDurationFields('2m500ms')).toBeUndefined();
   });
 });
 

@@ -3,8 +3,8 @@
 
 import {
   extractGenAiSections,
-  hasAnyTokenUsage,
   formatTokenCount,
+  getGenAiTokenTotals,
   tryParseJson,
   deepParseJson,
   parseToolDefinitions,
@@ -25,9 +25,19 @@ function roleAndText(messages: { role: unknown; content: string }[] | undefined)
   return (messages ?? []).map(({ role, content }) => ({ role, content }));
 }
 
-function sources(sections: GenAiSection[], type: 'tokens' | 'conversation') {
-  const found = sections.find(s => s.type === type);
+function conversationSources(sections: GenAiSection[]) {
+  const found = sections.find(s => s.type === 'conversation');
   return found && 'sources' in found ? found.sources : undefined;
+}
+
+function tokenUsage(sections: GenAiSection[]) {
+  const counts = section(sections, 'tokens');
+  return counts && Object.fromEntries(counts.map(({ field, count }) => [field, count]));
+}
+
+function tokenSources(sections: GenAiSection[]) {
+  const counts = section(sections, 'tokens');
+  return counts && Object.fromEntries(counts.filter(c => c.source).map(c => [c.field, c.source]));
 }
 
 function section<T extends keyof SectionDataMap>(
@@ -165,7 +175,7 @@ describe('extractGenAiSections', () => {
           'gen_ai.usage.audio.cache_read.input_tokens': 10,
         })
       );
-      expect(section(sections, 'tokens')).toEqual({
+      expect(tokenUsage(sections)).toEqual({
         inputTokens: 100,
         outputTokens: 50,
         reasoningOutputTokens: 30,
@@ -192,8 +202,8 @@ describe('extractGenAiSections', () => {
           'gen_ai.usage.output_tokens': 'not a number',
         })
       );
-      expect(section(sections, 'tokens')?.inputTokens).toBe(100);
-      expect(section(sections, 'tokens')?.outputTokens).toBeUndefined();
+      expect(tokenUsage(sections)?.inputTokens).toBe(100);
+      expect(tokenUsage(sections)?.outputTokens).toBeUndefined();
     });
 
     it('handles zero-value token counts correctly, not treating them as missing', () => {
@@ -203,8 +213,28 @@ describe('extractGenAiSections', () => {
           'gen_ai.usage.cache_read.input_tokens': 0,
         })
       );
-      expect(section(sections, 'tokens')?.inputTokens).toBe(0);
-      expect(section(sections, 'tokens')?.cacheReadInputTokens).toBe(0);
+      expect(tokenUsage(sections)?.inputTokens).toBe(0);
+      expect(tokenUsage(sections)?.cacheReadInputTokens).toBe(0);
+    });
+
+    it('lists the counts in the declared order, each with its label and its fallback name', () => {
+      const sections = extractGenAiSections(
+        attrs({
+          'gen_ai.usage.reasoning.output_tokens': 30,
+          'gen_ai.usage.completion_tokens': 50,
+          'gen_ai.usage.input_tokens': 100,
+        })
+      );
+      expect(section(sections, 'tokens')).toEqual([
+        { field: 'inputTokens', label: 'Input', count: 100 },
+        {
+          field: 'outputTokens',
+          label: 'Output',
+          count: 50,
+          source: { key: 'gen_ai.usage.completion_tokens', spec: 'gen_ai.usage.output_tokens' },
+        },
+        { field: 'reasoningOutputTokens', label: 'Reasoning', count: 30 },
+      ]);
     });
 
     it('produces no tokens section when no usage attributes are present', () => {
@@ -220,7 +250,7 @@ describe('extractGenAiSections', () => {
           'gen_ai.usage.cache_creation.input_tokens': 20,
         })
       );
-      expect(section(sections, 'tokens')).toEqual({
+      expect(tokenUsage(sections)).toEqual({
         inputTokens: 100,
         outputTokens: 50,
         cacheWriteInputTokens: 20,
@@ -240,7 +270,7 @@ describe('extractGenAiSections', () => {
       'leaves %s read from the current name, with the deprecated name unclaimed',
       (field, current, deprecated) => {
         const sections = extractGenAiSections(attrs({ [current]: 100, [deprecated]: 7 }));
-        expect(section(sections, 'tokens')?.[field]).toBe(100);
+        expect(tokenUsage(sections)?.[field]).toBe(100);
         expect(section(sections, 'other')?.attributes.entries()).toEqual([{ key: deprecated, value: 7 }]);
       }
     );
@@ -253,7 +283,7 @@ describe('extractGenAiSections', () => {
           'gen_ai.usage.cache_creation.input_tokens': 20,
         })
       );
-      expect(sources(sections, 'tokens')).toEqual({
+      expect(tokenSources(sections)).toEqual({
         outputTokens: { key: 'gen_ai.usage.completion_tokens', spec: 'gen_ai.usage.output_tokens' },
         cacheWriteInputTokens: {
           key: 'gen_ai.usage.cache_creation.input_tokens',
@@ -794,7 +824,7 @@ describe('extractGenAiSections', () => {
           output: 'Hello.',
         })
       );
-      expect(sources(sections, 'conversation')).toEqual({
+      expect(conversationSources(sections)).toEqual({
         input: undefined,
         output: { key: 'output', spec: 'gen_ai.output.messages' },
       });
@@ -1126,17 +1156,28 @@ describe('extractGenAiSections', () => {
       expect(section(sections, 'other')).toBeUndefined();
     });
 
-    it('shows the operation beside the model that performed it', () => {
+    it('reads the operation into a section of its own, ahead of every other section', () => {
       const sections = extractGenAiSections(
-        attrs({ 'gen_ai.operation.name': 'chat', 'gen_ai.request.model': 'gpt-4o' })
+        attrs({
+          'gen_ai.agent.name': 'planner',
+          'gen_ai.request.model': 'gpt-4o',
+          'gen_ai.operation.name': 'chat',
+        })
       );
-      expect(section(sections, 'meta')).toEqual({
-        operation: 'chat',
-        provider: undefined,
-        model: 'gpt-4o',
-      });
-      // The operation alone no longer leaves a section holding just it.
+      expect(sections.map(s => s.type)).toEqual(['operation', 'agent', 'meta']);
+      expect(section(sections, 'operation')).toEqual({ name: 'chat' });
+      expect(section(sections, 'meta')).toEqual({ provider: undefined, model: 'gpt-4o' });
       expect(section(sections, 'other')).toBeUndefined();
+    });
+
+    it('builds no provider and model section for a span that has the operation alone', () => {
+      const sections = extractGenAiSections(attrs({ 'gen_ai.operation.name': 'execute_tool' }));
+      expect(sections.map(s => s.type)).toEqual(['operation']);
+    });
+
+    it('keeps an empty operation name as a section', () => {
+      const sections = extractGenAiSections(attrs({ 'gen_ai.operation.name': '' }));
+      expect(section(sections, 'operation')).toEqual({ name: '' });
     });
 
     it('reads a compaction part as what happened to the conversation', () => {
@@ -1580,16 +1621,6 @@ describe('parseToolDefinitions', () => {
   });
 });
 
-describe('hasAnyTokenUsage', () => {
-  it('returns true when at least one usage field is a number, including 0', () => {
-    expect(hasAnyTokenUsage({ inputTokens: 0 })).toBe(true);
-  });
-
-  it('returns false when all fields are undefined', () => {
-    expect(hasAnyTokenUsage({})).toBe(false);
-  });
-});
-
 describe('tryParseJson', () => {
   it('parses a plain JSON object string', () => {
     expect(tryParseJson('{"a":1}')).toEqual({ a: 1 });
@@ -1651,6 +1682,30 @@ describe('deepParseJson', () => {
     expect(result).not.toBe(value);
     expect(result).toEqual({ a: { b: 1 } });
     expect(value).toEqual({ a: '{"b":1}' });
+  });
+});
+
+describe('getGenAiTokenTotals', () => {
+  it('reads the input and output totals, and no other count', () => {
+    expect(
+      getGenAiTokenTotals(
+        attrs({
+          'gen_ai.usage.input_tokens': 100,
+          'gen_ai.usage.output_tokens': 0,
+          'gen_ai.usage.cache_read.input_tokens': 80,
+        })
+      )
+    ).toEqual({ inputTokens: 100, outputTokens: 0 });
+  });
+
+  it('falls back to the deprecated names of the totals', () => {
+    expect(
+      getGenAiTokenTotals(attrs({ 'gen_ai.usage.prompt_tokens': 100, 'gen_ai.usage.completion_tokens': 50 }))
+    ).toEqual({ inputTokens: 100, outputTokens: 50 });
+  });
+
+  it('leaves out a total that the span does not report', () => {
+    expect(getGenAiTokenTotals(attrs({ 'gen_ai.usage.cache_read.input_tokens': 80 }))).toEqual({});
   });
 });
 
