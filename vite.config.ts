@@ -138,6 +138,21 @@ export default defineConfig({
       // Disabled because dynamic computed namespace access (e.g. track[fn]())
       // in parameterised tests is a false positive this rule cannot validate.
       'import/namespace': 'off',
+      // The legacy Jaeger trace model is kept only for legacy JSON uploads, so no other code
+      // may start to depend on it. The overrides below list the files that still do.
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex:
+                '(^|/)(demo/trace-generators|model/transform-trace-data|types/trace|OtelTraceFacade|OtelSpanFacade|materializer-legacy)$',
+              message:
+                'This module belongs to the legacy Jaeger trace model, which is being removed. Use the types in types/otel, and build test traces with specToTrace(). See https://github.com/jaegertracing/jaeger-ui/issues/4761.',
+            },
+          ],
+        },
+      ],
     },
     overrides: [
       {
@@ -174,6 +189,52 @@ export default defineConfig({
           // inside the factory (factories cannot close over outer variables), which
           // unavoidably shadows the top-level React import.
           'no-shadow': 'off',
+        },
+      },
+      {
+        // These files implement and test the upload of legacy Jaeger JSON, which stays supported
+        // until v2.29.0. They are deleted together with that feature.
+        files: [
+          'packages/jaeger-ui/src/components/SearchTracePage/FileLoader.tsx',
+          'packages/jaeger-ui/src/components/SearchTracePage/FileLoader.test.jsx',
+          'packages/jaeger-ui/src/model/OtelFacade.bench.test.ts',
+          'packages/jaeger-ui/src/model/OtelSpanFacade.ts',
+          'packages/jaeger-ui/src/model/OtelSpanFacade.test.ts',
+          'packages/jaeger-ui/src/model/OtelTraceFacade.ts',
+          'packages/jaeger-ui/src/model/OtelTraceFacade.test.ts',
+          'packages/jaeger-ui/src/model/span.ts',
+          'packages/jaeger-ui/src/model/test/materializer-legacy.ts',
+          'packages/jaeger-ui/src/model/test/materializer-legacy.test.ts',
+          'packages/jaeger-ui/src/model/trace-display-helpers.ts',
+          'packages/jaeger-ui/src/model/transform-trace-data.ts',
+          'packages/jaeger-ui/src/model/transform-trace-data.test.ts',
+        ],
+        rules: {
+          'no-restricted-imports': 'off',
+        },
+      },
+      {
+        // These files are still to be moved to the OTLP model. A pull request that moves one
+        // removes its line, and no line is added.
+        files: [
+          'packages/jaeger-ui/src/components/SearchTracePage/SearchResults/ResultItem.test.jsx',
+          'packages/jaeger-ui/src/components/TraceDiff/TraceDiffGraph/TraceDiffGraph.test.jsx',
+          'packages/jaeger-ui/src/components/TracePage/index.test.jsx',
+          'packages/jaeger-ui/src/components/TracePage/spanFilter.test.ts',
+          'packages/jaeger-ui/src/components/TracePage/TraceLogsView/index.test.jsx',
+          'packages/jaeger-ui/src/components/TracePage/TracePageHeader/TracePageHeader.test.jsx',
+          'packages/jaeger-ui/src/components/TracePage/TraceStatistics/index.test.jsx',
+          'packages/jaeger-ui/src/components/TracePage/TraceTimelineViewer/index.test.jsx',
+          'packages/jaeger-ui/src/components/TracePage/TraceTimelineViewer/SpanDetailSidePanel/index.test.jsx',
+          'packages/jaeger-ui/src/components/TracePage/TraceTimelineViewer/spanPills.test.ts',
+          'packages/jaeger-ui/src/components/TracePage/TraceTimelineViewer/VirtualizedTraceView.test.jsx',
+          'packages/jaeger-ui/src/model/ddg/transformDdgData.ts',
+          'packages/jaeger-ui/src/model/ddg/transformTracesToPaths.test.js',
+          'packages/jaeger-ui/src/model/ddg/types.ts',
+          'packages/jaeger-ui/src/utils/filter-spans.ts',
+        ],
+        rules: {
+          'no-restricted-imports': 'off',
         },
       },
     ],
