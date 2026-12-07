@@ -830,11 +830,14 @@ function ToolCallDetails({
 }: GenAiToolCall & { isOpen: boolean; onToggle: () => void }) {
   const data = useMemo(() => {
     const entries: IAttribute[] = [];
-    if (id) entries.push({ key: 'ID', value: id });
+       // Presence, not truthiness: an empty ID or name is still shown.
+    if (id !== undefined) entries.push({ key: 'ID', value: id });
+    // A non-empty name goes in the label; an empty one has no label text, so show it as a row.
+    if (name === '') entries.push({ key: 'Name', value: name });
     if (args !== undefined) entries.push({ key: 'Arguments', value: args as AttributeValue });
     if (result !== undefined) entries.push({ key: 'Result', value: result as AttributeValue });
     return makeAttributes(entries);
-  }, [id, args, result]);
+  }, [id, name, args, result]);
   return (
     <AccordionAttributes
       className="GenAITab--section"
