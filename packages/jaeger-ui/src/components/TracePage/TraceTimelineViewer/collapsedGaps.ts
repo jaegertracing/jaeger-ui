@@ -30,6 +30,9 @@ export interface ITimelineScale {
   gaps: ReadonlyArray<{ start: number; end: number; duration: number }>;
   toDisplay: (fraction: number) => number;
   fromDisplay: (position: number) => number;
+  // Outside the gaps the scale is linear with this one slope: the trace fraction that one unit of
+  // the timeline width covers.
+  spanFractionPerWidth: number;
 }
 
 /**
@@ -127,6 +130,7 @@ export function createTimelineScale(
     gaps: gapFractions,
     toDisplay: fraction => interpolate(xs, positions, fraction),
     fromDisplay: position => interpolate(positions, xs, position),
+    spanFractionPerWidth: total,
   };
 }
 
@@ -197,20 +201,12 @@ export function getCollapsedTickLabels(
         afterGap = true;
       }
     });
-    return { inGap, afterGap, segmentStart, offset: (fraction - segmentStart) * duration };
+    return { inGap, afterGap, offset: (fraction - segmentStart) * duration };
   });
 
-  // Round every label to the resolution that the closest pair of ticks in one segment needs.
-  let tickDistance = Infinity;
-  for (let i = 1; i < ticks.length; i++) {
-    const [prev, next] = [ticks[i - 1], ticks[i]];
-    if (!prev.inGap && !next.inGap && prev.segmentStart === next.segmentStart) {
-      tickDistance = Math.min(tickDistance, next.offset - prev.offset);
-    }
-  }
-  if (!Number.isFinite(tickDistance)) {
-    tickDistance = ((viewEnd - viewStart) * duration) / (numTicks - 1);
-  }
+  // Outside the gaps neighboring ticks are always this far apart in time, even when they fall in
+  // different segments, so every label is rounded to the resolution that this spacing needs.
+  const tickDistance = (displayWindow / (numTicks - 1)) * scale.spanFractionPerWidth * duration;
 
   return ticks.map(({ inGap, afterGap, offset }) => {
     if (inGap) return '';
