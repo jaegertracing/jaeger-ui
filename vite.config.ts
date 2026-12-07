@@ -146,7 +146,7 @@ export default defineConfig({
           patterns: [
             {
               regex:
-                '(^|/)(demo/trace-generators|model/transform-trace-data|types/trace|OtelTraceFacade|OtelSpanFacade|materializer-legacy)$',
+                '(^|/)(trace-generators|transform-trace-data|types/trace|OtelTraceFacade|OtelSpanFacade|materializer-legacy)(\\.[jt]sx?)?$',
               message:
                 'This module belongs to the legacy Jaeger trace model, which is being removed. Use the types in types/otel, and build test traces with specToTrace(). See https://github.com/jaegertracing/jaeger-ui/issues/4761.',
             },
@@ -193,7 +193,7 @@ export default defineConfig({
       },
       {
         // These files implement and test the upload of legacy Jaeger JSON, which stays supported
-        // until v2.29.0. They are deleted together with that feature.
+        // until v2.29.0. The exemption is removed together with that feature.
         files: [
           'packages/jaeger-ui/src/components/SearchTracePage/FileLoader.tsx',
           'packages/jaeger-ui/src/components/SearchTracePage/FileLoader.test.jsx',
