@@ -86,10 +86,53 @@ describe('<DependencyGraphPage>', () => {
     expect(screen.getByTestId('loading-indicator')).toBeInTheDocument();
   });
 
-  it('shows an error message when the query errors', () => {
+  it('shows an error message when the query errors with no cached data', () => {
     mockHook({ data: undefined, error: new Error('boom') });
     renderPage();
     expect(screen.getByTestId('error-message')).toBeInTheDocument();
+  });
+
+  it('keeps the cached graph with an inline warning when a background refetch fails and clears it on success', () => {
+    const { rerender } = renderPage();
+    expect(screen.getByTestId('dag-component')).toBeInTheDocument();
+    expect(screen.queryByText(/Dependency reload failed/i)).not.toBeInTheDocument();
+
+    mockHook({ data: defaultDeps, error: new Error('refetch boom') });
+    rerender(
+      <MemoryRouter initialEntries={['/']}>
+        <DependencyGraphPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByTestId('error-message')).not.toBeInTheDocument();
+    expect(screen.getByTestId('dag-component')).toBeInTheDocument();
+    expect(screen.getByTestId('dag-options')).toBeInTheDocument();
+    expect(
+      screen.getByText('Dependency reload failed. Showing the previously loaded graph.')
+    ).toBeInTheDocument();
+    expect(screen.getByText('refetch boom')).toBeInTheDocument();
+
+    mockHook({ data: defaultDeps, error: null });
+    rerender(
+      <MemoryRouter initialEntries={['/']}>
+        <DependencyGraphPage />
+      </MemoryRouter>
+    );
+
+    expect(
+      screen.queryByText('Dependency reload failed. Showing the previously loaded graph.')
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId('dag-component')).toBeInTheDocument();
+  });
+
+  it('keeps the empty state with an inline warning when cached data is empty and a refetch fails', () => {
+    mockHook({ data: [], error: new Error('refetch boom') });
+    renderPage();
+    expect(screen.queryByTestId('error-message')).not.toBeInTheDocument();
+    expect(screen.getByText(/no.*?found/i)).toBeInTheDocument();
+    expect(
+      screen.getByText('Dependency reload failed. Showing the previously loaded graph.')
+    ).toBeInTheDocument();
   });
 
   it('shows a message where there is nothing to visualize', () => {
