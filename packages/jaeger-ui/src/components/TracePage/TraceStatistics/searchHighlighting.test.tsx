@@ -505,4 +505,42 @@ describe('TraceStatistics search highlighting', () => {
     rerender(<TraceStatistics trace={trace2} uiFind={undefined} findMatchesIDs={null} useOtelTerms />);
     expect(getRenderedRows(container).every(r => !r.highlighted)).toBe(true);
   });
+
+  it('highlights both present and Without Attribute groups when all spans match', async () => {
+    const trace = specToTrace({
+      traceID: '66666666666666666666666666666666',
+      serviceName: 'api',
+      spans: [
+        {
+          spanID: '0000000000000001',
+          name: 'query-db',
+          startTime: 1000,
+          duration: 100,
+          attributes: [
+            { key: 'env', value: 'prod' },
+            { key: 'db.system', value: 'postgres' },
+          ],
+        },
+        {
+          spanID: '0000000000000002',
+          parentSpanID: '0000000000000001',
+          serviceName: 'worker',
+          name: 'send-email',
+          startTime: 1010,
+          duration: 50,
+          attributes: [{ key: 'env', value: 'prod' }],
+        },
+      ],
+    });
+
+    const { container } = renderWithSearch(trace, 'env=prod');
+    selectDropdownOption(container, 0, 'db.system');
+    await waitFor(() => {
+      expect(getRenderedRows(container).some(r => r.name === 'Without Attribute: db.system')).toBe(true);
+    });
+
+    const rows = getRenderedRows(container);
+    expect(rows.find(r => r.name === 'postgres')?.highlighted).toBe(true);
+    expect(rows.find(r => r.name === 'Without Attribute: db.system')?.highlighted).toBe(true);
+  });
 });
