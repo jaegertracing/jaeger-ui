@@ -43,6 +43,9 @@ let capturedHeaderProps = {};
 // The view type of every header render, in order, so that a test can assert what the first render
 // with the trace showed and not only where the page settled.
 let renderedViewTypes = [];
+// The view type and match count of every header render, in order, so that a test can assert what the
+// header showed in the first render after a view switch, before any view reports again.
+let renderedResultCounts = [];
 let capturedArchiveNotifierProps = {};
 let capturedGraphProps = {};
 
@@ -219,6 +222,7 @@ vi.mock('./TracePageHeader', async () => {
     default: forwardRef(function MockTracePageHeader(props, ref) {
       capturedHeaderProps = { ...props, ref };
       renderedViewTypes.push(props.viewType);
+      renderedResultCounts.push({ viewType: props.viewType, resultCount: props.resultCount });
       return (
         <div className="TracePageHeader">
           {!props.hideSummary && <div className="TracePageHeader--overviewItems" />}
@@ -292,6 +296,7 @@ describe('<TracePage>', () => {
     ScrollManager.mockClear();
     capturedHeaderProps = {};
     renderedViewTypes = [];
+    renderedResultCounts = [];
     capturedArchiveNotifierProps = {};
     capturedGraphProps = {};
     mockTraceTimelineStore.focusUiFindMatches.mockClear();
@@ -707,7 +712,14 @@ describe('<TracePage>', () => {
       // The mocked graph reports one vertex key.
       expect(capturedHeaderProps.resultCount).toBe(1);
 
+      // The remounted timeline reports an empty set inside the same act, so only the first render
+      // after the switch shows whether the page still counted the graph's report.
+      const firstRenderAfterSwitch = renderedResultCounts.length;
       act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.TraceTimelineViewer));
+      expect(renderedResultCounts[firstRenderAfterSwitch]).toEqual({
+        viewType: ETraceViewType.TraceTimelineViewer,
+        resultCount: 0,
+      });
       expect(capturedHeaderProps.resultCount).toBe(0);
     } finally {
       filterSpansSpy.mockImplementation(() => new Set());
