@@ -104,7 +104,7 @@ function getDefaultStatsValue(trace: IOtelTrace): StatsPerTag {
   };
 }
 
-function getAttributeValueFromSpan(attributeKey: string, span: IOtelSpan, useOtelTerms: boolean) {
+export function getAttributeValueFromSpan(attributeKey: string, span: IOtelSpan, useOtelTerms: boolean) {
   let attributeValue = null as null | string;
   if (attributeKey === getOperationName(useOtelTerms)) {
     attributeValue = span.name;

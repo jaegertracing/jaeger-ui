@@ -47,6 +47,7 @@ let renderedViewTypes = [];
 let renderedResultCounts = [];
 let capturedArchiveNotifierProps = {};
 let capturedGraphProps = {};
+let capturedStatisticsProps = {};
 
 let capturedSpanPillActions = null;
 
@@ -80,7 +81,8 @@ vi.mock('./TraceGraph/TraceGraph', async () => {
 });
 
 vi.mock('./TraceStatistics/index', async () => {
-  return mockDefault(function MockTraceStatistics() {
+  return mockDefault(function MockTraceStatistics(props) {
+    capturedStatisticsProps = props;
     return <div data-testid="mock-trace-statistics">TraceStatistics</div>;
   });
 });
@@ -328,6 +330,7 @@ describe('<TracePage>', () => {
     renderedResultCounts = [];
     capturedArchiveNotifierProps = {};
     capturedGraphProps = {};
+    capturedStatisticsProps = {};
     mockTraceTimelineStore.focusUiFindMatches.mockClear();
   });
 
@@ -729,6 +732,23 @@ describe('<TracePage>', () => {
     } finally {
       mockTraceTimelineStore.spanFilter = EMPTY_SPAN_FILTER;
     }
+  });
+
+  it('passes matched span IDs via findMatchesIDs and preserves search count when switching between timeline and statistics', () => {
+    mockHeaderHeight();
+    const matched = new Set(trace.spans.slice(0, 2).map(s => s.spanID));
+    filterSpansSpy.mockReturnValue(matched);
+    render(<TracePage {...defaultProps} uiFind="http.response.status_code=500" />);
+    expect(capturedHeaderProps.searchMatchCount).toBe(2);
+
+    act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.TraceStatistics));
+    expect(capturedHeaderProps.searchMatchCount).toBe(2);
+    expect(capturedStatisticsProps.findMatchesIDs).toEqual(matched);
+    expect(capturedStatisticsProps.uiFind).toBe('http.response.status_code=500');
+    expect('uiFindVertexKeys' in capturedStatisticsProps).toBe(false);
+
+    act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.TraceTimelineViewer));
+    expect(capturedHeaderProps.searchMatchCount).toBe(2);
   });
 
   it('keeps the matches when a trace without GenAI spans switches between the timeline and GenAI views', () => {
