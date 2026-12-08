@@ -11,8 +11,10 @@ import TracePageHeaderWithRef, {
   TracePageHeaderFn as TracePageHeader,
   HEADER_ITEMS,
 } from './TracePageHeader';
+// oxlint-disable-next-line no-restricted-imports
 import traceGenerator from '../../../demo/trace-generators';
 import { getTraceName } from '../../../model/trace-display-helpers';
+// oxlint-disable-next-line no-restricted-imports
 import transformTraceData from '../../../model/transform-trace-data';
 import { ETraceViewType } from '../types';
 import getConfig, * as getConfigModule from '../../../utils/config/get-config';

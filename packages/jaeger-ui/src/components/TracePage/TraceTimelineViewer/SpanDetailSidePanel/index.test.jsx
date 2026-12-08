@@ -9,7 +9,9 @@ import { SpanDetailSidePanelImpl } from './index';
 import SpanDetail from '../SpanDetail';
 import DetailState from '../SpanDetail/DetailState';
 import * as track from '../store.track';
+// oxlint-disable-next-line no-restricted-imports
 import traceGenerator from '../../../../demo/trace-generators';
+// oxlint-disable-next-line no-restricted-imports
 import transformTraceData from '../../../../model/transform-trace-data';
 import { EMPTY_SPAN_FILTER } from '../../spanFilter';
 

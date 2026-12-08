@@ -25,6 +25,11 @@ export default defineConfig({
   },
   lint: {
     plugins: ['oxc', 'typescript', 'unicorn', 'react', 'jest', 'import'],
+    options: {
+      // A disable comment that suppresses nothing fails lint, so that it is deleted with the
+      // code it excused.
+      reportUnusedDisableDirectives: 'error',
+    },
     categories: {
       correctness: 'warn',
     },
@@ -139,7 +144,9 @@ export default defineConfig({
       // in parameterised tests is a false positive this rule cannot validate.
       'import/namespace': 'off',
       // The legacy Jaeger trace model is kept only for legacy JSON uploads, so no other code
-      // may start to depend on it. The overrides below list the files that still do.
+      // may start to depend on it. The last override exempts the files of the upload path. Each
+      // import still to be ported to OTLP carries `oxlint-disable-next-line no-restricted-imports`,
+      // so a search for that comment lists the remaining work.
       'no-restricted-imports': [
         'error',
         {
@@ -208,30 +215,6 @@ export default defineConfig({
           'packages/jaeger-ui/src/model/trace-display-helpers.ts',
           'packages/jaeger-ui/src/model/transform-trace-data.ts',
           'packages/jaeger-ui/src/model/transform-trace-data.test.ts',
-        ],
-        rules: {
-          'no-restricted-imports': 'off',
-        },
-      },
-      {
-        // These files still use the legacy model. A pull request that ports one to OTLP deletes
-        // its line, and no pull request adds a line.
-        files: [
-          'packages/jaeger-ui/src/components/SearchTracePage/SearchResults/ResultItem.test.jsx',
-          'packages/jaeger-ui/src/components/TraceDiff/TraceDiffGraph/TraceDiffGraph.test.jsx',
-          'packages/jaeger-ui/src/components/TracePage/index.test.jsx',
-          'packages/jaeger-ui/src/components/TracePage/spanFilter.test.ts',
-          'packages/jaeger-ui/src/components/TracePage/TraceLogsView/index.test.jsx',
-          'packages/jaeger-ui/src/components/TracePage/TracePageHeader/TracePageHeader.test.jsx',
-          'packages/jaeger-ui/src/components/TracePage/TraceStatistics/index.test.jsx',
-          'packages/jaeger-ui/src/components/TracePage/TraceTimelineViewer/index.test.jsx',
-          'packages/jaeger-ui/src/components/TracePage/TraceTimelineViewer/SpanDetailSidePanel/index.test.jsx',
-          'packages/jaeger-ui/src/components/TracePage/TraceTimelineViewer/spanPills.test.ts',
-          'packages/jaeger-ui/src/components/TracePage/TraceTimelineViewer/VirtualizedTraceView.test.jsx',
-          'packages/jaeger-ui/src/model/ddg/transformDdgData.ts',
-          'packages/jaeger-ui/src/model/ddg/transformTracesToPaths.test.js',
-          'packages/jaeger-ui/src/model/ddg/types.ts',
-          'packages/jaeger-ui/src/utils/filter-spans.ts',
         ],
         rules: {
           'no-restricted-imports': 'off',

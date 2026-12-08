@@ -31,7 +31,9 @@ import {
 import genaiTestTrace from './TraceTimelineViewer/genaiTestTrace.json';
 import { wireOTLPToTrace } from '../../model/test/materializer-otlp';
 import { makeAttributes } from '../../model/attributes';
+// oxlint-disable-next-line no-restricted-imports
 import OtelSpanFacade from '../../model/OtelSpanFacade';
+// oxlint-disable-next-line no-restricted-imports
 import { Span } from '../../types/trace';
 import { IAttribute, IOtelSpan, SpanKind, StatusCode, UNKNOWN_SCOPE_NAME } from '../../types/otel';
 
