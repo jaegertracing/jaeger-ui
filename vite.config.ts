@@ -144,7 +144,7 @@ export default defineConfig({
       // in parameterised tests is a false positive this rule cannot validate.
       'import/namespace': 'off',
       // The legacy Jaeger trace model is kept only for legacy JSON uploads, so no other code
-      // may start to depend on it. The last override exempts the files of the upload path. Each
+      // may start to depend on it. An override below exempts the files of the upload path. Each
       // import still to be ported to OTLP carries `oxlint-disable-next-line no-restricted-imports`,
       // so a search for that comment lists the remaining work.
       'no-restricted-imports': [
