@@ -7,11 +7,6 @@ import PathElem from './PathElem';
 
 export { default as PathElem } from './PathElem';
 
-export type TDdgAttribute = {
-  key: string;
-  value: any;
-};
-
 export enum EViewModifier {
   None,
   Hovered,
@@ -46,7 +41,7 @@ export type TDdgPayloadEntry = {
 
 export type TDdgPayloadPath = {
   path: TDdgPayloadEntry[];
-  attributes: (TDdgAttribute & { key: 'exemplar_trace_id'; value: string })[];
+  attributes: { key: 'exemplar_trace_id'; value: string }[];
 };
 
 export type TDdgPayload = {
