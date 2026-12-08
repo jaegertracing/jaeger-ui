@@ -285,4 +285,50 @@ describe('SpanTreeOffset', () => {
       expect(container.querySelector('.SpanTreeOffset--box')).toHaveTextContent('3');
     });
   });
+
+  describe('accessibility with collapsed search matches', () => {
+    it('communicates collapsed search matches in accessible name when collapsed', () => {
+      const spanWithChildren = { ...ownSpan, hasChildren: true, childSpans: [{}] };
+      const onClick = jest.fn();
+      const { getByRole } = render(
+        <SpanTreeOffset
+          {...props}
+          span={spanWithChildren}
+          onClick={onClick}
+          childrenVisible={false}
+          hasCollapsedMatches
+        />
+      );
+      const toggle = getByRole('switch', {
+        name: 'Expand or collapse child spans (contains collapsed search matches)',
+      });
+      expect(toggle).toBeInTheDocument();
+      expect(toggle).toHaveAttribute('aria-checked', 'false');
+      expect(toggle).toHaveAttribute('tabindex', '0');
+
+      // Preserves keyboard functionality
+      fireEvent.keyDown(toggle, { key: 'Enter' });
+      expect(onClick).toHaveBeenCalledTimes(1);
+
+      fireEvent.keyDown(toggle, { key: ' ' });
+      expect(onClick).toHaveBeenCalledTimes(2);
+    });
+
+    it('uses standard accessible name when hasCollapsedMatches is false', () => {
+      const spanWithChildren = { ...ownSpan, hasChildren: true, childSpans: [{}] };
+      const onClick = jest.fn();
+      const { getByRole } = render(
+        <SpanTreeOffset
+          {...props}
+          span={spanWithChildren}
+          onClick={onClick}
+          childrenVisible={false}
+          hasCollapsedMatches={false}
+        />
+      );
+      const toggle = getByRole('switch', { name: 'Expand or collapse child spans' });
+      expect(toggle).toBeInTheDocument();
+      expect(toggle).toHaveAttribute('aria-checked', 'false');
+    });
+  });
 });

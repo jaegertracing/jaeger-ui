@@ -30,6 +30,7 @@ type SpanBarRowProps = {
   isChildrenExpanded: boolean;
   isDetailExpanded: boolean;
   isMatchingFilter: boolean;
+  hasCollapsedMatches?: boolean;
   isSelected?: boolean;
   timelineBarsVisible: boolean;
   onDetailToggled: (spanID: string) => void;
@@ -102,6 +103,7 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
   isChildrenExpanded,
   isDetailExpanded,
   isMatchingFilter,
+  hasCollapsedMatches = false,
   isSelected,
   timelineBarsVisible,
   numTicks,
@@ -179,17 +181,24 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
           ${className || ''}
           ${isDetailExpanded ? 'is-expanded' : ''}
           ${isMatchingFilter ? 'is-matching-filter' : ''}
+          ${hasCollapsedMatches ? 'has-collapsed-matches' : ''}
           ${isSelected ? 'is-selected' : ''}
         `}
     >
       <TimelineRow.Cell className="span-name-column" width={nameColumnWidth}>
-        <div className={`span-name-wrapper ${isMatchingFilter ? 'is-matching-filter' : ''}`}>
+        <div
+          className={`span-name-wrapper ${isMatchingFilter ? 'is-matching-filter' : ''} ${
+            hasCollapsedMatches ? 'has-collapsed-matches' : ''
+          }`}
+          title={hasCollapsedMatches ? 'Contains collapsed search matches' : undefined}
+        >
           <SpanTreeOffset
             childrenVisible={isChildrenExpanded}
             span={span}
             tree={tree}
             onClick={isParent ? _childrenToggle : undefined}
             color={color}
+            hasCollapsedMatches={hasCollapsedMatches}
           />
           <a
             className={`span-name ${isDetailExpanded ? 'is-detail-expanded' : ''}`}
