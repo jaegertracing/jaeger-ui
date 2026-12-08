@@ -7,6 +7,7 @@ import PathElem from './PathElem';
 
 export { default as PathElem } from './PathElem';
 
+// oxlint-disable-next-line no-restricted-imports
 import type { KeyValuePair } from '../../types/trace';
 
 export enum EViewModifier {

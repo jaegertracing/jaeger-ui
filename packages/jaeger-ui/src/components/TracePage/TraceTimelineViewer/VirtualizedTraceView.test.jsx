@@ -15,7 +15,9 @@ import { EMPTY_SPAN_FILTER, evaluateSpanFilter, withHiddenServices } from '../sp
 import { useDisplayedLayoutStore, useTraceTimelineStore } from './store';
 import * as track from './store.track';
 import VirtualizedTraceView, { DEFAULT_HEIGHTS, VirtualizedTraceViewImpl } from './VirtualizedTraceView';
+// oxlint-disable-next-line no-restricted-imports
 import traceGenerator from '../../../demo/trace-generators';
+// oxlint-disable-next-line no-restricted-imports
 import transformTraceData from '../../../model/transform-trace-data';
 import updateUiFindSpy from '../../../utils/update-ui-find';
 import * as linkPatterns from '../../../model/link-patterns';

@@ -7,7 +7,9 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import TraceTimelineViewer, { TraceTimelineViewerImpl } from './index';
 import * as track from './store.track';
 import * as KeyboardShortcuts from '../keyboard-shortcuts';
+// oxlint-disable-next-line no-restricted-imports
 import traceGenerator from '../../../demo/trace-generators';
+// oxlint-disable-next-line no-restricted-imports
 import transformTraceData from '../../../model/transform-trace-data';
 import { EMPTY_SPAN_FILTER, withHiddenServices } from '../spanFilter';
 import filterSpans from '../../../utils/filter-spans';
