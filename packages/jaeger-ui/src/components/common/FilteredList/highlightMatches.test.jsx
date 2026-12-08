@@ -82,4 +82,11 @@ describe('highlightMatches(query, text)', () => {
     const result = highlightMatches('query', '123');
     expect(result).toBe('123');
   });
+
+  it('matches regular expression characters in the query literally', () => {
+    const { container } = render(<span>{highlightMatches('foo(', 'Service.foo(String)')}</span>);
+    const markElements = container.querySelectorAll('mark');
+    expect(markElements.length).toBe(1);
+    expect(markElements[0].textContent).toBe('foo(');
+  });
 });
