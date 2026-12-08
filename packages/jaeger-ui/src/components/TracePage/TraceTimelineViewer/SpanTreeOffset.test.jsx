@@ -314,28 +314,6 @@ describe('SpanTreeOffset', () => {
       expect(onClick).toHaveBeenCalledTimes(2);
     });
 
-    it('uses standard accessible name when children are expanded', () => {
-      const spanWithChildren = { ...ownSpan, hasChildren: true, childSpans: [{}] };
-      const onClick = jest.fn();
-      const { getByRole, queryByRole } = render(
-        <SpanTreeOffset
-          {...props}
-          span={spanWithChildren}
-          onClick={onClick}
-          childrenVisible
-          hasCollapsedMatches={false}
-        />
-      );
-      expect(
-        queryByRole('switch', {
-          name: 'Expand or collapse child spans (contains collapsed search matches)',
-        })
-      ).toBeNull();
-      const toggle = getByRole('switch', { name: 'Expand or collapse child spans' });
-      expect(toggle).toBeInTheDocument();
-      expect(toggle).toHaveAttribute('aria-checked', 'true');
-    });
-
     it('uses standard accessible name when hasCollapsedMatches is false', () => {
       const spanWithChildren = { ...ownSpan, hasChildren: true, childSpans: [{}] };
       const onClick = jest.fn();

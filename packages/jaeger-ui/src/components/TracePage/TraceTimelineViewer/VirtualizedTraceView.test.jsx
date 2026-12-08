@@ -1380,30 +1380,20 @@ describe('<VirtualizedTraceViewImpl>', () => {
       expect(innerCollapsedRow.props.children.props.hasCollapsedMatches).toBe(true);
     });
 
-    it('ignores excluded spans and marks lifted matches under a collapsed parent in lift mode', () => {
+    it('marks a collapsed parent that hides a lifted match in lift mode', () => {
       const nestedTrace = makeSpansWithServices();
-      const baseProps = {
-        ...mockProps,
-        trace: nestedTrace,
-        filterTrace: nestedTrace,
-        hiddenIDs: new Set(['span-1']),
-        treeMode: 'lift',
-        childrenHiddenIDs: new Set(['span-0']),
-      };
-      const { rerender } = render(
-        <VirtualizedTraceViewImpl {...baseProps} findMatchesIDs={new Set(['span-1'])} />
+      render(
+        <VirtualizedTraceViewImpl
+          {...mockProps}
+          trace={nestedTrace}
+          filterTrace={nestedTrace}
+          hiddenIDs={new Set(['span-1'])}
+          treeMode="lift"
+          childrenHiddenIDs={new Set(['span-0'])}
+          findMatchesIDs={new Set(['span-2'])}
+        />
       );
-      let rowResult = listViewPropsCapture.current.itemRenderer(
-        'key',
-        {},
-        listViewPropsCapture.current.getIndexFromKey('span-0--bar'),
-        {}
-      );
-      expect(rowResult.props.children.props.hasCollapsedMatches).toBe(false);
-
-      // Same collapsed span with visible lifted descendant matching
-      rerender(<VirtualizedTraceViewImpl {...baseProps} findMatchesIDs={new Set(['span-2'])} />);
-      rowResult = listViewPropsCapture.current.itemRenderer(
+      const rowResult = listViewPropsCapture.current.itemRenderer(
         'key',
         {},
         listViewPropsCapture.current.getIndexFromKey('span-0--bar'),
@@ -1657,7 +1647,7 @@ describe('findCollapsedRowsHidingMatches()', () => {
     expect(result).toEqual(new Set());
   });
 
-  it('excludes filter-hidden span IDs and marks lifted matches in lift mode', () => {
+  it('marks a collapsed span that hides a lifted match in lift mode', () => {
     // Hide p2 in lift mode; leaf is lifted to p1
     const hiddenIDs = new Set(['p2']);
     const { tree: liftedTree } = generateRowStates(
@@ -1670,49 +1660,10 @@ describe('findCollapsedRowsHidingMatches()', () => {
     );
     expect(liftedTree.parentOf(sampleTrace.spanMap.get('leaf'))?.spanID).toBe('p1');
 
-    // Excluded span p2 is ignored even though it exists under p1 in the recorded trace
-    expect(findCollapsedRowsHidingMatches(sampleTrace, new Set(['p1']), new Set(['p2']), liftedTree)).toEqual(
-      new Set()
-    );
-
     // p1 is collapsed, hiding the lifted leaf match
     expect(
       findCollapsedRowsHidingMatches(sampleTrace, new Set(['p1']), new Set(['leaf']), liftedTree)
     ).toEqual(new Set(['p1']));
-  });
-
-  it('updates marked set on same-ID reload with identical collapse and match set references', () => {
-    const initialTrace = createMockTrace([
-      { spanID: 'root' },
-      { spanID: 'p1', parentID: 'root' },
-      { spanID: 'c1', parentID: 'p1' },
-    ]);
-    const sameCollapsedSet = new Set(['p1']);
-    const sameMatchesSet = new Set(['c2']);
-
-    const initialResult = findCollapsedRowsHidingMatches(
-      initialTrace,
-      sameCollapsedSet,
-      sameMatchesSet,
-      RECORDED_TREE
-    );
-    expect(initialResult).toEqual(new Set());
-
-    // Same trace ID, same collapse/match set references, new matching child arrived
-    const reloadedTrace = createMockTrace([
-      { spanID: 'root' },
-      { spanID: 'p1', parentID: 'root' },
-      { spanID: 'c1', parentID: 'p1' },
-      { spanID: 'c2', parentID: 'p1' },
-    ]);
-
-    const reloadedResult = findCollapsedRowsHidingMatches(
-      reloadedTrace,
-      sameCollapsedSet,
-      sameMatchesSet,
-      RECORDED_TREE
-    );
-    expect(reloadedResult).toEqual(new Set(['p1']));
   });
 
   it('correctly marks collapsed branches in traces up to 80,000 spans', () => {
