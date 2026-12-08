@@ -4,6 +4,7 @@
 import memoizeOne from 'memoize-one';
 import objectHash from 'object-hash';
 
+// oxlint-disable-next-line no-restricted-imports
 import type { KeyValuePair } from '../../types/trace';
 
 import {

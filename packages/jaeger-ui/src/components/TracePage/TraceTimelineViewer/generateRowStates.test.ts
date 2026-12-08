@@ -5,9 +5,10 @@ import { describe, expect, it } from 'vitest';
 
 import genaiTestTrace from './genaiTestTrace.json';
 import DetailState from './SpanDetail/DetailState';
-import { IOtelSpan, StatusCode } from '../../../types/otel';
+import { wireOTLPToTrace } from '../../../model/test/materializer-otlp';
+import { IOtelSpan, SpanKind, StatusCode, UNKNOWN_SCOPE_NAME } from '../../../types/otel';
 import { makeAttributes } from '../../../model/attributes';
-import transformTraceData from '../../../model/transform-trace-data';
+import filterSpans from '../../../utils/filter-spans';
 import generateRowStates, { collapseTargets, RECORDED_TREE } from './generateRowStates';
 import { EMPTY_SPAN_FILTER, evaluateSpanFilter, ISpanFilter, withHiddenServices } from '../spanFilter';
 
@@ -18,7 +19,9 @@ function makeSpan(overrides: Partial<IOtelSpan> & { spanID: string; depth: numbe
     parentSpan: undefined,
     attributes: makeAttributes(),
     resource: { serviceName: 'default-svc', attributes: makeAttributes() },
+    kind: SpanKind.INTERNAL,
     status: { code: StatusCode.UNSET },
+    instrumentationScope: { name: UNKNOWN_SCOPE_NAME },
     ...overrides,
   } as unknown as IOtelSpan;
 }
@@ -163,7 +166,7 @@ describe('generateRowStates', () => {
 // agent reached through two plain tiers (api-edge, graphql-gateway), whose tool calls fan
 // out through a plain mcp-gateway, with a nested agent below one of those calls.
 describe('service filter pruning on the GenAI sample trace', () => {
-  const trace = transformTraceData(genaiTestTrace as never)!.asOtelTrace();
+  const trace = wireOTLPToTrace(genaiTestTrace);
   const PLAIN_LEAF_SERVICES = new Set([
     'auth-service',
     'metrics-backend',
@@ -472,7 +475,7 @@ describe('generateRowStates in lift mode', () => {
   });
 
   describe('the worked example of RFC 0009 on genaiTestTrace.json', () => {
-    const trace = transformTraceData(genaiTestTrace as never)!.asOtelTrace();
+    const trace = wireOTLPToTrace(genaiTestTrace);
     const rowStates = (filter: ISpanFilter) =>
       generateRowStates(
         trace.spans,
@@ -537,6 +540,13 @@ describe('generateRowStates in lift mode', () => {
       expect(tree.depthOf(errorSpan)).toBe(0);
       expect(tree.parentOf(errorSpan)).toBeNull();
       expect(tree.liftedPast(errorSpan)).toHaveLength(errorSpan.depth);
+    });
+
+    it('finds the error span when error is typed into the search input', () => {
+      const matchedIDs = filterSpans('error', trace.spans);
+      expect(trace.spans.filter(s => matchedIDs?.has(s.spanID)).map(s => s.name)).toEqual([
+        'GET /api/v1/pods',
+      ]);
     });
   });
 });

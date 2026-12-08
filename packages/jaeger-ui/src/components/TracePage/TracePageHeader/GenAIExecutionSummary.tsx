@@ -5,7 +5,7 @@ import * as React from 'react';
 import { Button, Popover } from 'antd';
 
 import { IOtelSpan } from '../../../types/otel';
-import { formatTokenCount } from '../TraceTimelineViewer/SpanDetail/GenAITab/genAiData';
+import { formatTokenCount } from '../../../utils/genai/sections';
 import { GEN_AI_CALL_ROWS, getGenAIExecutionSummary } from './execution-summary';
 
 type GenAIExecutionSummaryProps = { spans: ReadonlyArray<IOtelSpan> };

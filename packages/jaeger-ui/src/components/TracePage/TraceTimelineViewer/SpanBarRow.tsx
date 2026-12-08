@@ -5,6 +5,7 @@ import React, { useCallback } from 'react';
 import { Tooltip } from 'antd';
 import { IoAlert, IoGitNetwork, IoCloudUploadOutline, IoArrowForward } from 'react-icons/io5';
 import { RECORDED_TREE, VisibleTree } from './generateRowStates';
+import LazyTooltip from './LazyTooltip';
 import ReferencesButton from './ReferencesButton';
 import TimelineRow from './TimelineRow';
 import { formatDurationCompact, ViewedBoundsFunctionType } from './utils';
@@ -14,7 +15,6 @@ import { SpanDecorationIcon } from './SpanDecorationIcon';
 import Ticks from './Ticks';
 
 import { TNil } from '../../../types';
-import colorGenerator from '../../../utils/color-generator';
 import { CriticalPathSection } from '../../../types/critical_path';
 import { IOtelSpan } from '../../../types/otel';
 import { SpanPill } from './spanPills';
@@ -30,7 +30,7 @@ type SpanBarRowProps = {
   isChildrenExpanded: boolean;
   isDetailExpanded: boolean;
   isMatchingFilter: boolean;
-  hasHiddenMatches?: boolean;
+  hasCollapsedMatches?: boolean;
   isSelected?: boolean;
   timelineBarsVisible: boolean;
   onDetailToggled: (spanID: string) => void;
@@ -103,7 +103,7 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
   isChildrenExpanded,
   isDetailExpanded,
   isMatchingFilter,
-  hasHiddenMatches = false,
+  hasCollapsedMatches = false,
   isSelected,
   timelineBarsVisible,
   numTicks,
@@ -149,7 +149,6 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
   const liftedPast = tree.liftedPast(span);
   const hiddenErrors = tree.hiddenErrors(span);
   const pills = spanPillsEnabled ? getSpanPillsForSpan(span) : [];
-  // One resolver for namespace + GenAI icons; GenAI wins when both match (#4217).
   const decoration = getSpanDecorationIcon(span);
   const label = formatDurationCompact(duration);
   const viewBounds = getViewedBounds(span.startTime, span.endTime);
@@ -182,26 +181,24 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
           ${className || ''}
           ${isDetailExpanded ? 'is-expanded' : ''}
           ${isMatchingFilter ? 'is-matching-filter' : ''}
-          ${hasHiddenMatches ? 'has-hidden-matches' : ''}
+          ${hasCollapsedMatches ? 'has-collapsed-matches' : ''}
           ${isSelected ? 'is-selected' : ''}
         `}
     >
       <TimelineRow.Cell className="span-name-column" width={nameColumnWidth}>
         <div
           className={`span-name-wrapper ${isMatchingFilter ? 'is-matching-filter' : ''} ${
-            hasHiddenMatches ? 'has-hidden-matches' : ''
+            hasCollapsedMatches ? 'has-collapsed-matches' : ''
           }`}
-          title={hasHiddenMatches ? 'Contains hidden search matches' : undefined}
+          title={hasCollapsedMatches ? 'Contains collapsed search matches' : undefined}
         >
           <SpanTreeOffset
             childrenVisible={isChildrenExpanded}
             span={span}
             tree={tree}
             onClick={isParent ? _childrenToggle : undefined}
-            // The tree markers stay on the service color, like the indent guides, even when the
-            // bar takes a heatmap color.
-            color={colorGenerator.getColorByKey(span.resource.serviceName)}
-            hasHiddenMatches={hasHiddenMatches}
+            color={color}
+            hasCollapsedMatches={hasCollapsedMatches}
           />
           <a
             className={`span-name ${isDetailExpanded ? 'is-detail-expanded' : ''}`}
@@ -232,7 +229,11 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
                 </Tooltip>
               )}
               {decoration && <SpanDecorationIcon decoration={decoration} />}
-              {hasOwnError && <IoAlert className="SpanBarRow--errorIcon" />}
+              {hasOwnError && (
+                <LazyTooltip title={span.status.message} className="SpanBarRow--errorIconWrap">
+                  <IoAlert className="SpanBarRow--errorIcon" />
+                </LazyTooltip>
+              )}
               {!hasOwnError && hasChildError && (
                 <IoAlert className="SpanBarRow--errorIcon SpanBarRow--errorIcon--hollow" />
               )}

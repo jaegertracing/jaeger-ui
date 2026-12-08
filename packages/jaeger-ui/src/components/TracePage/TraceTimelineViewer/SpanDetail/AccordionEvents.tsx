@@ -5,7 +5,6 @@
 import * as React from 'react';
 import cx from 'classnames';
 import _sortBy from 'lodash/sortBy';
-import { IoChevronDown, IoChevronForward } from 'react-icons/io5';
 
 import AccordionAttributes from './AccordionAttributes';
 import { formatDuration } from '../../../../utils/date';
@@ -14,7 +13,7 @@ import { Hyperlink } from '../../../../types/hyperlink';
 import { IEvent, IAttributes } from '../../../../types/otel';
 
 import './AccordionEvents.css';
-import accordionToggle from './accordionToggle';
+import AccordionHeader from './AccordionHeader';
 
 type AccordionEventsProps = {
   interactive?: boolean;
@@ -47,67 +46,26 @@ export default function AccordionEvents({
   spanID,
   useOtelTerms,
 }: AccordionEventsProps) {
-  let arrow: React.ReactNode | null = null;
-  let HeaderComponent: 'span' | 'a' = 'span';
-  let headerProps: object | null = null;
   const [showOutOfRangeEvents, setShowOutOfRangeEvents] = React.useState(false);
   const [showAllEvents, setShowAllEvents] = React.useState(false);
   const contentRef = React.useRef<HTMLDivElement | null>(null);
 
   const notifyListReflow = React.useCallback(() => {
-    const emit = () => {
-      try {
-        if (spanID) {
-          window.dispatchEvent(new CustomEvent('jaeger:detail-measure', { detail: { spanID } }));
-        } else {
-          window.dispatchEvent(new Event('jaeger:list-resize'));
-        }
-      } catch (error) {
-        void error;
-      }
-    };
-
-    setTimeout(emit);
-    if (typeof window !== 'undefined' && 'requestAnimationFrame' in window) {
-      window.requestAnimationFrame(emit);
+    if (spanID) {
+      window.dispatchEvent(new CustomEvent('jaeger:detail-measure', { detail: { spanID } }));
+    } else {
+      window.dispatchEvent(new Event('jaeger:list-resize'));
     }
-    setTimeout(emit, 50);
   }, [spanID]);
 
   // Observe height changes in the content area to notify virtualized list to reflow
   React.useEffect(() => {
-    if (!interactive || !isOpen) return;
+    if (!interactive || !isOpen) return undefined;
     const target = contentRef.current;
-    if (!target) return;
-
-    let ro: ResizeObserver | null = null;
-    let mo: MutationObserver | null = null;
-    const callback = () => notifyListReflow();
-
-    if (typeof ResizeObserver !== 'undefined') {
-      ro = new ResizeObserver(callback as ResizeObserverCallback);
-      if (ro) ro.observe(target);
-    } else if (typeof window !== 'undefined' && typeof MutationObserver !== 'undefined') {
-      mo = new MutationObserver(callback);
-      mo.observe(target, { childList: true, subtree: true });
-    }
-
-    return () => {
-      if (ro) {
-        try {
-          ro.disconnect();
-        } catch (error) {
-          void error;
-        }
-      }
-      if (mo) {
-        try {
-          mo.disconnect();
-        } catch (error) {
-          void error;
-        }
-      }
-    };
+    if (!target) return undefined;
+    const ro = new ResizeObserver(notifyListReflow);
+    ro.observe(target);
+    return () => ro.disconnect();
   }, [interactive, isOpen, notifyListReflow]);
 
   const inRangeEvents = React.useMemo(() => {
@@ -133,9 +91,9 @@ export default function AccordionEvents({
       <button
         type="button"
         className="AccordionEvents--toggle"
-        onClick={() => {
+        onClick={event => {
+          event.stopPropagation();
           setShowOutOfRangeEvents(true);
-          notifyListReflow();
         }}
       >
         show all
@@ -147,9 +105,9 @@ export default function AccordionEvents({
       <button
         type="button"
         className="AccordionEvents--toggle"
-        onClick={() => {
+        onClick={event => {
+          event.stopPropagation();
           setShowOutOfRangeEvents(false);
-          notifyListReflow();
         }}
       >
         show in range
@@ -157,25 +115,17 @@ export default function AccordionEvents({
     );
   }
 
-  if (interactive) {
-    arrow = isOpen ? (
-      <IoChevronDown className="u-align-icon" />
-    ) : (
-      <IoChevronForward className="u-align-icon" />
-    );
-    HeaderComponent = 'a';
-    headerProps = {
-      'aria-checked': isOpen,
-      onClick: accordionToggle(onToggle),
-      role: 'switch',
-    };
-  }
-
   return (
     <div className="AccordionEvents">
-      <HeaderComponent className={cx('AccordionEvents--header', { 'is-open': isOpen })} {...headerProps}>
-        {arrow} <strong>{title}</strong> {toggleLink}
-      </HeaderComponent>
+      <AccordionHeader
+        className={cx('AccordionEvents--header', { 'is-open': isOpen })}
+        interactive={interactive}
+        isOpen={isOpen}
+        onToggle={onToggle}
+      >
+        {' '}
+        <strong>{title}</strong> {toggleLink}
+      </AccordionHeader>
       {isOpen && (
         <div className="AccordionEvents--content" ref={contentRef}>
           {(() => {
@@ -212,7 +162,6 @@ export default function AccordionEvents({
                   className="AccordionEvents--toggle"
                   onClick={() => {
                     setShowAllEvents(true);
-                    notifyListReflow();
                   }}
                 >
                   show more...
@@ -223,7 +172,6 @@ export default function AccordionEvents({
                   className="AccordionEvents--toggle"
                   onClick={() => {
                     setShowAllEvents(false);
-                    notifyListReflow();
                   }}
                 >
                   show less

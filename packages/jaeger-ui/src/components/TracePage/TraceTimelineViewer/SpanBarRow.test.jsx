@@ -9,16 +9,14 @@ import SpanBarRow, { SpanListTooltip, TOOLTIP_SPAN_LIMIT } from './SpanBarRow';
 import { SpanPillActionsContext } from './spanPillActions';
 import SpanTreeOffset from './SpanTreeOffset';
 import SpanBar from './SpanBar';
-import colorGenerator from '../../../utils/color-generator';
 import { makeAttributes } from '../../../model/attributes';
-import { GEN_AI_REQUEST_MODEL } from '../../../constants/span-attributes';
+import { GEN_AI_REQUEST_MODEL } from '../../../utils/genai/attributes';
 
 vi.mock('./SpanTreeOffset', () => ({
-  default: jest.fn(({ span, childrenVisible, onClick, color, hasHiddenMatches }) => (
+  default: jest.fn(({ span, childrenVisible, onClick, hasCollapsedMatches }) => (
     <div
       data-testid="span-tree-offset"
-      data-color={color}
-      data-has-hidden-matches={hasHiddenMatches ? 'true' : undefined}
+      data-has-collapsed-matches={hasCollapsedMatches ? 'true' : undefined}
       onClick={onClick}
     >
       SpanTreeOffset: {span.spanID} - {childrenVisible ? 'expanded' : 'collapsed'}
@@ -163,14 +161,6 @@ describe('<SpanBarRow>', () => {
     expect(defaultProps.onChildrenToggled).toHaveBeenCalledWith(spanID);
   });
 
-  it('keeps the tree markers on the service color when the bar takes another color', () => {
-    render(<SpanBarRow {...defaultProps} color="var(--heatmap-7)" />);
-    expect(screen.getByTestId('span-tree-offset')).toHaveAttribute(
-      'data-color',
-      colorGenerator.getColorByKey('service-name')
-    );
-  });
-
   it('shows ReferencesButton when span has multiple references', () => {
     const span = {
       ...defaultProps.span,
@@ -233,6 +223,23 @@ describe('<SpanBarRow>', () => {
     expect(document.querySelector('.SpanBarRow--errorIcon')).toBeInTheDocument();
   });
 
+  it('shows the status message of the span in the tooltip of the error icon', async () => {
+    const span = { ...defaultProps.span, status: { code: 'ERROR', message: 'connection refused' } };
+    render(<SpanBarRow {...defaultProps} span={span} hasOwnError />);
+    fireEvent.mouseEnter(document.querySelector('.SpanBarRow--errorIconWrap'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('connection refused');
+  });
+
+  it('loads the tooltip of the error icon on the first hover', () => {
+    const span = { ...defaultProps.span, status: { code: 'ERROR', message: 'connection refused' } };
+    render(<SpanBarRow {...defaultProps} span={span} hasOwnError />);
+    const errorIconWrap = document.querySelector('.SpanBarRow--errorIconWrap');
+    expect(errorIconWrap.querySelector('.LazyTooltip--anchor')).not.toBeInTheDocument();
+    fireEvent.mouseEnter(errorIconWrap);
+    expect(errorIconWrap.querySelector('.LazyTooltip--anchor')).toBeInTheDocument();
+    expect(screen.getByRole('tooltip')).toHaveTextContent('connection refused');
+  });
+
   it('applies is-detail-expanded class when isDetailExpanded is true', () => {
     const props = {
       ...defaultProps,
@@ -255,41 +262,41 @@ describe('<SpanBarRow>', () => {
     expect(wrapper).toHaveClass('span-name-wrapper', 'is-matching-filter');
   });
 
-  it('applies has-hidden-matches classes when hasHiddenMatches is true', () => {
+  it('applies has-collapsed-matches classes when hasCollapsedMatches is true', () => {
     const props = {
       ...defaultProps,
-      hasHiddenMatches: true,
+      hasCollapsedMatches: true,
     };
     render(<SpanBarRow {...props} />);
     const row = screen.getByTestId('span-bar').closest('.span-row');
-    expect(row).toHaveClass('has-hidden-matches');
+    expect(row).toHaveClass('has-collapsed-matches');
     const wrapper = screen.getByTestId('span-tree-offset').parentElement;
-    expect(wrapper).toHaveClass('span-name-wrapper', 'has-hidden-matches');
-    expect(wrapper).toHaveAttribute('title', 'Contains hidden search matches');
-    expect(screen.getByTestId('span-tree-offset')).toHaveAttribute('data-has-hidden-matches', 'true');
+    expect(wrapper).toHaveClass('span-name-wrapper', 'has-collapsed-matches');
+    expect(wrapper).toHaveAttribute('title', 'Contains collapsed search matches');
+    expect(screen.getByTestId('span-tree-offset')).toHaveAttribute('data-has-collapsed-matches', 'true');
   });
 
-  it('does not apply has-hidden-matches classes when hasHiddenMatches is false', () => {
-    render(<SpanBarRow {...defaultProps} hasHiddenMatches={false} />);
+  it('does not apply has-collapsed-matches classes when hasCollapsedMatches is false', () => {
+    render(<SpanBarRow {...defaultProps} hasCollapsedMatches={false} />);
     const row = screen.getByTestId('span-bar').closest('.span-row');
-    expect(row).not.toHaveClass('has-hidden-matches');
+    expect(row).not.toHaveClass('has-collapsed-matches');
     const wrapper = screen.getByTestId('span-tree-offset').parentElement;
-    expect(wrapper).not.toHaveClass('has-hidden-matches');
+    expect(wrapper).not.toHaveClass('has-collapsed-matches');
     expect(wrapper).not.toHaveAttribute('title');
-    expect(screen.getByTestId('span-tree-offset')).not.toHaveAttribute('data-has-hidden-matches');
+    expect(screen.getByTestId('span-tree-offset')).not.toHaveAttribute('data-has-collapsed-matches');
   });
 
-  it('applies both is-matching-filter and has-hidden-matches classes simultaneously', () => {
+  it('applies both is-matching-filter and has-collapsed-matches classes simultaneously', () => {
     const props = {
       ...defaultProps,
       isMatchingFilter: true,
-      hasHiddenMatches: true,
+      hasCollapsedMatches: true,
     };
     render(<SpanBarRow {...props} />);
     const row = screen.getByTestId('span-bar').closest('.span-row');
-    expect(row).toHaveClass('is-matching-filter', 'has-hidden-matches');
+    expect(row).toHaveClass('is-matching-filter', 'has-collapsed-matches');
     const wrapper = screen.getByTestId('span-tree-offset').parentElement;
-    expect(wrapper).toHaveClass('span-name-wrapper', 'is-matching-filter', 'has-hidden-matches');
+    expect(wrapper).toHaveClass('span-name-wrapper', 'is-matching-filter', 'has-collapsed-matches');
   });
 
   it('applies is-children-collapsed class when isParent is true and isChildrenExpanded is false', () => {

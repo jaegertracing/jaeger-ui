@@ -25,11 +25,13 @@ vi.mock('../../../utils/config/get-config', () => ({
 vi.mock('../../../utils/filter-spans');
 vi.mock('../../../utils/span-ancestor-ids');
 
+import defaultConfig from '../../../constants/default-config';
 import getConfig from '../../../utils/config/get-config';
 import filterSpans from '../../../utils/filter-spans';
 import spanAncestorIds from '../../../utils/span-ancestor-ids';
 import { EMPTY_SPAN_FILTER, hiddenServices, withHiddenServices } from '../spanFilter';
 import { IOtelSpan } from '../../../types/otel';
+import { makeOtelSpan } from '../../../utils/test/makeOtelSpan';
 
 function resetLayoutStores() {
   useDisplayedLayoutStore.setState(useDisplayedLayoutStore.getInitialState(), true);
@@ -159,12 +161,6 @@ describe('layout preference hydration', () => {
     expect((await rehydrateLayoutPrefs()).timelineBarsVisible).toBe(true);
   });
 
-  it('reads heatmapEnabled from localStorage and defaults it to false', async () => {
-    expect((await rehydrateLayoutPrefs()).heatmapEnabled).toBe(false);
-    localStorage.setItem('jaeger.layout', JSON.stringify({ state: { heatmapEnabled: true }, version: 1 }));
-    expect((await rehydrateLayoutPrefs()).heatmapEnabled).toBe(true);
-  });
-
   it('defaults detailPanelMode to inline when enableSidePanel is false', async () => {
     localStorage.setItem('detailPanelMode', 'sidepanel');
     vi.mocked(getConfig).mockReturnValue({
@@ -185,6 +181,11 @@ describe('layout preference hydration', () => {
     vi.mocked(getConfig).mockReturnValue({
       traceTimeline: { enableSidePanel: true, defaultDetailPanelMode: 'sidepanel' },
     } as ReturnType<typeof getConfig>);
+    expect((await rehydrateLayoutPrefs()).detailPanelMode).toBe('sidepanel');
+  });
+
+  it('shows span details in the side panel under the default config when no mode is stored', async () => {
+    vi.mocked(getConfig).mockReturnValue(defaultConfig);
     expect((await rehydrateLayoutPrefs()).detailPanelMode).toBe('sidepanel');
   });
 
@@ -418,7 +419,6 @@ describe('useSavedLayoutPrefsStore persistence (legacy migration + corrupted val
           sidePanelWidth: null,
           detailPanelMode: 'unknown',
           timelineBarsVisible: 'false',
-          heatmapEnabled: 'true',
           setSpanNameColumnWidth: 'not a function',
         },
         version: 1,
@@ -430,7 +430,6 @@ describe('useSavedLayoutPrefsStore persistence (legacy migration + corrupted val
       sidePanelWidth: 0.375,
       detailPanelMode: 'inline',
       timelineBarsVisible: true,
-      heatmapEnabled: false,
     });
     expect(useDisplayedLayoutStore.getState().setSpanNameColumnWidth).toBeTypeOf('function');
   });
@@ -448,13 +447,7 @@ describe('useSavedLayoutPrefsStore persistence (legacy migration + corrupted val
 });
 
 const makeSpan = (overrides: Record<string, unknown> = {}) =>
-  ({
-    spanID: 'span-1',
-    depth: 0,
-    hasChildren: false,
-    childSpans: [],
-    ...overrides,
-  }) as any;
+  makeOtelSpan({ spanID: 'span-1', ...overrides }) as any;
 
 const makeTrace = (traceID = 'trace-1', spans: any[] = [makeSpan()]) =>
   ({
@@ -548,7 +541,7 @@ describe('trace timeline zustand stores', () => {
 
     it('preserves defaults saved by another tab when temporary settings are applied after hydration', async () => {
       await rehydrateLayoutPrefs();
-      const saved = JSON.stringify({ state: { heatmapEnabled: true }, version: 1 });
+      const saved = JSON.stringify({ state: { sidePanelWidth: 0.4 }, version: 1 });
       localStorage.setItem('jaeger.layout', saved);
       const setItem = vi.spyOn(Storage.prototype, 'setItem');
       try {
@@ -682,27 +675,6 @@ describe('trace timeline zustand stores', () => {
         expect(JSON.parse(localStorage.getItem('jaeger.layout')!).state).toEqual({
           detailPanelMode: 'inline',
         });
-      });
-    });
-
-    describe('toggleHeatmap', () => {
-      it('flips heatmapEnabled and persists it to localStorage', () => {
-        useDisplayedLayoutStore.setState({ heatmapEnabled: false });
-        useDisplayedLayoutStore.getState().toggleHeatmap();
-        expect(useDisplayedLayoutStore.getState().heatmapEnabled).toBe(true);
-        expect(JSON.parse(localStorage.getItem('jaeger.layout')!).state.heatmapEnabled).toBe(true);
-
-        useDisplayedLayoutStore.getState().toggleHeatmap();
-        expect(useDisplayedLayoutStore.getState().heatmapEnabled).toBe(false);
-        expect(JSON.parse(localStorage.getItem('jaeger.layout')!).state.heatmapEnabled).toBe(false);
-      });
-
-      it('saves only the heatmap after temporary layout changes', () => {
-        useDisplayedLayoutStore.setState({ heatmapEnabled: false });
-        useDisplayedLayoutStore.getState().setTimelineBarsVisible(false, { persist: false });
-        useDisplayedLayoutStore.getState().applyDetailPanelModeToLayout('sidepanel', { persist: false });
-        useDisplayedLayoutStore.getState().toggleHeatmap();
-        expect(JSON.parse(localStorage.getItem('jaeger.layout')!).state).toEqual({ heatmapEnabled: true });
       });
     });
   });
@@ -1444,6 +1416,16 @@ describe('trace timeline zustand stores', () => {
         expect(useTraceTimelineStore.getState().detailStates.get('span-a')!.isWarningsOpen).toBe(true);
       });
 
+      it('detailSpanFieldsToggle creates and toggles the span fields', () => {
+        useTraceTimelineStore.getState().detailSpanFieldsToggle('span-a');
+        expect(useTraceTimelineStore.getState().detailStates.get('span-a')!.isSpanFieldsOpen).toBe(true);
+      });
+
+      it('detailScopeToggle creates and toggles the scope', () => {
+        useTraceTimelineStore.getState().detailScopeToggle('span-a');
+        expect(useTraceTimelineStore.getState().detailStates.get('span-a')!.isScopeOpen).toBe(true);
+      });
+
       it('detailReferencesToggle creates and toggles links', () => {
         useTraceTimelineStore.getState().detailReferencesToggle('span-a');
         expect(useTraceTimelineStore.getState().detailStates.get('span-a')!.isLinksOpen).toBe(true);
@@ -1471,6 +1453,8 @@ describe('trace timeline zustand stores', () => {
         ['detailProcessToggle', 'toggleProcess'],
         ['detailLogsToggle', 'toggleLogs'],
         ['detailWarningsToggle', 'toggleWarnings'],
+        ['detailSpanFieldsToggle', 'toggleSpanFields'],
+        ['detailScopeToggle', 'toggleScope'],
         ['detailReferencesToggle', 'toggleReferences'],
       ] as const)('%s toggles an open detail both ways without changing earlier states', (action, toggle) => {
         useTraceTimelineStore.getState().detailToggle('span-a');

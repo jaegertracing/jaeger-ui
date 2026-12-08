@@ -31,7 +31,6 @@ import colorGenerator from '../../../utils/color-generator';
 import { TNil } from '../../../types';
 import { CriticalPathSection } from '../../../types/critical_path';
 import { IOtelSpan, IOtelTrace, IAttributes, IEvent } from '../../../types/otel';
-import { heatmapColor } from '../../../utils/span-latency-stats';
 import TTraceTimeline from '../../../types/TTraceTimeline';
 import { getSelectedSpanID, useDisplayedLayoutStore, useTraceTimelineStore } from './store';
 import {
@@ -66,10 +65,7 @@ type TVirtualizedTraceViewOwnProps = {
   criticalPath: CriticalPathSection[];
   spanPillsEnabled: boolean;
   useOtelTerms: boolean;
-  heatmapEnabled?: boolean;
-  // Latency score per spanID; spans missing from the map have no same-operation peers.
-  heatmapScores?: Map<string, number>;
-  // Changes when content above the list (the heatmap legend) moves it; see ListView.
+  // Changes when content above the list moves it; see ListView.
   listTopOffsetKey?: unknown;
 };
 
@@ -80,6 +76,8 @@ type TDispatchProps = {
   detailLogsToggle: (spanID: string) => void;
   detailWarningsToggle: (spanID: string) => void;
   detailReferencesToggle: (spanID: string) => void;
+  detailSpanFieldsToggle: (spanID: string) => void;
+  detailScopeToggle: (spanID: string) => void;
   detailProcessToggle: (spanID: string) => void;
   detailTagsToggle: (spanID: string) => void;
   detailToggle: (spanID: string) => void;
@@ -166,44 +164,21 @@ function getCssClasses(currentViewRange: [number, number]) {
   });
 }
 
-/**
- * Find the set of collapsed span IDs that hide at least one visible search match.
- *
- * For each match in findMatchesIDs, it traverses visible ancestors in the displayed tree
- * to locate the outermost visible collapsed ancestor (i.e. the highest collapsed ancestor
- * that is not itself hidden under another collapsed ancestor).
- *
- * Visited paths are memoized in an iterative cache so that each span in the trace is evaluated
- * at most once, maintaining O(N + M) near-linear time on traces up to 80k spans.
- */
+/** Returns the IDs of outermost visible collapsed ancestors that have a matching descendant. */
 export function findCollapsedRowsHidingMatches(
-  trace: IOtelTrace | TNil,
-  childrenHiddenIDs: ReadonlySet<string> | TNil,
+  trace: IOtelTrace,
+  childrenHiddenIDs: ReadonlySet<string>,
   findMatchesIDs: ReadonlySet<string> | TNil,
   tree: VisibleTree
 ): Set<string> {
-  if (
-    !trace ||
-    !childrenHiddenIDs ||
-    childrenHiddenIDs.size === 0 ||
-    !findMatchesIDs ||
-    findMatchesIDs.size === 0
-  ) {
+  if (childrenHiddenIDs.size === 0 || !findMatchesIDs || findMatchesIDs.size === 0) {
     return new Set();
   }
 
   const markedSpanIDs = new Set<string>();
   // Maps spanID -> outermost visible collapsed ancestor (or null if none)
   const topCollapsedCache = new Map<string, IOtelSpan | null>();
-
-  let spanMap = trace.spanMap;
-  if (!spanMap) {
-    const map = new Map<string, IOtelSpan>();
-    for (const s of trace.spans) {
-      map.set(s.spanID, s);
-    }
-    spanMap = map;
-  }
+  const { spanMap } = trace;
 
   for (const matchID of findMatchesIDs) {
     const span = spanMap.get(matchID);
@@ -229,7 +204,7 @@ export function findCollapsedRowsHidingMatches(
         const parentTop = topCollapsedCache.get(parent.spanID);
         if (parentTop != null) {
           top = parentTop;
-        } else if (childrenHiddenIDs.has(parent.spanID) && tree.childCount(parent) > 0) {
+        } else if (childrenHiddenIDs.has(parent.spanID)) {
           top = parent;
         } else {
           top = null;
@@ -249,14 +224,14 @@ export function findCollapsedRowsHidingMatches(
 }
 
 const memoizedGenerateRowStates = memoizeOne(generateRowStatesFromTrace);
-const memoizedFindCollapsedRowsHidingMatches = memoizeOne(findCollapsedRowsHidingMatches);
+const memoizedCollapsedMatchRowIDs = memoizeOne(findCollapsedRowsHidingMatches);
 const memoizedViewBoundsFunc = memoizeOne(createViewedBoundsFunc, _isEqual);
 const memoizedGetCssClasses = memoizeOne(getCssClasses, _isEqual);
 // export for tests
 export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceViewImpl(
   props: VirtualizedTraceViewProps
 ) {
-  const { trace, childrenHiddenIDs, findMatchesIDs } = props;
+  const { trace, findMatchesIDs } = props;
   const listViewRef = useRef<ListViewRef | TNil>(null);
 
   // TODO: React documents writing a ref during render as unsafe, because a render that gets
@@ -283,15 +258,10 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
     );
   }, []);
 
-  const rowStateData = getRowStateData();
-  const hiddenMatchesCollapsedIDs = useMemo(() => {
-    return memoizedFindCollapsedRowsHidingMatches(
-      trace,
-      childrenHiddenIDs,
-      findMatchesIDs,
-      rowStateData.tree
-    );
-  }, [trace, childrenHiddenIDs, findMatchesIDs, rowStateData.tree]);
+  const getCollapsedMatchRowIDs = useCallback((): Set<string> => {
+    const { trace: currentTrace, childrenHiddenIDs, findMatchesIDs: matches } = propsRef.current;
+    return memoizedCollapsedMatchRowIDs(currentTrace, childrenHiddenIDs, matches, getRowStateData().tree);
+  }, [getRowStateData]);
 
   const getRowStates = useCallback((): RowState[] => getRowStateData().rows, [getRowStateData]);
 
@@ -494,19 +464,10 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
     []
   );
 
-  // The bar row and its detail row share one color, so an expanded span matches its bar.
-  // Read through propsRef like the other row inputs: ListView re-renders its visible rows
-  // whenever this component renders, so toggling the heatmap repaints them.
-  const getSpanColor = useCallback((span: IOtelSpan): string => {
-    const { heatmapEnabled, heatmapScores } = propsRef.current;
-    return heatmapEnabled && heatmapScores
-      ? heatmapColor(heatmapScores.get(span.spanID))
-      : colorGenerator.getColorByKey(span.resource.serviceName);
-  }, []);
-
   const renderSpanBarRow = useCallback(
     (span: IOtelSpan, spanIndex: number, key: string, style: React.CSSProperties, attrs: object) => {
       const { spanID } = span;
+      const { serviceName } = span.resource;
       const {
         childrenHiddenIDs,
         childrenToggle,
@@ -520,7 +481,6 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
         trace,
         useOtelTerms,
         spanPillsEnabled,
-        heatmapEnabled,
       } = propsRef.current;
       // to avert flow error
       if (!trace) {
@@ -529,14 +489,15 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
 
       const { spans } = trace;
 
-      const color = getSpanColor(span);
+      const color = colorGenerator.getColorByKey(serviceName);
       const { tree } = getRowStateData();
       // A collapsed span whose children are all hidden draws no children, so its row is not drawn
       // as collapsed either.
       const isCollapsed = childrenHiddenIDs.has(spanID) && tree.childCount(span) > 0;
       const isDetailExpanded = detailStates.has(spanID);
       const isMatchingFilter = findMatchesIDs ? findMatchesIDs.has(spanID) : false;
-      const hasHiddenMatches = hiddenMatchesCollapsedIDs.has(spanID);
+      const collapsedMatchRowIDs = getCollapsedMatchRowIDs();
+      const hasCollapsedMatches = collapsedMatchRowIDs.has(spanID);
       const isSelected = selectedSpanID === spanID;
       const hasOwnError = isErrorSpan(span);
       // The hidden errors that this row's badge already reports are not reported a second time as a
@@ -548,11 +509,11 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       // Check for direct child "server" span if the span is a "client" span.
       let rpc = null;
       if (isCollapsed) {
-        const rpcSpan = findServerChildSpan(spans.slice(spanIndex));
+        const rpcSpan = findServerChildSpan(span);
         if (rpcSpan) {
           const rpcViewBounds = getViewedBounds()(rpcSpan.startTime, rpcSpan.endTime);
           rpc = {
-            color: getSpanColor(rpcSpan),
+            color: colorGenerator.getColorByKey(rpcSpan.resource.serviceName),
             operationName: rpcSpan.name,
             serviceName: rpcSpan.resource.serviceName,
             viewEnd: rpcViewBounds.end,
@@ -567,9 +528,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       if (!span.hasChildren && peerServiceValue != null && (isKindClient(span) || isKindProducer(span))) {
         noInstrumentedServer = {
           serviceName: String(peerServiceValue),
-          // The peer has no span of its own to score, so under the heatmap it takes the color of
-          // the client call that measured it.
-          color: heatmapEnabled ? color : colorGenerator.getColorByKey(String(peerServiceValue)),
+          color: colorGenerator.getColorByKey(String(peerServiceValue)),
         };
       }
 
@@ -591,7 +550,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
             isChildrenExpanded={!isCollapsed}
             isDetailExpanded={isDetailExpanded}
             isMatchingFilter={isMatchingFilter}
-            hasHiddenMatches={hasHiddenMatches}
+            hasCollapsedMatches={hasCollapsedMatches}
             isSelected={isSelected}
             timelineBarsVisible={timelineBarsVisible}
             numTicks={NUM_TICKS}
@@ -619,21 +578,23 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       getViewedBounds,
       focusSpan,
       criticalPathContext,
-      getSpanColor,
       getRowStateData,
-      hiddenMatchesCollapsedIDs,
+      getCollapsedMatchRowIDs,
     ]
   );
 
   const renderSpanDetailRow = useCallback(
     (span: IOtelSpan, key: string, style: React.CSSProperties, attrs: object) => {
       const { spanID } = span;
+      const { serviceName } = span.resource;
       const {
         detailLogItemToggle,
         detailLogsToggle,
         detailProcessToggle,
         detailReferencesToggle,
         detailWarningsToggle,
+        detailSpanFieldsToggle,
+        detailScopeToggle,
         detailStates,
         detailTagsToggle,
         detailToggle,
@@ -648,7 +609,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
         return null;
       }
 
-      const color = getSpanColor(span);
+      const color = colorGenerator.getColorByKey(serviceName);
       return (
         <div className="VirtualizedTraceView--row" key={key} style={{ ...style, zIndex: 1 }} {...attrs}>
           <SpanDetailRow
@@ -663,6 +624,8 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
             resourceToggle={detailProcessToggle}
             linksToggle={detailReferencesToggle}
             warningsToggle={detailWarningsToggle}
+            spanFieldsToggle={detailSpanFieldsToggle}
+            scopeToggle={detailScopeToggle}
             span={span}
             attributesToggle={detailTagsToggle}
             traceStartTime={trace.startTime}
@@ -675,7 +638,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
         </div>
       );
     },
-    [linksGetterFromAttributes, eventItemToggleAdapter, focusSpan, getSpanColor, getRowStateData]
+    [linksGetterFromAttributes, eventItemToggleAdapter, focusSpan, getRowStateData]
   );
 
   const renderRow = useCallback(
@@ -799,6 +762,8 @@ function VirtualizedTraceViewWrapper(
   const zustandDetailLogItemToggle = useTraceTimelineStore(s => s.detailLogItemToggle);
   const detailWarningsToggle = useTraceTimelineStore(s => s.detailWarningsToggle);
   const detailReferencesToggle = useTraceTimelineStore(s => s.detailReferencesToggle);
+  const detailSpanFieldsToggle = useTraceTimelineStore(s => s.detailSpanFieldsToggle);
+  const detailScopeToggle = useTraceTimelineStore(s => s.detailScopeToggle);
   const clearShouldScrollToFirstUiFindMatch = useTraceTimelineStore(
     s => s.clearShouldScrollToFirstUiFindMatch
   );
@@ -882,6 +847,8 @@ function VirtualizedTraceViewWrapper(
     detailLogItemToggle,
     detailWarningsToggle,
     detailReferencesToggle,
+    detailSpanFieldsToggle,
+    detailScopeToggle,
     clearShouldScrollToFirstUiFindMatch,
     focusUiFindMatches,
   };

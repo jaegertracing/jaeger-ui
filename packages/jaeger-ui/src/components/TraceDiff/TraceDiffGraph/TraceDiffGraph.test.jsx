@@ -10,6 +10,7 @@ import TraceDiffGraphDefault from './TraceDiffGraph';
 import { UnconnectedTraceDiffGraph as TraceDiffGraph } from './TraceDiffGraph';
 import { fetchedState } from '../../../constants';
 import * as getConfig from '../../../utils/config/get-config';
+// oxlint-disable-next-line no-restricted-imports
 import transformTraceData from '../../../model/transform-trace-data';
 
 vi.mock('../../common/UiFindInput', async () => ({

@@ -3,11 +3,10 @@
 
 import * as React from 'react';
 import cx from 'classnames';
-import { IoChevronDown, IoChevronForward } from 'react-icons/io5';
 import './AccordionLinks.css';
 import { ILink } from '../../../../types/otel';
 import ReferenceLink from '../../url/ReferenceLink';
-import accordionToggle from './accordionToggle';
+import AccordionHeader from './AccordionHeader';
 
 type AccordionLinksProps = {
   data: ReadonlyArray<ILink>;
@@ -69,36 +68,24 @@ function AccordionLinks({
   useOtelTerms,
 }: AccordionLinksProps) {
   const isEmpty = !Array.isArray(data) || !data.length;
-  const iconCls = cx('u-align-icon', { 'AccordionLinks--emptyIcon': isEmpty });
-
-  let arrow: React.ReactNode | null = null;
-  let headerProps: object | null = null;
-
-  if (interactive) {
-    arrow = isOpen ? <IoChevronDown className={iconCls} /> : <IoChevronForward className={iconCls} />;
-    headerProps = {
-      'aria-checked': isOpen,
-      onClick: isEmpty ? null : accordionToggle(onToggle),
-      role: 'switch',
-    };
-  }
-
   return (
     <div className="AccordionLinks">
-      <div
+      <AccordionHeader
         className={cx('AccordionLinks--header', {
           'is-empty': isEmpty,
           'is-high-contrast': highContrast,
           'is-open': isOpen,
         })}
-        {...headerProps}
+        interactive={interactive}
+        isEmpty={isEmpty}
+        isOpen={isOpen}
+        onToggle={isEmpty ? null : onToggle}
       >
-        {arrow}
         <strong>
           <span className="AccordionLinks--label">{useOtelTerms ? 'Links' : 'References'}</span>
         </strong>{' '}
         ({data?.length ?? 0})
-      </div>
+      </AccordionHeader>
       {isOpen && <References data={data} focusSpan={focusSpan} />}
     </div>
   );

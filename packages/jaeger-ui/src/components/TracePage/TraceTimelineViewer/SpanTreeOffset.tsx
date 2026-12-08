@@ -19,7 +19,7 @@ type TProps = {
   color: string;
   // The tree the rows draw; it differs from the span tree when the filter lifts children.
   tree?: VisibleTree;
-  hasHiddenMatches?: boolean;
+  hasCollapsedMatches?: boolean;
 };
 
 const SpanTreeOffset: React.FC<TProps> = ({
@@ -30,7 +30,7 @@ const SpanTreeOffset: React.FC<TProps> = ({
   span,
   color,
   tree = RECORDED_TREE,
-  hasHiddenMatches = false,
+  hasCollapsedMatches = false,
 }) => {
   // The visible ancestors, root first.
   const ancestors = useMemo(() => {
@@ -52,10 +52,9 @@ const SpanTreeOffset: React.FC<TProps> = ({
     }
   };
 
-  const ariaLabel =
-    hasHiddenMatches && !childrenVisible
-      ? 'Expand or collapse child spans (contains hidden search matches)'
-      : 'Expand or collapse child spans';
+  const ariaLabel = hasCollapsedMatches
+    ? 'Expand or collapse child spans (contains collapsed search matches)'
+    : 'Expand or collapse child spans';
 
   const wrapperProps = hasChildren
     ? {

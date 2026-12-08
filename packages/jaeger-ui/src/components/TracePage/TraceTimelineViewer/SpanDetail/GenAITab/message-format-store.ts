@@ -2,6 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { create } from 'zustand';
+import {
+  GEN_AI_INPUT_MESSAGES,
+  GEN_AI_OUTPUT_MESSAGES,
+  GEN_AI_SYSTEM_INSTRUCTIONS,
+} from '../../../../../utils/genai/attributes';
 import storage from '../../../../../utils/storage';
 
 // Message text has no declared format in the OTel GenAI conventions - it can be prose,
@@ -22,9 +27,9 @@ const MESSAGE_FORMAT_STORAGE_PREFIX = 'jaeger.spanDetail.attributeFormat.';
 // Listed here (rather than derived at runtime) so the store can hydrate synchronously at
 // creation, matching search-panel-store.ts / store.layout.ts.
 const MESSAGE_FORMAT_ATTRIBUTE_KEYS = [
-  'gen_ai.system_instructions',
-  'gen_ai.input.messages',
-  'gen_ai.output.messages',
+  GEN_AI_SYSTEM_INSTRUCTIONS,
+  GEN_AI_INPUT_MESSAGES,
+  GEN_AI_OUTPUT_MESSAGES,
 ] as const;
 
 function readStoredFormat(attributeKey: string): MessageFormat | null {

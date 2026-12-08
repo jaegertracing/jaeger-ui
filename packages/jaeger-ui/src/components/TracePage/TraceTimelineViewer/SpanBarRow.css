@@ -66,14 +66,19 @@ SPDX-License-Identifier: Apache-2.0
   background-color: var(--trace-emphasis-highlight);
 }
 
-.span-row.has-hidden-matches:not(.is-matching-filter) {
-  background-color: color-mix(in srgb, var(--trace-emphasis-highlight) 35%, var(--surface-secondary));
-  outline: 1px dashed var(--feedback-warning);
-  outline-offset: -1px;
+.span-row.has-collapsed-matches {
+  --collapsed-match-bg: color-mix(in srgb, var(--trace-emphasis-highlight) 35%, var(--surface-secondary));
+  --collapsed-match-bg-hover: color-mix(
+    in srgb,
+    var(--trace-emphasis-highlight) 50%,
+    var(--surface-secondary)
+  );
+  --collapsed-match-accent: var(--feedback-info);
 }
 
-.span-row.has-hidden-matches.is-matching-filter {
-  outline: 1px dashed var(--feedback-warning);
+.span-row.has-collapsed-matches,
+.span-row.has-collapsed-matches:hover .span-view {
+  outline: 1px dashed var(--collapsed-match-accent);
   outline-offset: -1px;
 }
 
@@ -117,10 +122,6 @@ SPDX-License-Identifier: Apache-2.0
   background-color: var(--trace-emphasis-highlight);
 }
 
-.span-name-wrapper.has-hidden-matches:not(.is-matching-filter) {
-  background-color: color-mix(in srgb, var(--trace-emphasis-highlight) 35%, var(--surface-secondary));
-}
-
 .span-name-wrapper:hover {
   border-right: 1px solid var(--border-default);
   float: left;
@@ -142,8 +143,8 @@ SPDX-License-Identifier: Apache-2.0
   background: var(--trace-emphasis-highlight);
 }
 
-.span-row.has-hidden-matches:not(.is-matching-filter):hover .span-name-wrapper {
-  background: color-mix(in srgb, var(--trace-emphasis-highlight) 50%, var(--surface-secondary));
+.span-row.has-collapsed-matches:not(.is-matching-filter):hover .span-name-wrapper {
+  background: var(--collapsed-match-bg-hover);
 }
 
 .span-row.is-expanded .span-name-wrapper {
@@ -214,16 +215,16 @@ SPDX-License-Identifier: Apache-2.0
   outline: 1px solid var(--border-default);
 }
 
-.span-row.has-hidden-matches:not(.is-matching-filter):hover .span-view {
-  background-color: color-mix(in srgb, var(--trace-emphasis-highlight) 35%, var(--surface-secondary));
-  outline: 1px dashed var(--feedback-warning);
-  outline-offset: -1px;
+.span-row.has-collapsed-matches:not(.is-matching-filter),
+.span-name-wrapper.has-collapsed-matches:not(.is-matching-filter),
+.span-row.has-collapsed-matches:not(.is-matching-filter):hover .span-view {
+  background-color: var(--collapsed-match-bg);
 }
 
-.span-row.has-hidden-matches .SpanTreeOffset--box {
+.span-row.has-collapsed-matches .SpanTreeOffset--box {
   border-style: dashed;
-  border-color: var(--feedback-warning);
-  box-shadow: 0 0 0 1px var(--feedback-warning);
+  border-color: var(--collapsed-match-accent);
+  box-shadow: 0 0 0 1px var(--collapsed-match-accent);
 }
 
 .span-row.is-expanded .span-view {
@@ -273,6 +274,12 @@ SPDX-License-Identifier: Apache-2.0
   font-size: 0.85em;
   margin-right: 0.25rem;
   padding: 1px;
+}
+
+/* The wrapper sits above .span-name::after so that it receives the hover that opens the status message tooltip. */
+.SpanBarRow--errorIconWrap {
+  position: relative;
+  z-index: 1;
 }
 
 /* Hollow variant for bubbled errors from collapsed children */
