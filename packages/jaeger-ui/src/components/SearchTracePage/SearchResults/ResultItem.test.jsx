@@ -10,7 +10,9 @@ import userEvent from '@testing-library/user-event';
 
 import ResultItem from './ResultItem';
 import * as markers from './ResultItem.markers';
+// oxlint-disable-next-line no-restricted-imports
 import traceGenerator from '../../../demo/trace-generators';
+// oxlint-disable-next-line no-restricted-imports
 import transformTraceData from '../../../model/transform-trace-data';
 import { traceToTraceSummary } from '../../../model/trace-summary';
 import * as tracking from './index.track';

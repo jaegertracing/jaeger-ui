@@ -4,6 +4,7 @@
 import { renderHook } from '@testing-library/react';
 
 import { GEN_AI_REQUEST_MODEL } from '../../../utils/genai/attributes';
+// oxlint-disable-next-line no-restricted-imports
 import transformTraceData from '../../../model/transform-trace-data';
 import { AttributeValue, IOtelSpan } from '../../../types/otel';
 import { getSpanPillsForSpan } from './spanDecorations';

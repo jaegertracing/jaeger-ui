@@ -25,6 +25,7 @@ vi.mock('./generateDropdownValue', () => ({
 import TraceStatistics, { searchInTable } from './index';
 import * as tableValues from './tableValues';
 import * as dropdownValues from './generateDropdownValue';
+// oxlint-disable-next-line no-restricted-imports
 import transformTraceData from '../../../model/transform-trace-data';
 
 const { getColumnValues } = tableValues;

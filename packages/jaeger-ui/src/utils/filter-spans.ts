@@ -1,6 +1,7 @@
 // Copyright (c) 2019 Uber Technologies, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+// oxlint-disable-next-line no-restricted-imports
 import { KeyValuePair, Span } from '../types/trace';
 import { IOtelSpan, IAttribute, SpanKind, StatusCode, UNKNOWN_SCOPE_NAME } from '../types/otel';
 import { TNil } from '../types';

@@ -15,11 +15,14 @@ import { EMPTY_SPAN_FILTER, evaluateSpanFilter, withHiddenServices } from '../sp
 import { useDisplayedLayoutStore, useTraceTimelineStore } from './store';
 import * as track from './store.track';
 import VirtualizedTraceView, { DEFAULT_HEIGHTS, VirtualizedTraceViewImpl } from './VirtualizedTraceView';
+// oxlint-disable-next-line no-restricted-imports
 import traceGenerator from '../../../demo/trace-generators';
+// oxlint-disable-next-line no-restricted-imports
 import transformTraceData from '../../../model/transform-trace-data';
 import updateUiFindSpy from '../../../utils/update-ui-find';
 import * as linkPatterns from '../../../model/link-patterns';
 import memoizedTraceCriticalPath from '../CriticalPath/index';
+import { specToTrace } from '../../../model/test/materializer-otlp';
 
 import criticalPathTest from '../CriticalPath/testCases/test2';
 
@@ -549,6 +552,174 @@ describe('<VirtualizedTraceViewImpl>', () => {
 
       expect(spanBarRow.type).toBe(SpanBarRow);
       expect(spanBarRow.props.rpc).toBeDefined();
+    });
+
+    it('renders RPC target and nested SERVER bar when a collapsed CLIENT span has an earlier child with descendants', () => {
+      const otelTrace = specToTrace({
+        traceID: '0123456789abcdef0123456789abcdef',
+        serviceName: 'frontend',
+        spans: [
+          { spanID: 'client', name: 'request', kind: 'client', startTime: 1000, duration: 500 },
+          {
+            spanID: 'internal-child',
+            name: 'serialization',
+            kind: 'internal',
+            parentSpanID: 'client',
+            startTime: 1010,
+            duration: 100,
+          },
+          {
+            spanID: 'grandchild',
+            name: 'encode-request',
+            kind: 'internal',
+            parentSpanID: 'internal-child',
+            startTime: 1020,
+            duration: 50,
+          },
+          {
+            spanID: 'server-child',
+            name: 'GET /api',
+            kind: 'server',
+            serviceName: 'backend',
+            parentSpanID: 'client',
+            startTime: 1150,
+            duration: 300,
+          },
+        ],
+      });
+      const clientSpan = otelTrace.spans[0];
+
+      const { listViewProps } = renderAndCapture({
+        ...mockProps,
+        timelineBarsVisible: true,
+        currentViewRangeTime: [0, 1],
+        childrenHiddenIDs: new Set([clientSpan.spanID]),
+        trace: otelTrace,
+        filterTrace: otelTrace,
+        criticalPath: [],
+      });
+
+      const rowResult = listViewProps.itemRenderer('client-row', {}, 0, {});
+      const spanBarRow = rowResult.props.children;
+
+      expect(spanBarRow.type).toBe(SpanBarRow);
+      expect(spanBarRow.props.rpc).toEqual(
+        expect.objectContaining({
+          serviceName: 'backend',
+          operationName: 'GET /api',
+          viewStart: 0.3,
+          viewEnd: 0.9,
+        })
+      );
+
+      const { container } = render(rowResult);
+      expect(screen.getByText('frontend')).toBeInTheDocument();
+      expect(screen.getByText('backend')).toBeInTheDocument();
+      expect(screen.getByText('GET /api')).toBeInTheDocument();
+      const rpcBar = container.querySelector('.SpanBar--rpc');
+      expect(rpcBar).toBeInTheDocument();
+      expect(rpcBar).toHaveStyle({ left: '30%', width: '60%' });
+    });
+
+    it('retains expanded CLIENT row behavior without RPC indicator when children are expanded', () => {
+      const otelTrace = specToTrace({
+        traceID: '0123456789abcdef0123456789abcdef',
+        serviceName: 'frontend',
+        spans: [
+          { spanID: 'client', name: 'request', kind: 'client', startTime: 1000, duration: 500 },
+          {
+            spanID: 'internal-child',
+            name: 'serialization',
+            kind: 'internal',
+            parentSpanID: 'client',
+            startTime: 1010,
+            duration: 100,
+          },
+          {
+            spanID: 'grandchild',
+            name: 'encode-request',
+            kind: 'internal',
+            parentSpanID: 'internal-child',
+            startTime: 1020,
+            duration: 50,
+          },
+          {
+            spanID: 'server-child',
+            name: 'GET /api',
+            kind: 'server',
+            serviceName: 'backend',
+            parentSpanID: 'client',
+            startTime: 1150,
+            duration: 300,
+          },
+        ],
+      });
+
+      const { listViewProps } = renderAndCapture({
+        ...mockProps,
+        timelineBarsVisible: true,
+        currentViewRangeTime: [0, 1],
+        childrenHiddenIDs: new Set(),
+        trace: otelTrace,
+        filterTrace: otelTrace,
+        criticalPath: [],
+      });
+
+      expect(listViewProps.dataLength).toBe(4);
+      const clientRowResult = listViewProps.itemRenderer('client-row', {}, 0, {});
+      expect(clientRowResult.props.children.props.rpc).toBeNull();
+
+      const { container } = render(clientRowResult);
+      expect(screen.getByText('frontend')).toBeInTheDocument();
+      expect(screen.getByText('request')).toBeInTheDocument();
+      expect(screen.queryByText('backend')).not.toBeInTheDocument();
+      expect(container.querySelector('.SpanBar--rpc')).not.toBeInTheDocument();
+    });
+
+    it('does not show RPC indicator on collapsed CLIENT row when only a nested SERVER grandchild exists', () => {
+      const otelTrace = specToTrace({
+        traceID: '0123456789abcdef0123456789abcdef',
+        serviceName: 'frontend',
+        spans: [
+          { spanID: 'client', name: 'request', kind: 'client', startTime: 1000, duration: 500 },
+          {
+            spanID: 'internal-child',
+            name: 'middleware',
+            kind: 'internal',
+            parentSpanID: 'client',
+            startTime: 1010,
+            duration: 400,
+          },
+          {
+            spanID: 'nested-server',
+            name: 'GET /nested',
+            kind: 'server',
+            serviceName: 'nested-backend',
+            parentSpanID: 'internal-child',
+            startTime: 1050,
+            duration: 200,
+          },
+        ],
+      });
+
+      const { listViewProps } = renderAndCapture({
+        ...mockProps,
+        timelineBarsVisible: true,
+        currentViewRangeTime: [0, 1],
+        childrenHiddenIDs: new Set([otelTrace.spans[0].spanID]),
+        trace: otelTrace,
+        filterTrace: otelTrace,
+        criticalPath: [],
+      });
+
+      const rowResult = listViewProps.itemRenderer('client-row', {}, 0, {});
+      expect(rowResult.props.children.props.rpc).toBeNull();
+
+      const { container } = render(rowResult);
+      expect(screen.getByText('frontend')).toBeInTheDocument();
+      expect(screen.getByText('request')).toBeInTheDocument();
+      expect(screen.queryByText('nested-backend')).not.toBeInTheDocument();
+      expect(container.querySelector('.SpanBar--rpc')).not.toBeInTheDocument();
     });
 
     it('renders a SpanBarRow with a client or producer span and no instrumented server span', () => {
