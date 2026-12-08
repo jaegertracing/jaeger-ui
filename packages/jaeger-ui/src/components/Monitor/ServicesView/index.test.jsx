@@ -363,6 +363,10 @@ describe('<MonitorATMServicesView>', () => {
     renderWithRouter(<MonitorATMServicesView />);
     expect(screen.getAllByText(/No data yet!/)[0]).toBeInTheDocument();
     expect(screen.getByText(/instructions/)).toBeInTheDocument();
+    expect(screen.getByText(/instructions/).closest('a')).toHaveAttribute(
+      'href',
+      'https://www.jaegertracing.io/docs/latest/spm/'
+    );
   });
 
   it('does not show no-metrics alert while service metrics are loading', () => {
