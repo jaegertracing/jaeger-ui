@@ -12,14 +12,17 @@ import SpanDetailRow from './SpanDetailRow';
 import { makeCriticalPathContext } from './criticalPath';
 import { RECORDED_TREE } from './generateRowStates';
 import { EMPTY_SPAN_FILTER, evaluateSpanFilter, withHiddenServices } from '../spanFilter';
-import { useTraceTimelineStore } from './store';
+import { useDisplayedLayoutStore, useTraceTimelineStore } from './store';
 import * as track from './store.track';
 import VirtualizedTraceView, { DEFAULT_HEIGHTS, VirtualizedTraceViewImpl } from './VirtualizedTraceView';
+// oxlint-disable-next-line no-restricted-imports
 import traceGenerator from '../../../demo/trace-generators';
+// oxlint-disable-next-line no-restricted-imports
 import transformTraceData from '../../../model/transform-trace-data';
 import updateUiFindSpy from '../../../utils/update-ui-find';
 import * as linkPatterns from '../../../model/link-patterns';
 import memoizedTraceCriticalPath from '../CriticalPath/index';
+import { specToTrace } from '../../../model/test/materializer-otlp';
 
 import criticalPathTest from '../CriticalPath/testCases/test2';
 
@@ -157,6 +160,67 @@ describe('<VirtualizedTraceViewImpl>', () => {
     return { ...result, listViewProps };
   }
 
+  function makeSpansWithServices() {
+    // Build a small trace with known services:
+    //   span-0: svc-a (depth 0, root)
+    //     span-1: svc-b (depth 1)
+    //       span-2: svc-b (depth 2)
+    //     span-3: svc-c (depth 1)
+    const base = trace.spans[0];
+    const spans = [
+      {
+        ...base,
+        attributes: base.attributes,
+        spanID: 'span-0',
+        depth: 0,
+        hasChildren: true,
+        childSpans: [],
+        resource: { ...base.resource, serviceName: 'svc-a' },
+        status: { code: 'UNSET' },
+      },
+      {
+        ...base,
+        attributes: base.attributes,
+        spanID: 'span-1',
+        depth: 1,
+        hasChildren: true,
+        childSpans: [],
+        parentSpan: null,
+        resource: { ...base.resource, serviceName: 'svc-b' },
+        status: { code: 'UNSET' },
+      },
+      {
+        ...base,
+        attributes: base.attributes,
+        spanID: 'span-2',
+        depth: 2,
+        hasChildren: false,
+        childSpans: [],
+        parentSpan: null,
+        resource: { ...base.resource, serviceName: 'svc-b' },
+        status: { code: 'ERROR' }, // StatusCode.ERROR is the string 'ERROR' (see types/otel.ts)
+      },
+      {
+        ...base,
+        attributes: base.attributes,
+        spanID: 'span-3',
+        depth: 1,
+        hasChildren: false,
+        childSpans: [],
+        parentSpan: null,
+        resource: { ...base.resource, serviceName: 'svc-c' },
+        status: { code: 'UNSET' },
+      },
+    ];
+    // Wire up childSpans for error counting
+    spans[1].childSpans = [spans[2]];
+    spans[0].childSpans = [spans[1], spans[3]];
+    spans[1].parentSpan = spans[0];
+    spans[2].parentSpan = spans[1];
+    spans[3].parentSpan = spans[0];
+    return { ...trace, spans, spanMap: new Map(spans.map(s => [s.spanID, s])) };
+  }
+
   it('renders without exploding', () => {
     const { container } = render(<VirtualizedTraceViewImpl {...mockProps} />);
     expect(container).toBeTruthy();
@@ -167,7 +231,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
     expect(screen.getByTestId('list-view')).toBeInTheDocument();
   });
 
-  it('sets the trace for global state.traceTimeline', () => {
+  it('calls setTrace with the trace and uiFind when the trace changes', () => {
     render(<VirtualizedTraceViewImpl {...mockProps} />);
     expect(mockProps.setTrace).toHaveBeenCalledWith(trace, mockProps.findMatchesIDs);
 
@@ -490,6 +554,174 @@ describe('<VirtualizedTraceViewImpl>', () => {
       expect(spanBarRow.props.rpc).toBeDefined();
     });
 
+    it('renders RPC target and nested SERVER bar when a collapsed CLIENT span has an earlier child with descendants', () => {
+      const otelTrace = specToTrace({
+        traceID: '0123456789abcdef0123456789abcdef',
+        serviceName: 'frontend',
+        spans: [
+          { spanID: 'client', name: 'request', kind: 'client', startTime: 1000, duration: 500 },
+          {
+            spanID: 'internal-child',
+            name: 'serialization',
+            kind: 'internal',
+            parentSpanID: 'client',
+            startTime: 1010,
+            duration: 100,
+          },
+          {
+            spanID: 'grandchild',
+            name: 'encode-request',
+            kind: 'internal',
+            parentSpanID: 'internal-child',
+            startTime: 1020,
+            duration: 50,
+          },
+          {
+            spanID: 'server-child',
+            name: 'GET /api',
+            kind: 'server',
+            serviceName: 'backend',
+            parentSpanID: 'client',
+            startTime: 1150,
+            duration: 300,
+          },
+        ],
+      });
+      const clientSpan = otelTrace.spans[0];
+
+      const { listViewProps } = renderAndCapture({
+        ...mockProps,
+        timelineBarsVisible: true,
+        currentViewRangeTime: [0, 1],
+        childrenHiddenIDs: new Set([clientSpan.spanID]),
+        trace: otelTrace,
+        filterTrace: otelTrace,
+        criticalPath: [],
+      });
+
+      const rowResult = listViewProps.itemRenderer('client-row', {}, 0, {});
+      const spanBarRow = rowResult.props.children;
+
+      expect(spanBarRow.type).toBe(SpanBarRow);
+      expect(spanBarRow.props.rpc).toEqual(
+        expect.objectContaining({
+          serviceName: 'backend',
+          operationName: 'GET /api',
+          viewStart: 0.3,
+          viewEnd: 0.9,
+        })
+      );
+
+      const { container } = render(rowResult);
+      expect(screen.getByText('frontend')).toBeInTheDocument();
+      expect(screen.getByText('backend')).toBeInTheDocument();
+      expect(screen.getByText('GET /api')).toBeInTheDocument();
+      const rpcBar = container.querySelector('.SpanBar--rpc');
+      expect(rpcBar).toBeInTheDocument();
+      expect(rpcBar).toHaveStyle({ left: '30%', width: '60%' });
+    });
+
+    it('retains expanded CLIENT row behavior without RPC indicator when children are expanded', () => {
+      const otelTrace = specToTrace({
+        traceID: '0123456789abcdef0123456789abcdef',
+        serviceName: 'frontend',
+        spans: [
+          { spanID: 'client', name: 'request', kind: 'client', startTime: 1000, duration: 500 },
+          {
+            spanID: 'internal-child',
+            name: 'serialization',
+            kind: 'internal',
+            parentSpanID: 'client',
+            startTime: 1010,
+            duration: 100,
+          },
+          {
+            spanID: 'grandchild',
+            name: 'encode-request',
+            kind: 'internal',
+            parentSpanID: 'internal-child',
+            startTime: 1020,
+            duration: 50,
+          },
+          {
+            spanID: 'server-child',
+            name: 'GET /api',
+            kind: 'server',
+            serviceName: 'backend',
+            parentSpanID: 'client',
+            startTime: 1150,
+            duration: 300,
+          },
+        ],
+      });
+
+      const { listViewProps } = renderAndCapture({
+        ...mockProps,
+        timelineBarsVisible: true,
+        currentViewRangeTime: [0, 1],
+        childrenHiddenIDs: new Set(),
+        trace: otelTrace,
+        filterTrace: otelTrace,
+        criticalPath: [],
+      });
+
+      expect(listViewProps.dataLength).toBe(4);
+      const clientRowResult = listViewProps.itemRenderer('client-row', {}, 0, {});
+      expect(clientRowResult.props.children.props.rpc).toBeNull();
+
+      const { container } = render(clientRowResult);
+      expect(screen.getByText('frontend')).toBeInTheDocument();
+      expect(screen.getByText('request')).toBeInTheDocument();
+      expect(screen.queryByText('backend')).not.toBeInTheDocument();
+      expect(container.querySelector('.SpanBar--rpc')).not.toBeInTheDocument();
+    });
+
+    it('does not show RPC indicator on collapsed CLIENT row when only a nested SERVER grandchild exists', () => {
+      const otelTrace = specToTrace({
+        traceID: '0123456789abcdef0123456789abcdef',
+        serviceName: 'frontend',
+        spans: [
+          { spanID: 'client', name: 'request', kind: 'client', startTime: 1000, duration: 500 },
+          {
+            spanID: 'internal-child',
+            name: 'middleware',
+            kind: 'internal',
+            parentSpanID: 'client',
+            startTime: 1010,
+            duration: 400,
+          },
+          {
+            spanID: 'nested-server',
+            name: 'GET /nested',
+            kind: 'server',
+            serviceName: 'nested-backend',
+            parentSpanID: 'internal-child',
+            startTime: 1050,
+            duration: 200,
+          },
+        ],
+      });
+
+      const { listViewProps } = renderAndCapture({
+        ...mockProps,
+        timelineBarsVisible: true,
+        currentViewRangeTime: [0, 1],
+        childrenHiddenIDs: new Set([otelTrace.spans[0].spanID]),
+        trace: otelTrace,
+        filterTrace: otelTrace,
+        criticalPath: [],
+      });
+
+      const rowResult = listViewProps.itemRenderer('client-row', {}, 0, {});
+      expect(rowResult.props.children.props.rpc).toBeNull();
+
+      const { container } = render(rowResult);
+      expect(screen.getByText('frontend')).toBeInTheDocument();
+      expect(screen.getByText('request')).toBeInTheDocument();
+      expect(screen.queryByText('nested-backend')).not.toBeInTheDocument();
+      expect(container.querySelector('.SpanBar--rpc')).not.toBeInTheDocument();
+    });
+
     it('renders a SpanBarRow with a client or producer span and no instrumented server span', () => {
       const externServiceName = 'externalServiceTest';
       const leafSpan = trace.spans.find(span => !span.hasChildren);
@@ -536,6 +768,84 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const { listViewProps } = renderAndCapture({ ...mockProps, selectedSpanID: selectedSpan.spanID });
       const result = listViewProps.itemRenderer('key', {}, 0, {});
       expect(result.props.children.props.isSelected).toBe(true);
+    });
+
+    describe('showServiceName prop passed to SpanBarRow', () => {
+      it('passes showServiceName=true for root spans without a parentSpan', () => {
+        const { listViewProps } = renderAndCapture();
+        const rowResult = listViewProps.itemRenderer('key-0', {}, 0, {});
+        expect(rowResult.props.children.props.showServiceName).toBe(true);
+      });
+
+      it('passes showServiceName=false when child span has the same serviceName as its parent', () => {
+        const newProcesses = {};
+        Object.entries(legacyTrace.processes).forEach(([id, proc]) => {
+          newProcesses[id] = { ...proc, serviceName: 'service-alpha' };
+        });
+        const altTrace = transformTraceData({ ...legacyTrace, processes: newProcesses }).asOtelTrace();
+        const { listViewProps } = renderAndCapture({ ...mockProps, trace: altTrace });
+        const rowResult = listViewProps.itemRenderer('key-1', {}, 1, {});
+        expect(rowResult.props.children.props.showServiceName).toBe(false);
+      });
+
+      it('passes showServiceName=true when child span has a different serviceName from its parent', () => {
+        const newProcesses = {
+          ...legacyTrace.processes,
+          p_root: { serviceName: 'service-alpha' },
+          p_child: { serviceName: 'service-beta' },
+        };
+        const newLegacySpans = legacyTrace.spans.map((s, index) => ({
+          ...s,
+          processID: index === 0 ? 'p_root' : 'p_child',
+        }));
+        const altTrace = transformTraceData({
+          ...legacyTrace,
+          spans: newLegacySpans,
+          processes: newProcesses,
+        }).asOtelTrace();
+        const { listViewProps } = renderAndCapture({ ...mockProps, trace: altTrace });
+        const rowResult = listViewProps.itemRenderer('key-1', {}, 1, {});
+        expect(rowResult.props.children.props.showServiceName).toBe(true);
+      });
+
+      it('passes showServiceName=true when same-service child is lifted across a hidden service to a different visible service', () => {
+        // Trace structure:
+        // span-0 (svc-a) -> span-1 (svc-b, hidden) -> span-2 (svc-b)
+        // In lift mode, span-2 is lifted under span-0 (svc-a).
+        // Since visible parent is svc-a, span-2 crosses a visible service boundary and must show service name.
+        const customTrace = makeSpansWithServices();
+        const { listViewProps } = renderAndCapture({
+          ...mockProps,
+          trace: customTrace,
+          hiddenIDs: new Set(['span-1']),
+          treeMode: 'lift',
+        });
+        const span2Index = listViewProps.getIndexFromKey('span-2--bar');
+        const rowResult = listViewProps.itemRenderer('key-2', {}, span2Index, {});
+        expect(rowResult.props.children.props.showServiceName).toBe(true);
+      });
+
+      it('passes showServiceName=true when same-service child is lifted to a root in lift mode', () => {
+        // Trace structure:
+        // span-0 (svc-b, hidden) -> span-1 (svc-b) -> span-2 (svc-b)
+        // In lift mode, span-1 becomes a visible root.
+        // As a visible root, span-1 must show service name.
+        // span-2 is under visible parent span-1 (both svc-b), so span-2 hides service name.
+        const customTrace = makeSpansWithServices();
+        customTrace.spans[0].resource = { ...customTrace.spans[0].resource, serviceName: 'svc-b' };
+        const { listViewProps } = renderAndCapture({
+          ...mockProps,
+          trace: customTrace,
+          hiddenIDs: new Set(['span-0']),
+          treeMode: 'lift',
+        });
+        const span1Index = listViewProps.getIndexFromKey('span-1--bar');
+        const span2Index = listViewProps.getIndexFromKey('span-2--bar');
+        const span1Result = listViewProps.itemRenderer('key-1', {}, span1Index, {});
+        const span2Result = listViewProps.itemRenderer('key-2', {}, span2Index, {});
+        expect(span1Result.props.children.props.showServiceName).toBe(true);
+        expect(span2Result.props.children.props.showServiceName).toBe(false);
+      });
     });
 
     it('renderSpanDetailRow returns null if detailState is missing', () => {
@@ -828,157 +1138,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
     });
   });
 
-  describe('latency heatmap', () => {
-    function rowColors() {
-      const { itemRenderer } = listViewPropsCapture.current;
-      return {
-        bar: itemRenderer('bar', {}, 1, {}).props.children.props.color,
-        detail: itemRenderer('detail', {}, 2, {}).props.children.props.color,
-      };
-    }
-
-    it('repaints already-rendered bar and detail rows when the heatmap is toggled', () => {
-      const { props } = expandRow(1);
-      const heatmapScores = new Map([[trace.spans[1].spanID, 1]]);
-      const { rerender } = render(
-        <VirtualizedTraceViewImpl {...props} heatmapEnabled={false} heatmapScores={heatmapScores} />
-      );
-      const serviceColor = rowColors().bar;
-      expect(serviceColor).not.toMatch(/--heatmap-/);
-
-      rerender(<VirtualizedTraceViewImpl {...props} heatmapEnabled heatmapScores={heatmapScores} />);
-      expect(rowColors()).toEqual({ bar: 'var(--heatmap-7)', detail: 'var(--heatmap-7)' });
-
-      rerender(<VirtualizedTraceViewImpl {...props} heatmapEnabled={false} heatmapScores={heatmapScores} />);
-      expect(rowColors()).toEqual({ bar: serviceColor, detail: serviceColor });
-    });
-
-    it('uses the no-peers color for spans without a score', () => {
-      render(<VirtualizedTraceViewImpl {...mockProps} heatmapEnabled heatmapScores={new Map()} />);
-      const { itemRenderer } = listViewPropsCapture.current;
-      expect(itemRenderer('bar', {}, 1, {}).props.children.props.color).toBe('var(--heatmap-no-peers)');
-    });
-
-    it('colors the RPC segment of a collapsed client span by the server span score', () => {
-      const newLegacySpans = [...legacyTrace.spans];
-      newLegacySpans[0] = {
-        ...newLegacySpans[0],
-        tags: [{ key: 'span.kind', value: 'client' }, ...newLegacySpans[0].tags],
-      };
-      newLegacySpans[1] = {
-        ...newLegacySpans[1],
-        tags: [{ key: 'span.kind', value: 'server' }, ...newLegacySpans[1].tags],
-      };
-      const altTrace = transformTraceData({ ...legacyTrace, spans: newLegacySpans }).asOtelTrace();
-      const heatmapScores = new Map([
-        [altTrace.spans[0].spanID, 0],
-        [altTrace.spans[1].spanID, -1],
-      ]);
-
-      const { listViewProps } = renderAndCapture({
-        ...mockProps,
-        childrenHiddenIDs: new Set([altTrace.spans[0].spanID]),
-        trace: altTrace,
-        heatmapEnabled: true,
-        heatmapScores,
-      });
-
-      const spanBarRow = listViewProps.itemRenderer('some-key', {}, 0, {}).props.children;
-      expect(spanBarRow.props.color).toBe('var(--heatmap-4)');
-      expect(spanBarRow.props.rpc.color).toBe('var(--heatmap-1)');
-    });
-
-    it('colors the uninstrumented peer segment like the client span that measured it', () => {
-      const leafSpanIndex = trace.spans.findIndex(span => !span.hasChildren);
-      const newLegacySpans = legacyTrace.spans.map((s, index) =>
-        index === leafSpanIndex
-          ? {
-              ...s,
-              tags: [
-                ...s.tags,
-                { key: 'span.kind', value: 'client' },
-                { key: 'peer.service', value: 'externalServiceTest' },
-              ],
-            }
-          : s
-      );
-      const altTrace = transformTraceData({ ...legacyTrace, spans: newLegacySpans }).asOtelTrace();
-      const heatmapScores = new Map([[altTrace.spans[leafSpanIndex].spanID, 1]]);
-
-      const { listViewProps } = renderAndCapture({
-        ...mockProps,
-        trace: altTrace,
-        heatmapEnabled: true,
-        heatmapScores,
-      });
-
-      const spanBarRow = listViewProps.itemRenderer('some-key', {}, leafSpanIndex, {}).props.children;
-      expect(spanBarRow.props.noInstrumentedServer.color).toBe('var(--heatmap-7)');
-    });
-  });
-
   describe('service filter pruning', () => {
-    function makeSpansWithServices() {
-      // Build a small trace with known services:
-      //   span-0: svc-a (depth 0, root)
-      //     span-1: svc-b (depth 1)
-      //       span-2: svc-b (depth 2)
-      //     span-3: svc-c (depth 1)
-      const base = trace.spans[0];
-      const spans = [
-        {
-          ...base,
-          attributes: base.attributes,
-          spanID: 'span-0',
-          depth: 0,
-          hasChildren: true,
-          childSpans: [],
-          resource: { ...base.resource, serviceName: 'svc-a' },
-          status: { code: 'UNSET' },
-        },
-        {
-          ...base,
-          attributes: base.attributes,
-          spanID: 'span-1',
-          depth: 1,
-          hasChildren: true,
-          childSpans: [],
-          parentSpan: null,
-          resource: { ...base.resource, serviceName: 'svc-b' },
-          status: { code: 'UNSET' },
-        },
-        {
-          ...base,
-          attributes: base.attributes,
-          spanID: 'span-2',
-          depth: 2,
-          hasChildren: false,
-          childSpans: [],
-          parentSpan: null,
-          resource: { ...base.resource, serviceName: 'svc-b' },
-          status: { code: 'ERROR' }, // StatusCode.ERROR is the string 'ERROR' (see types/otel.ts)
-        },
-        {
-          ...base,
-          attributes: base.attributes,
-          spanID: 'span-3',
-          depth: 1,
-          hasChildren: false,
-          childSpans: [],
-          parentSpan: null,
-          resource: { ...base.resource, serviceName: 'svc-c' },
-          status: { code: 'UNSET' },
-        },
-      ];
-      // Wire up childSpans for error counting
-      spans[1].childSpans = [spans[2]];
-      spans[0].childSpans = [spans[1], spans[3]];
-      spans[1].parentSpan = spans[0];
-      spans[2].parentSpan = spans[1];
-      spans[3].parentSpan = spans[0];
-      return { ...trace, spans, spanMap: new Map(spans.map(s => [s.spanID, s])) };
-    }
-
     // generateRowStates.test.ts covers the pruning computation itself (subtree
     // removal, placeholder counts, error counting). These tests cover the rows
     // VirtualizedTraceView actually hands to ListView as a result.
@@ -1123,6 +1283,29 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const result = listViewProps.itemRenderer('key', {}, prunedIdx, {});
       expect(result).toBeTruthy();
     });
+
+    it('merges the pruned subtree into the critical path of its parent row', () => {
+      const customTrace = makeSpansWithServices();
+      // The spread copies drop the prototype's attributes getter, which renderSpanBarRow reads.
+      customTrace.spans[0].attributes = trace.spans[0].attributes;
+      const { listViewProps } = renderAndCapture({
+        ...mockProps,
+        trace: customTrace,
+        hiddenIDs: hiddenFor(customTrace.spans, 'svc-b'),
+        criticalPath: [
+          { spanID: 'span-0', sectionStart: 0, sectionEnd: 10 },
+          { spanID: 'span-1', sectionStart: 10, sectionEnd: 20 },
+        ],
+      });
+      const rowResult = listViewProps.itemRenderer(
+        'key',
+        {},
+        listViewProps.getIndexFromKey('span-0--bar'),
+        {}
+      );
+      const spanIDs = rowResult.props.children.props.criticalPath.map(section => section.spanID);
+      expect(spanIDs).toEqual(expect.arrayContaining(['span-0', 'span-1']));
+    });
   });
 });
 
@@ -1141,9 +1324,12 @@ describe('<VirtualizedTraceView> wrapper', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     useTraceTimelineStore.setState(useTraceTimelineStore.getInitialState(), true);
+    useDisplayedLayoutStore.setState(useDisplayedLayoutStore.getInitialState(), true);
   });
 
   it('tracks each toggle before updating the store', () => {
+    // The toggles of a detail row exist only in the inline detail mode.
+    useDisplayedLayoutStore.setState({ detailPanelMode: 'inline' });
     const storeActions = Object.fromEntries(
       actionNames.map(name => [name, vi.spyOn(useTraceTimelineStore.getState(), name)])
     );

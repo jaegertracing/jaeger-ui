@@ -81,7 +81,7 @@ type TListViewProps = {
    */
   windowScroller?: boolean;
   /**
-   * Content above the list, such as the heatmap legend, can move it without a scroll or resize.
+   * Content above the list, such as the page header, can move it without a scroll or resize.
    * When this value changes, the list measures its document offset again.
    */
   topOffsetKey?: unknown;

@@ -5,6 +5,7 @@ import React, { useCallback } from 'react';
 import { Tooltip } from 'antd';
 import { IoAlert, IoGitNetwork, IoCloudUploadOutline, IoArrowForward } from 'react-icons/io5';
 import { RECORDED_TREE, VisibleTree } from './generateRowStates';
+import LazyTooltip from './LazyTooltip';
 import ReferencesButton from './ReferencesButton';
 import TimelineRow from './TimelineRow';
 import { formatDurationCompact, ViewedBoundsFunctionType } from './utils';
@@ -14,7 +15,6 @@ import { SpanDecorationIcon } from './SpanDecorationIcon';
 import Ticks from './Ticks';
 
 import { TNil } from '../../../types';
-import colorGenerator from '../../../utils/color-generator';
 import { CriticalPathSection } from '../../../types/critical_path';
 import { IOtelSpan } from '../../../types/otel';
 import { SpanPill } from './spanPills';
@@ -58,6 +58,7 @@ type SpanBarRowProps = {
   focusSpan: (spanID: string) => void;
   traceDuration: number;
   spanPillsEnabled?: boolean;
+  showServiceName?: boolean;
   useOtelTerms: boolean;
   // The tree the rows draw; it differs from the span tree when the filter lifts children.
   tree?: VisibleTree;
@@ -114,6 +115,7 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
   focusSpan,
   traceDuration,
   spanPillsEnabled,
+  showServiceName = true,
   onDetailToggled,
   onChildrenToggled,
   useOtelTerms,
@@ -145,7 +147,6 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
   const liftedPast = tree.liftedPast(span);
   const hiddenErrors = tree.hiddenErrors(span);
   const pills = spanPillsEnabled ? getSpanPillsForSpan(span) : [];
-  // One resolver for namespace + GenAI icons; GenAI wins when both match (#4217).
   const decoration = getSpanDecorationIcon(span);
   const label = formatDurationCompact(duration);
   const viewBounds = getViewedBounds(span.startTime, span.endTime);
@@ -168,6 +169,9 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
   const hasLinks = span.links && span.links.length > 0;
   const hasInboundLinks = span.inboundLinks && span.inboundLinks.length > 0;
 
+  const shouldShowServiceName =
+    showServiceName || Boolean(rpc) || Boolean(noInstrumentedServer) || !operationName;
+
   return (
     <TimelineRow
       className={`
@@ -185,9 +189,7 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
             span={span}
             tree={tree}
             onClick={isParent ? _childrenToggle : undefined}
-            // The tree markers stay on the service color, like the indent guides, even when the
-            // bar takes a heatmap color.
-            color={colorGenerator.getColorByKey(span.resource.serviceName)}
+            color={color}
           />
           <a
             className={`span-name ${isDetailExpanded ? 'is-detail-expanded' : ''}`}
@@ -218,11 +220,19 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
                 </Tooltip>
               )}
               {decoration && <SpanDecorationIcon decoration={decoration} />}
-              {hasOwnError && <IoAlert className="SpanBarRow--errorIcon" />}
+              {hasOwnError && (
+                <LazyTooltip title={span.status.message} className="SpanBarRow--errorIconWrap">
+                  <IoAlert className="SpanBarRow--errorIcon" />
+                </LazyTooltip>
+              )}
               {!hasOwnError && hasChildError && (
                 <IoAlert className="SpanBarRow--errorIcon SpanBarRow--errorIcon--hollow" />
               )}
-              {serviceName}{' '}
+              {shouldShowServiceName ? (
+                <>{serviceName} </>
+              ) : (
+                <span className="SpanBarRow--visuallyHidden">{serviceName} </span>
+              )}
               {rpc && (
                 <span>
                   <IoArrowForward className="SpanBarRow--arrowForwardIcon" />{' '}
@@ -241,7 +251,13 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
                 </span>
               )}
             </span>
-            <small className="endpoint-name">{rpc ? rpc.operationName : operationName}</small>
+            <small
+              className={`endpoint-name ${
+                !shouldShowServiceName && isParent && !isChildrenExpanded ? 'is-children-collapsed' : ''
+              }`}
+            >
+              {rpc ? rpc.operationName : operationName}
+            </small>
             {pills.map(pill => (
               <SpanPill key={pill.label} pill={pill} />
             ))}

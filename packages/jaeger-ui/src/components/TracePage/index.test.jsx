@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import React from 'react';
+import { onTestFinished } from 'vitest';
 import { render, screen, act, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { MemoryRouter } from 'react-router-dom';
@@ -21,7 +22,9 @@ import { merge as mergeShortcuts } from './keyboard-shortcuts';
 import * as scrollPageMod from './scroll-page';
 import { trackSlimHeaderToggle } from './TracePageHeader/TracePageHeader.track';
 import { trackDetailPanelMode, trackTimelineBarsVisible } from './TraceTimelineViewer/store.track';
+// oxlint-disable-next-line no-restricted-imports
 import traceGenerator from '../../demo/trace-generators';
+// oxlint-disable-next-line no-restricted-imports
 import transformTraceData from '../../model/transform-trace-data';
 import { EMPTY_SPAN_FILTER, GENAI_VIEW_FILTER, withHiddenServices } from './spanFilter';
 import filterSpansSpy from '../../utils/filter-spans';
@@ -31,15 +34,32 @@ import * as configHook from '../../hooks/useConfig';
 import { ETraceViewType } from './types';
 import ScrollManager from './ScrollManager';
 
+// The page draws a view only once it has measured its header, and the timeline views find their
+// own search matches, so a test of the timeline's match count needs a header height.
+function mockHeaderHeight() {
+  const clientHeightSpy = jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
+  onTestFinished(() => clientHeightSpy.mockRestore());
+}
+
 let capturedHeaderProps = {};
 // The view type of every header render, in order, so that a test can assert what the first render
 // with the trace showed and not only where the page settled.
 let renderedViewTypes = [];
+// The view type and match count of every header render, in order, so that a test can assert what the
+// header showed in the first render after a view switch, before any view reports again.
+let renderedResultCounts = [];
 let capturedArchiveNotifierProps = {};
 let capturedGraphProps = {};
 
+let capturedSpanPillActions = null;
+
 vi.mock('./TraceTimelineViewer', async () => {
-  return mockDefault(function MockTraceTimelineViewer() {
+  const { SpanPillActionsContext } = await import('./TraceTimelineViewer/spanPillActions');
+  const { default: useTimelineSearch } = await import('./TraceTimelineViewer/useTimelineSearch');
+  return mockDefault(function MockTraceTimelineViewer({ uiFind, trace, hiddenIDs, onSearchResults }) {
+    capturedSpanPillActions = React.useContext(SpanPillActionsContext);
+    // The timeline's own search, so that the header count follows the view as it does in the app.
+    useTimelineSearch(uiFind, trace.spans, hiddenIDs, onSearchResults);
     return <div data-testid="mock-timeline-viewer">TraceTimelineViewer</div>;
   });
 });
@@ -126,7 +146,8 @@ const {
   mockSubmitTraceToArchive,
   mockAcknowledge,
   mockSetDetailPanelMode,
-  mockLayoutPrefsStore,
+  mockSaveLayoutPrefs,
+  mockDisplayedLayoutStore,
   mockTraceTimelineStore,
   useEmbeddedStateMock,
   useTraceMock,
@@ -135,13 +156,15 @@ const {
   mockSubmitTraceToArchive: jest.fn(),
   mockAcknowledge: jest.fn(),
   mockSetDetailPanelMode: jest.fn(),
-  mockLayoutPrefsStore: {
+  mockSaveLayoutPrefs: jest.fn(),
+  mockDisplayedLayoutStore: {
     detailPanelMode: 'inline',
     timelineBarsVisible: true,
     setTimelineBarsVisible: jest.fn(),
   },
   mockTraceTimelineStore: {
     focusUiFindMatches: jest.fn(),
+    clearTrace: jest.fn(),
     setSpanFilter: jest.fn(),
     detailStates: new Map(),
     spanFilter: { clauses: [], treeMode: 'lift' },
@@ -169,10 +192,21 @@ vi.mock('../../hooks/useTraceLoading', () => ({
 vi.mock('./TraceTimelineViewer/store.track');
 
 vi.mock('./TraceTimelineViewer/store', () => {
+  const useDisplayedLayoutStore = jest.fn(selector => selector(mockDisplayedLayoutStore));
+  useDisplayedLayoutStore.getState = () => mockDisplayedLayoutStore;
+  useDisplayedLayoutStore.setState = jest.fn();
+  const useSavedLayoutPrefsStore = jest.fn(selector => selector({}));
+  useSavedLayoutPrefsStore.setState = mockSaveLayoutPrefs;
+  useSavedLayoutPrefsStore.getState = () => ({});
   const useTraceTimelineStore = jest.fn(selector => selector(mockTraceTimelineStore));
   useTraceTimelineStore.getState = () => mockTraceTimelineStore;
   return {
-    useLayoutPrefsStore: jest.fn(selector => selector(mockLayoutPrefsStore)),
+    useDisplayedLayoutStore,
+    useSavedLayoutPrefsStore,
+    normalizeLayoutPrefs: () => ({
+      detailPanelMode: mockDisplayedLayoutStore.detailPanelMode,
+      timelineBarsVisible: mockDisplayedLayoutStore.timelineBarsVisible,
+    }),
     useTraceTimelineStore,
     getSelectedSpanID: () => null,
     setDetailPanelMode: (...args) => mockSetDetailPanelMode(...args),
@@ -190,6 +224,7 @@ vi.mock('./TracePageHeader', async () => {
     default: forwardRef(function MockTracePageHeader(props, ref) {
       capturedHeaderProps = { ...props, ref };
       renderedViewTypes.push(props.viewType);
+      renderedResultCounts.push({ viewType: props.viewType, resultCount: props.resultCount });
       return (
         <div className="TracePageHeader">
           {!props.hideSummary && <div className="TracePageHeader--overviewItems" />}
@@ -263,6 +298,7 @@ describe('<TracePage>', () => {
     ScrollManager.mockClear();
     capturedHeaderProps = {};
     renderedViewTypes = [];
+    renderedResultCounts = [];
     capturedArchiveNotifierProps = {};
     capturedGraphProps = {};
     mockTraceTimelineStore.focusUiFindMatches.mockClear();
@@ -416,6 +452,7 @@ describe('<TracePage>', () => {
       });
 
       it('updates Zustand with the highlighted span set when props.trace.data is present', () => {
+        mockHeaderHeight();
         const uiFind = 'test ui find';
         const matched = new Set([trace.spans[0].spanID]);
         filterSpansSpy.mockReturnValue(matched);
@@ -477,6 +514,7 @@ describe('<TracePage>', () => {
   });
 
   it('memoizes search matches by uiFind and spans', () => {
+    mockHeaderHeight();
     const uiFind = 'uiFind';
     const localTrace = transformTraceData(traceGenerator.trace({})).asOtelTrace();
     useTraceMock.mockReturnValue({ data: localTrace, isPending: false, isError: false, error: null });
@@ -501,6 +539,7 @@ describe('<TracePage>', () => {
   });
 
   it('excludes the spans of a pruned service and their descendants from the search matches', async () => {
+    mockHeaderHeight();
     const { default: realFilterSpans } = await vi.importActual('../../utils/filter-spans');
     filterSpansSpy.mockImplementation(realFilterSpans);
     const raw = traceGenerator.trace({ numberOfSpans: 3 });
@@ -546,6 +585,7 @@ describe('<TracePage>', () => {
   });
 
   it('enables the keep entry in lift mode while the text matches a span', () => {
+    mockHeaderHeight();
     mockTraceTimelineStore.spanFilter = { ...EMPTY_SPAN_FILTER, treeMode: 'lift' };
     filterSpansSpy.mockImplementation(() => new Set([trace.spans[1].spanID]));
     try {
@@ -559,6 +599,7 @@ describe('<TracePage>', () => {
   });
 
   it('disables the keep entry when the text matches no span, and the hide entry when it matches every span', () => {
+    mockHeaderHeight();
     mockTraceTimelineStore.spanFilter = { ...EMPTY_SPAN_FILTER, treeMode: 'lift' };
     try {
       const { unmount } = render(<TracePage {...defaultProps} uiFind="x" />);
@@ -575,6 +616,7 @@ describe('<TracePage>', () => {
   });
 
   it('counts a root the filter already hides as covered by the hide entry guard', () => {
+    mockHeaderHeight();
     // Two roots: the first is hidden by its kind, and the text matches only the second.
     const raw = traceGenerator.trace({ numberOfSpans: 3 });
     raw.spans[1].references = [];
@@ -601,6 +643,7 @@ describe('<TracePage>', () => {
   });
 
   it('disables the hide entry in remove mode when the text matches every root span', () => {
+    mockHeaderHeight();
     mockTraceTimelineStore.spanFilter = { ...EMPTY_SPAN_FILTER, treeMode: 'remove' };
     filterSpansSpy.mockImplementation(() => new Set(trace.rootSpans.map(s => s.spanID)));
     try {
@@ -613,6 +656,7 @@ describe('<TracePage>', () => {
   });
 
   it('counts every text match in the statistics view, which draws the whole trace', () => {
+    mockHeaderHeight();
     const [root] = trace.spans;
     mockTraceTimelineStore.spanFilter = {
       clauses: [
@@ -639,11 +683,78 @@ describe('<TracePage>', () => {
     }
   });
 
+  it('keeps the matches when a trace without GenAI spans switches between the timeline and GenAI views', () => {
+    mockHeaderHeight();
+    // Both views draw the same timeline in the same place here, so the switch keeps its instance.
+    const matched = new Set(trace.spans.slice(0, 2).map(s => s.spanID));
+    filterSpansSpy.mockReturnValue(matched);
+    try {
+      render(<TracePage {...defaultProps} uiFind="text" />);
+      expect(capturedHeaderProps.resultCount).toBe(matched.size);
+
+      act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.GenAITimelineViewer));
+      expect(screen.getByTestId('mock-timeline-viewer')).toBeInTheDocument();
+      expect(capturedHeaderProps.resultCount).toBe(matched.size);
+      capturedHeaderProps.focusUiFindMatches();
+      expect(mockTraceTimelineStore.focusUiFindMatches).toHaveBeenLastCalledWith(trace, matched);
+
+      act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.TraceTimelineViewer));
+      expect(capturedHeaderProps.resultCount).toBe(matched.size);
+    } finally {
+      filterSpansSpy.mockImplementation(() => new Set());
+    }
+  });
+
+  it('ignores the graph view report once the page is back on the timeline', () => {
+    mockHeaderHeight();
+    filterSpansSpy.mockReturnValue(new Set());
+    try {
+      render(<TracePage {...defaultProps} uiFind="text" />);
+      act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.TraceGraph));
+      // The mocked graph reports one vertex key.
+      expect(capturedHeaderProps.resultCount).toBe(1);
+
+      // The remounted timeline reports an empty set inside the same act, so only the first render
+      // after the switch shows whether the page still counted the graph's report.
+      const firstRenderAfterSwitch = renderedResultCounts.length;
+      act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.TraceTimelineViewer));
+      expect(renderedResultCounts[firstRenderAfterSwitch]).toEqual({
+        viewType: ETraceViewType.TraceTimelineViewer,
+        resultCount: 0,
+      });
+      expect(capturedHeaderProps.resultCount).toBe(0);
+    } finally {
+      filterSpansSpy.mockImplementation(() => new Set());
+    }
+  });
+
   it('hands the header no funnel in the graph view, which draws the whole trace', () => {
     render(<TracePage {...defaultProps} />);
     expect(capturedHeaderProps.spanFilterNode).toBeTruthy();
     act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.TraceGraph));
     expect(capturedHeaderProps.spanFilterNode).toBeNull();
+  });
+
+  it('provides the timeline with pill actions that write the search text and the filter', () => {
+    const pill = {
+      label: 'http.status_code',
+      attrKey: 'http.status_code',
+      attrMatchText: '200',
+      value: '200',
+    };
+    // The page draws the timeline only once the header has a height.
+    const clientHeightSpy = jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
+    render(<TracePage {...defaultProps} />);
+    clientHeightSpy.mockRestore();
+    capturedSpanPillActions.applyVerb('find', pill);
+    expect(updateUiFindSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ uiFind: 'http.status_code=200' })
+    );
+    capturedSpanPillActions.applyVerb('hide', pill);
+    expect(mockTraceTimelineStore.setSpanFilter).toHaveBeenLastCalledWith({
+      clauses: [{ verb: 'hide', criterion: { shape: 'attr', text: 'http.status_code:200' } }],
+      treeMode: 'lift',
+    });
   });
 
   it('does not add a second copy of a chip the filter already has', () => {
@@ -681,6 +792,7 @@ describe('<TracePage>', () => {
   });
 
   it('updates search matches when a same-ID reload adds a matching span', async () => {
+    mockHeaderHeight();
     const { default: realFilterSpans } = await vi.importActual('../../utils/filter-spans');
     filterSpansSpy.mockImplementation(realFilterSpans);
     const raw = traceGenerator.trace({});
@@ -872,6 +984,24 @@ describe('<TracePage>', () => {
     expect(destroyMock).toHaveBeenCalled();
   });
 
+  it('clears the trace from the timeline store on unmount, so reopening it is an open', () => {
+    const { unmount } = render(<TracePage {...defaultProps} />);
+    expect(mockTraceTimelineStore.clearTrace).not.toHaveBeenCalled();
+
+    unmount();
+
+    expect(mockTraceTimelineStore.clearTrace).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the trace in the timeline store when the user switches views and back', () => {
+    render(<TracePage {...defaultProps} />);
+
+    act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.TraceStatistics));
+    act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.TraceTimelineViewer));
+
+    expect(mockTraceTimelineStore.clearTrace).not.toHaveBeenCalled();
+  });
+
   it('sets up keyboard shortcuts including adjViewRange in componentDidMount', () => {
     mergeShortcuts.mockClear();
     track.trackRange.mockClear();
@@ -971,7 +1101,7 @@ describe('<TracePage>', () => {
 
     describe('calculates hideMap correctly', () => {
       afterEach(() => {
-        mockLayoutPrefsStore.timelineBarsVisible = true;
+        mockDisplayedLayoutStore.timelineBarsVisible = true;
       });
 
       it('is false on the timeline view', () => {
@@ -1005,7 +1135,7 @@ describe('<TracePage>', () => {
       });
 
       it('is true if timeline bars are hidden', () => {
-        mockLayoutPrefsStore.timelineBarsVisible = false;
+        mockDisplayedLayoutStore.timelineBarsVisible = false;
         renderWithRouter(<TracePage {...defaultProps} />);
 
         const spanGraph = screen.queryByTestId('span-graph');
@@ -1221,39 +1351,55 @@ describe('<TracePage>', () => {
   describe('layout toggle handlers', () => {
     beforeEach(() => {
       mockSetDetailPanelMode.mockClear();
-      mockLayoutPrefsStore.setTimelineBarsVisible.mockClear();
+      mockSaveLayoutPrefs.mockClear();
+      mockDisplayedLayoutStore.setTimelineBarsVisible.mockClear();
     });
 
-    it('calls setDetailPanelMode (Zustand + tracking) with sidepanel when detailPanelMode is inline', () => {
-      mockLayoutPrefsStore.detailPanelMode = 'inline';
-      render(<TracePage {...defaultProps} />);
+    it('writes, saves and tracks sidepanel when detailPanelMode is inline', () => {
+      mockDisplayedLayoutStore.detailPanelMode = 'inline';
+      render(<TracePage {...defaultProps} enableSidePanel />);
       capturedHeaderProps.onDetailPanelModeToggle();
-      expect(mockSetDetailPanelMode).toHaveBeenCalledWith('sidepanel');
+      expect(mockNavigate.mock.lastCall[0].search).toContain('sidebar=sidepanel');
+      expect(mockSaveLayoutPrefs).toHaveBeenCalledWith({ detailPanelMode: 'sidepanel' });
       expect(trackDetailPanelMode).toHaveBeenCalledWith('sidepanel');
     });
 
-    it('calls setDetailPanelMode (Zustand + tracking) with inline when detailPanelMode is sidepanel', () => {
-      mockLayoutPrefsStore.detailPanelMode = 'sidepanel';
-      render(<TracePage {...defaultProps} />);
+    it('writes, saves and tracks inline when detailPanelMode is sidepanel', () => {
+      mockDisplayedLayoutStore.detailPanelMode = 'sidepanel';
+      render(<TracePage {...defaultProps} enableSidePanel />);
       capturedHeaderProps.onDetailPanelModeToggle();
-      expect(mockSetDetailPanelMode).toHaveBeenCalledWith('inline');
+      expect(mockNavigate.mock.lastCall[0].search).toContain('sidebar=inline');
+      expect(mockSaveLayoutPrefs).toHaveBeenCalledWith({ detailPanelMode: 'inline' });
       expect(trackDetailPanelMode).toHaveBeenCalledWith('inline');
     });
 
-    it('calls setTimelineBarsVisible (Zustand + tracking) with false when timelineBarsVisible is true', () => {
-      mockLayoutPrefsStore.timelineBarsVisible = true;
+    it('writes, saves and tracks timeline off when timelineBarsVisible is true', () => {
+      mockDisplayedLayoutStore.timelineBarsVisible = true;
       render(<TracePage {...defaultProps} />);
       capturedHeaderProps.onTimelineToggle();
-      expect(mockLayoutPrefsStore.setTimelineBarsVisible).toHaveBeenCalledWith(false);
+      expect(mockNavigate.mock.lastCall[0].search).toContain('timeline=off');
+      expect(mockSaveLayoutPrefs).toHaveBeenCalledWith({ timelineBarsVisible: false });
       expect(trackTimelineBarsVisible).toHaveBeenCalledWith(false);
     });
 
-    it('calls setTimelineBarsVisible (Zustand + tracking) with true when timelineBarsVisible is false', () => {
-      mockLayoutPrefsStore.timelineBarsVisible = false;
+    it('writes, saves and tracks timeline on when timelineBarsVisible is false', () => {
+      mockDisplayedLayoutStore.timelineBarsVisible = false;
       render(<TracePage {...defaultProps} />);
       capturedHeaderProps.onTimelineToggle();
-      expect(mockLayoutPrefsStore.setTimelineBarsVisible).toHaveBeenCalledWith(true);
+      expect(mockNavigate.mock.lastCall[0].search).toContain('timeline=on');
+      expect(mockSaveLayoutPrefs).toHaveBeenCalledWith({ timelineBarsVisible: true });
       expect(trackTimelineBarsVisible).toHaveBeenCalledWith(true);
+    });
+
+    it('renders the shared layout without tracking or saving it as a user toggle', () => {
+      const location = { pathname: '/trace/one', search: '?timeline=off&sidebar=sidepanel', state: null };
+      render(<TracePage {...defaultProps} location={location} enableSidePanel />);
+
+      expect(capturedHeaderProps.timelineBarsVisible).toBe(false);
+      expect(capturedHeaderProps.detailPanelMode).toBe('sidepanel');
+      expect(trackTimelineBarsVisible).not.toHaveBeenCalled();
+      expect(trackDetailPanelMode).not.toHaveBeenCalled();
+      expect(mockSaveLayoutPrefs).not.toHaveBeenCalled();
     });
   });
 

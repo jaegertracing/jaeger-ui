@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import transformTracesToPaths from './transformTracesToPaths';
+// oxlint-disable-next-line no-restricted-imports
 import transformTraceData from '../transform-trace-data';
+// oxlint-disable-next-line no-restricted-imports
 import OtelTraceFacade from '../OtelTraceFacade';
 
 describe('transform traces to ddg paths', () => {

@@ -4,24 +4,41 @@
 import React from 'react';
 import { Divider, Tabs } from 'antd';
 
-import { IoAlert, IoLinkOutline } from 'react-icons/io5';
+import { IoLinkOutline } from 'react-icons/io5';
 import AccordionAttributes from './AccordionAttributes';
 import AccordionEvents from './AccordionEvents';
 import AccordionLinks from './AccordionLinks';
 import AccordionText from './AccordionText';
 import DetailState from './DetailState';
 import GenAITab from './GenAITab';
-import { extractGenAiSections } from './GenAITab/genAiData';
-import { formatDuration, formatDurationCompact, isErrorSpan } from '../utils';
+import { extractGenAiSections } from '../../../../utils/genai/sections';
+import type { ValueRenderer } from './valueRenderer';
+import { getScopeFields, getSpanFields, STATUS_CODE_FIELD } from './spanFields';
+import StatusPill from './StatusPill';
+import { formatDuration, formatDurationCompact } from '../utils';
 import LabeledList from '../../../common/LabeledList';
 import CopyIcon from '../../../common/CopyIcon';
 import { isGenAISpan } from '../../../../utils/genai';
 
 import { TNil } from '../../../../types';
 import { Hyperlink } from '../../../../types/hyperlink';
-import { IOtelSpan, IAttributes, IEvent } from '../../../../types/otel';
+import { IOtelSpan, IAttributes, IEvent, StatusCode } from '../../../../types/otel';
 
 import './index.css';
+
+// The status code row holds "ok" or "error"; getSpanFields() adds no row for an unset status.
+const SPAN_FIELD_RENDERERS: ReadonlyMap<string, ValueRenderer> = new Map([
+  [
+    STATUS_CODE_FIELD,
+    value => ({
+      node: (
+        <StatusPill status={value === StatusCode.ERROR.toLowerCase() ? StatusCode.ERROR : StatusCode.OK}>
+          {String(value)}
+        </StatusPill>
+      ),
+    }),
+  ],
+]);
 
 type SpanDetailProps = {
   detailState: DetailState;
@@ -33,6 +50,8 @@ type SpanDetailProps = {
   attributesToggle: (spanID: string) => void;
   traceStartTime: number;
   warningsToggle: (spanID: string) => void;
+  spanFieldsToggle: (spanID: string) => void;
+  scopeToggle: (spanID: string) => void;
   linksToggle: (spanID: string) => void;
   focusSpan: (uiFind: string) => void;
   currentViewRangeTime: [number, number];
@@ -52,6 +71,8 @@ export default function SpanDetail(props: SpanDetailProps) {
     attributesToggle,
     traceStartTime,
     warningsToggle,
+    spanFieldsToggle,
+    scopeToggle,
     linksToggle,
     focusSpan,
     currentViewRangeTime,
@@ -60,7 +81,17 @@ export default function SpanDetail(props: SpanDetailProps) {
     eventsInitialVisibleCount,
   } = props;
 
-  const { isAttributesOpen, isResourceOpen, events: eventsState, isWarningsOpen, isLinksOpen } = detailState;
+  const {
+    isAttributesOpen,
+    isResourceOpen,
+    isSpanFieldsOpen,
+    isScopeOpen,
+    events: eventsState,
+    isWarningsOpen,
+    isLinksOpen,
+  } = detailState;
+  const spanFields = React.useMemo(() => getSpanFields(span), [span]);
+  const scopeFields = React.useMemo(() => getScopeFields(span), [span]);
   const warnings = span.warnings;
 
   // Get links for display in AccordionLinks
@@ -77,7 +108,7 @@ export default function SpanDetail(props: SpanDetailProps) {
 
   const detailsContent = (
     <div>
-      <div>
+      <div className="ub-mb1">
         <AccordionAttributes
           data={span.attributes}
           label={attributesLabel}
@@ -87,12 +118,20 @@ export default function SpanDetail(props: SpanDetailProps) {
         />
         {span.resource.attributes && span.resource.attributes.size > 0 && (
           <AccordionAttributes
-            className="ub-mb1"
             data={span.resource.attributes}
             label={resourceLabel}
             linksGetter={linksGetter}
             isOpen={isResourceOpen}
             onToggle={() => resourceToggle(span.spanID)}
+          />
+        )}
+        {scopeFields.size > 0 && (
+          <AccordionAttributes
+            data={scopeFields}
+            label="Scope"
+            linksGetter={null}
+            isOpen={isScopeOpen}
+            onToggle={() => scopeToggle(span.spanID)}
           />
         )}
       </div>
@@ -134,6 +173,7 @@ export default function SpanDetail(props: SpanDetailProps) {
       <small className="SpanDetail--debugInfo">
         <span className="SpanDetail--debugLabel" data-label="SpanID:" /> {span.spanID}
         <CopyIcon
+          className="SpanDetail--copyDeepLink CopyIcon--compact"
           copyText={deepLinkCopyText}
           icon={<IoLinkOutline />}
           placement="topRight"
@@ -161,7 +201,6 @@ export default function SpanDetail(props: SpanDetailProps) {
     <div>
       <div className="SpanDetail--header">
         <h2 className="ub-m0 SpanDetail--headerTitle" title={`${span.resource.serviceName}::${span.name}`}>
-          {isErrorSpan(span) && <IoAlert className="SpanBarRow--errorIcon" role="img" aria-label="Error" />}
           {span.resource.serviceName} <small className="SpanDetail--headerEndpointName">{span.name}</small>
         </h2>
         <div className="SpanDetail--overview" role="group" aria-label="Span overview">
@@ -169,6 +208,14 @@ export default function SpanDetail(props: SpanDetailProps) {
         </div>
       </div>
       <Divider className="SpanDetail--divider ub-my1" />
+      <AccordionAttributes
+        data={spanFields}
+        valueRenderers={SPAN_FIELD_RENDERERS}
+        label="Span"
+        linksGetter={null}
+        isOpen={isSpanFieldsOpen}
+        onToggle={() => spanFieldsToggle(span.spanID)}
+      />
     </div>
   );
 

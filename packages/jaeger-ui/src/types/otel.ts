@@ -68,6 +68,9 @@ export interface IResource {
   serviceName: string; // convenience: attributes.getValue('service.name')
 }
 
+/** The name that an IScope carries when the span has no instrumentation scope, or a scope with no name. */
+export const UNKNOWN_SCOPE_NAME = 'unknown';
+
 export interface IScope {
   name: string;
   version?: string;
@@ -102,13 +105,18 @@ export interface IOtelSpan {
   // Naming & Classification
   name: string;
   kind: SpanKind;
-  // undefined when the span carries no gen_ai.* attributes.
+  // undefined when classifySpan() does not count the span as a GenAI span.
   genAIKind?: GenAISpanKind;
 
   // Timing
   startTime: Microseconds;
   endTime: Microseconds;
   duration: Microseconds;
+
+  // W3C trace context
+  traceState?: string;
+  // The OTLP flags field: the W3C trace flags in the low 8 bits, then the remote-parent bits.
+  flags?: number;
 
   // Core Data
   attributes: IAttributes;
@@ -153,7 +161,7 @@ export interface IOtelTrace {
   // Number of orphan spans (spans with parent references to spans not in the trace)
   orphanSpanCount: number;
 
-  // True if any span in the trace carries a gen_ai.* attribute
+  // True if any span in the trace has a genAIKind
   isGenAITrace: boolean;
 
   // Helper methods

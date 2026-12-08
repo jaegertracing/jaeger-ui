@@ -2,17 +2,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import * as React from 'react';
-import { Dropdown, Tooltip } from 'antd';
-import { IoOpenOutline, IoList, IoCopyOutline, IoInformationCircleOutline } from 'react-icons/io5';
-import { JsonView, allExpanded, collapseAllNested } from 'react-json-view-lite';
-
-import jsonViewStyles from '../../../../utils/jsonViewStyles';
+import { Dropdown } from 'antd';
+import { IoOpenOutline, IoList, IoCopyOutline } from 'react-icons/io5';
 
 import CopyIcon from '../../../common/CopyIcon';
 
 import { TNil } from '../../../../types';
 import { Hyperlink } from '../../../../types/hyperlink';
 import { IAttribute, IAttributes } from '../../../../types/otel';
+import { defaultValueRenderer, RenderedValue, ValueRenderer } from './valueRenderer';
 
 import './AttributesTable.css';
 
@@ -20,89 +18,6 @@ import './AttributesTable.css';
 // normal attributes while deferring JSON.parse and JsonView for large GenAI
 // payloads until the user asks to see them.
 const LARGE_VALUE_THRESHOLD_CHARS = 10_000;
-
-const jsonObjectOrArrayStartRegex = /^(\[|\{)/;
-
-function tryParseJson(value: string) {
-  // if the value is a string representing actual json object or array, then use json-markup
-  // otherwise just return as is
-  try {
-    return jsonObjectOrArrayStartRegex.test(value) ? JSON.parse(value) : value;
-  } catch {
-    return value;
-  }
-}
-
-function shouldDisplayAsStringList(key: string) {
-  return key.startsWith('http.request.header.') || key.startsWith('http.response.header.');
-}
-
-const stringListMarkup = (value: any[]) => (
-  <div className="json-markup">
-    {value.map((item, i) => (
-      <React.Fragment key={i}>
-        {i > 0 && ', '}
-        {/* A header value is normally a list of strings; anything else would crash as a React child. */}
-        <span className="json-markup-string">{typeof item === 'string' ? item : JSON.stringify(item)}</span>
-      </React.Fragment>
-    ))}
-  </div>
-);
-
-const scalarMarkup = (value: string | number | boolean) => {
-  let className;
-  switch (typeof value) {
-    case 'boolean': {
-      className = 'json-markup-bool';
-      break;
-    }
-    case 'number': {
-      className = 'json-markup-number';
-      break;
-    }
-    default: {
-      className = 'json-markup-string';
-    }
-  }
-  return (
-    <div className="json-markup">
-      <span className={className}>{value.toString()}</span>
-    </div>
-  );
-};
-
-// isJsonTree distinguishes a parsed object/array (rendered as an interactive JsonView
-// tree, which needs real width to be readable) from every other value shape (a scalar
-// or a short string list, both fine sharing a row with the key). Callers use it to give
-// JSON content its own full-width row instead of squeezing a tree into the narrow
-// key:value column layout.
-function formatValue(key: string, value: any): { node: React.ReactNode; isJsonTree: boolean } {
-  let content;
-  let parsed = value;
-  let isJsonTree = false;
-
-  if (typeof value === 'string') {
-    parsed = tryParseJson(value);
-  }
-
-  if (Array.isArray(parsed) && shouldDisplayAsStringList(key)) {
-    content = stringListMarkup(parsed);
-  } else if (typeof parsed === 'object') {
-    const shouldJsonTreeExpand = Object.keys(parsed).length <= 10;
-    content = (
-      <JsonView
-        data={parsed}
-        shouldExpandNode={shouldJsonTreeExpand ? allExpanded : collapseAllNested}
-        style={jsonViewStyles}
-      />
-    );
-    isJsonTree = true;
-  } else {
-    content = scalarMarkup(parsed);
-  }
-
-  return { node: <div className="ub-inline-block">{content}</div>, isJsonTree };
-}
 
 export const LinkValue = (props: { href: string; title?: string; children: React.ReactNode }) => (
   <a href={props.href} title={props.title || ''} target="_blank" rel="noopener noreferrer">
@@ -140,13 +55,16 @@ function toSearchText(row: IAttribute): string {
 
 type AttributesTableProps = {
   data: IAttributes;
+  // The renderer of a value, by attribute key. A key that is not in the map gets
+  // defaultValueRenderer.
+  valueRenderers?: ReadonlyMap<string, ValueRenderer>;
   linksGetter: ((pairs: IAttributes, index: number) => Hyperlink[]) | TNil;
 };
 
 // AttributesTable is displayed as a menu at span level.
 // Example: https://github.com/jaegertracing/jaeger-ui/assets/94157520/b518cad9-cb37-4775-a3d6-b667a1235f89
 export default function AttributesTable(props: AttributesTableProps) {
-  const { data, linksGetter } = props;
+  const { data, valueRenderers, linksGetter } = props;
   // Attribute entries are stable for a given IAttributes collection. Keeping
   // them in the set means a replacement entry starts collapsed automatically.
   const [expandedRows, setExpandedRows] = React.useState<Set<object>>(() => new Set());
@@ -239,10 +157,11 @@ export default function AttributesTable(props: AttributesTableProps) {
           {visibleRows.map(({ row, index: i }) => {
             const isLarge = typeof row.value === 'string' && row.value.length >= LARGE_VALUE_THRESHOLD_CHARS;
             const shouldDeferValue = isLarge && !expandedRows.has(row);
-            const { node: jsonTable, isJsonTree } = shouldDeferValue
-              ? { node: null, isJsonTree: false }
-              : formatValue(row.key, row.value);
-            const links = shouldDeferValue || !linksGetter ? null : linksGetter(data, i);
+            const renderValue = valueRenderers?.get(row.key) ?? defaultValueRenderer;
+            const { node: valueNode, needsOwnRow = false }: RenderedValue = shouldDeferValue
+              ? { node: null }
+              : renderValue(row.value, { mode: 'full', attributeKey: row.key });
+            const links = !shouldDeferValue && linksGetter ? linksGetter(data, i) : null;
 
             let valueMarkup;
             if (shouldDeferValue) {
@@ -262,7 +181,7 @@ export default function AttributesTable(props: AttributesTableProps) {
               valueMarkup = (
                 <div>
                   <LinkValue href={links[0].url} title={links[0].text}>
-                    {jsonTable}
+                    {valueNode}
                   </LinkValue>
                 </div>
               );
@@ -275,37 +194,24 @@ export default function AttributesTable(props: AttributesTableProps) {
                     trigger={['click']}
                   >
                     <a>
-                      {jsonTable} <IoList className="KeyValueTable--linkIcon" />
+                      {valueNode} <IoList className="KeyValueTable--linkIcon" />
                     </a>
                   </Dropdown>
                 </div>
               );
             } else {
-              valueMarkup = jsonTable;
+              valueMarkup = valueNode;
             }
-            const isOtel = row.key.startsWith('otel.');
-            const keyMarkup = isOtel ? (
-              <span style={{ color: '#666', fontStyle: 'italic' }} className="is-otel-key">
-                {row.key}
-                <Tooltip title="Synthetic Attribute: This tag was generated to map OpenTelemetry semantics to the Jaeger data model. It may not be searchable in the storage directly.">
-                  <IoInformationCircleOutline
-                    style={{ marginLeft: '5px', verticalAlign: 'text-bottom', cursor: 'help' }}
-                  />
-                </Tooltip>
-              </span>
-            ) : (
-              row.key
-            );
             const copyButtons = !shouldDeferValue && (
               <div className="KeyValueTable--copyContainer">
                 <CopyIcon
-                  className="KeyValueTable--copyIcon"
+                  className="KeyValueTable--copyIcon CopyIcon--compact"
                   copyText={String(row.value)}
                   tooltipTitle="Copy value"
                   buttonText="Copy"
                 />
                 <CopyIcon
-                  className="KeyValueTable--copyIcon"
+                  className="KeyValueTable--copyIcon CopyIcon--compact"
                   icon={<IoCopyOutline />}
                   copyText={JSON.stringify(row, null, 2)}
                   tooltipTitle="Copy JSON"
@@ -317,16 +223,16 @@ export default function AttributesTable(props: AttributesTableProps) {
             // `i` is necessary in the key because row.key can repeat
             const rowKey = `${row.key}-${i}`;
 
-            // A JsonView tree needs real width to be readable - squeezed into the
-            // key:value column split, deep/wide objects force horizontal scrolling
-            // inside a narrow cell. Give it the key on its own row and the tree a
+            // A wide value, such as a JsonView tree, needs real width to be readable -
+            // squeezed into the key:value column split, deep/wide objects force horizontal
+            // scrolling inside a narrow cell. Give it the key on its own row and the value a
             // full-width row below, instead of sharing one row with the key column.
-            if (isJsonTree) {
+            if (needsOwnRow) {
               return (
                 <React.Fragment key={rowKey}>
                   <tr className="KeyValueTable--row KeyValueTable--row-jsonKey">
                     <td className="KeyValueTable--keyColumn" colSpan={2}>
-                      {keyMarkup}
+                      {row.key}
                     </td>
                   </tr>
                   <tr className="KeyValueTable--row KeyValueTable--row-jsonValue">
@@ -341,7 +247,7 @@ export default function AttributesTable(props: AttributesTableProps) {
 
             return (
               <tr className="KeyValueTable--row" key={rowKey}>
-                <td className="KeyValueTable--keyColumn">{keyMarkup}</td>
+                <td className="KeyValueTable--keyColumn">{row.key}</td>
                 <td className="KeyValueTable--valueColumn">
                   {copyButtons}
                   {valueMarkup}

@@ -15,9 +15,12 @@ import {
   MdAutoAwesome as GenericGenAIIcon,
 } from 'react-icons/md';
 import { RiGraduationCapFill as LLMCallIcon } from 'react-icons/ri';
+import { PiFunctionDuotone as InternalIcon } from 'react-icons/pi';
 
-import { GEN_AI_REQUEST_MODEL } from '../../../constants/span-attributes';
+import { GEN_AI_REQUEST_MODEL } from '../../../utils/genai/attributes';
+import { SpanKind } from '../../../types/otel';
 import type { AttributeValue, GenAISpanKind, IAttributes, IOtelSpan } from '../../../types/otel';
+import { stringifyAttributeValue } from '../../../utils/filter-spans';
 
 /**
  * Shared span decoration registry (#4223).
@@ -37,18 +40,29 @@ type IPillSource = {
   isError?: (value: string) => boolean;
 };
 
+export type ISpanDecorationIcon = {
+  icon: IconType;
+  /** The tooltip and aria-label of the icon. */
+  label: string;
+};
+
 type ISpanDecoration = {
   namespace: string;
-  icon?: IconType;
+  icon?: ISpanDecorationIcon;
   pills?: readonly IPillSource[];
 };
 
-export type ISpanPill = { label: string; value: string; isError?: boolean };
-
-export type ISpanDecorationIcon = {
-  icon: IconType;
-  /** Present for GenAI kinds (tooltip / aria-label). */
-  label?: string;
+/**
+ * `attrKey` is the key of the attribute that holds `value`, and `label` is the same for every key
+ * of one pill source. `attrMatchText` is the value as the search and the span filter match it,
+ * which differs from `value` for a value with surrounding spaces and for bytes.
+ */
+export type ISpanPill = {
+  label: string;
+  attrKey: string;
+  attrMatchText: string;
+  value: string;
+  isError?: boolean;
 };
 
 function is5xx(value: string): boolean {
@@ -59,12 +73,12 @@ function is5xx(value: string): boolean {
 const SPAN_DECORATIONS: readonly ISpanDecoration[] = [
   {
     namespace: 'db',
-    icon: DbIcon,
+    icon: { icon: DbIcon, label: 'Database span' },
     pills: [{ label: 'db.system', attrKeys: ['db.system.name', 'db.system'] }],
   },
   {
     namespace: 'http',
-    icon: HttpIcon,
+    icon: { icon: HttpIcon, label: 'HTTP span' },
     pills: [
       {
         label: 'http.status_code',
@@ -77,10 +91,10 @@ const SPAN_DECORATIONS: readonly ISpanDecoration[] = [
       },
     ],
   },
-  { namespace: 'messaging', icon: MessagingIcon },
+  { namespace: 'messaging', icon: { icon: MessagingIcon, label: 'Messaging span' } },
   {
     namespace: 'rpc',
-    icon: RpcIcon,
+    icon: { icon: RpcIcon, label: 'RPC span' },
     pills: [{ label: 'rpc.system', attrKeys: ['rpc.system.name', 'rpc.system'] }],
   },
   {
@@ -90,13 +104,17 @@ const SPAN_DECORATIONS: readonly ISpanDecoration[] = [
 ];
 
 /** Kind → icon + label for timeline GenAI decorations. */
-export const GEN_AI_KIND_META: Record<GenAISpanKind, { icon: IconType; label: string }> = {
+export const GEN_AI_KIND_META: Record<GenAISpanKind, ISpanDecorationIcon> = {
   AGENT: { icon: AgentIcon, label: 'AI Agent' },
   LLM_CALL: { icon: LLMCallIcon, label: 'LLM call' },
   TOOL_CALL: { icon: ToolCallIcon, label: 'MCP Tool call' },
   RETRIEVAL: { icon: RetrievalIcon, label: 'Retrieval' },
   UNKNOWN_GENAI: { icon: GenericGenAIIcon, label: 'GenAI span' },
 };
+
+// Most spans of an instrumented call tree are INTERNAL and match no namespace. This icon keeps
+// their names in line with the names of the rows that have an icon.
+const INTERNAL_SPAN_ICON: ISpanDecorationIcon = { icon: InternalIcon, label: 'Internal span' };
 
 function safeStringify(value: object): string {
   try {
@@ -132,7 +150,12 @@ function pillFromSource(span: IOtelSpan, source: IPillSource): ISpanPill | undef
     if (!value) {
       continue;
     }
-    const pill: ISpanPill = { label: source.label, value };
+    const pill: ISpanPill = {
+      label: source.label,
+      attrKey: key,
+      attrMatchText: stringifyAttributeValue(attrValue),
+      value,
+    };
     if (source.isError?.(value)) {
       pill.isError = true;
     }
@@ -141,7 +164,7 @@ function pillFromSource(span: IOtelSpan, source: IPillSource): ISpanPill | undef
   return undefined;
 }
 
-function namespaceIconFromAttributes(attributes: IAttributes | undefined): IconType | null {
+function namespaceIconFromAttributes(attributes: IAttributes | undefined): ISpanDecorationIcon | null {
   if (!attributes) return null;
   const matched = new Set<string>();
   for (const key of attributes.keys()) {
@@ -159,19 +182,20 @@ function namespaceIconFromAttributes(attributes: IAttributes | undefined): IconT
 
 /**
  * Single icon for a span row. GenAI kind beats namespace icons so http+gen_ai
- * spans never show two glyphs (#4217).
+ * spans never show two glyphs (#4217). A span of kind INTERNAL with neither
+ * gets the internal span icon.
  */
 export function getSpanDecorationIcon(span: {
   attributes?: IAttributes;
   genAIKind?: GenAISpanKind;
+  kind?: SpanKind;
 }): ISpanDecorationIcon | null {
   if (span.genAIKind !== undefined) {
-    const meta = GEN_AI_KIND_META[span.genAIKind] ?? GEN_AI_KIND_META.UNKNOWN_GENAI;
-    return { icon: meta.icon, label: meta.label };
+    return GEN_AI_KIND_META[span.genAIKind] ?? GEN_AI_KIND_META.UNKNOWN_GENAI;
   }
-  const icon = namespaceIconFromAttributes(span.attributes);
-  if (!icon) return null;
-  return { icon };
+  const namespaceIcon = namespaceIconFromAttributes(span.attributes);
+  if (namespaceIcon) return namespaceIcon;
+  return span.kind === SpanKind.INTERNAL ? INTERNAL_SPAN_ICON : null;
 }
 
 /** Builds pills for a single span from {@link SPAN_DECORATIONS} in list order. */

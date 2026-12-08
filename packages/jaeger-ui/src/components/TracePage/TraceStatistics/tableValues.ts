@@ -8,7 +8,20 @@ import computeSpanSelfTime from '../../../utils/compute-span-self-time';
 
 export const getServiceName = () => 'Service Name';
 export const getOperationName = (useOtelTerms: boolean) => (useOtelTerms ? 'Span Name' : 'Operation Name');
+export const getSpanKindName = () => 'Span Kind';
 const getAttributeName = (useOtelTerms: boolean) => (useOtelTerms ? 'Attribute' : 'Tag');
+
+/**
+ * A grouping is either a span field, which every span has, or an attribute key, which a span may
+ * lack. Only an attribute grouping has a row for the spans without the attribute.
+ */
+export function isSpanFieldGrouping(grouping: string, useOtelTerms: boolean): boolean {
+  return (
+    grouping === getServiceName() ||
+    grouping === getOperationName(useOtelTerms) ||
+    grouping === getSpanKindName()
+  );
+}
 
 function computeColumnValues(
   trace: IOtelTrace,
@@ -97,6 +110,8 @@ function getAttributeValueFromSpan(attributeKey: string, span: IOtelSpan, useOte
     attributeValue = span.name;
   } else if (attributeKey === getServiceName()) {
     attributeValue = span.resource.serviceName;
+  } else if (attributeKey === getSpanKindName()) {
+    attributeValue = span.kind.toLowerCase();
   } else {
     const value = span.attributes.getValue(attributeKey);
     if (value !== undefined) {
@@ -174,7 +189,7 @@ function valueFirstDropdown(selectedAttributeKey: string, trace: IOtelTrace, use
     allTableValues.push(tableSpan);
   }
   // checks if there is OTHERS
-  if (selectedAttributeKey !== getServiceName() && selectedAttributeKey !== getOperationName(useOtelTerms)) {
+  if (!isSpanFieldGrouping(selectedAttributeKey, useOtelTerms)) {
     for (let i = 0; i < allSpans.length; i++) {
       const spanHasSelectedAttribute = spanIdsWithSelectedAttribute.has(allSpans[i].spanID);
 
@@ -293,6 +308,7 @@ function buildDetail(
  */
 function generateDetailRest(
   allColumnValues: ITableSpan[],
+  selectedAttributeKey: string,
   selectedAttributeKeySecond: string,
   trace: IOtelTrace,
   useOtelTerms: boolean
@@ -305,10 +321,15 @@ function generateDetailRest(
       let resultValue = getDefaultStatsValue(trace);
 
       for (let j = 0; j < allSpans.length; j++) {
-        if (
-          allColumnValues[i].name === allSpans[j].resource.serviceName ||
-          allColumnValues[i].name === allSpans[j].name
-        ) {
+        // A row of the span kind grouping holds only the spans of that kind. Matching it by
+        // service or span name as well would add the spans of a service named "client".
+        const isSpanOfRow =
+          selectedAttributeKey === getSpanKindName()
+            ? allColumnValues[i].name ===
+              getAttributeValueFromSpan(selectedAttributeKey, allSpans[j], useOtelTerms)
+            : allColumnValues[i].name === allSpans[j].resource.serviceName ||
+              allColumnValues[i].name === allSpans[j].name;
+        if (isSpanOfRow) {
           const rest = !allSpans[j].attributes.has(selectedAttributeKeySecond);
           if (rest) {
             resultValue = computeColumnValues(trace, allSpans[j], allSpans, resultValue);
@@ -359,9 +380,7 @@ function valueSecondDropdown(
   const allSpans = trace.spans;
   const allTableValues = [];
 
-  const isSecondDropdownAttribute =
-    selectedAttributeKeySecond !== getServiceName() &&
-    selectedAttributeKeySecond !== getOperationName(useOtelTerms);
+  const isSecondDropdownAttribute = !isSpanFieldGrouping(selectedAttributeKeySecond, useOtelTerms);
 
   const spansMatchingAttributeValueFromFirstDropdown = {} as Record<string, IOtelSpan[]>;
   for (let i = 0; i < allSpans.length; i++) {
@@ -413,7 +432,13 @@ function valueSecondDropdown(
 
   // if second dropdown is an attribute a rest must be created
   if (isSecondDropdownAttribute) {
-    return generateDetailRest(allTableValues, selectedAttributeKeySecond, trace, useOtelTerms);
+    return generateDetailRest(
+      allTableValues,
+      selectedAttributeKey,
+      selectedAttributeKeySecond,
+      trace,
+      useOtelTerms
+    );
     // if no attribute is selected the values can be returned
   }
   return allTableValues;

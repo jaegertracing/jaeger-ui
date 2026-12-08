@@ -3,17 +3,18 @@
 
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { legacy_createStore as createStore } from 'redux';
-import { Provider } from 'react-redux';
 
 import TraceTimelineViewer, { TraceTimelineViewerImpl } from './index';
 import * as track from './store.track';
 import * as KeyboardShortcuts from '../keyboard-shortcuts';
+// oxlint-disable-next-line no-restricted-imports
 import traceGenerator from '../../../demo/trace-generators';
+// oxlint-disable-next-line no-restricted-imports
 import transformTraceData from '../../../model/transform-trace-data';
 import { EMPTY_SPAN_FILTER, withHiddenServices } from '../spanFilter';
+import filterSpans from '../../../utils/filter-spans';
 
-const { mockLayoutPrefsStore, mockTraceTimelineStore, mockUseTraceTimelineStore } = vi.hoisted(() => {
+const { mockDisplayedLayoutStore, mockTraceTimelineStore, mockUseTraceTimelineStore } = vi.hoisted(() => {
   const mockTraceTimelineStore = {
     detailStates: new Map(),
     spanFilter: { clauses: [], treeMode: 'remove' },
@@ -31,12 +32,11 @@ const { mockLayoutPrefsStore, mockTraceTimelineStore, mockUseTraceTimelineStore 
     }
   );
   return {
-    mockLayoutPrefsStore: {
+    mockDisplayedLayoutStore: {
       spanNameColumnWidth: 0.25,
       sidePanelWidth: 0.375,
       detailPanelMode: 'inline',
       timelineBarsVisible: true,
-      heatmapEnabled: false,
       setSpanNameColumnWidth: vi.fn(),
       setSidePanelWidth: vi.fn(),
       setTimelineBarsVisible: vi.fn(),
@@ -49,7 +49,7 @@ const { mockLayoutPrefsStore, mockTraceTimelineStore, mockUseTraceTimelineStore 
 vi.mock('./store.track');
 
 vi.mock('./store', () => ({
-  useLayoutPrefsStore: vi.fn(selector => selector(mockLayoutPrefsStore)),
+  useDisplayedLayoutStore: vi.fn(selector => selector(mockDisplayedLayoutStore)),
   useTraceTimelineStore: mockUseTraceTimelineStore,
   getSelectedSpanID: detailStatesArg =>
     detailStatesArg.size > 0 ? detailStatesArg.keys().next().value : null,
@@ -66,7 +66,11 @@ vi.mock('./spanPills', () => ({
 }));
 vi.mock('./VirtualizedTraceView', () =>
   mockDefault(props => (
-    <div data-testid="virtualized-trace-view-mock" data-list-top-offset-key={props.listTopOffsetKey} />
+    <div
+      data-testid="virtualized-trace-view-mock"
+      data-list-top-offset-key={props.listTopOffsetKey}
+      data-find-matches={props.findMatchesIDs ? [...props.findMatchesIDs].sort().join(',') : 'none'}
+    />
   ))
 );
 vi.mock('./SpanDetailSidePanel', () => mockDefault(() => <div data-testid="span-detail-side-panel-mock" />));
@@ -74,6 +78,11 @@ vi.mock('./TimelineHeaderRow', () =>
   mockDefault(props => (
     <div data-testid="timeline-header-row-mock" data-side-panel-label={props.sidePanelLabel}>
       {props.spanFilterNode}
+      <button
+        data-testid="header-column-change"
+        type="button"
+        onClick={() => props.onColummWidthChange(0.4)}
+      />
       <button
         data-testid="header-side-panel-change"
         type="button"
@@ -100,6 +109,8 @@ describe('<TraceTimelineViewer>', () => {
   const trace = legacyTrace.asOtelTrace();
   const props = {
     trace,
+    hiddenIDs: new Set(),
+    onSearchResults: jest.fn(),
     textFilter: null,
     viewRange: {
       time: {
@@ -108,36 +119,22 @@ describe('<TraceTimelineViewer>', () => {
     },
   };
 
-  const defaultState = {
-    traceTimeline: { detailStates: new Map() },
-  };
-
-  function renderWithRedux(ui, { initialState = defaultState } = {}) {
-    const store = createStore((state = initialState) => state);
-
-    return {
-      ...render(<Provider store={store}>{ui}</Provider>),
-      store,
-    };
-  }
-
   beforeEach(() => {
     vi.mocked(track.trackCollapseAll).mockClear();
     vi.mocked(track.trackCollapseOne).mockClear();
     vi.mocked(track.trackExpandAll).mockClear();
     vi.mocked(track.trackExpandOne).mockClear();
     vi.mocked(track.trackColumnWidth).mockClear();
-    mockLayoutPrefsStore.setSpanNameColumnWidth.mockClear();
-    mockLayoutPrefsStore.setSidePanelWidth.mockClear();
+    mockDisplayedLayoutStore.setSpanNameColumnWidth.mockClear();
+    mockDisplayedLayoutStore.setSidePanelWidth.mockClear();
     mockTraceTimelineStore.collapseAll.mockClear();
     mockTraceTimelineStore.collapseOne.mockClear();
     mockTraceTimelineStore.expandAll.mockClear();
     mockTraceTimelineStore.expandOne.mockClear();
-    mockLayoutPrefsStore.spanNameColumnWidth = 0.25;
-    mockLayoutPrefsStore.sidePanelWidth = 0.375;
-    mockLayoutPrefsStore.detailPanelMode = 'inline';
-    mockLayoutPrefsStore.timelineBarsVisible = true;
-    mockLayoutPrefsStore.heatmapEnabled = false;
+    mockDisplayedLayoutStore.spanNameColumnWidth = 0.25;
+    mockDisplayedLayoutStore.sidePanelWidth = 0.375;
+    mockDisplayedLayoutStore.detailPanelMode = 'inline';
+    mockDisplayedLayoutStore.timelineBarsVisible = true;
     mockTraceTimelineStore.detailStates = new Map();
     mockUseTraceTimelineStore.setState.mockClear();
     mockUseSpanPillsEnabled.mockClear();
@@ -153,15 +150,44 @@ describe('<TraceTimelineViewer>', () => {
     expect(screen.getByTestId('virtualized-trace-view-mock')).toBeInTheDocument();
     expect(screen.getByTestId('timeline-header-row-mock')).toBeInTheDocument();
     const initialCount = screen.getAllByTestId('virtualized-trace-view-mock').length;
-    renderWithRedux(<TraceTimelineViewer {...props} />);
+    render(<TraceTimelineViewer {...props} />);
     expect(screen.getAllByTestId('virtualized-trace-view-mock')).toHaveLength(initialCount + 1);
+  });
+
+  it('highlights and reports the search matches the filter leaves visible', () => {
+    const [root, hidden] = trace.spans;
+    const uiFind = `${root.spanID} ${hidden.spanID}`;
+    const onSearchResults = jest.fn();
+    render(
+      <TraceTimelineViewerImpl
+        {...props}
+        uiFind={uiFind}
+        hiddenIDs={new Set([hidden.spanID])}
+        onSearchResults={onSearchResults}
+      />
+    );
+    const textMatches = filterSpans(uiFind, trace.spans);
+    expect(textMatches.has(hidden.spanID)).toBe(true);
+    const visible = [...textMatches].filter(id => id !== hidden.spanID);
+    expect(screen.getByTestId('virtualized-trace-view-mock')).toHaveAttribute(
+      'data-find-matches',
+      visible.sort().join(',')
+    );
+    expect(onSearchResults).toHaveBeenLastCalledWith(new Set(visible), textMatches.size - visible.length);
+  });
+
+  it('highlights nothing and reports no matches without search text', () => {
+    const onSearchResults = jest.fn();
+    render(<TraceTimelineViewerImpl {...props} onSearchResults={onSearchResults} />);
+    expect(screen.getByTestId('virtualized-trace-view-mock')).toHaveAttribute('data-find-matches', 'none');
+    expect(onSearchResults).toHaveBeenLastCalledWith(null, 0);
   });
 
   it('derives selectedSpanID from Zustand detailStates', () => {
     // The root span is selected → selectedSpanID === rootSpanID → label should be 'Trace Root'.
     const spanID = trace.rootSpans[0].spanID;
-    mockLayoutPrefsStore.detailPanelMode = 'sidepanel';
-    mockLayoutPrefsStore.sidePanelWidth = 0.3;
+    mockDisplayedLayoutStore.detailPanelMode = 'sidepanel';
+    mockDisplayedLayoutStore.sidePanelWidth = 0.3;
     mockTraceTimelineStore.detailStates = new Map([[spanID, {}]]);
     render(<TraceTimelineViewerImpl {...props} />);
     // Side panel renders because detailPanelMode is 'sidepanel'.
@@ -171,7 +197,7 @@ describe('<TraceTimelineViewer>', () => {
   });
 
   it('realigns the side panel when the page header changes height', () => {
-    mockLayoutPrefsStore.detailPanelMode = 'sidepanel';
+    mockDisplayedLayoutStore.detailPanelMode = 'sidepanel';
 
     // Stands in for the padding TracePage puts above this view: the layout container sits at the
     // page header's height, which grows by the minimap when the timeline becomes the active view.
@@ -206,74 +232,6 @@ describe('<TraceTimelineViewer>', () => {
 
     rerender(<TraceTimelineViewerImpl {...props} pageHeaderHeight={165} />);
     expect(offsetKey()).not.toBe(before);
-
-    // The legend's height is part of the key too, and the header still counts with it.
-    mockLayoutPrefsStore.heatmapEnabled = true;
-    rerender(<TraceTimelineViewerImpl {...props} pageHeaderHeight={165} />);
-    const withLegend = offsetKey();
-    rerender(<TraceTimelineViewerImpl {...props} pageHeaderHeight={80} />);
-    expect(offsetKey()).not.toBe(withLegend);
-  });
-
-  describe('latency heatmap', () => {
-    it('shows the legend only while the heatmap is on', () => {
-      const { container, rerender } = render(<TraceTimelineViewerImpl {...props} />);
-      expect(screen.queryByRole('group', { name: /latency heatmap legend/i })).not.toBeInTheDocument();
-      expect(container.firstChild).not.toHaveClass('is-heatmapEnabled');
-
-      mockLayoutPrefsStore.heatmapEnabled = true;
-      rerender(<TraceTimelineViewerImpl {...props} />);
-      expect(screen.getByRole('group', { name: /latency heatmap legend/i })).toBeInTheDocument();
-      expect(container.firstChild).toHaveClass('is-heatmapEnabled');
-    });
-
-    it('sizes the space below the legend from its rendered height', () => {
-      mockLayoutPrefsStore.heatmapEnabled = true;
-      const heightSpy = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(86);
-      try {
-        const { container } = render(<TraceTimelineViewerImpl {...props} />);
-        expect(container.firstChild.style.getPropertyValue('--heatmap-legend-height')).toBe('86px');
-      } finally {
-        heightSpy.mockRestore();
-      }
-    });
-
-    it('shows the legend in side panel mode too', () => {
-      mockLayoutPrefsStore.detailPanelMode = 'sidepanel';
-      mockLayoutPrefsStore.heatmapEnabled = true;
-      render(<TraceTimelineViewerImpl {...props} />);
-      expect(screen.getByRole('group', { name: /latency heatmap legend/i })).toBeInTheDocument();
-    });
-
-    it('starts the side panel below both the header and the legend', () => {
-      mockLayoutPrefsStore.detailPanelMode = 'sidepanel';
-
-      // The legend is a fixed band like the header, so it doesn't move the layout container.
-      const rectSpy = jest
-        .spyOn(Element.prototype, 'getBoundingClientRect')
-        .mockImplementation(() => ({ top: 80, bottom: 0, left: 0, right: 0, height: 0, width: 0 }));
-
-      try {
-        const { container, rerender } = render(<TraceTimelineViewerImpl {...props} />);
-        const panel = container.querySelector('.TraceTimelineViewer--sidePanel');
-        expect(panel.style.top).toBe('calc(80px + var(--timeline-header-row-height))');
-
-        mockLayoutPrefsStore.heatmapEnabled = true;
-        rerender(<TraceTimelineViewerImpl {...props} />);
-        expect(panel.style.top).toBe(
-          'calc(80px + (var(--timeline-header-row-height) + var(--heatmap-legend-height)))'
-        );
-        expect(panel.style.height).toBe(
-          'calc(100vh - 80px - (var(--timeline-header-row-height) + var(--heatmap-legend-height)))'
-        );
-
-        mockLayoutPrefsStore.heatmapEnabled = false;
-        rerender(<TraceTimelineViewerImpl {...props} />);
-        expect(panel.style.top).toBe('calc(80px + var(--timeline-header-row-height))');
-      } finally {
-        rectSpy.mockRestore();
-      }
-    });
   });
 
   it('sets up actions', () => {
@@ -338,6 +296,16 @@ describe('<TraceTimelineViewer>', () => {
     });
   });
 
+  it('tracks a name column resize before updating the store', () => {
+    render(<TraceTimelineViewerImpl {...props} />);
+    fireEvent.click(screen.getByTestId('header-column-change'));
+    expect(track.trackColumnWidth).toHaveBeenCalledWith(0.4);
+    expect(mockDisplayedLayoutStore.setSpanNameColumnWidth).toHaveBeenCalledWith(0.4);
+    expect(vi.mocked(track.trackColumnWidth).mock.invocationCallOrder[0]).toBeLessThan(
+      mockDisplayedLayoutStore.setSpanNameColumnWidth.mock.invocationCallOrder[0]
+    );
+  });
+
   it('should call mergeShortcuts with the correct callbacks on mount', () => {
     render(<TraceTimelineViewerImpl {...props} />);
     expect(KeyboardShortcuts.merge).toHaveBeenCalledWith({
@@ -373,8 +341,8 @@ describe('<TraceTimelineViewer>', () => {
 
     combinations.forEach(({ detailPanelMode, timelineBarsVisible }) => {
       it(`detailPanelMode=${detailPanelMode}, timelineBarsVisible=${timelineBarsVisible}`, () => {
-        mockLayoutPrefsStore.detailPanelMode = detailPanelMode;
-        mockLayoutPrefsStore.timelineBarsVisible = timelineBarsVisible;
+        mockDisplayedLayoutStore.detailPanelMode = detailPanelMode;
+        mockDisplayedLayoutStore.timelineBarsVisible = timelineBarsVisible;
         render(<TraceTimelineViewerImpl {...props} />);
 
         const sidePanelActive = detailPanelMode === 'sidepanel';
@@ -393,8 +361,8 @@ describe('<TraceTimelineViewer>', () => {
 
   describe('side panel mode', () => {
     beforeEach(() => {
-      mockLayoutPrefsStore.detailPanelMode = 'sidepanel';
-      mockLayoutPrefsStore.timelineBarsVisible = true;
+      mockDisplayedLayoutStore.detailPanelMode = 'sidepanel';
+      mockDisplayedLayoutStore.timelineBarsVisible = true;
     });
 
     it('renders the side panel layout when detailPanelMode is sidepanel', () => {
@@ -406,8 +374,8 @@ describe('<TraceTimelineViewer>', () => {
     it('calls setSidePanelWidth (Zustand + tracking) when the header width changes', () => {
       render(<TraceTimelineViewerImpl {...props} />);
       fireEvent.click(screen.getByTestId('header-side-panel-change'));
-      expect(mockLayoutPrefsStore.setSidePanelWidth).toHaveBeenCalledTimes(1);
-      expect(mockLayoutPrefsStore.setSidePanelWidth.mock.calls[0][0]).toBeCloseTo(0.3);
+      expect(mockDisplayedLayoutStore.setSidePanelWidth).toHaveBeenCalledTimes(1);
+      expect(mockDisplayedLayoutStore.setSidePanelWidth.mock.calls[0][0]).toBeCloseTo(0.3);
       expect(track.trackColumnWidth).toHaveBeenCalledTimes(1);
       expect(vi.mocked(track.trackColumnWidth).mock.calls[0][0]).toBeCloseTo(0.3);
     });

@@ -15,8 +15,8 @@ import { GenAISpanKind, IAttribute, IOtelSpan } from '../../types/otel';
 import { Microseconds } from '../../types/units';
 import memoizeOne from 'memoize-one';
 import { formatDuration } from '../../utils/date';
-import filterSpans, { stringifyAttributeValue } from '../../utils/filter-spans';
-import { getGenAiTokenUsage } from './TraceTimelineViewer/SpanDetail/GenAITab/genAiData';
+import filterSpans, { otlpFieldsAsLegacyTags, stringifyAttributeValue } from '../../utils/filter-spans';
+import { getGenAiTokenTotals } from '../../utils/genai/sections';
 import { GEN_AI_KIND_META } from './TraceTimelineViewer/spanDecorations';
 import { isErrorSpan } from './TraceTimelineViewer/utils';
 
@@ -62,7 +62,7 @@ export const GENAI_VIEW_FILTER: ISpanFilter = {
 
 /** The tooltip of every control that would create a keep clause while the tree mode is remove. */
 export const KEEP_NEEDS_LIFT = 'Keep filters need "Lift to its parent" as the tree mode';
-/** The tooltip of a search-input menu entry whose conversion would leave no span shown. */
+/** The tooltip of a menu entry whose clause would leave no span shown. */
 export const LEAVES_NO_SPAN = 'This filter would leave no span shown';
 /** The tooltip of the attribute input's eyes while the typed text matches no span of the trace. */
 export const NO_SPAN_MATCHES = 'No span has this attribute';
@@ -90,9 +90,9 @@ function spanSetValue(span: IOtelSpan, property: SetProperty): string {
 // The total is rounded to a count, because the URL carries token bounds as integers, and a
 // total that is not a safe non-negative integer is no usage.
 function spanTokens(span: IOtelSpan): number | null {
-  const usage = getGenAiTokenUsage(span.attributes);
-  if (!usage || (usage.inputTokens == null && usage.outputTokens == null)) return null;
-  const sum = (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0);
+  const { inputTokens, outputTokens } = getGenAiTokenTotals(span.attributes);
+  if (inputTokens == null && outputTokens == null) return null;
+  const sum = (inputTokens ?? 0) + (outputTokens ?? 0);
   if (!Number.isFinite(sum)) return null;
   const total = Math.round(sum) || 0;
   return Number.isSafeInteger(total) && total >= 0 ? total : null;
@@ -143,11 +143,17 @@ function attributeText({ key, value }: IAttribute): string {
 
 // The attribute criterion matches when `key:value` is a substring of the `key:value` text of a
 // span attribute or a resource attribute; a bare key or a bare value therefore matches too. An
-// attribute without a value is skipped, as filterSpans skips it.
+// attribute without a value is skipped, as filterSpans skips it. The kind, the status, the scope
+// and the trace state of a span are fields and not attributes, so otlpFieldsAsLegacyTags()
+// supplies them; a criterion such as span.kind:client would otherwise match no span.
 function matchesAttribute(span: IOtelSpan, needle: string): boolean {
   if (!needle) return false;
   const matches = (kv: IAttribute) => kv.value != null && attributeText(kv).includes(needle);
-  return span.attributes.entries().some(matches) || span.resource.attributes.entries().some(matches);
+  return (
+    span.attributes.entries().some(matches) ||
+    otlpFieldsAsLegacyTags(span).some(matches) ||
+    span.resource.attributes.entries().some(matches)
+  );
 }
 
 /** The IDs of the spans that an attribute criterion with this text matches. */
@@ -256,6 +262,31 @@ export function withoutHiddenSpans(
     if (!hiddenIDs.has(id)) visible.add(id);
   }
   return visible;
+}
+
+/**
+ * The reason a menu must not add a clause with this verb, or null when it may: a keep clause
+ * needs lift mode, and a clause must leave a span shown. `visibleMatches` holds the spans that
+ * the criterion of the clause matches and the filter does not hide. The popover warns about
+ * such an edit; a menu has no place for the warning, so it disables the entry.
+ */
+export function clauseDisabledReason(
+  verb: Verb,
+  visibleMatches: ReadonlySet<string>,
+  trace: { spans: ReadonlyArray<IOtelSpan>; rootSpans: ReadonlyArray<IOtelSpan> },
+  hiddenIDs: ReadonlySet<string>,
+  treeMode: TreeMode
+): string | null {
+  if (verb === 'keep') {
+    if (treeMode !== 'lift') return KEEP_NEEDS_LIFT;
+    return visibleMatches.size === 0 ? LEAVES_NO_SPAN : null;
+  }
+  if (visibleMatches.size >= trace.spans.length - hiddenIDs.size) return LEAVES_NO_SPAN;
+  // A root the filter already hides has no subtree on screen, so it counts as covered.
+  const matchesEveryVisibleRoot = trace.rootSpans.every(
+    span => hiddenIDs.has(span.spanID) || visibleMatches.has(span.spanID)
+  );
+  return treeMode === 'remove' && matchesEveryVisibleRoot ? LEAVES_NO_SPAN : null;
 }
 
 type SetClause = IClause & { criterion: Extract<Criterion, { shape: 'set' }> };

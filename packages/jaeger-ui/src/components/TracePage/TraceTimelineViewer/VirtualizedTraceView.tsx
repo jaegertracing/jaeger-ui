@@ -31,9 +31,8 @@ import colorGenerator from '../../../utils/color-generator';
 import { TNil } from '../../../types';
 import { CriticalPathSection } from '../../../types/critical_path';
 import { IOtelSpan, IOtelTrace, IAttributes, IEvent } from '../../../types/otel';
-import { heatmapColor } from '../../../utils/span-latency-stats';
 import TTraceTimeline from '../../../types/TTraceTimeline';
-import { getSelectedSpanID, useLayoutPrefsStore, useTraceTimelineStore } from './store';
+import { getSelectedSpanID, useDisplayedLayoutStore, useTraceTimelineStore } from './store';
 import {
   trackChildrenToggle,
   trackDetailLogItemToggle,
@@ -66,10 +65,7 @@ type TVirtualizedTraceViewOwnProps = {
   criticalPath: CriticalPathSection[];
   spanPillsEnabled: boolean;
   useOtelTerms: boolean;
-  heatmapEnabled?: boolean;
-  // Latency score per spanID; spans missing from the map have no same-operation peers.
-  heatmapScores?: Map<string, number>;
-  // Changes when content above the list (the heatmap legend) moves it; see ListView.
+  // Changes when content above the list moves it; see ListView.
   listTopOffsetKey?: unknown;
 };
 
@@ -80,6 +76,8 @@ type TDispatchProps = {
   detailLogsToggle: (spanID: string) => void;
   detailWarningsToggle: (spanID: string) => void;
   detailReferencesToggle: (spanID: string) => void;
+  detailSpanFieldsToggle: (spanID: string) => void;
+  detailScopeToggle: (spanID: string) => void;
   detailProcessToggle: (spanID: string) => void;
   detailTagsToggle: (spanID: string) => void;
   detailToggle: (spanID: string) => void;
@@ -400,19 +398,10 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
     []
   );
 
-  // The bar row and its detail row share one color, so an expanded span matches its bar.
-  // Read through propsRef like the other row inputs: ListView re-renders its visible rows
-  // whenever this component renders, so toggling the heatmap repaints them.
-  const getSpanColor = useCallback((span: IOtelSpan): string => {
-    const { heatmapEnabled, heatmapScores } = propsRef.current;
-    return heatmapEnabled && heatmapScores
-      ? heatmapColor(heatmapScores.get(span.spanID))
-      : colorGenerator.getColorByKey(span.resource.serviceName);
-  }, []);
-
   const renderSpanBarRow = useCallback(
     (span: IOtelSpan, spanIndex: number, key: string, style: React.CSSProperties, attrs: object) => {
       const { spanID } = span;
+      const { serviceName } = span.resource;
       const {
         childrenHiddenIDs,
         childrenToggle,
@@ -426,7 +415,6 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
         trace,
         useOtelTerms,
         spanPillsEnabled,
-        heatmapEnabled,
       } = propsRef.current;
       // to avert flow error
       if (!trace) {
@@ -435,7 +423,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
 
       const { spans } = trace;
 
-      const color = getSpanColor(span);
+      const color = colorGenerator.getColorByKey(serviceName);
       const { tree } = getRowStateData();
       // A collapsed span whose children are all hidden draws no children, so its row is not drawn
       // as collapsed either.
@@ -453,11 +441,11 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       // Check for direct child "server" span if the span is a "client" span.
       let rpc = null;
       if (isCollapsed) {
-        const rpcSpan = findServerChildSpan(spans.slice(spanIndex));
+        const rpcSpan = findServerChildSpan(span);
         if (rpcSpan) {
           const rpcViewBounds = getViewedBounds()(rpcSpan.startTime, rpcSpan.endTime);
           rpc = {
-            color: getSpanColor(rpcSpan),
+            color: colorGenerator.getColorByKey(rpcSpan.resource.serviceName),
             operationName: rpcSpan.name,
             serviceName: rpcSpan.resource.serviceName,
             viewEnd: rpcViewBounds.end,
@@ -472,11 +460,17 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       if (!span.hasChildren && peerServiceValue != null && (isKindClient(span) || isKindProducer(span))) {
         noInstrumentedServer = {
           serviceName: String(peerServiceValue),
-          // The peer has no span of its own to score, so under the heatmap it takes the color of
-          // the client call that measured it.
-          color: heatmapEnabled ? color : colorGenerator.getColorByKey(String(peerServiceValue)),
+          color: colorGenerator.getColorByKey(String(peerServiceValue)),
         };
       }
+
+      // Hide the service name label when the span belongs to the same service as its visible parent,
+      // to reduce visual clutter in traces with many same-service spans.
+      // Keep the service name visible on roots and across visible service boundaries.
+      // SpanBarRow handles exceptions for RPC, peer services, and empty operation names.
+      const visibleParent = tree.parentOf(span);
+      const parentServiceName = visibleParent?.resource.serviceName;
+      const showServiceName = span.resource.serviceName !== parentServiceName;
 
       return (
         <div className="VirtualizedTraceView--row" key={key} style={style} {...attrs}>
@@ -503,24 +497,28 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
             focusSpan={focusSpan}
             traceDuration={trace.duration}
             spanPillsEnabled={spanPillsEnabled}
+            showServiceName={showServiceName}
             useOtelTerms={useOtelTerms}
             tree={tree}
           />
         </div>
       );
     },
-    [getClippingCssClasses, getViewedBounds, focusSpan, criticalPathContext, getSpanColor, getRowStateData]
+    [getClippingCssClasses, getViewedBounds, focusSpan, criticalPathContext, getRowStateData]
   );
 
   const renderSpanDetailRow = useCallback(
     (span: IOtelSpan, key: string, style: React.CSSProperties, attrs: object) => {
       const { spanID } = span;
+      const { serviceName } = span.resource;
       const {
         detailLogItemToggle,
         detailLogsToggle,
         detailProcessToggle,
         detailReferencesToggle,
         detailWarningsToggle,
+        detailSpanFieldsToggle,
+        detailScopeToggle,
         detailStates,
         detailTagsToggle,
         detailToggle,
@@ -535,7 +533,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
         return null;
       }
 
-      const color = getSpanColor(span);
+      const color = colorGenerator.getColorByKey(serviceName);
       return (
         <div className="VirtualizedTraceView--row" key={key} style={{ ...style, zIndex: 1 }} {...attrs}>
           <SpanDetailRow
@@ -550,6 +548,8 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
             resourceToggle={detailProcessToggle}
             linksToggle={detailReferencesToggle}
             warningsToggle={detailWarningsToggle}
+            spanFieldsToggle={detailSpanFieldsToggle}
+            scopeToggle={detailScopeToggle}
             span={span}
             attributesToggle={detailTagsToggle}
             traceStartTime={trace.startTime}
@@ -562,7 +562,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
         </div>
       );
     },
-    [linksGetterFromAttributes, eventItemToggleAdapter, focusSpan, getSpanColor, getRowStateData]
+    [linksGetterFromAttributes, eventItemToggleAdapter, focusSpan, getRowStateData]
   );
 
   const renderRow = useCallback(
@@ -662,10 +662,10 @@ function VirtualizedTraceViewWrapper(
 ) {
   const uiFind = parseUiFind(ownProps.search ?? ownProps.location.search ?? '');
 
-  const spanNameColumnWidth = useLayoutPrefsStore(s => s.spanNameColumnWidth);
-  const sidePanelWidth = useLayoutPrefsStore(s => s.sidePanelWidth);
-  const detailPanelMode = useLayoutPrefsStore(s => s.detailPanelMode);
-  const timelineBarsVisible = useLayoutPrefsStore(s => s.timelineBarsVisible);
+  const spanNameColumnWidth = useDisplayedLayoutStore(s => s.spanNameColumnWidth);
+  const sidePanelWidth = useDisplayedLayoutStore(s => s.sidePanelWidth);
+  const detailPanelMode = useDisplayedLayoutStore(s => s.detailPanelMode);
+  const timelineBarsVisible = useDisplayedLayoutStore(s => s.timelineBarsVisible);
   const traceID = useTraceTimelineStore(s => s.traceID);
   const childrenHiddenIDs = useTraceTimelineStore(s => s.childrenHiddenIDs);
   const detailStates = useTraceTimelineStore(s => s.detailStates);
@@ -686,6 +686,8 @@ function VirtualizedTraceViewWrapper(
   const zustandDetailLogItemToggle = useTraceTimelineStore(s => s.detailLogItemToggle);
   const detailWarningsToggle = useTraceTimelineStore(s => s.detailWarningsToggle);
   const detailReferencesToggle = useTraceTimelineStore(s => s.detailReferencesToggle);
+  const detailSpanFieldsToggle = useTraceTimelineStore(s => s.detailSpanFieldsToggle);
+  const detailScopeToggle = useTraceTimelineStore(s => s.detailScopeToggle);
   const clearShouldScrollToFirstUiFindMatch = useTraceTimelineStore(
     s => s.clearShouldScrollToFirstUiFindMatch
   );
@@ -769,6 +771,8 @@ function VirtualizedTraceViewWrapper(
     detailLogItemToggle,
     detailWarningsToggle,
     detailReferencesToggle,
+    detailSpanFieldsToggle,
+    detailScopeToggle,
     clearShouldScrollToFirstUiFindMatch,
     focusUiFindMatches,
   };

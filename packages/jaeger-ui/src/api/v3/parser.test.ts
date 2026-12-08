@@ -2,18 +2,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { traceToTraceSummary } from '../../model/trace-summary';
-import { spanIDForWire, toOtlpTrace } from '../../model/test/materializer-otlp';
+import { spanIDForWire, specToWireOTLP } from '../../model/test/materializer-otlp';
 import { runTraceContractSuite } from '../../model/test/trace-contract-suite';
 import { SpanKind, StatusCode } from '../../types/otel';
-import { GetTraceResponseSchema, refinedTracesData, type SpanWire, type TracesDataWire } from './schemas';
-import { parseOtelTrace } from './parser';
+import { GetTraceResponseSchema, validateTracesData, type SpanWire, type TracesDataWire } from './schemas';
+import { transformOtelTrace } from './parser';
 import capture from './v3-trace-output.json';
 
 runTraceContractSuite({
   name: 'OTLP parser',
-  materialize: toOtlpTrace,
+  materialize: specToWireOTLP,
   spanID: spanIDForWire,
-  parse: (wire: TracesDataWire) => parseOtelTrace(refinedTracesData.parse(wire))!,
+  parse: (wire: TracesDataWire) => transformOtelTrace(validateTracesData(wire))!,
 });
 
 const TRACE_ID = 'abcdef0123456789abcdef0123456789';
@@ -23,6 +23,8 @@ const CHILD_ID = '2222222222222222';
 const ORPHAN_ID = '3333333333333333';
 const CYCLE_A_ID = '4444444444444444';
 const CYCLE_B_ID = '5555555555555555';
+const GRANDCHILD_ID = '6666666666666666';
+const EARLIER_ROOT_ID = '7777777777777777';
 
 function makeSpan(overrides: Partial<SpanWire> = {}): SpanWire {
   return {
@@ -47,12 +49,12 @@ function traces(spans: SpanWire[], serviceName = 'svc-a'): TracesDataWire {
   };
 }
 
-describe('parseOtelTrace', () => {
+describe('transformOtelTrace', () => {
   // /api/traces returns this span with warnings: [message], because the backend's
   // jptrace.GetWarnings reads a non-slice value as one warning. ClickHouse can
   // store the attribute as a plain string, which legacy JSON has no form for.
   it('reads a string backend diagnostic as one warning', () => {
-    const trace = parseOtelTrace(
+    const trace = transformOtelTrace(
       traces([
         makeSpan({
           attributes: [
@@ -66,19 +68,19 @@ describe('parseOtelTrace', () => {
   });
 
   it('treats an empty parentSpanId as a root span', () => {
-    const trace = parseOtelTrace(refinedTracesData.parse(traces([makeSpan({ parentSpanId: '' })])))!;
+    const trace = transformOtelTrace(validateTracesData(traces([makeSpan({ parentSpanId: '' })])))!;
     expect(trace.spans[0].parentSpanID).toBeUndefined();
     expect(trace.rootSpans).toHaveLength(1);
     expect(trace.orphanSpanCount).toBe(0);
   });
 
   it('returns null when the payload has no spans', () => {
-    expect(parseOtelTrace({})).toBeNull();
-    expect(parseOtelTrace(traces([]))).toBeNull();
+    expect(transformOtelTrace({})).toBeNull();
+    expect(transformOtelTrace(traces([]))).toBeNull();
   });
 
   it('keeps spans without start times and repairs them from their parent', () => {
-    const trace = parseOtelTrace(
+    const trace = transformOtelTrace(
       traces([
         makeSpan({ spanId: ROOT_ID, startTimeUnixNano: '1000000', endTimeUnixNano: '9000000' }),
         makeSpan({
@@ -121,8 +123,125 @@ describe('parseOtelTrace', () => {
     expect(child.events[0].timestamp - trace.startTime).toBe(child.relativeStartTime);
   });
 
+  it('recovers a missing root start from its earliest descendant', () => {
+    const trace = transformOtelTrace(
+      traces([
+        makeSpan({ spanId: ROOT_ID, startTimeUnixNano: undefined, endTimeUnixNano: '9000000' }),
+        makeSpan({
+          spanId: CHILD_ID,
+          parentSpanId: ROOT_ID,
+          startTimeUnixNano: undefined,
+          endTimeUnixNano: '8000000',
+        }),
+        makeSpan({
+          spanId: GRANDCHILD_ID,
+          parentSpanId: CHILD_ID,
+          startTimeUnixNano: '3000000',
+          endTimeUnixNano: '4000000',
+        }),
+        makeSpan({
+          spanId: ORPHAN_ID,
+          parentSpanId: CHILD_ID,
+          startTimeUnixNano: '6000000',
+          endTimeUnixNano: '7000000',
+        }),
+        makeSpan({
+          spanId: EARLIER_ROOT_ID,
+          startTimeUnixNano: '1000000',
+          endTimeUnixNano: '2000000',
+        }),
+      ])
+    )!;
+    const root = trace.spanMap.get(ROOT_ID)!;
+
+    expect(root.startTime).toBe(3000);
+    expect(root.duration).toBe(6000);
+    expect(trace.spanMap.get(CHILD_ID)!.startTime).toBe(3000);
+    expect(trace.spanMap.get(GRANDCHILD_ID)!.startTime).toBe(3000);
+    expect(trace.spanMap.get(ORPHAN_ID)!.startTime).toBe(6000);
+    expect(trace.startTime).toBe(1000);
+  });
+
+  it('falls back to the earliest trace start when the root has no timed descendants', () => {
+    const trace = transformOtelTrace(
+      traces([
+        makeSpan({ spanId: ROOT_ID, startTimeUnixNano: undefined, endTimeUnixNano: '9000000' }),
+        makeSpan({ spanId: ORPHAN_ID, startTimeUnixNano: '5000000', endTimeUnixNano: '6000000' }),
+      ])
+    )!;
+    const root = trace.spanMap.get(ROOT_ID)!;
+
+    expect(root.startTime).toBe(5000);
+    expect(root.duration).toBe(4000);
+    expect(trace.spanMap.get(ORPHAN_ID)!.startTime).toBe(5000);
+    expect(trace.startTime).toBe(5000);
+    expect(trace.duration).toBe(4000);
+  });
+
+  it('recovers a cycle-broken root start after breaking parent cycles', () => {
+    const trace = transformOtelTrace(
+      traces([
+        makeSpan({
+          spanId: CYCLE_A_ID,
+          parentSpanId: CYCLE_B_ID,
+          startTimeUnixNano: undefined,
+          endTimeUnixNano: '9000000',
+        }),
+        makeSpan({
+          spanId: CYCLE_B_ID,
+          parentSpanId: CYCLE_A_ID,
+          startTimeUnixNano: undefined,
+          endTimeUnixNano: '8000000',
+        }),
+        makeSpan({
+          spanId: CHILD_ID,
+          parentSpanId: CYCLE_B_ID,
+          startTimeUnixNano: '4000000',
+          endTimeUnixNano: '5000000',
+        }),
+      ])
+    )!;
+    const root = trace.spanMap.get(CYCLE_A_ID)!;
+
+    expect(trace.rootSpans).toEqual([root]);
+    expect(root.startTime).toBe(4000);
+    expect(root.duration).toBe(5000);
+    expect(root.warnings).toEqual([`Cyclic parent reference to ${CYCLE_B_ID} removed`]);
+    expect(trace.spanMap.get(CYCLE_B_ID)!.startTime).toBe(4000);
+    expect(trace.spanMap.get(CHILD_ID)!.relativeStartTime).toBe(0);
+    expect(trace.startTime).toBe(4000);
+    expect(trace.duration).toBe(5000);
+  });
+
+  it('keeps a root at zero when the trace has no usable timestamp', () => {
+    const trace = transformOtelTrace(
+      traces([
+        makeSpan({ spanId: ROOT_ID, startTimeUnixNano: undefined, endTimeUnixNano: '9000000' }),
+        makeSpan({
+          spanId: CHILD_ID,
+          parentSpanId: ROOT_ID,
+          startTimeUnixNano: undefined,
+          endTimeUnixNano: '5000000',
+        }),
+        makeSpan({
+          spanId: GRANDCHILD_ID,
+          parentSpanId: CHILD_ID,
+          startTimeUnixNano: '0',
+          endTimeUnixNano: '2000000',
+        }),
+      ])
+    )!;
+    const root = trace.spanMap.get(ROOT_ID)!;
+
+    expect(root.startTime).toBe(0);
+    expect(root.endTime).toBe(9000);
+    expect(trace.spanMap.get(CHILD_ID)!.startTime).toBe(0);
+    expect(trace.startTime).toBe(0);
+    expect(trace.duration).toBe(9000);
+  });
+
   it('keeps a root with no timestamps at all and starts the trace at zero', () => {
-    const trace = parseOtelTrace(
+    const trace = transformOtelTrace(
       traces([makeSpan({ startTimeUnixNano: undefined, endTimeUnixNano: undefined })])
     )!;
     expect(trace.spans).toHaveLength(1);
@@ -130,7 +249,7 @@ describe('parseOtelTrace', () => {
   });
 
   it('keeps the absolute end of a root that has only an end time', () => {
-    const trace = parseOtelTrace(
+    const trace = transformOtelTrace(
       traces([makeSpan({ startTimeUnixNano: undefined, endTimeUnixNano: '3000000' })])
     )!;
     expect(trace.startTime).toBe(0);
@@ -139,7 +258,7 @@ describe('parseOtelTrace', () => {
   });
 
   it('repairs an explicit zero start time from its parent', () => {
-    const trace = parseOtelTrace(
+    const trace = transformOtelTrace(
       traces([
         makeSpan({
           spanId: ROOT_ID,
@@ -168,7 +287,7 @@ describe('parseOtelTrace', () => {
   it.each([undefined, '0', '1', '999'])(
     'preserves an absolute end when repairing start %s',
     startTimeUnixNano => {
-      const trace = parseOtelTrace(
+      const trace = transformOtelTrace(
         traces([
           makeSpan({
             spanId: ROOT_ID,
@@ -193,7 +312,7 @@ describe('parseOtelTrace', () => {
   );
 
   it.each(['1', '999'])('repairs submicrosecond event timestamp %s', timeUnixNano => {
-    const trace = parseOtelTrace(
+    const trace = transformOtelTrace(
       traces([
         makeSpan({
           spanId: ROOT_ID,
@@ -214,7 +333,7 @@ describe('parseOtelTrace', () => {
   });
 
   it('clamps a duration to zero when the wire end precedes a usable start', () => {
-    const trace = parseOtelTrace(
+    const trace = transformOtelTrace(
       traces([makeSpan({ startTimeUnixNano: '2000000', endTimeUnixNano: '1000000' })])
     )!;
     expect(trace.spans[0].duration).toBe(0);
@@ -225,7 +344,7 @@ describe('parseOtelTrace', () => {
   it.each([undefined, '0'])(
     'clamps ends at or before the inherited start for start %s',
     startTimeUnixNano => {
-      const trace = parseOtelTrace(
+      const trace = transformOtelTrace(
         traces([
           makeSpan({
             spanId: ROOT_ID,
@@ -273,7 +392,7 @@ describe('parseOtelTrace', () => {
         events: [{ timeUnixNano: '0', name: 'child event', attributes: [] }],
       }),
     ]);
-    const trace = parseOtelTrace(refinedTracesData.parse(data))!;
+    const trace = transformOtelTrace(validateTracesData(data))!;
     const root = trace.spanMap.get(ROOT_ID)!;
     const child = trace.spanMap.get(CHILD_ID)!;
 
@@ -283,7 +402,7 @@ describe('parseOtelTrace', () => {
   });
 
   it('sorts events by timestamp even when the wire order is by name', () => {
-    const span = parseOtelTrace(
+    const span = transformOtelTrace(
       traces([
         makeSpan({
           events: [
@@ -306,7 +425,7 @@ describe('parseOtelTrace', () => {
 
   it('parses the captured API v3 payload into an enriched trace', () => {
     const parsed = GetTraceResponseSchema.parse(capture);
-    const trace = parseOtelTrace(parsed.result)!;
+    const trace = transformOtelTrace(parsed.result)!;
 
     expect(trace.traceID).toBe('0123456789abcdef0123456789abcdef');
     expect(trace.spans).toHaveLength(3);
@@ -328,7 +447,7 @@ describe('parseOtelTrace', () => {
   });
 
   it('maps OTLP fields, duration, attributes, events, status, and GenAI classification', () => {
-    const trace = parseOtelTrace(
+    const trace = transformOtelTrace(
       traces([
         makeSpan({
           name: 'GET /api',
@@ -391,6 +510,44 @@ describe('parseOtelTrace', () => {
     });
   });
 
+  it('maps the trace state and the flags, and leaves both undefined when the span has neither', () => {
+    const trace = transformOtelTrace(
+      traces([
+        makeSpan({ traceState: 'vendor=value', flags: 257 }),
+        makeSpan({ spanId: CHILD_ID, parentSpanId: ROOT_ID, traceState: '', flags: 0 }),
+      ])
+    )!;
+
+    const root = trace.spanMap.get(ROOT_ID)!;
+    expect(root.traceState).toBe('vendor=value');
+    expect(root.flags).toBe(257);
+    const child = trace.spanMap.get(CHILD_ID)!;
+    expect(child.traceState).toBeUndefined();
+    expect(child.flags).toBeUndefined();
+  });
+
+  it('warns about each non-zero count of dropped attributes, events and links', () => {
+    const trace = transformOtelTrace(
+      traces([
+        makeSpan({ droppedAttributesCount: 3, droppedEventsCount: 1, droppedLinksCount: 2 }),
+        makeSpan({
+          spanId: CHILD_ID,
+          parentSpanId: ROOT_ID,
+          droppedAttributesCount: 0,
+          droppedEventsCount: 0,
+          droppedLinksCount: 0,
+        }),
+      ])
+    )!;
+
+    expect(trace.spanMap.get(ROOT_ID)!.warnings).toEqual([
+      'Dropped attributes: 3',
+      'Dropped events: 1',
+      'Dropped links: 2',
+    ]);
+    expect(trace.spanMap.get(CHILD_ID)!.warnings).toEqual([]);
+  });
+
   it('uses explicit fallbacks for missing names and unknown span kinds', () => {
     const data = traces([
       makeSpan({
@@ -401,7 +558,7 @@ describe('parseOtelTrace', () => {
     ]);
     data.resourceSpans![0].scopeSpans[0].scope = {};
 
-    const span = parseOtelTrace(data)!.spans[0];
+    const span = transformOtelTrace(data)!.spans[0];
     expect(span.name).toBe('no-name');
     expect(span.kind).toBe(SpanKind.UNSPECIFIED);
     expect(span.instrumentationScope.name).toBe('unknown');
@@ -426,7 +583,7 @@ describe('parseOtelTrace', () => {
         { traceId: OTHER_TRACE_ID, spanId: CHILD_ID, attributes: [] },
       ],
     });
-    const trace = parseOtelTrace(traces([parent, lateChild, earlyChild]))!;
+    const trace = transformOtelTrace(traces([parent, lateChild, earlyChild]))!;
 
     const root = trace.spanMap.get(ROOT_ID)!;
     expect(trace.rootSpans).toEqual([root]);
@@ -442,7 +599,7 @@ describe('parseOtelTrace', () => {
 
   it('rejects spans from different traces', () => {
     expect(() =>
-      parseOtelTrace(
+      transformOtelTrace(
         traces([
           makeSpan({ spanId: ROOT_ID }),
           makeSpan({ spanId: CHILD_ID, traceId: OTHER_TRACE_ID, parentSpanId: ROOT_ID }),
@@ -454,13 +611,13 @@ describe('parseOtelTrace', () => {
   it('rejects timestamps outside the safe microsecond range', () => {
     const timestamp = '9007199254740992000';
     expect(() =>
-      parseOtelTrace(traces([makeSpan({ startTimeUnixNano: timestamp, endTimeUnixNano: timestamp })]))
+      transformOtelTrace(traces([makeSpan({ startTimeUnixNano: timestamp, endTimeUnixNano: timestamp })]))
     ).toThrow('OTLP timestamp exceeds the safe integer range in microseconds');
   });
 
   it('assigns stable internal IDs to duplicate wire span IDs', () => {
     const duplicateID = `${ROOT_ID}_1`;
-    const trace = parseOtelTrace(
+    const trace = transformOtelTrace(
       traces([
         makeSpan({ spanId: ROOT_ID, name: 'first', startTimeUnixNano: '1000000' }),
         makeSpan({ spanId: ROOT_ID, name: 'duplicate', startTimeUnixNano: '3000000' }),
@@ -488,7 +645,7 @@ describe('parseOtelTrace', () => {
   });
 
   it('keeps orphan spans and breaks parent cycles into traversable roots', () => {
-    const trace = parseOtelTrace(
+    const trace = transformOtelTrace(
       traces([
         makeSpan({ spanId: ROOT_ID }),
         makeSpan({ spanId: ORPHAN_ID, parentSpanId: 'deadbeefdeadbeef' }),
@@ -513,7 +670,7 @@ describe('parseOtelTrace', () => {
   });
 
   it('breaks a self-cycle without losing the span', () => {
-    const trace = parseOtelTrace(traces([makeSpan({ parentSpanId: ROOT_ID })]))!;
+    const trace = transformOtelTrace(traces([makeSpan({ parentSpanId: ROOT_ID })]))!;
     const root = trace.spans[0];
     expect(trace.rootSpans).toEqual([root]);
     expect(root.parentSpan).toBeUndefined();
@@ -522,7 +679,7 @@ describe('parseOtelTrace', () => {
   });
 
   it('retains all spans in a three-span cycle', () => {
-    const trace = parseOtelTrace(
+    const trace = transformOtelTrace(
       traces([
         makeSpan({ spanId: ROOT_ID, parentSpanId: CHILD_ID }),
         makeSpan({ spanId: CHILD_ID, parentSpanId: ORPHAN_ID }),
@@ -539,7 +696,7 @@ describe('parseOtelTrace', () => {
   });
 
   it('uses a timestamped cycle member as the root for missing-start inheritance', () => {
-    const trace = parseOtelTrace(
+    const trace = transformOtelTrace(
       traces([
         makeSpan({
           spanId: CYCLE_A_ID,
@@ -594,7 +751,7 @@ describe('parseOtelTrace', () => {
         ...traces([cycleA, cycleB], 'cycle-service').resourceSpans!,
       ],
     };
-    const trace = parseOtelTrace(data)!;
+    const trace = transformOtelTrace(data)!;
     const summary = traceToTraceSummary(trace);
 
     expect(trace.rootSpans[0].spanID).toBe(CYCLE_A_ID);
@@ -625,7 +782,7 @@ describe('parseOtelTrace', () => {
       startTimeUnixNano: '600000',
       endTimeUnixNano: '900000',
     });
-    const trace = parseOtelTrace({
+    const trace = transformOtelTrace({
       resourceSpans: [
         ...traces([orphan], 'orphan-service').resourceSpans!,
         ...traces([cycleA, cycleB], 'cycle-service').resourceSpans!,
@@ -648,7 +805,7 @@ describe('parseOtelTrace', () => {
       name: 'orphan',
       startTimeUnixNano: '1000000',
     });
-    const trace = parseOtelTrace({
+    const trace = transformOtelTrace({
       resourceSpans: [
         ...traces([root], 'root-service').resourceSpans!,
         ...traces([orphan], 'orphan-service').resourceSpans!,
@@ -676,7 +833,7 @@ describe('parseOtelTrace', () => {
       name: 'earlier orphan',
       startTimeUnixNano: '1000000',
     });
-    const trace = parseOtelTrace({
+    const trace = transformOtelTrace({
       resourceSpans: [
         ...traces([laterOrphan], 'later-service').resourceSpans!,
         ...traces([earlierOrphan], 'earlier-service').resourceSpans!,
@@ -704,7 +861,7 @@ describe('parseOtelTrace', () => {
       });
     });
 
-    const trace = parseOtelTrace(traces(spans))!;
+    const trace = transformOtelTrace(traces(spans))!;
     expect(trace.spans).toHaveLength(spanCount);
     expect(trace.spans.at(-1)?.depth).toBe(spanCount - 1);
   });

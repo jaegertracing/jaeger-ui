@@ -3,6 +3,7 @@
 
 import filterSpans from './filter-spans';
 import { makeAttributes } from '../model/attributes';
+import { SpanKind, StatusCode, UNKNOWN_SCOPE_NAME } from '../types/otel';
 
 describe('filterSpans', () => {
   // span0 contains strings that end in 0 or 1
@@ -241,12 +242,67 @@ describe('filterSpans', () => {
   });
 
   describe('object and array attribute values (OTel spans)', () => {
-    const makeOtelSpan = (spanID, attrs) => ({
+    const makeOtelSpan = (spanID, attrs, statusCode = StatusCode.UNSET) => ({
       spanID,
       name: 'op',
       resource: { serviceName: 'svc', attributes: makeAttributes() },
       attributes: makeAttributes(attrs),
       events: [],
+      kind: SpanKind.INTERNAL,
+      status: { code: statusCode },
+      instrumentationScope: { name: UNKNOWN_SCOPE_NAME },
+    });
+
+    it('matches a span with an error status as if it had the attribute error=true', () => {
+      const spans = [
+        makeOtelSpan('error-span', [], StatusCode.ERROR),
+        makeOtelSpan('ok-span', [], StatusCode.OK),
+        makeOtelSpan('unset-span', []),
+      ];
+      expect(filterSpans('error', spans)).toEqual(new Set(['error-span']));
+      expect(filterSpans('error=true', spans)).toEqual(new Set(['error-span']));
+      // The status code is searchable too, so both keys are excluded to leave no match.
+      expect(filterSpans('error -error -otel.status_code', spans)).toEqual(new Set([]));
+    });
+
+    describe('OTLP span fields', () => {
+      const clientSpan = {
+        ...makeOtelSpan('client-span', []),
+        kind: SpanKind.CLIENT,
+        status: { code: StatusCode.ERROR, message: 'connection refused' },
+        instrumentationScope: { name: 'library', version: '1.2.3' },
+        traceState: 'vendor=value',
+      };
+      const serverSpan = {
+        ...makeOtelSpan('server-span', [], StatusCode.OK),
+        kind: SpanKind.SERVER,
+      };
+      const unspecifiedKindSpan = {
+        ...makeOtelSpan('unspecified-span', []),
+        kind: SpanKind.UNSPECIFIED,
+      };
+      const spans = [clientSpan, serverSpan, unspecifiedKindSpan];
+
+      it.each([
+        ['otel.status_code', ['client-span', 'server-span']],
+        ['w3c.tracestate', ['client-span']],
+        ['w3c.tracestate=vendor=value', ['client-span']],
+        ['span.kind=client', ['client-span']],
+        ['span.kind=server', ['server-span']],
+        ['span.kind', ['client-span', 'server-span']],
+        ['otel.status_code=ERROR', ['client-span']],
+        ['otel.status_code=OK', ['server-span']],
+        ['otel.status_description', ['client-span']],
+        ['refused', ['client-span']],
+        ['otel.scope.name=library', ['client-span']],
+        ['otel.scope.version=1.2.3', ['client-span']],
+        ['otel.scope', ['client-span']],
+        ['unknown', []],
+        ['unspecified', []],
+        ['client -span.kind', []],
+      ])('finds the spans for %s', (search, expected) => {
+        expect(filterSpans(search, spans)).toEqual(new Set(expected));
+      });
     });
 
     it('matches text inside an object attribute value', () => {

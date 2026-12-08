@@ -9,15 +9,27 @@ import '@testing-library/jest-dom';
 
 import DetailState from './DetailState';
 import SpanDetail from './index';
-import { formatDuration, formatDurationCompact, isErrorSpan } from '../utils';
-import traceGenerator from '../../../../demo/trace-generators';
-import transformTraceData from '../../../../model/transform-trace-data';
+import { formatDuration, formatDurationCompact } from '../utils';
 import { makeAttributes } from '../../../../model/attributes';
+import { specToTrace } from '../../../../model/test/materializer-otlp';
 
 vi.mock('./AccordionAttributes', () => {
-  return mockDefault(function MockAccordionAttributes({ label, onToggle }) {
+  return mockDefault(function MockAccordionAttributes({ data, isOpen, label, onToggle, valueRenderers }) {
     return (
-      <div data-testid={`accordian-keyvalues-${label.toLowerCase()}`}>
+      <div
+        data-testid={`accordian-keyvalues-${label.toLowerCase()}`}
+        data-open={String(isOpen)}
+        data-keys={data
+          .entries()
+          .map(entry => entry.key)
+          .join(',')}
+      >
+        {valueRenderers &&
+          data.entries().map(({ key, value }) => (
+            <span key={key} data-testid={`rendered-${label.toLowerCase()}-${key}`}>
+              {valueRenderers.get(key)?.(value, { mode: 'full', attributeKey: key }).node}
+            </span>
+          ))}
         <button type="button" onClick={onToggle} data-testid={`toggle-${label.toLowerCase()}`}>
           Toggle {label}
         </button>
@@ -88,9 +100,24 @@ vi.mock('../../../../utils/genai', () => ({
   isGenAISpan: isGenAISpanMock,
 }));
 
+const traceSpec = {
+  traceID: 'abcdef0123456789abcdef0123456789',
+  serviceName: 'frontend',
+  spans: [
+    {
+      spanID: 'request',
+      name: 'GET /orders',
+      startTime: 5,
+      duration: 1000,
+      events: [{ name: 'request started', timestamp: 10 }],
+      warnings: ['Warning 1'],
+      links: [{ spanID: 'linked-span', traceID: '0123456789abcdef0123456789abcdef' }],
+    },
+  ],
+};
+
 describe('<SpanDetail>', () => {
   let props;
-  let spanData;
   let span;
   let detailState;
 
@@ -99,90 +126,25 @@ describe('<SpanDetail>', () => {
     formatDuration.mockImplementation(duration => `duration:${duration}`);
     formatDurationCompact.mockReset();
     formatDurationCompact.mockImplementation(duration => `compact:${duration}`);
-    isErrorSpan.mockReset();
 
-    const rawTrace = traceGenerator.trace({ numberOfSpans: 1 });
-    spanData = rawTrace.spans[0];
-
-    spanData.logs = [
-      {
-        timestamp: 10,
-        fields: [
-          { key: 'message', value: 'oh the log message' },
-          { key: 'something', value: 'else' },
-        ],
-      },
-      {
-        timestamp: 20,
-        fields: [
-          { key: 'message', value: 'oh the next log message' },
-          { key: 'more', value: 'stuff' },
-        ],
-      },
-    ];
-
-    spanData.warnings = ['Warning 1', 'Warning 2'];
-
-    spanData.references = [
-      {
-        refType: 'CHILD_OF',
-        span: {
-          spanID: 'span2',
-          traceID: 'trace1',
-          operationName: 'op1',
-          process: {
-            serviceName: 'service1',
-          },
-        },
-        spanID: 'span1',
-        traceID: 'trace1',
-      },
-      {
-        refType: 'CHILD_OF',
-        span: {
-          spanID: 'span3',
-          traceID: 'trace1',
-          operationName: 'op2',
-          process: {
-            serviceName: 'service2',
-          },
-        },
-        spanID: 'span4',
-        traceID: 'trace1',
-      },
-      {
-        refType: 'CHILD_OF',
-        span: {
-          spanID: 'span6',
-          traceID: 'trace2',
-          operationName: 'op2',
-          process: {
-            serviceName: 'service2',
-          },
-        },
-        spanID: 'span5',
-        traceID: 'trace2',
-      },
-    ];
-
-    // Transform the span data and then convert to OTEL span
-    const transformedTrace = transformTraceData({ ...rawTrace, spans: [spanData] });
-    span = transformedTrace.asOtelTrace().spans[0];
+    const trace = specToTrace(traceSpec);
+    [span] = trace.spans;
 
     detailState = new DetailState().toggleEvents().toggleResource().toggleLinks().toggleAttributes();
-    const traceStartTime = 5;
 
     props = {
       detailState,
       span,
-      traceStartTime,
+      traceStartTime: trace.startTime,
       currentViewRangeTime: [0, 100],
-      traceDuration: 1000,
+      traceDuration: trace.duration,
       eventItemToggle: jest.fn(),
       eventsToggle: jest.fn(),
       resourceToggle: jest.fn(),
       attributesToggle: jest.fn(),
       warningsToggle: jest.fn(),
+      spanFieldsToggle: jest.fn(),
+      scopeToggle: jest.fn(),
       linksToggle: jest.fn(),
       focusSpan: jest.fn(),
       linksGetter: jest.fn(),
@@ -224,15 +186,43 @@ describe('<SpanDetail>', () => {
     expect(getByText(`duration:${span.relativeStartTime}`)).toBeInTheDocument();
   });
 
-  it('marks a span with an error status in the heading, and only such a span', () => {
-    const { rerender } = render(<SpanDetail {...props} />);
-    expect(screen.queryByRole('img', { name: 'Error' })).toBeNull();
+  it('renders the span fields accordion above the tabs and triggers toggle callback with span ID', () => {
+    isGenAISpanMock.mockReturnValueOnce(true);
+    Object.defineProperty(span, 'attributes', {
+      value: makeAttributes([{ key: 'gen_ai.provider.name', value: 'openai' }]),
+    });
+    render(<SpanDetail {...props} />);
 
-    isErrorSpan.mockReturnValue(true);
-    rerender(<SpanDetail {...props} />);
-    expect(
-      within(screen.getByRole('heading', { level: 2 })).getByRole('img', { name: 'Error' })
-    ).toBeInTheDocument();
+    const spanAccordion = screen.getByTestId('accordian-keyvalues-span');
+    expect(spanAccordion).toHaveAttribute('data-keys', 'kind');
+    expect(screen.getByRole('tablist').compareDocumentPosition(spanAccordion)).toBe(
+      Node.DOCUMENT_POSITION_PRECEDING
+    );
+
+    fireEvent.click(screen.getByTestId('toggle-span'));
+    expect(props.spanFieldsToggle).toHaveBeenCalledWith(span.spanID);
+  });
+
+  it('opens the span fields accordion when the detail state says so', () => {
+    const { rerender } = render(<SpanDetail {...props} />);
+    expect(screen.getByTestId('accordian-keyvalues-span')).toHaveAttribute('data-open', 'false');
+
+    rerender(<SpanDetail {...props} detailState={props.detailState.toggleSpanFields()} />);
+    expect(screen.getByTestId('accordian-keyvalues-span')).toHaveAttribute('data-open', 'true');
+  });
+
+  it.each(['error', 'ok'])('shows the %s status code of the span as a pill of that status', code => {
+    const [spanWithStatus] = specToTrace({
+      ...traceSpec,
+      spans: [{ ...traceSpec.spans[0], status: { code } }],
+    }).spans;
+    render(<SpanDetail {...props} span={spanWithStatus} />);
+
+    expect(within(screen.getByTestId('rendered-span-status.code')).getByText(code)).toHaveClass(
+      'StatusPill',
+      `is-${code}`
+    );
+    expect(screen.getByTestId('rendered-span-kind')).toBeEmptyDOMElement();
   });
 
   it('renders span tags accordian and triggers toggle callback with span ID', () => {
@@ -245,6 +235,28 @@ describe('<SpanDetail>', () => {
     fireEvent.click(toggleButton);
 
     expect(props.attributesToggle).toHaveBeenCalledWith(span.spanID);
+  });
+
+  it('renders the scope accordion below the resource and triggers toggle callback with span ID', () => {
+    const [scopedSpan] = specToTrace({
+      ...traceSpec,
+      spans: [{ ...traceSpec.spans[0], scope: { name: 'library', version: '1.2.3' } }],
+    }).spans;
+    render(<SpanDetail {...props} span={scopedSpan} />);
+
+    const scopeAccordion = screen.getByTestId('accordian-keyvalues-scope');
+    expect(scopeAccordion).toHaveAttribute('data-keys', 'name,version');
+    expect(screen.getByTestId('accordian-keyvalues-process').compareDocumentPosition(scopeAccordion)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+
+    fireEvent.click(screen.getByTestId('toggle-scope'));
+    expect(props.scopeToggle).toHaveBeenCalledWith(scopedSpan.spanID);
+  });
+
+  it('renders no scope accordion for a span without a scope', () => {
+    render(<SpanDetail {...props} />);
+    expect(screen.queryByTestId('accordian-keyvalues-scope')).toBeNull();
   });
 
   it('renders process tags accordian and triggers toggle callback with span ID', () => {

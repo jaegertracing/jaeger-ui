@@ -4,6 +4,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  attributeMatchIDs,
+  clauseDisabledReason,
   decodeClause,
   describeCriterion,
   EMPTY_SPAN_FILTER,
@@ -13,7 +15,9 @@ import {
   hidesEverySpan,
   IClause,
   ISpanFilter,
+  KEEP_NEEDS_LIFT,
   keepRange,
+  LEAVES_NO_SPAN,
   normalizeFilter,
   setClauseValues,
   spanFiltersEqual,
@@ -25,9 +29,13 @@ import {
   withSetClause,
 } from './spanFilter';
 import genaiTestTrace from './TraceTimelineViewer/genaiTestTrace.json';
+import { wireOTLPToTrace } from '../../model/test/materializer-otlp';
 import { makeAttributes } from '../../model/attributes';
-import transformTraceData from '../../model/transform-trace-data';
-import { IAttribute, IOtelSpan, SpanKind, StatusCode } from '../../types/otel';
+// oxlint-disable-next-line no-restricted-imports
+import OtelSpanFacade from '../../model/OtelSpanFacade';
+// oxlint-disable-next-line no-restricted-imports
+import { Span } from '../../types/trace';
+import { IAttribute, IOtelSpan, SpanKind, StatusCode, UNKNOWN_SCOPE_NAME } from '../../types/otel';
 
 function makeSpan(
   spanID: string,
@@ -42,6 +50,7 @@ function makeSpan(
     parentSpan,
     kind: SpanKind.INTERNAL,
     status: { code: StatusCode.UNSET },
+    instrumentationScope: { name: UNKNOWN_SCOPE_NAME },
     duration: 1000,
     attributes: makeAttributes(attrs),
     events: [],
@@ -224,6 +233,56 @@ describe('evaluateSpanFilter', () => {
     expect(byAttr('null').size).toBe(0);
   });
 
+  describe('attribute criterion on a span field', () => {
+    const clientSpan = makeSpan('client', 'svc-a', undefined, { kind: SpanKind.CLIENT });
+    const errorSpan = makeSpan('failed', 'svc-a', undefined, {
+      status: { code: StatusCode.ERROR, message: 'deadline exceeded' },
+    });
+    const scopedSpan = makeSpan('scoped', 'svc-a', undefined, {
+      instrumentationScope: { name: 'scope-a', version: '1.2.0' },
+      traceState: 'vendor=value',
+    });
+    const fieldSpans = [clientSpan, errorSpan, scopedSpan];
+
+    it.each([
+      ['span.kind:client', ['client']],
+      ['span.kind', ['client', 'failed', 'scoped']],
+      ['otel.status_code:ERROR', ['failed']],
+      ['otel.status_description:deadline', ['failed']],
+      ['error:true', ['failed']],
+      ['otel.scope.name:scope-a', ['scoped']],
+      ['otel.scope.version:1.2.0', ['scoped']],
+      ['w3c.tracestate:vendor=value', ['scoped']],
+    ])('matches %s against the field under its legacy tag name', (text, expected) => {
+      expect(attributeMatchIDs(fieldSpans, text)).toEqual(new Set(expected));
+    });
+
+    it('keeps the spans whose field matches a Keep clause', () => {
+      const f = liftFilterOf({ verb: 'keep', criterion: { shape: 'attr', text: 'span.kind:client' } });
+      expect(evaluateSpanFilter(fieldSpans, f).hiddenIDs).toEqual(new Set(['failed', 'scoped']));
+    });
+
+    it('keeps the client spans of a legacy trace, where span.kind is a tag and not an attribute', () => {
+      const legacySpan = (spanID: string, kind: string) =>
+        new OtelSpanFacade({
+          traceID: 'trace-1',
+          spanID,
+          operationName: `op-${spanID}`,
+          startTime: 0,
+          duration: 1000,
+          processID: 'p1',
+          process: { serviceName: 'svc-a', tags: [] },
+          tags: [{ key: 'span.kind', value: kind }],
+          logs: [],
+          references: [],
+        } as unknown as Span);
+      const legacySpans = [legacySpan('legacy-client', 'client'), legacySpan('legacy-server', 'server')];
+      expect(legacySpans[0].attributes.has('span.kind')).toBe(false);
+      const f = liftFilterOf({ verb: 'keep', criterion: { shape: 'attr', text: 'span.kind:client' } });
+      expect(evaluateSpanFilter(legacySpans, f).hiddenIDs).toEqual(new Set(['legacy-server']));
+    });
+  });
+
   it('evaluates a text clause with the search semantics', () => {
     expect(
       hidden(liftFilterOf({ verb: 'hide', criterion: { shape: 'text', text: 'op-child svc-c' } }))
@@ -231,7 +290,7 @@ describe('evaluateSpanFilter', () => {
   });
 
   it('treats a GenAI span as hidden when a plain ancestor service is pruned', () => {
-    const trace = transformTraceData(genaiTestTrace as never)!.asOtelTrace();
+    const trace = wireOTLPToTrace(genaiTestTrace);
     const nestedLlm = trace.spans.find(
       s => s.resource.serviceName === 'summarizer-agent' && s.genAIKind !== undefined
     )!;
@@ -265,6 +324,75 @@ describe('hidesEverySpan', () => {
 
   it('is false for no spans', () => {
     expect(hidesEverySpan([], keep(['svc-c']))).toBe(false);
+  });
+});
+
+describe('clauseDisabledReason', () => {
+  const root = makeSpan('root', 'svc-a');
+  const child = makeSpan('child', 'svc-b', root);
+  const leaf = makeSpan('leaf', 'svc-c', child);
+  const trace = { spans: [root, child, leaf], rootSpans: [root] };
+  const NO_SPAN_IDS: ReadonlySet<string> = new Set();
+  const ids = (...spanIDs: string[]): ReadonlySet<string> => new Set(spanIDs);
+
+  it.each([
+    {
+      name: 'keep in remove mode',
+      verb: 'keep',
+      matches: ids('child'),
+      treeMode: 'remove',
+      expected: KEEP_NEEDS_LIFT,
+    },
+    {
+      name: 'keep that matches no visible span',
+      verb: 'keep',
+      matches: NO_SPAN_IDS,
+      treeMode: 'lift',
+      expected: LEAVES_NO_SPAN,
+    },
+    {
+      name: 'keep that matches a visible span',
+      verb: 'keep',
+      matches: ids('child'),
+      treeMode: 'lift',
+      expected: null,
+    },
+    {
+      name: 'hide that matches some spans',
+      verb: 'hide',
+      matches: ids('child'),
+      treeMode: 'lift',
+      expected: null,
+    },
+    {
+      name: 'hide that matches every span',
+      verb: 'hide',
+      matches: ids('root', 'child', 'leaf'),
+      treeMode: 'lift',
+      expected: LEAVES_NO_SPAN,
+    },
+    {
+      name: 'hide of the root in lift mode',
+      verb: 'hide',
+      matches: ids('root'),
+      treeMode: 'lift',
+      expected: null,
+    },
+    {
+      name: 'hide of the root in remove mode',
+      verb: 'hide',
+      matches: ids('root'),
+      treeMode: 'remove',
+      expected: LEAVES_NO_SPAN,
+    },
+  ] as const)('$name', ({ verb, matches, treeMode, expected }) => {
+    expect(clauseDisabledReason(verb, matches, trace, NO_SPAN_IDS, treeMode)).toBe(expected);
+  });
+
+  it('counts the spans that the filter already hides as hidden', () => {
+    expect(clauseDisabledReason('hide', ids('root', 'child'), trace, ids('leaf'), 'lift')).toBe(
+      LEAVES_NO_SPAN
+    );
   });
 });
 
