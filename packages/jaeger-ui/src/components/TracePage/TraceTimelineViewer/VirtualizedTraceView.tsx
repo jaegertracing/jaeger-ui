@@ -164,13 +164,74 @@ function getCssClasses(currentViewRange: [number, number]) {
   });
 }
 
+/** Returns the IDs of outermost visible collapsed ancestors that have a matching descendant. */
+export function findCollapsedRowsHidingMatches(
+  trace: IOtelTrace,
+  childrenHiddenIDs: ReadonlySet<string>,
+  findMatchesIDs: ReadonlySet<string> | TNil,
+  tree: VisibleTree
+): Set<string> {
+  if (childrenHiddenIDs.size === 0 || !findMatchesIDs || findMatchesIDs.size === 0) {
+    return new Set();
+  }
+
+  const markedSpanIDs = new Set<string>();
+  // Maps spanID -> outermost visible collapsed ancestor (or null if none)
+  const topCollapsedCache = new Map<string, IOtelSpan | null>();
+  const { spanMap } = trace;
+
+  for (const matchID of findMatchesIDs) {
+    const span = spanMap.get(matchID);
+    if (!span) continue;
+
+    let curr: IOtelSpan | null = span;
+    const path: IOtelSpan[] = [];
+    let top: IOtelSpan | null = null;
+
+    while (curr) {
+      if (topCollapsedCache.has(curr.spanID)) {
+        top = topCollapsedCache.get(curr.spanID)!;
+        break;
+      }
+      path.push(curr);
+      curr = tree.parentOf(curr);
+    }
+
+    for (let i = path.length - 1; i >= 0; i--) {
+      const s = path[i];
+      const parent = tree.parentOf(s);
+      if (parent) {
+        const parentTop = topCollapsedCache.get(parent.spanID);
+        if (parentTop != null) {
+          top = parentTop;
+        } else if (childrenHiddenIDs.has(parent.spanID)) {
+          top = parent;
+        } else {
+          top = null;
+        }
+      } else {
+        top = null;
+      }
+      topCollapsedCache.set(s.spanID, top);
+    }
+
+    if (top != null) {
+      markedSpanIDs.add(top.spanID);
+    }
+  }
+
+  return markedSpanIDs;
+}
+
 const memoizedGenerateRowStates = memoizeOne(generateRowStatesFromTrace);
+const memoizedCollapsedMatchRowIDs = memoizeOne(findCollapsedRowsHidingMatches);
 const memoizedViewBoundsFunc = memoizeOne(createViewedBoundsFunc, _isEqual);
 const memoizedGetCssClasses = memoizeOne(getCssClasses, _isEqual);
 // export for tests
 export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceViewImpl(
   props: VirtualizedTraceViewProps
 ) {
+  const { trace, findMatchesIDs } = props;
   const listViewRef = useRef<ListViewRef | TNil>(null);
 
   // TODO: React documents writing a ref during render as unsafe, because a render that gets
@@ -196,6 +257,11 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       treeMode
     );
   }, []);
+
+  const getCollapsedMatchRowIDs = useCallback((): Set<string> => {
+    const { trace: currentTrace, childrenHiddenIDs, findMatchesIDs: matches } = propsRef.current;
+    return memoizedCollapsedMatchRowIDs(currentTrace, childrenHiddenIDs, matches, getRowStateData().tree);
+  }, [getRowStateData]);
 
   const getRowStates = useCallback((): RowState[] => getRowStateData().rows, [getRowStateData]);
 
@@ -430,6 +496,8 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       const isCollapsed = childrenHiddenIDs.has(spanID) && tree.childCount(span) > 0;
       const isDetailExpanded = detailStates.has(spanID);
       const isMatchingFilter = findMatchesIDs ? findMatchesIDs.has(spanID) : false;
+      const collapsedMatchRowIDs = getCollapsedMatchRowIDs();
+      const hasCollapsedMatches = collapsedMatchRowIDs.has(spanID);
       const isSelected = selectedSpanID === spanID;
       const hasOwnError = isErrorSpan(span);
       // The hidden errors that this row's badge already reports are not reported a second time as a
@@ -482,6 +550,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
             isChildrenExpanded={!isCollapsed}
             isDetailExpanded={isDetailExpanded}
             isMatchingFilter={isMatchingFilter}
+            hasCollapsedMatches={hasCollapsedMatches}
             isSelected={isSelected}
             timelineBarsVisible={timelineBarsVisible}
             numTicks={NUM_TICKS}
@@ -504,7 +573,14 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
         </div>
       );
     },
-    [getClippingCssClasses, getViewedBounds, focusSpan, criticalPathContext, getRowStateData]
+    [
+      getClippingCssClasses,
+      getViewedBounds,
+      focusSpan,
+      criticalPathContext,
+      getRowStateData,
+      getCollapsedMatchRowIDs,
+    ]
   );
 
   const renderSpanDetailRow = useCallback(
@@ -591,7 +667,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
   // highlighting use, so a hidden span is never opened or selected. It waits until the page has
   // resolved the filter for this trace, because until then the matches are those of the filter the
   // previous trace left behind, and a reload of the same trace runs this effect only once.
-  const { trace, filterTrace, findMatchesIDs, setTrace } = props;
+  const { filterTrace, setTrace } = props;
   useEffect(() => {
     if (trace !== prevTraceRef.current && (!trace || filterTrace === trace)) {
       setTrace(trace, findMatchesIDs);

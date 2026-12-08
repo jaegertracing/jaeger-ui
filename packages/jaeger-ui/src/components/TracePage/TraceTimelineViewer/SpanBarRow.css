@@ -66,6 +66,22 @@ SPDX-License-Identifier: Apache-2.0
   background-color: var(--trace-emphasis-highlight);
 }
 
+.span-row.has-collapsed-matches {
+  --collapsed-match-bg: color-mix(in srgb, var(--trace-emphasis-highlight) 35%, var(--surface-secondary));
+  --collapsed-match-bg-hover: color-mix(
+    in srgb,
+    var(--trace-emphasis-highlight) 50%,
+    var(--surface-secondary)
+  );
+  --collapsed-match-accent: var(--feedback-info);
+}
+
+.span-row.has-collapsed-matches,
+.span-row.has-collapsed-matches:hover .span-view {
+  outline: 1px dashed var(--collapsed-match-accent);
+  outline-offset: -1px;
+}
+
 .span-row.is-selected .span-name-wrapper {
   background-color: var(--interactive-primary-light);
 }
@@ -125,6 +141,10 @@ SPDX-License-Identifier: Apache-2.0
 
 .span-row.is-matching-filter:hover .span-name-wrapper {
   background: var(--trace-emphasis-highlight);
+}
+
+.span-row.has-collapsed-matches:not(.is-matching-filter):hover .span-name-wrapper {
+  background: var(--collapsed-match-bg-hover);
 }
 
 .span-row.is-expanded .span-name-wrapper {
@@ -193,6 +213,18 @@ SPDX-License-Identifier: Apache-2.0
 .span-row.is-matching-filter:hover .span-view {
   background-color: var(--trace-emphasis-highlight);
   outline: 1px solid var(--border-default);
+}
+
+.span-row.has-collapsed-matches:not(.is-matching-filter),
+.span-name-wrapper.has-collapsed-matches:not(.is-matching-filter),
+.span-row.has-collapsed-matches:not(.is-matching-filter):hover .span-view {
+  background-color: var(--collapsed-match-bg);
+}
+
+.span-row.has-collapsed-matches .SpanTreeOffset--box {
+  border-style: dashed;
+  border-color: var(--collapsed-match-accent);
+  box-shadow: 0 0 0 1px var(--collapsed-match-accent);
 }
 
 .span-row.is-expanded .span-view {

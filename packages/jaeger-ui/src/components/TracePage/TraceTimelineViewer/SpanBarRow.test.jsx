@@ -13,8 +13,12 @@ import { makeAttributes } from '../../../model/attributes';
 import { GEN_AI_REQUEST_MODEL } from '../../../utils/genai/attributes';
 
 vi.mock('./SpanTreeOffset', () => ({
-  default: jest.fn(({ span, childrenVisible, onClick }) => (
-    <div data-testid="span-tree-offset" onClick={onClick}>
+  default: jest.fn(({ span, childrenVisible, onClick, hasCollapsedMatches }) => (
+    <div
+      data-testid="span-tree-offset"
+      data-has-collapsed-matches={hasCollapsedMatches ? 'true' : undefined}
+      onClick={onClick}
+    >
       SpanTreeOffset: {span.spanID} - {childrenVisible ? 'expanded' : 'collapsed'}
     </div>
   )),
@@ -256,6 +260,43 @@ describe('<SpanBarRow>', () => {
     expect(row).toHaveClass('is-matching-filter');
     const wrapper = screen.getByTestId('span-tree-offset').parentElement;
     expect(wrapper).toHaveClass('span-name-wrapper', 'is-matching-filter');
+  });
+
+  it('applies has-collapsed-matches classes when hasCollapsedMatches is true', () => {
+    const props = {
+      ...defaultProps,
+      hasCollapsedMatches: true,
+    };
+    render(<SpanBarRow {...props} />);
+    const row = screen.getByTestId('span-bar').closest('.span-row');
+    expect(row).toHaveClass('has-collapsed-matches');
+    const wrapper = screen.getByTestId('span-tree-offset').parentElement;
+    expect(wrapper).toHaveClass('span-name-wrapper', 'has-collapsed-matches');
+    expect(wrapper).toHaveAttribute('title', 'Contains collapsed search matches');
+    expect(screen.getByTestId('span-tree-offset')).toHaveAttribute('data-has-collapsed-matches', 'true');
+  });
+
+  it('does not apply has-collapsed-matches classes when hasCollapsedMatches is false', () => {
+    render(<SpanBarRow {...defaultProps} hasCollapsedMatches={false} />);
+    const row = screen.getByTestId('span-bar').closest('.span-row');
+    expect(row).not.toHaveClass('has-collapsed-matches');
+    const wrapper = screen.getByTestId('span-tree-offset').parentElement;
+    expect(wrapper).not.toHaveClass('has-collapsed-matches');
+    expect(wrapper).not.toHaveAttribute('title');
+    expect(screen.getByTestId('span-tree-offset')).not.toHaveAttribute('data-has-collapsed-matches');
+  });
+
+  it('applies both is-matching-filter and has-collapsed-matches classes simultaneously', () => {
+    const props = {
+      ...defaultProps,
+      isMatchingFilter: true,
+      hasCollapsedMatches: true,
+    };
+    render(<SpanBarRow {...props} />);
+    const row = screen.getByTestId('span-bar').closest('.span-row');
+    expect(row).toHaveClass('is-matching-filter', 'has-collapsed-matches');
+    const wrapper = screen.getByTestId('span-tree-offset').parentElement;
+    expect(wrapper).toHaveClass('span-name-wrapper', 'is-matching-filter', 'has-collapsed-matches');
   });
 
   it('applies is-children-collapsed class when isParent is true and isChildrenExpanded is false', () => {
