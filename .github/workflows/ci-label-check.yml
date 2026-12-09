@@ -11,11 +11,9 @@ on:
       - labeled
       - unlabeled
 
-# The job checks out nothing. The token is only used to read the pull
-# request's labels, authenticated so the request gets the token's rate limit
-# instead of the shared per-IP limit of anonymous requests.
-permissions:
-  pull-requests: read
+# The job needs no token: it checks out nothing and reads the labels from the
+# event payload.
+permissions: {}
 
 jobs:
   check-label:
@@ -26,10 +24,11 @@ jobs:
       - name: Check PR label
         if: github.event.pull_request.user.login != 'dependabot'
         run: |
-          LABEL_NAME="changelog:"
-          if [[ $(curl -s -H "Authorization: Bearer $GITHUB_TOKEN" "https://api.github.com/repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}" | jq -r '.labels[].name' | grep -c "^$LABEL_NAME") -eq 0 ]]; then
-            echo "Error: Pull request is missing a required label of the form '${LABEL_NAME}***'."
+          if ! jq -e 'any(startswith("changelog:"))' <<<"$LABELS" >/dev/null; then
+            echo "Error: Pull request is missing a required label of the form 'changelog:***'."
             exit 1
           fi
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # The label names reach the script as data. Written into the script
+          # text, a label name would be run as shell code.
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
