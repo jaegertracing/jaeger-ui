@@ -99,6 +99,47 @@ describe('generateRowStates', () => {
     expect(rows.filter(r => r.isDetail)).toHaveLength(0);
   });
 
+  describe('spanIndexToRowIndex', () => {
+    const rowIndexesOf = (...args: Parameters<typeof generateRowStates>) => [
+      ...generateRowStates(...args).spanIndexToRowIndex,
+    ];
+
+    it('is empty for null spans', () => {
+      expect(rowIndexesOf(null, new Set(), new Set(), new Map(), 'inline')).toEqual([]);
+    });
+
+    it('maps a span to its bar row when a detail row follows it', () => {
+      const details = new Map([['span-1', new DetailState()]]);
+      expect(rowIndexesOf(makeTestSpans(), new Set(), new Set(), details, 'inline')).toEqual([
+        [0, 0],
+        [1, 1],
+        [2, 3],
+        [3, 4],
+      ]);
+    });
+
+    it('has no entry for the descendants of a collapsed span, at more than one level of ancestry', () => {
+      expect(rowIndexesOf(makeTestSpans(), new Set(['span-0']), new Set(), new Map(), 'inline')).toEqual([
+        [0, 0],
+      ]);
+      expect(rowIndexesOf(makeTestSpans(), new Set(['span-1']), new Set(), new Map(), 'inline')).toEqual([
+        [0, 0],
+        [1, 1],
+        [3, 2],
+      ]);
+    });
+
+    it('maps a span to its bar row when a placeholder row repeats its span index', () => {
+      const spans = makeTestSpans();
+      // Pruning svc-c (span-3) appends a placeholder that carries the index of span-2.
+      expect(rowIndexesOf(spans, new Set(), filteredOutIDsFor(spans, 'svc-c'), new Map(), 'inline')).toEqual([
+        [0, 0],
+        [1, 1],
+        [2, 2],
+      ]);
+    });
+  });
+
   describe('service filter pruning', () => {
     it('prunes spans of a pruned service and their subtrees', () => {
       const spans = makeTestSpans();
@@ -347,6 +388,36 @@ describe('generateRowStates in lift mode', () => {
       'lift'
     );
     expect(rows.map(r => r.span.spanID)).toEqual(['span-0', 'span-2', 'span-3']);
+  });
+
+  it('gives the lifted child of a collapsed filtered-out span a row, and the span itself none', () => {
+    const spans = makeLiftSpans();
+    const { spanIndexToRowIndex } = generateRowStates(
+      spans,
+      new Set(['span-1']),
+      filteredOutIDsOf(spans, hideMid),
+      new Map(),
+      'inline',
+      'lift'
+    );
+    expect([...spanIndexToRowIndex]).toEqual([
+      [0, 0],
+      [2, 1],
+      [3, 2],
+    ]);
+  });
+
+  it('gives a lifted span no row when its visible ancestor is collapsed', () => {
+    const spans = makeLiftSpans();
+    const { spanIndexToRowIndex } = generateRowStates(
+      spans,
+      new Set(['span-0']),
+      filteredOutIDsOf(spans, hideMid),
+      new Map(),
+      'inline',
+      'lift'
+    );
+    expect([...spanIndexToRowIndex]).toEqual([[0, 0]]);
   });
 
   it('does not treat the lifted children of a filtered-out sibling of a collapsed span as collapsed', () => {
