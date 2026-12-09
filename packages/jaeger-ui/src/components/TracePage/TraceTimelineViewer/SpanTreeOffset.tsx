@@ -19,7 +19,8 @@ type TProps = {
   color: string;
   // The tree the rows draw; it differs from the span tree when the filter lifts children.
   tree?: VisibleTree;
-  hasCollapsedSearchMatches?: boolean;
+  // The id of an element whose text describes the toggle of the child spans to assistive technology.
+  childrenToggleDescribedBy?: string;
 };
 
 const SpanTreeOffset: React.FC<TProps> = ({
@@ -30,7 +31,7 @@ const SpanTreeOffset: React.FC<TProps> = ({
   span,
   color,
   tree = RECORDED_TREE,
-  hasCollapsedSearchMatches = false,
+  childrenToggleDescribedBy,
 }) => {
   // The visible ancestors, root first.
   const ancestors = useMemo(() => {
@@ -52,10 +53,6 @@ const SpanTreeOffset: React.FC<TProps> = ({
     }
   };
 
-  const ariaLabel = hasCollapsedSearchMatches
-    ? 'Expand or collapse child spans (contains collapsed search matches)'
-    : 'Expand or collapse child spans';
-
   const wrapperProps = hasChildren
     ? {
         onClick,
@@ -65,7 +62,8 @@ const SpanTreeOffset: React.FC<TProps> = ({
         }),
         role: 'switch',
         'aria-checked': childrenVisible,
-        'aria-label': ariaLabel,
+        'aria-label': 'Expand or collapse child spans',
+        'aria-describedby': childrenToggleDescribedBy,
       }
     : null;
 

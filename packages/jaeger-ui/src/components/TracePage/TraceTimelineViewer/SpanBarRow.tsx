@@ -1,9 +1,9 @@
 // Copyright (c) 2017 Uber Technologies, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import React, { useCallback } from 'react';
+import React, { useCallback, useId } from 'react';
 import { Tooltip } from 'antd';
-import { IoAlert, IoGitNetwork, IoCloudUploadOutline, IoArrowForward } from 'react-icons/io5';
+import { IoAlert, IoGitNetwork, IoCloudUploadOutline, IoArrowForward, IoSearch } from 'react-icons/io5';
 import { RECORDED_TREE, VisibleTree } from './generateRowStates';
 import LazyTooltip from './LazyTooltip';
 import ReferencesButton from './ReferencesButton';
@@ -30,7 +30,7 @@ type SpanBarRowProps = {
   isChildrenExpanded: boolean;
   isDetailExpanded: boolean;
   isSearchMatch: boolean;
-  hasCollapsedSearchMatches?: boolean;
+  collapsedSearchMatchCount?: number;
   isSelected?: boolean;
   timelineBarsVisible: boolean;
   onDetailToggled: (spanID: string) => void;
@@ -88,6 +88,39 @@ export function SpanListTooltip({ heading, spans }: { heading: string; spans: Re
 }
 
 /**
+ * The tooltip and accessible name of the search match badge, which a row shows when its span is a
+ * search match, when it stands for collapsed search matches, or both. Null for a row with no badge.
+ */
+function getSearchMatchBadgeLabel(isSearchMatch: boolean, collapsedSearchMatchCount: number): string | null {
+  const parts: string[] = [];
+  if (isSearchMatch) parts.push('Matches the search');
+  if (collapsedSearchMatchCount > 0) {
+    const matchNoun = collapsedSearchMatchCount === 1 ? 'search match' : 'search matches';
+    parts.push(`${collapsedSearchMatchCount} ${matchNoun} hidden in this collapsed span`);
+  }
+  return parts.length > 0 ? parts.join('; ') : null;
+}
+
+type SearchMatchBadgeContentProps = {
+  isSearchMatch: boolean;
+  collapsedSearchMatchCount: number;
+};
+
+/**
+ * The icon and the text of the search match badge. The badge and the spacer that reserves its width
+ * in the row both render this component, so that the spacer is as wide as the badge.
+ */
+function SearchMatchBadgeContent({ isSearchMatch, collapsedSearchMatchCount }: SearchMatchBadgeContentProps) {
+  return (
+    <>
+      <IoSearch />
+      {/* The plus says that the count is in addition to the row, which is itself a match. */}
+      {collapsedSearchMatchCount > 0 && `${isSearchMatch ? '+' : ''}${collapsedSearchMatchCount}`}
+    </>
+  );
+}
+
+/**
  * This was originally a stateless function, but changing to a PureComponent
  * reduced the render time of expanding a span row detail by ~50%. This is
  * even true in the case where the stateless function has the same prop types as
@@ -103,7 +136,7 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
   isChildrenExpanded,
   isDetailExpanded,
   isSearchMatch,
-  hasCollapsedSearchMatches = false,
+  collapsedSearchMatchCount = 0,
   isSelected,
   timelineBarsVisible,
   numTicks,
@@ -173,6 +206,8 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
 
   const shouldShowServiceName =
     showServiceName || Boolean(rpc) || Boolean(noInstrumentedServer) || !operationName;
+  const searchMatchBadgeLabel = getSearchMatchBadgeLabel(isSearchMatch, collapsedSearchMatchCount);
+  const searchMatchBadgeId = useId();
 
   return (
     <TimelineRow
@@ -181,24 +216,19 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
           ${className || ''}
           ${isDetailExpanded ? 'is-expanded' : ''}
           ${isSearchMatch ? 'is-search-match' : ''}
-          ${hasCollapsedSearchMatches ? 'has-collapsed-search-matches' : ''}
           ${isSelected ? 'is-selected' : ''}
         `}
     >
       <TimelineRow.Cell className="span-name-column" width={nameColumnWidth}>
-        <div
-          className={`span-name-wrapper ${isSearchMatch ? 'is-search-match' : ''} ${
-            hasCollapsedSearchMatches ? 'has-collapsed-search-matches' : ''
-          }`}
-          title={hasCollapsedSearchMatches ? 'Contains collapsed search matches' : undefined}
-        >
+        <div className={`span-name-wrapper ${isSearchMatch ? 'is-search-match' : ''}`}>
           <SpanTreeOffset
             childrenVisible={isChildrenExpanded}
             span={span}
             tree={tree}
             onClick={isParent ? _childrenToggle : undefined}
             color={color}
-            hasCollapsedSearchMatches={hasCollapsedSearchMatches}
+            // The badge is not focusable, so the toggle, which is, announces the badge as its description.
+            childrenToggleDescribedBy={searchMatchBadgeLabel ? searchMatchBadgeId : undefined}
           />
           <a
             className={`span-name ${isDetailExpanded ? 'is-detail-expanded' : ''}`}
@@ -304,7 +334,33 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
               <IoCloudUploadOutline />
             </ReferencesButton>
           )}
+          {searchMatchBadgeLabel && (
+            <span
+              aria-hidden="true"
+              className="SpanBarRow--searchMatchBadgeSpacer"
+              data-testid="search-match-badge-spacer"
+            >
+              <SearchMatchBadgeContent
+                isSearchMatch={isSearchMatch}
+                collapsedSearchMatchCount={collapsedSearchMatchCount}
+              />
+            </span>
+          )}
         </div>
+        {searchMatchBadgeLabel && (
+          <LazyTooltip
+            aria-label={searchMatchBadgeLabel}
+            className="SpanBarRow--searchMatchBadge"
+            id={searchMatchBadgeId}
+            role="img"
+            title={searchMatchBadgeLabel}
+          >
+            <SearchMatchBadgeContent
+              isSearchMatch={isSearchMatch}
+              collapsedSearchMatchCount={collapsedSearchMatchCount}
+            />
+          </LazyTooltip>
+        )}
       </TimelineRow.Cell>
       {timelineBarsVisible && (
         <TimelineRow.Cell

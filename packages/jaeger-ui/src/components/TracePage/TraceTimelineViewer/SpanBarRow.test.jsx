@@ -13,12 +13,8 @@ import { makeAttributes } from '../../../model/attributes';
 import { GEN_AI_REQUEST_MODEL } from '../../../utils/genai/attributes';
 
 vi.mock('./SpanTreeOffset', () => ({
-  default: jest.fn(({ span, childrenVisible, onClick, hasCollapsedSearchMatches }) => (
-    <div
-      data-testid="span-tree-offset"
-      data-has-collapsed-search-matches={hasCollapsedSearchMatches ? 'true' : undefined}
-      onClick={onClick}
-    >
+  default: jest.fn(({ span, childrenVisible, onClick }) => (
+    <div data-testid="span-tree-offset" onClick={onClick}>
       SpanTreeOffset: {span.spanID} - {childrenVisible ? 'expanded' : 'collapsed'}
     </div>
   )),
@@ -262,44 +258,136 @@ describe('<SpanBarRow>', () => {
     expect(wrapper).toHaveClass('span-name-wrapper', 'is-search-match');
   });
 
-  it('applies has-collapsed-search-matches classes when hasCollapsedSearchMatches is true', () => {
-    const props = {
-      ...defaultProps,
-      hasCollapsedSearchMatches: true,
-    };
-    render(<SpanBarRow {...props} />);
-    const row = screen.getByTestId('span-bar').closest('.span-row');
-    expect(row).toHaveClass('has-collapsed-search-matches');
-    const wrapper = screen.getByTestId('span-tree-offset').parentElement;
-    expect(wrapper).toHaveClass('span-name-wrapper', 'has-collapsed-search-matches');
-    expect(wrapper).toHaveAttribute('title', 'Contains collapsed search matches');
-    expect(screen.getByTestId('span-tree-offset')).toHaveAttribute(
-      'data-has-collapsed-search-matches',
-      'true'
+  describe('search match badge', () => {
+    const queryBadge = () => screen.queryByRole('img', { name: /search/ });
+    const isRowHighlighted = () =>
+      screen.getByTestId('span-bar').closest('.span-row').classList.contains('is-search-match');
+
+    it.each([
+      {
+        rowDescription: 'is a search match and hides no search matches',
+        isSearchMatch: true,
+        collapsedSearchMatchCount: 0,
+        expectedName: 'Matches the search',
+        expectedText: '',
+      },
+      {
+        rowDescription: 'is a search match and hides 3',
+        isSearchMatch: true,
+        collapsedSearchMatchCount: 3,
+        expectedName: 'Matches the search; 3 search matches hidden in this collapsed span',
+        expectedText: '+3',
+      },
+      {
+        rowDescription: 'is not a search match and hides 3',
+        isSearchMatch: false,
+        collapsedSearchMatchCount: 3,
+        expectedName: '3 search matches hidden in this collapsed span',
+        expectedText: '3',
+      },
+      {
+        rowDescription: 'is not a search match and hides 1',
+        isSearchMatch: false,
+        collapsedSearchMatchCount: 1,
+        expectedName: '1 search match hidden in this collapsed span',
+        expectedText: '1',
+      },
+    ])(
+      'shows a badge on a row that $rowDescription',
+      ({ isSearchMatch, collapsedSearchMatchCount, expectedName, expectedText }) => {
+        render(
+          <SpanBarRow
+            {...defaultProps}
+            isSearchMatch={isSearchMatch}
+            collapsedSearchMatchCount={collapsedSearchMatchCount}
+          />
+        );
+        const badge = queryBadge();
+        expect(badge).toHaveAccessibleName(expectedName);
+        expect(badge.textContent).toBe(expectedText);
+        expect(badge.querySelector('svg')).toBeInTheDocument();
+        expect(isRowHighlighted()).toBe(isSearchMatch);
+      }
     );
-  });
 
-  it('does not apply has-collapsed-search-matches classes when hasCollapsedSearchMatches is false', () => {
-    render(<SpanBarRow {...defaultProps} hasCollapsedSearchMatches={false} />);
-    const row = screen.getByTestId('span-bar').closest('.span-row');
-    expect(row).not.toHaveClass('has-collapsed-search-matches');
-    const wrapper = screen.getByTestId('span-tree-offset').parentElement;
-    expect(wrapper).not.toHaveClass('has-collapsed-search-matches');
-    expect(wrapper).not.toHaveAttribute('title');
-    expect(screen.getByTestId('span-tree-offset')).not.toHaveAttribute('data-has-collapsed-search-matches');
-  });
+    it('shows no badge on a row that is not a search match and hides none', () => {
+      render(<SpanBarRow {...defaultProps} isSearchMatch={false} collapsedSearchMatchCount={0} />);
+      expect(queryBadge()).not.toBeInTheDocument();
+      expect(isRowHighlighted()).toBe(false);
+    });
 
-  it('applies both is-search-match and has-collapsed-search-matches classes simultaneously', () => {
-    const props = {
-      ...defaultProps,
-      isSearchMatch: true,
-      hasCollapsedSearchMatches: true,
-    };
-    render(<SpanBarRow {...props} />);
-    const row = screen.getByTestId('span-bar').closest('.span-row');
-    expect(row).toHaveClass('is-search-match', 'has-collapsed-search-matches');
-    const wrapper = screen.getByTestId('span-tree-offset').parentElement;
-    expect(wrapper).toHaveClass('span-name-wrapper', 'is-search-match', 'has-collapsed-search-matches');
+    it('shows the name of the badge in a tooltip on hover', () => {
+      render(<SpanBarRow {...defaultProps} isSearchMatch collapsedSearchMatchCount={3} />);
+      fireEvent.mouseEnter(queryBadge());
+      expect(screen.getByRole('tooltip')).toHaveTextContent(
+        'Matches the search; 3 search matches hidden in this collapsed span'
+      );
+    });
+
+    it('places the badge in the name column, outside the wrapper that grows on hover', () => {
+      render(<SpanBarRow {...defaultProps} isSearchMatch collapsedSearchMatchCount={3} />);
+      const wrapper = screen.getByTestId('span-tree-offset').parentElement;
+      expect(wrapper).toHaveClass('span-name-wrapper');
+      expect(wrapper).not.toContainElement(queryBadge());
+      expect(queryBadge().parentElement).toBe(wrapper.parentElement);
+    });
+
+    it('reserves the width of the badge with a hidden spacer only on a row that has a badge', () => {
+      const { rerender } = render(
+        <SpanBarRow {...defaultProps} isSearchMatch collapsedSearchMatchCount={123} />
+      );
+      const wrapper = screen.getByTestId('span-tree-offset').parentElement;
+      const spacer = screen.getByTestId('search-match-badge-spacer');
+      expect(wrapper.lastElementChild).toBe(spacer);
+      expect(spacer.textContent).toBe('+123');
+      expect(spacer.textContent).toBe(queryBadge().textContent);
+      expect(spacer.querySelector('svg')).toBeInTheDocument();
+      expect(spacer).toHaveAttribute('aria-hidden', 'true');
+      // The row exposes one element with the name of the badge, which is the badge.
+      expect(screen.getAllByRole('img', { name: /search/ })).toEqual([queryBadge()]);
+      expect(queryBadge()).not.toBe(spacer);
+
+      rerender(<SpanBarRow {...defaultProps} isSearchMatch={false} collapsedSearchMatchCount={0} />);
+      expect(screen.queryByTestId('search-match-badge-spacer')).not.toBeInTheDocument();
+    });
+
+    describe('description of the child-count toggle', () => {
+      const getToggle = () => screen.getByRole('switch', { name: 'Expand or collapse child spans' });
+      let renderMockSpanTreeOffset;
+
+      // These tests read the toggle, so they render the SpanTreeOffset component in place of its mock.
+      beforeEach(async () => {
+        const { default: ActualSpanTreeOffset } = await vi.importActual('./SpanTreeOffset');
+        renderMockSpanTreeOffset = SpanTreeOffset.getMockImplementation();
+        SpanTreeOffset.mockImplementation(props => <ActualSpanTreeOffset {...props} />);
+      });
+
+      afterEach(() => {
+        SpanTreeOffset.mockImplementation(renderMockSpanTreeOffset);
+      });
+
+      it('describes the toggle of a collapsed row that hides search matches by the badge', () => {
+        render(
+          <SpanBarRow
+            {...defaultProps}
+            isChildrenExpanded={false}
+            isSearchMatch={false}
+            collapsedSearchMatchCount={3}
+          />
+        );
+        // The test asserts the reference and the name of its target, because jest-dom computes
+        // an accessible description without the aria-label of the element that it points at.
+        const describingElement = document.getElementById(getToggle().getAttribute('aria-describedby'));
+        expect(describingElement).toBe(queryBadge());
+        expect(describingElement).toHaveAccessibleName('3 search matches hidden in this collapsed span');
+        expect(screen.getByTestId('search-match-badge-spacer')).not.toHaveAttribute('id');
+      });
+
+      it('gives the toggle of a row without a badge no description', () => {
+        render(<SpanBarRow {...defaultProps} isSearchMatch={false} collapsedSearchMatchCount={0} />);
+        expect(getToggle()).not.toHaveAttribute('aria-describedby');
+      });
+    });
   });
 
   it('applies is-children-collapsed class when isParent is true and isChildrenExpanded is false', () => {

@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * Integration test of the timeline's search with the rows of VirtualizedTraceView. The mark of a
+ * Integration test of the timeline's search with the rows of VirtualizedTraceView. The badge of a
  * collapsed row relies on the search leaving the filtered-out spans out of its matches, and the
  * two sit in different components.
  */
 
 import React from 'react';
-import { act, render } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -63,7 +63,7 @@ describe('<TraceTimelineViewer> search matches without a row', () => {
     useDisplayedLayoutStore.setState(useDisplayedLayoutStore.getInitialState(), true);
   });
 
-  it('marks no row for a match that the span filter removes in lift mode, with nothing collapsed', () => {
+  it('leaves a match that the span filter removes in lift mode out of every badge', () => {
     useDisplayedLayoutStore.setState({ detailPanelMode: 'inline' });
     // The store already holds the trace, so that mounting does not reset the collapse state.
     useTraceTimelineStore.setState({
@@ -94,14 +94,18 @@ describe('<TraceTimelineViewer> search matches without a row', () => {
       </MemoryRouter>
     );
 
-    // The rows are the root and the lifted leaf, which is the one match left.
+    // The rows are the root and the lifted leaf, which is the one match left and has the one badge.
     expect(container.querySelectorAll('.span-row')).toHaveLength(2);
     expect(container.querySelectorAll('.span-row.is-search-match')).toHaveLength(1);
-    expect(container.querySelector('.span-row.has-collapsed-search-matches')).toBeNull();
+    expect(screen.getAllByRole('img', { name: /search/ })).toHaveLength(1);
+    expect(screen.getByRole('img', { name: 'Matches the search' }).textContent).toBe('');
 
-    // Collapsing the root leaves the leaf without a row, and that match marks the root.
+    // Collapsing the root leaves the leaf without a row, and the badge of the root counts that match.
     act(() => useTraceTimelineStore.getState().childrenToggle(trace.spans[0].spanID));
     expect(container.querySelectorAll('.span-row')).toHaveLength(1);
-    expect(container.querySelector('.span-row.has-collapsed-search-matches')).not.toBeNull();
+    expect(screen.getAllByRole('img', { name: /search/ })).toHaveLength(1);
+    expect(
+      screen.getByRole('img', { name: '1 search match hidden in this collapsed span' }).textContent
+    ).toBe('1');
   });
 });
