@@ -286,49 +286,32 @@ describe('SpanTreeOffset', () => {
     });
   });
 
-  describe('accessibility with collapsed search matches', () => {
-    it('communicates collapsed search matches in accessible name when collapsed', () => {
-      const spanWithChildren = { ...ownSpan, hasChildren: true, childSpans: [{}] };
-      const onClick = jest.fn();
-      const { getByRole } = render(
-        <SpanTreeOffset
-          {...props}
-          span={spanWithChildren}
-          onClick={onClick}
-          childrenVisible={false}
-          hasCollapsedSearchMatches
-        />
-      );
-      const toggle = getByRole('switch', {
-        name: 'Expand or collapse child spans (contains collapsed search matches)',
-      });
-      expect(toggle).toBeInTheDocument();
-      expect(toggle).toHaveAttribute('aria-checked', 'false');
-      expect(toggle).toHaveAttribute('tabindex', '0');
+  it('names the toggle of a collapsed parent for expanding or collapsing its child spans', () => {
+    const spanWithChildren = { ...ownSpan, hasChildren: true, childSpans: [{}] };
+    const { getByRole } = render(
+      <SpanTreeOffset {...props} span={spanWithChildren} onClick={jest.fn()} childrenVisible={false} />
+    );
+    const toggle = getByRole('switch', { name: 'Expand or collapse child spans' });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+  });
 
-      // Preserves keyboard functionality
-      fireEvent.keyDown(toggle, { key: 'Enter' });
-      expect(onClick).toHaveBeenCalledTimes(1);
+  describe('description of the toggle', () => {
+    let spanWithChildren;
 
-      fireEvent.keyDown(toggle, { key: ' ' });
-      expect(onClick).toHaveBeenCalledTimes(2);
+    beforeEach(() => {
+      spanWithChildren = { ...ownSpan, hasChildren: true, childSpans: [{}] };
     });
 
-    it('uses standard accessible name when hasCollapsedSearchMatches is false', () => {
-      const spanWithChildren = { ...ownSpan, hasChildren: true, childSpans: [{}] };
-      const onClick = jest.fn();
+    it('points the toggle at the describing element when childrenToggleDescribedBy is given', () => {
       const { getByRole } = render(
-        <SpanTreeOffset
-          {...props}
-          span={spanWithChildren}
-          onClick={onClick}
-          childrenVisible={false}
-          hasCollapsedSearchMatches={false}
-        />
+        <SpanTreeOffset {...props} span={spanWithChildren} childrenToggleDescribedBy="description-id" />
       );
-      const toggle = getByRole('switch', { name: 'Expand or collapse child spans' });
-      expect(toggle).toBeInTheDocument();
-      expect(toggle).toHaveAttribute('aria-checked', 'false');
+      expect(getByRole('switch')).toHaveAttribute('aria-describedby', 'description-id');
+    });
+
+    it('gives the toggle no aria-describedby when childrenToggleDescribedBy is absent', () => {
+      const { getByRole } = render(<SpanTreeOffset {...props} span={spanWithChildren} />);
+      expect(getByRole('switch')).not.toHaveAttribute('aria-describedby');
     });
   });
 });

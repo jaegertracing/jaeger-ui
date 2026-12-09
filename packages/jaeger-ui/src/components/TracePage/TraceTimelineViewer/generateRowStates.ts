@@ -86,28 +86,30 @@ function buildSpanIndexToRowIndex(rows: ReadonlyArray<RowState>): ReadonlyMap<nu
 }
 
 /**
- * The spans whose row stands for a search match inside its collapsed subtree. A collapsed span that
- * has a row leaves every descendant without one, so the last span with a row before a match without
- * one is the outermost collapsed ancestor of that match that has a row. In lift mode a collapsed
- * span that is filtered out has no row and hides nothing. `searchMatchIDs` must hold no filtered-out
- * span: such a span has no row either, and the pass would mark the row before it.
+ * Maps the ID of each span that has a row to the number of collapsed search matches under it. A
+ * collapsed search match is a search match that has no row because an ancestor is collapsed. A span
+ * with none has no entry. `searchMatchIDs` must hold no filtered-out span: such a span has no row
+ * either, and it would be counted on the row before it.
  */
-export function buildSpanIDsWithCollapsedSearchMatches(
+export function buildCollapsedSearchMatchCounts(
   spans: ReadonlyArray<IOtelSpan>,
   spanIndexToRowIndex: ReadonlyMap<number, number>,
   searchMatchIDs: ReadonlySet<string> | TNil
-): ReadonlySet<string> {
-  if (!searchMatchIDs || searchMatchIDs.size === 0) return NO_IDS;
-  const spanIDsWithCollapsedSearchMatches = new Set<string>();
+): ReadonlyMap<string, number> {
+  const collapsedSearchMatchCounts = new Map<string, number>();
+  if (!searchMatchIDs || searchMatchIDs.size === 0) return collapsedSearchMatchCounts;
   let lastSpanWithRow: IOtelSpan | undefined;
   for (let i = 0; i < spans.length; i++) {
     if (spanIndexToRowIndex.has(i)) {
       lastSpanWithRow = spans[i];
     } else if (lastSpanWithRow && searchMatchIDs.has(spans[i].spanID)) {
-      spanIDsWithCollapsedSearchMatches.add(lastSpanWithRow.spanID);
+      // A collapsed span that has a row leaves every descendant without one, so the last span with a
+      // row is the collapsed ancestor that hides this match.
+      const { spanID } = lastSpanWithRow;
+      collapsedSearchMatchCounts.set(spanID, (collapsedSearchMatchCounts.get(spanID) ?? 0) + 1);
     }
   }
-  return spanIDsWithCollapsedSearchMatches;
+  return collapsedSearchMatchCounts;
 }
 
 type PrunedStats = {

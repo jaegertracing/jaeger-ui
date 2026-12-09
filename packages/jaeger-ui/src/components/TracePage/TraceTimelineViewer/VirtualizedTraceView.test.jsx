@@ -10,10 +10,7 @@ import DetailState from './SpanDetail/DetailState';
 import SpanDetailRow from './SpanDetailRow';
 
 import { makeCriticalPathContext } from './criticalPath';
-import generateRowStates, {
-  buildSpanIDsWithCollapsedSearchMatches,
-  RECORDED_TREE,
-} from './generateRowStates';
+import generateRowStates, { buildCollapsedSearchMatchCounts, RECORDED_TREE } from './generateRowStates';
 import { EMPTY_SPAN_FILTER, evaluateSpanFilter, withHiddenServices } from '../spanFilter';
 import { useDisplayedLayoutStore, useTraceTimelineStore } from './store';
 import * as track from './store.track';
@@ -1305,21 +1302,21 @@ describe('<VirtualizedTraceViewImpl>', () => {
   });
 
   describe('collapsed search matches in collapsed spans', () => {
-    it('passes hasCollapsedSearchMatches=true to SpanBarRow when collapsed parent hides a match', () => {
+    it('passes the number of matches that a collapsed parent hides to SpanBarRow', () => {
       const rootSpan = trace.spans[0];
-      const childSpan = trace.spans[1];
       const props = {
         ...mockProps,
         collapsedSpanIDs: new Set([rootSpan.spanID]),
-        searchMatchIDs: new Set([childSpan.spanID]),
+        searchMatchIDs: new Set([rootSpan.spanID, trace.spans[1].spanID, trace.spans[2].spanID]),
       };
       const { listViewProps } = renderAndCapture(props);
       const rowResult = listViewProps.itemRenderer('key', {}, 0, {});
       const spanBarRow = rowResult.props.children;
-      expect(spanBarRow.props.hasCollapsedSearchMatches).toBe(true);
+      expect(spanBarRow.props.isSearchMatch).toBe(true);
+      expect(spanBarRow.props.collapsedSearchMatchCount).toBe(2);
     });
 
-    it('passes hasCollapsedSearchMatches=false when the parent is expanded', () => {
+    it('passes collapsedSearchMatchCount=0 when the parent is expanded', () => {
       const childSpan = trace.spans[1];
       const props = {
         ...mockProps,
@@ -1329,10 +1326,10 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const { listViewProps } = renderAndCapture(props);
       const rowResult = listViewProps.itemRenderer('key', {}, 0, {});
       const spanBarRow = rowResult.props.children;
-      expect(spanBarRow.props.hasCollapsedSearchMatches).toBe(false);
+      expect(spanBarRow.props.collapsedSearchMatchCount).toBe(0);
     });
 
-    it('transfers hasCollapsedSearchMatches to the inner parent when the outer parent is expanded', () => {
+    it('transfers collapsedSearchMatchCount to the inner parent when the outer parent is expanded', () => {
       const nestedTrace = makeSpansWithServices();
       const matchesIDs = new Set(['span-2']);
       const baseProps = {
@@ -1352,7 +1349,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
         listViewPropsCapture.current.getIndexFromKey('span-0--bar'),
         {}
       );
-      expect(outerCollapsedRow.props.children.props.hasCollapsedSearchMatches).toBe(true);
+      expect(outerCollapsedRow.props.children.props.collapsedSearchMatchCount).toBe(1);
 
       // Expand span-0 while span-1 stays collapsed
       rerender(<VirtualizedTraceViewImpl {...baseProps} collapsedSpanIDs={new Set(['span-1'])} />);
@@ -1368,11 +1365,11 @@ describe('<VirtualizedTraceViewImpl>', () => {
         listViewPropsCapture.current.getIndexFromKey('span-1--bar'),
         {}
       );
-      expect(outerExpandedRow.props.children.props.hasCollapsedSearchMatches).toBe(false);
-      expect(innerCollapsedRow.props.children.props.hasCollapsedSearchMatches).toBe(true);
+      expect(outerExpandedRow.props.children.props.collapsedSearchMatchCount).toBe(0);
+      expect(innerCollapsedRow.props.children.props.collapsedSearchMatchCount).toBe(1);
     });
 
-    it('marks a collapsed parent that hides a lifted match in lift mode', () => {
+    it('counts a lifted match on the collapsed parent that hides it in lift mode', () => {
       const nestedTrace = makeSpansWithServices();
       render(
         <VirtualizedTraceViewImpl
@@ -1391,10 +1388,10 @@ describe('<VirtualizedTraceViewImpl>', () => {
         listViewPropsCapture.current.getIndexFromKey('span-0--bar'),
         {}
       );
-      expect(rowResult.props.children.props.hasCollapsedSearchMatches).toBe(true);
+      expect(rowResult.props.children.props.collapsedSearchMatchCount).toBe(1);
     });
 
-    it('updates hasCollapsedSearchMatches on same-ID reload even when match set reference is unchanged', () => {
+    it('updates collapsedSearchMatchCount on same-ID reload even when match set reference is unchanged', () => {
       const fullTrace = makeSpansWithServices();
       const initialSpans = fullTrace.spans.filter(s => s.spanID !== 'span-2').map(s => ({ ...s }));
       initialSpans[1].childSpans = [];
@@ -1420,12 +1417,12 @@ describe('<VirtualizedTraceViewImpl>', () => {
         <VirtualizedTraceViewImpl {...sharedProps} trace={initialTrace} filterTrace={initialTrace} />
       );
       let rowResult = listViewPropsCapture.current.itemRenderer('key', {}, 0, {});
-      expect(rowResult.props.children.props.hasCollapsedSearchMatches).toBe(false);
+      expect(rowResult.props.children.props.collapsedSearchMatchCount).toBe(0);
 
       // Same-ID reload with exact same match set, collapse set, and RECORDED_TREE
       rerender(<VirtualizedTraceViewImpl {...sharedProps} trace={fullTrace} filterTrace={fullTrace} />);
       rowResult = listViewPropsCapture.current.itemRenderer('key', {}, 0, {});
-      expect(rowResult.props.children.props.hasCollapsedSearchMatches).toBe(true);
+      expect(rowResult.props.children.props.collapsedSearchMatchCount).toBe(1);
     });
   });
 });
@@ -1500,10 +1497,10 @@ describe('<VirtualizedTraceView> wrapper', () => {
   });
 });
 
-describe('buildSpanIDsWithCollapsedSearchMatches()', () => {
-  // Marks the rows that generateRowStates() builds, and fails unless generateRowStates() returns
-  // `tree` as the tree of those rows.
-  function spanIDsWithCollapsedSearchMatchesOf(
+describe('buildCollapsedSearchMatchCounts()', () => {
+  // The helper returns the counts for the rows that generateRowStates() builds, and it fails unless
+  // generateRowStates() returns `tree` as the tree of those rows.
+  function collapsedSearchMatchCountsOf(
     trace,
     collapsedSpanIDs,
     searchMatchIDs,
@@ -1519,7 +1516,7 @@ describe('buildSpanIDsWithCollapsedSearchMatches()', () => {
       'lift'
     );
     expect(rowStates.tree).toBe(tree);
-    return buildSpanIDsWithCollapsedSearchMatches(trace.spans, rowStates.spanIndexToRowIndex, searchMatchIDs);
+    return buildCollapsedSearchMatchCounts(trace.spans, rowStates.spanIndexToRowIndex, searchMatchIDs);
   }
 
   function createMockTrace(spanDefs) {
@@ -1573,99 +1570,118 @@ describe('buildSpanIDsWithCollapsedSearchMatches()', () => {
     { spanID: 'leaf', parentID: 'p2' },
   ]);
 
-  it('returns an empty set when collapses are empty or matches are missing or empty', () => {
-    expect(
-      spanIDsWithCollapsedSearchMatchesOf(sampleTrace, new Set(), new Set(['leaf']), RECORDED_TREE)
-    ).toEqual(new Set());
-    expect(spanIDsWithCollapsedSearchMatchesOf(sampleTrace, new Set(['p1']), null, RECORDED_TREE)).toEqual(
-      new Set()
+  it('returns no counts when collapses are empty or matches are missing or empty', () => {
+    expect(collapsedSearchMatchCountsOf(sampleTrace, new Set(), new Set(['leaf']), RECORDED_TREE)).toEqual(
+      new Map()
     );
-    expect(
-      spanIDsWithCollapsedSearchMatchesOf(sampleTrace, new Set(['p1']), new Set(), RECORDED_TREE)
-    ).toEqual(new Set());
+    expect(collapsedSearchMatchCountsOf(sampleTrace, new Set(['p1']), null, RECORDED_TREE)).toEqual(
+      new Map()
+    );
+    expect(collapsedSearchMatchCountsOf(sampleTrace, new Set(['p1']), new Set(), RECORDED_TREE)).toEqual(
+      new Map()
+    );
   });
 
-  it('marks a single collapsed parent with a matching descendant', () => {
-    const result = spanIDsWithCollapsedSearchMatchesOf(
+  it('counts one match on a single collapsed parent with a matching descendant', () => {
+    const result = collapsedSearchMatchCountsOf(
       sampleTrace,
       new Set(['p2']),
       new Set(['leaf']),
       RECORDED_TREE
     );
-    expect(result).toEqual(new Set(['p2']));
+    expect(result).toEqual(new Map([['p2', 1]]));
   });
 
-  it('removes mark when the parent is expanded', () => {
-    const collapsed = spanIDsWithCollapsedSearchMatchesOf(
+  it('drops the count when the parent is expanded', () => {
+    const collapsed = collapsedSearchMatchCountsOf(
       sampleTrace,
       new Set(['p2']),
       new Set(['leaf']),
       RECORDED_TREE
     );
-    expect(collapsed).toEqual(new Set(['p2']));
+    expect(collapsed).toEqual(new Map([['p2', 1]]));
 
-    const expanded = spanIDsWithCollapsedSearchMatchesOf(
-      sampleTrace,
-      new Set(),
-      new Set(['leaf']),
-      RECORDED_TREE
-    );
-    expect(expanded).toEqual(new Set());
+    const expanded = collapsedSearchMatchCountsOf(sampleTrace, new Set(), new Set(['leaf']), RECORDED_TREE);
+    expect(expanded).toEqual(new Map());
   });
 
-  it('marks only the outermost visible collapsed ancestor and transfers the mark on outer expansion', () => {
+  it('counts only on the outermost visible collapsed ancestor and transfers the count on outer expansion', () => {
     const matches = new Set(['leaf']);
-    // Both p1 and p2 are collapsed; only p1 is visible, so only p1 is marked
-    const nestedResult = spanIDsWithCollapsedSearchMatchesOf(
+    // Both p1 and p2 are collapsed; only p1 is visible, so only p1 has a count
+    const nestedResult = collapsedSearchMatchCountsOf(
       sampleTrace,
       new Set(['p1', 'p2']),
       matches,
       RECORDED_TREE
     );
-    expect(nestedResult).toEqual(new Set(['p1']));
+    expect(nestedResult).toEqual(new Map([['p1', 1]]));
 
-    // Expanding p1 leaves p2 collapsed, transferring the mark from p1 to p2
-    const transferredResult = spanIDsWithCollapsedSearchMatchesOf(
+    // Expanding p1 leaves p2 collapsed, transferring the count from p1 to p2
+    const transferredResult = collapsedSearchMatchCountsOf(
       sampleTrace,
       new Set(['p2']),
       matches,
       RECORDED_TREE
     );
-    expect(transferredResult).toEqual(new Set(['p2']));
+    expect(transferredResult).toEqual(new Map([['p2', 1]]));
   });
 
-  it('does not mark a collapsed span when the match is the collapsed span itself without collapsed descendants', () => {
+  it('does not count on a collapsed span when the match is the collapsed span itself without collapsed descendants', () => {
     // p2 is collapsed, but the match is p2 itself; p2 is visible and will be highlighted directly
-    const result = spanIDsWithCollapsedSearchMatchesOf(
-      sampleTrace,
-      new Set(['p2']),
-      new Set(['p2']),
-      RECORDED_TREE
-    );
-    expect(result).toEqual(new Set());
+    const result = collapsedSearchMatchCountsOf(sampleTrace, new Set(['p2']), new Set(['p2']), RECORDED_TREE);
+    expect(result).toEqual(new Map());
   });
 
-  it('marks a collapsed span when it matches itself AND has a collapsed matching descendant', () => {
-    const result = spanIDsWithCollapsedSearchMatchesOf(
+  it('counts the collapsed matching descendant of a collapsed span that matches itself, and not the span', () => {
+    const result = collapsedSearchMatchCountsOf(
       sampleTrace,
       new Set(['p2']),
       new Set(['p2', 'leaf']),
       RECORDED_TREE
     );
-    expect(result).toEqual(new Set(['p2']));
+    expect(result).toEqual(new Map([['p2', 1]]));
+  });
+
+  it('counts each collapsed match once, on the nearest ancestor that has a row', () => {
+    const siblingsTrace = createMockTrace([
+      { spanID: 'root' },
+      { spanID: 'a', parentID: 'root' },
+      { spanID: 'a1', parentID: 'a' },
+      { spanID: 'a2', parentID: 'a1' },
+      { spanID: 'a3', parentID: 'a' },
+      { spanID: 'b', parentID: 'root' },
+      { spanID: 'b1', parentID: 'b' },
+      { spanID: 'c', parentID: 'root' },
+      { spanID: 'c1', parentID: 'c' },
+      { spanID: 'd', parentID: 'root' },
+    ]);
+    // a1 is collapsed inside the collapsed a, so a2 counts on a and a1 gets no count of its own.
+    // a matches and is not counted. c hides no match, and d is a match that has a row.
+    const result = collapsedSearchMatchCountsOf(
+      siblingsTrace,
+      new Set(['a', 'a1', 'b', 'c']),
+      new Set(['a', 'a1', 'a2', 'a3', 'b1', 'd']),
+      RECORDED_TREE
+    );
+    expect(result).toEqual(
+      new Map([
+        ['a', 3],
+        ['b', 1],
+      ])
+    );
   });
 
   it('ignores match IDs that are not in the trace', () => {
-    const result = spanIDsWithCollapsedSearchMatchesOf(
+    const result = collapsedSearchMatchCountsOf(
       sampleTrace,
       new Set(['p2']),
       new Set(['non-existent-span']),
       RECORDED_TREE
     );
-    expect(result).toEqual(new Set());
+    expect(result).toEqual(new Map());
   });
 
-  it('marks a collapsed span that hides a lifted match in lift mode', () => {
+  it('counts a lifted match on the collapsed span that hides it in lift mode', () => {
     // Hide p2 in lift mode; leaf is lifted to p1
     const filteredOutSpanIDs = new Set(['p2']);
     const { tree: liftedTree } = generateRowStates(
@@ -1680,17 +1696,17 @@ describe('buildSpanIDsWithCollapsedSearchMatches()', () => {
 
     // p1 is collapsed, hiding the lifted leaf match
     expect(
-      spanIDsWithCollapsedSearchMatchesOf(
+      collapsedSearchMatchCountsOf(
         sampleTrace,
         new Set(['p1']),
         new Set(['leaf']),
         liftedTree,
         filteredOutSpanIDs
       )
-    ).toEqual(new Set(['p1']));
+    ).toEqual(new Map([['p1', 1]]));
   });
 
-  it('correctly marks collapsed branches in traces up to 80,000 spans', () => {
+  it('correctly counts in collapsed branches in traces up to 80,000 spans', () => {
     const spanCount = 80000;
     const branchSize = 100;
     const numBranches = spanCount / branchSize; // 800 branches
@@ -1698,7 +1714,7 @@ describe('buildSpanIDsWithCollapsedSearchMatches()', () => {
     const spanDefs = [{ spanID: 'root' }];
     const collapsedSet = new Set();
     const matchesSet = new Set();
-    const expectedMarked = new Set();
+    const expectedCounts = new Map();
 
     // Build 800 independent branch trees under root
     for (let b = 0; b < numBranches; b++) {
@@ -1708,7 +1724,7 @@ describe('buildSpanIDsWithCollapsedSearchMatches()', () => {
       // Collapse some branches
       if (b % 10 === 0) {
         collapsedSet.add(branchRoot);
-        expectedMarked.add(branchRoot);
+        expectedCounts.set(branchRoot, 2);
       }
 
       let parent = branchRoot;
@@ -1717,8 +1733,8 @@ describe('buildSpanIDsWithCollapsedSearchMatches()', () => {
         spanDefs.push({ spanID: id, parentID: parent });
         parent = id;
 
-        // Add matches inside collapsed and non-collapsed branches
-        if (d === branchSize - 1 && b % 10 === 0) {
+        // Add two matches inside every branch, collapsed or not
+        if (d >= branchSize - 2) {
           matchesSet.add(id);
         }
       }
@@ -1727,7 +1743,7 @@ describe('buildSpanIDsWithCollapsedSearchMatches()', () => {
     const largeTrace = createMockTrace(spanDefs);
     expect(largeTrace.spans.length).toBe(spanCount + 1);
 
-    const result = spanIDsWithCollapsedSearchMatchesOf(largeTrace, collapsedSet, matchesSet, RECORDED_TREE);
-    expect(result).toEqual(expectedMarked);
+    const result = collapsedSearchMatchCountsOf(largeTrace, collapsedSet, matchesSet, RECORDED_TREE);
+    expect(result).toEqual(expectedCounts);
   });
 });
