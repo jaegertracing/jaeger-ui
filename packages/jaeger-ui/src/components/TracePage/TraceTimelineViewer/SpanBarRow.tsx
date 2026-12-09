@@ -30,6 +30,7 @@ type SpanBarRowProps = {
   isChildrenExpanded: boolean;
   isDetailExpanded: boolean;
   isMatchingFilter: boolean;
+  hasCollapsedMatches?: boolean;
   isSelected?: boolean;
   timelineBarsVisible: boolean;
   onDetailToggled: (spanID: string) => void;
@@ -102,6 +103,7 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
   isChildrenExpanded,
   isDetailExpanded,
   isMatchingFilter,
+  hasCollapsedMatches = false,
   isSelected,
   timelineBarsVisible,
   numTicks,
@@ -145,7 +147,7 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
   } = span;
   const isParent = tree.childCount(span) > 0;
   const liftedPast = tree.liftedPast(span);
-  const hiddenErrors = tree.hiddenErrors(span);
+  const filteredOutErrors = tree.filteredOutErrors(span);
   const pills = spanPillsEnabled ? getSpanPillsForSpan(span) : [];
   const decoration = getSpanDecorationIcon(span);
   const label = formatDurationCompact(duration);
@@ -179,17 +181,24 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
           ${className || ''}
           ${isDetailExpanded ? 'is-expanded' : ''}
           ${isMatchingFilter ? 'is-matching-filter' : ''}
+          ${hasCollapsedMatches ? 'has-collapsed-matches' : ''}
           ${isSelected ? 'is-selected' : ''}
         `}
     >
       <TimelineRow.Cell className="span-name-column" width={nameColumnWidth}>
-        <div className={`span-name-wrapper ${isMatchingFilter ? 'is-matching-filter' : ''}`}>
+        <div
+          className={`span-name-wrapper ${isMatchingFilter ? 'is-matching-filter' : ''} ${
+            hasCollapsedMatches ? 'has-collapsed-matches' : ''
+          }`}
+          title={hasCollapsedMatches ? 'Contains collapsed search matches' : undefined}
+        >
           <SpanTreeOffset
             childrenVisible={isChildrenExpanded}
             span={span}
             tree={tree}
             onClick={isParent ? _childrenToggle : undefined}
             color={color}
+            hasCollapsedMatches={hasCollapsedMatches}
           />
           <a
             className={`span-name ${isDetailExpanded ? 'is-detail-expanded' : ''}`}
@@ -261,15 +270,15 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
             {pills.map(pill => (
               <SpanPill key={pill.label} pill={pill} />
             ))}
-            {hiddenErrors.length > 0 && (
+            {filteredOutErrors.length > 0 && (
               <Tooltip
                 mouseEnterDelay={0}
                 rootClassName="SpanBarRow--spanListTip"
-                title={<SpanListTooltip heading="Hidden spans with errors" spans={hiddenErrors} />}
+                title={<SpanListTooltip heading="Hidden spans with errors" spans={filteredOutErrors} />}
               >
                 <span className="SpanBarRow--hiddenErrors" data-testid="hidden-errors">
                   <IoAlert className="SpanBarRow--errorIcon SpanBarRow--errorIcon--hollow" />
-                  {hiddenErrors.length} hidden {hiddenErrors.length === 1 ? 'error' : 'errors'}
+                  {filteredOutErrors.length} hidden {filteredOutErrors.length === 1 ? 'error' : 'errors'}
                 </span>
               </Tooltip>
             )}

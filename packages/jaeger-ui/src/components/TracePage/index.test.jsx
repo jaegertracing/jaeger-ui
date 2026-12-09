@@ -56,10 +56,15 @@ let capturedSpanPillActions = null;
 vi.mock('./TraceTimelineViewer', async () => {
   const { SpanPillActionsContext } = await import('./TraceTimelineViewer/spanPillActions');
   const { default: useTimelineSearch } = await import('./TraceTimelineViewer/useTimelineSearch');
-  return mockDefault(function MockTraceTimelineViewer({ uiFind, trace, hiddenIDs, onSearchResults }) {
+  return mockDefault(function MockTraceTimelineViewer({
+    uiFind,
+    trace,
+    filteredOutSpanIDs,
+    onSearchResults,
+  }) {
     capturedSpanPillActions = React.useContext(SpanPillActionsContext);
     // The timeline's own search, so that the header count follows the view as it does in the app.
-    useTimelineSearch(uiFind, trace.spans, hiddenIDs, onSearchResults);
+    useTimelineSearch(uiFind, trace.spans, filteredOutSpanIDs, onSearchResults);
     return <div data-testid="mock-timeline-viewer">TraceTimelineViewer</div>;
   });
 });
@@ -567,7 +572,7 @@ describe('<TracePage>', () => {
 
     render(<TracePage {...defaultProps} params={{ id: raw.traceID }} uiFind="everywhere" />);
 
-    // Span 1 and its descendant are hidden, so only the root span stays in the count.
+    // Span 1 and its descendant are filtered out, so only the root span stays in the count.
     expect(capturedHeaderProps.resultCount).toBe(1);
     mockTraceTimelineStore.spanFilter = EMPTY_SPAN_FILTER;
     filterSpansSpy.mockImplementation(() => new Set());
@@ -617,7 +622,7 @@ describe('<TracePage>', () => {
 
   it('counts a root the filter already hides as covered by the hide entry guard', () => {
     mockHeaderHeight();
-    // Two roots: the first is hidden by its kind, and the text matches only the second.
+    // Two roots: the first is filtered out by its kind, and the text matches only the second.
     const raw = traceGenerator.trace({ numberOfSpans: 3 });
     raw.spans[1].references = [];
     raw.spans[2].references = [{ refType: 'CHILD_OF', traceID: raw.traceID, spanID: raw.spans[1].spanID }];

@@ -97,7 +97,7 @@ describe('<SpanDetailSidePanelImpl>', () => {
     const { container, unmount } = render(<SpanDetailSidePanelImpl {...baseProps} />);
     expect(screen.getByTestId('span-detail-mock').dataset.spanId).toBe(trace.spans[1].spanID);
     unmount();
-    // In remove mode a hidden root takes the whole trace with it.
+    // In remove mode a filtered-out root takes the whole trace with it.
     mockZustandState.spanFilter = { clauses: [hideRoot], treeMode: 'remove' };
     render(<SpanDetailSidePanelImpl {...baseProps} />);
     expect(container.firstChild).toBeNull();

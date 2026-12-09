@@ -27,7 +27,7 @@ export type RowState =
 
 /**
  * The tree that the rows draw. In remove mode it is the span tree itself. In lift mode the visible
- * children of a hidden span take its place under its nearest visible ancestor, so the parent, the
+ * children of a filtered-out span take its place under its nearest visible ancestor, so the parent, the
  * indent depth and the last-child test of a row differ from the span's own fields.
  */
 export type VisibleTree = {
@@ -39,16 +39,17 @@ export type VisibleTree = {
   depthOf(span: IOtelSpan): number;
   /** The number of children the row's box shows; zero for a leaf. */
   childCount(span: IOtelSpan): number;
-  /** The hidden spans between the span and its visible parent, outermost first; empty unless lifted. */
+  /** The filtered-out spans between the span and its visible parent, outermost first; empty unless lifted. */
   liftedPast(span: IOtelSpan): ReadonlyArray<IOtelSpan>;
-  /** The hidden error spans credited to the span's row, in trace order. */
-  hiddenErrors(span: IOtelSpan): ReadonlyArray<IOtelSpan>;
-  /** The IDs of hiddenErrors(span), built once per span so that a redraw does not rebuild them. */
-  hiddenErrorIDs(span: IOtelSpan): ReadonlySet<string>;
+  /** The filtered-out error spans credited to the span's row, in trace order. */
+  filteredOutErrors(span: IOtelSpan): ReadonlyArray<IOtelSpan>;
+  /** The IDs of filteredOutErrors(span), built once per span so that a redraw does not rebuild them. */
+  filteredOutErrorIDs(span: IOtelSpan): ReadonlySet<string>;
 };
 
 const NO_SPANS: ReadonlyArray<IOtelSpan> = [];
 const NO_IDS: ReadonlySet<string> = new Set();
+const NO_ROW_INDEXES: ReadonlyMap<number, number> = new Map();
 
 /** The span tree as recorded, which is what remove mode draws. */
 export const RECORDED_TREE: VisibleTree = {
@@ -60,14 +61,54 @@ export const RECORDED_TREE: VisibleTree = {
   depthOf: span => span.depth,
   childCount: span => span.childSpans.length,
   liftedPast: () => NO_SPANS,
-  hiddenErrors: () => NO_SPANS,
-  hiddenErrorIDs: () => NO_IDS,
+  filteredOutErrors: () => NO_SPANS,
+  filteredOutErrorIDs: () => NO_IDS,
 };
 
 export type RowStates = {
   rows: RowState[];
   tree: VisibleTree;
+  /**
+   * The first row of each span that has one, by the span's index in the trace. A span that the
+   * filter or a collapsed ancestor hides has no entry.
+   */
+  spanIndexToRowIndex: ReadonlyMap<number, number>;
 };
+
+function buildSpanIndexToRowIndex(rows: ReadonlyArray<RowState>): ReadonlyMap<number, number> {
+  const spanIndexToRowIndex = new Map<number, number>();
+  rows.forEach((row, rowIndex) => {
+    if (!spanIndexToRowIndex.has(row.spanIndex)) {
+      spanIndexToRowIndex.set(row.spanIndex, rowIndex);
+    }
+  });
+  return spanIndexToRowIndex;
+}
+
+/**
+ * The spans whose row stands for a search match inside its collapsed subtree. A collapsed span that
+ * has a row leaves every descendant without one, so the last span with a row before a match without
+ * one is the outermost collapsed ancestor of that match that has a row. In lift mode a collapsed
+ * span that is filtered out has no row and hides nothing. `searchMatchIDs` must hold no filtered-out
+ * span: such a span has no row either, and the pass would mark the row before it.
+ */
+export function buildSpanIDsWithCollapsedSearchMatches(
+  spans: ReadonlyArray<IOtelSpan>,
+  spanIndexToRowIndex: ReadonlyMap<number, number>,
+  searchMatchIDs: ReadonlySet<string> | TNil
+): ReadonlySet<string> {
+  if (!searchMatchIDs || searchMatchIDs.size === 0) return NO_IDS;
+  const spanIDsWithCollapsedSearchMatches = new Set<string>();
+  let lastSpanWithRow: IOtelSpan | undefined;
+  for (let i = 0; i < spans.length; i++) {
+    if (spanIndexToRowIndex.has(i)) {
+      lastSpanWithRow = spans[i];
+    } else if (lastSpanWithRow && searchMatchIDs.has(spans[i].spanID)) {
+      spanIDsWithCollapsedSearchMatches.add(lastSpanWithRow.spanID);
+    }
+  }
+  return spanIDsWithCollapsedSearchMatches;
+}
 
 type PrunedStats = {
   childCounts: number[];
@@ -75,21 +116,21 @@ type PrunedStats = {
 };
 
 /**
- * First pass of remove mode: build visible rows by applying manual collapse and the filter's hidden
- * span set, where a hidden span takes its subtree with it. Returns the visible rows and, when
- * anything is hidden, per-row pruned span/error counts.
+ * First pass of remove mode: build visible rows by applying manual collapse and the filtered-out
+ * span set, where a filtered-out span takes its subtree with it. Returns the visible rows and, when
+ * anything is filtered out, per-row pruned span/error counts.
  *
  * Assumes spans are in pre-order DFS order (parent before its children, siblings sorted by
  * startTime). This is guaranteed by the trace transformation in transform-trace-data.ts.
  */
 function buildVisibleRows(
   spans: ReadonlyArray<IOtelSpan>,
-  childrenHiddenIDs: Set<string>,
+  collapsedSpanIDs: ReadonlySet<string>,
+  filteredOutSpanIDs: ReadonlySet<string>,
   detailStates: Map<string, DetailState | TNil>,
-  detailPanelMode: 'inline' | 'sidepanel',
-  hiddenIDs: ReadonlySet<string>
+  detailPanelMode: 'inline' | 'sidepanel'
 ): { rows: RowState[]; prunedStats: PrunedStats | null } {
-  const hasPruning = hiddenIDs.size > 0;
+  const hasPruning = filteredOutSpanIDs.size > 0;
   let collapseDepth: number | null = null;
   const rows: RowState[] = [];
 
@@ -110,8 +151,8 @@ function buildVisibleRows(
       collapseDepth = null;
     }
 
-    // A hidden span is skipped together with its entire subtree.
-    if (hasPruning && hiddenIDs.has(spanID)) {
+    // A filtered-out span is skipped together with its entire subtree.
+    if (hasPruning && filteredOutSpanIDs.has(spanID)) {
       let prunedSpanCount = 1;
       let prunedErrors = isErrorSpan(span) ? 1 : 0;
       while (i + 1 < spans.length && spans[i + 1].depth > depth) {
@@ -121,7 +162,7 @@ function buildVisibleRows(
           prunedErrors++;
         }
       }
-      // A hidden root has no parent row to attach a placeholder to, so its stats are dropped. The
+      // A filtered-out root has no parent row to attach a placeholder to, so its stats are dropped. The
       // service filter protects root services, but a clause from the URL can hide a root.
       if (depth > 0) {
         const parentIdx = parentByDepth[depth - 1];
@@ -136,7 +177,7 @@ function buildVisibleRows(
     }
 
     // Manual collapse.
-    if (childrenHiddenIDs.has(spanID)) {
+    if (collapsedSpanIDs.has(spanID)) {
       collapseDepth = depth + 1;
     }
 
@@ -221,34 +262,37 @@ function insertPrunedPlaceholders(rows: RowState[], stats: PrunedStats): RowStat
 }
 
 /**
- * The tree that lift mode draws: a hidden span is skipped on its own and its visible children are
+ * The tree that lift mode draws: a filtered-out span is skipped on its own and its visible children are
  * drawn under its nearest visible ancestor, in trace order. The pass keeps, per depth, the nearest
  * visible ancestor-or-self of the last span seen there, so the visible parent of a span is one
  * array lookup. It records that parent per span, because the indent guides walk the visible
  * ancestors of every rendered row, and per visible span its last visible child, its visible child
- * count and the hidden error spans whose nearest visible ancestor it is. A hidden span with no
- * visible ancestor, which is a hidden root, has no row to credit its errors to. The tree depends
- * only on the spans and the hidden set, so it is built once per filter result and its identity
+ * count and the filtered-out error spans whose nearest visible ancestor it is. A filtered-out span with no
+ * visible ancestor, which is a filtered-out root, has no row to credit its errors to. The tree depends
+ * only on the spans and the filtered-out set, so it is built once per filter result and its identity
  * survives a collapse or a detail toggle.
  */
-function buildLiftedTree(spans: ReadonlyArray<IOtelSpan>, hiddenIDs: ReadonlySet<string>): VisibleTree {
+function buildLiftedTree(
+  spans: ReadonlyArray<IOtelSpan>,
+  filteredOutSpanIDs: ReadonlySet<string>
+): VisibleTree {
   const visibleParents = new Map<string, IOtelSpan | null>();
   const depths = new Map<string, number>();
   const lastVisibleChild = new Map<string, string>();
   const childCounts = new Map<string, number>();
-  const hiddenErrors = new Map<string, IOtelSpan[]>();
-  const hiddenErrorIDs = new Map<string, ReadonlySet<string>>();
+  const filteredOutErrors = new Map<string, IOtelSpan[]>();
+  const filteredOutErrorIDs = new Map<string, ReadonlySet<string>>();
   const nearestVisible: (IOtelSpan | null)[] = [];
 
   for (const span of spans) {
     const { spanID, depth } = span;
     const visibleParent = depth > 0 ? (nearestVisible[depth - 1] ?? null) : null;
-    if (hiddenIDs.has(spanID)) {
+    if (filteredOutSpanIDs.has(spanID)) {
       nearestVisible[depth] = visibleParent;
       if (visibleParent && isErrorSpan(span)) {
-        const parentErrors = hiddenErrors.get(visibleParent.spanID);
+        const parentErrors = filteredOutErrors.get(visibleParent.spanID);
         if (parentErrors) parentErrors.push(span);
-        else hiddenErrors.set(visibleParent.spanID, [span]);
+        else filteredOutErrors.set(visibleParent.spanID, [span]);
       }
       continue;
     }
@@ -272,23 +316,23 @@ function buildLiftedTree(spans: ReadonlyArray<IOtelSpan>, hiddenIDs: ReadonlySet
     depthOf: span => depths.get(span.spanID) ?? 0,
     childCount: span => childCounts.get(span.spanID) ?? 0,
     liftedPast: span => {
-      if (!span.parentSpan || !hiddenIDs.has(span.parentSpan.spanID)) return NO_SPANS;
-      const hiddenAncestors: IOtelSpan[] = [];
+      if (!span.parentSpan || !filteredOutSpanIDs.has(span.parentSpan.spanID)) return NO_SPANS;
+      const filteredOutAncestors: IOtelSpan[] = [];
       let parent: IOtelSpan | undefined = span.parentSpan;
-      while (parent && hiddenIDs.has(parent.spanID)) {
-        hiddenAncestors.push(parent);
+      while (parent && filteredOutSpanIDs.has(parent.spanID)) {
+        filteredOutAncestors.push(parent);
         parent = parent.parentSpan;
       }
-      return hiddenAncestors.reverse();
+      return filteredOutAncestors.reverse();
     },
-    hiddenErrors: span => hiddenErrors.get(span.spanID) ?? NO_SPANS,
-    hiddenErrorIDs: span => {
-      const errors = hiddenErrors.get(span.spanID);
+    filteredOutErrors: span => filteredOutErrors.get(span.spanID) ?? NO_SPANS,
+    filteredOutErrorIDs: span => {
+      const errors = filteredOutErrors.get(span.spanID);
       if (!errors) return NO_IDS;
-      let ids = hiddenErrorIDs.get(span.spanID);
+      let ids = filteredOutErrorIDs.get(span.spanID);
       if (!ids) {
         ids = new Set(errors.map(s => s.spanID));
-        hiddenErrorIDs.set(span.spanID, ids);
+        filteredOutErrorIDs.set(span.spanID, ids);
       }
       return ids;
     },
@@ -298,15 +342,15 @@ function buildLiftedTree(spans: ReadonlyArray<IOtelSpan>, hiddenIDs: ReadonlySet
 const memoizedLiftedTree = memoizeOne(buildLiftedTree);
 
 /**
- * Lift mode rows. Manual collapse hides every descendant of the collapsed span, lifted or not, and
- * the collapse state of a hidden span has no effect because that span has no row to expand it from.
+ * Lift mode rows. A collapsed span leaves every descendant of it without a row, lifted or not, and
+ * the collapse state of a filtered-out span has no effect because that span has no row to expand it from.
  */
 function buildLiftedRows(
   spans: ReadonlyArray<IOtelSpan>,
-  childrenHiddenIDs: Set<string>,
+  collapsedSpanIDs: ReadonlySet<string>,
+  filteredOutSpanIDs: ReadonlySet<string>,
   detailStates: Map<string, DetailState | TNil>,
-  detailPanelMode: 'inline' | 'sidepanel',
-  hiddenIDs: ReadonlySet<string>
+  detailPanelMode: 'inline' | 'sidepanel'
 ): RowState[] {
   const rows: RowState[] = [];
   let collapseDepth: number | null = null;
@@ -315,13 +359,13 @@ function buildLiftedRows(
     const span = spans[i];
     const { spanID, depth } = span;
 
-    // Exit the collapsed subtree when we return to or above the collapse depth. A hidden span
+    // Exit the collapsed subtree when we return to or above the collapse depth. A filtered-out span
     // exits it too, so that its lifted children are not mistaken for collapsed descendants.
     if (collapseDepth != null && depth < collapseDepth) {
       collapseDepth = null;
     }
-    if (hiddenIDs.has(spanID) || collapseDepth != null) continue;
-    if (childrenHiddenIDs.has(spanID)) {
+    if (filteredOutSpanIDs.has(spanID) || collapseDepth != null) continue;
+    if (collapsedSpanIDs.has(spanID)) {
       collapseDepth = depth + 1;
     }
 
@@ -335,50 +379,59 @@ function buildLiftedRows(
 
 /**
  * The spans that the bulk collapse actions walk, in trace order, at the depth and with the
- * children they have in the drawn tree. A hidden span has no row, so it is left out in both
+ * children they have in the drawn tree. A filtered-out span has no row, so it is left out in both
  * modes; in lift mode a lifted span sits one level below its nearest visible ancestor.
  */
 export function collapseTargets(
   spans: ReadonlyArray<IOtelSpan>,
-  hiddenIDs: ReadonlySet<string>,
+  filteredOutSpanIDs: ReadonlySet<string>,
   treeMode: TreeMode
 ): ReadonlyArray<CollapseTarget> {
-  if (hiddenIDs.size === 0) return spans;
-  if (treeMode !== 'lift') return spans.filter(s => !hiddenIDs.has(s.spanID));
-  const tree = memoizedLiftedTree(spans, hiddenIDs);
+  if (filteredOutSpanIDs.size === 0) return spans;
+  if (treeMode !== 'lift') return spans.filter(s => !filteredOutSpanIDs.has(s.spanID));
+  const tree = memoizedLiftedTree(spans, filteredOutSpanIDs);
   return spans
-    .filter(s => !hiddenIDs.has(s.spanID))
+    .filter(s => !filteredOutSpanIDs.has(s.spanID))
     .map(s => ({ spanID: s.spanID, depth: tree.depthOf(s), hasChildren: tree.childCount(s) > 0 }));
 }
 
 /**
- * Build the visible row list from a trace's spans, applying manual collapse, the filter's hidden
+ * Build the visible row list from a trace's spans, applying manual collapse, the filtered-out
  * span set and the tree mode, plus pruned placeholder insertion in remove mode. The result also
- * carries the tree that the rows draw.
+ * carries the tree that the rows draw and the row of each span.
  */
 export default function generateRowStates(
   spans: ReadonlyArray<IOtelSpan> | TNil,
-  childrenHiddenIDs: Set<string>,
+  collapsedSpanIDs: ReadonlySet<string>,
+  filteredOutSpanIDs: ReadonlySet<string>,
   detailStates: Map<string, DetailState | TNil>,
   detailPanelMode: 'inline' | 'sidepanel',
-  hiddenIDs: ReadonlySet<string>,
   treeMode: TreeMode = 'remove'
 ): RowStates {
   if (!spans) {
-    return { rows: [], tree: RECORDED_TREE };
+    return { rows: [], tree: RECORDED_TREE, spanIndexToRowIndex: NO_ROW_INDEXES };
   }
-  if (treeMode === 'lift' && hiddenIDs.size > 0) {
+  if (treeMode === 'lift' && filteredOutSpanIDs.size > 0) {
+    const liftedRows = buildLiftedRows(
+      spans,
+      collapsedSpanIDs,
+      filteredOutSpanIDs,
+      detailStates,
+      detailPanelMode
+    );
     return {
-      rows: buildLiftedRows(spans, childrenHiddenIDs, detailStates, detailPanelMode, hiddenIDs),
-      tree: memoizedLiftedTree(spans, hiddenIDs),
+      rows: liftedRows,
+      tree: memoizedLiftedTree(spans, filteredOutSpanIDs),
+      spanIndexToRowIndex: buildSpanIndexToRowIndex(liftedRows),
     };
   }
-  const { rows, prunedStats } = buildVisibleRows(
+  const { rows: visibleRows, prunedStats } = buildVisibleRows(
     spans,
-    childrenHiddenIDs,
+    collapsedSpanIDs,
+    filteredOutSpanIDs,
     detailStates,
-    detailPanelMode,
-    hiddenIDs
+    detailPanelMode
   );
-  return { rows: prunedStats ? insertPrunedPlaceholders(rows, prunedStats) : rows, tree: RECORDED_TREE };
+  const rows = prunedStats ? insertPrunedPlaceholders(visibleRows, prunedStats) : visibleRows;
+  return { rows, tree: RECORDED_TREE, spanIndexToRowIndex: buildSpanIndexToRowIndex(rows) };
 }

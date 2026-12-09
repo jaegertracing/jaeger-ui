@@ -235,15 +235,15 @@ describe('SpanTreeOffset', () => {
   });
   describe('with a lifted tree', () => {
     it('draws the indent guides of the visible ancestors and the last-child state the tree reports', () => {
-      // parentSpan is hidden: ownSpan is drawn directly under rootSpan, as its last child.
+      // parentSpan is filtered out: ownSpan is drawn directly under rootSpan, as its last child.
       const tree = {
         parentOf: span => (span === ownSpan ? rootSpan : null),
         isLastChild: span => span === ownSpan,
         depthOf: span => (span === ownSpan ? 1 : 0),
         childCount: span => (span === rootSpan ? 1 : 0),
         liftedPast: () => [],
-        hiddenErrors: () => [],
-        hiddenErrorIDs: () => new Set(),
+        filteredOutErrors: () => [],
+        filteredOutErrorIDs: () => new Set(),
       };
       const { container } = render(<SpanTreeOffset {...props} tree={tree} />);
       const indentGuides = container.querySelectorAll('.SpanTreeOffset--indentGuide');
@@ -261,8 +261,8 @@ describe('SpanTreeOffset', () => {
         depthOf: span => (span === ownSpan ? 2 : span === parentSpan ? 1 : 0),
         childCount: span => (span === ownSpan ? 0 : 1),
         liftedPast: () => [],
-        hiddenErrors: () => [],
-        hiddenErrorIDs: () => new Set(),
+        filteredOutErrors: () => [],
+        filteredOutErrorIDs: () => new Set(),
       };
       const { container } = render(<SpanTreeOffset {...props} tree={tree} />);
       const indentGuides = container.querySelectorAll('.SpanTreeOffset--indentGuide');
@@ -278,11 +278,57 @@ describe('SpanTreeOffset', () => {
         depthOf: () => 0,
         childCount: () => 3,
         liftedPast: () => [],
-        hiddenErrors: () => [],
-        hiddenErrorIDs: () => new Set(),
+        filteredOutErrors: () => [],
+        filteredOutErrorIDs: () => new Set(),
       };
       const { container } = render(<SpanTreeOffset {...props} tree={tree} />);
       expect(container.querySelector('.SpanTreeOffset--box')).toHaveTextContent('3');
+    });
+  });
+
+  describe('accessibility with collapsed search matches', () => {
+    it('communicates collapsed search matches in accessible name when collapsed', () => {
+      const spanWithChildren = { ...ownSpan, hasChildren: true, childSpans: [{}] };
+      const onClick = jest.fn();
+      const { getByRole } = render(
+        <SpanTreeOffset
+          {...props}
+          span={spanWithChildren}
+          onClick={onClick}
+          childrenVisible={false}
+          hasCollapsedMatches
+        />
+      );
+      const toggle = getByRole('switch', {
+        name: 'Expand or collapse child spans (contains collapsed search matches)',
+      });
+      expect(toggle).toBeInTheDocument();
+      expect(toggle).toHaveAttribute('aria-checked', 'false');
+      expect(toggle).toHaveAttribute('tabindex', '0');
+
+      // Preserves keyboard functionality
+      fireEvent.keyDown(toggle, { key: 'Enter' });
+      expect(onClick).toHaveBeenCalledTimes(1);
+
+      fireEvent.keyDown(toggle, { key: ' ' });
+      expect(onClick).toHaveBeenCalledTimes(2);
+    });
+
+    it('uses standard accessible name when hasCollapsedMatches is false', () => {
+      const spanWithChildren = { ...ownSpan, hasChildren: true, childSpans: [{}] };
+      const onClick = jest.fn();
+      const { getByRole } = render(
+        <SpanTreeOffset
+          {...props}
+          span={spanWithChildren}
+          onClick={onClick}
+          childrenVisible={false}
+          hasCollapsedMatches={false}
+        />
+      );
+      const toggle = getByRole('switch', { name: 'Expand or collapse child spans' });
+      expect(toggle).toBeInTheDocument();
+      expect(toggle).toHaveAttribute('aria-checked', 'false');
     });
   });
 });

@@ -193,7 +193,7 @@ export function TracePageImpl(props: TProps) {
     detailPanelMode,
     viewDefault
   );
-  const { hiddenIDs } = useMemo(
+  const { filteredOutSpanIDs } = useMemo(
     () => evaluateSpanFilter(traceData?.spans, spanFilter),
     [traceData?.spans, spanFilter]
   );
@@ -257,13 +257,19 @@ export function TracePageImpl(props: TProps) {
     'keep',
     timelineFindMatches ?? NO_SPAN_IDS,
     traceData ?? EMPTY_TRACE,
-    hiddenIDs,
+    filteredOutSpanIDs,
     spanFilter.treeMode
   );
   const hideDisabledReason = useMemo(() => {
     if (!traceData || !timelineFindMatches) return null;
-    return clauseDisabledReason('hide', timelineFindMatches, traceData, hiddenIDs, spanFilter.treeMode);
-  }, [traceData, timelineFindMatches, hiddenIDs, spanFilter.treeMode]);
+    return clauseDisabledReason(
+      'hide',
+      timelineFindMatches,
+      traceData,
+      filteredOutSpanIDs,
+      spanFilter.treeMode
+    );
+  }, [traceData, timelineFindMatches, filteredOutSpanIDs, spanFilter.treeMode]);
 
   const scrollManagerRef = useRef<ScrollManager>(new ScrollManager(traceData, { scrollBy, scrollTo }));
 
@@ -413,12 +419,12 @@ export function TracePageImpl(props: TProps) {
         ? makeSpanPillActions({
             trace: traceData,
             spanFilter,
-            hiddenIDs,
+            filteredOutSpanIDs,
             applyFilter,
             setUiFind: uiFind => updateUiFind({ navigate, location, trackFindFunction: trackFilter, uiFind }),
           })
         : null,
-    [traceData, navigate, location, applyFilter, spanFilter, hiddenIDs]
+    [traceData, navigate, location, applyFilter, spanFilter, filteredOutSpanIDs]
   );
 
   const nextResult = useCallback(() => {
@@ -515,7 +521,7 @@ export function TracePageImpl(props: TProps) {
         registerAccessors={sm.setAccessors}
         scrollToFirstVisibleSpan={sm.scrollToFirstVisibleSpan}
         uiFind={uiFind}
-        hiddenIDs={hiddenIDs}
+        filteredOutSpanIDs={filteredOutSpanIDs}
         onSearchResults={searchReporters.timeline}
         pageHeaderHeight={headerHeight}
         trace={traceData}
@@ -534,7 +540,7 @@ export function TracePageImpl(props: TProps) {
         registerAccessors={sm.setAccessors}
         scrollToFirstVisibleSpan={sm.scrollToFirstVisibleSpan}
         uiFind={uiFind}
-        hiddenIDs={hiddenIDs}
+        filteredOutSpanIDs={filteredOutSpanIDs}
         onSearchResults={searchReporters.genAI}
         pageHeaderHeight={headerHeight}
         trace={traceData}
