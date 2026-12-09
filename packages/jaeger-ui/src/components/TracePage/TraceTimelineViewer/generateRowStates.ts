@@ -49,7 +49,7 @@ export type VisibleTree = {
 
 const NO_SPANS: ReadonlyArray<IOtelSpan> = [];
 const NO_IDS: ReadonlySet<string> = new Set();
-const NO_ROWS: ReadonlyMap<number, number> = new Map();
+const NO_ROW_INDEXES: ReadonlyMap<number, number> = new Map();
 
 /** The span tree as recorded, which is what remove mode draws. */
 export const RECORDED_TREE: VisibleTree = {
@@ -87,8 +87,10 @@ function buildSpanIndexToRowIndex(rows: ReadonlyArray<RowState>): ReadonlyMap<nu
 
 /**
  * The spans whose row stands for a search match inside its collapsed subtree. The row builders emit
- * no row between a collapsed span and the end of its subtree, so the last span with a row before a
- * match without one is the outermost collapsed ancestor of that match. `searchMatchIDs` must hold
+ * no span row for a descendant of a collapsed span that has a row (a detail row of the collapsed
+ * span itself may follow its bar row, and in lift mode a collapsed span that is filtered out has no
+ * row and does not hide its lifted descendants), so the last span with a row before a match without
+ * one is the outermost collapsed ancestor of that match that has a row. `searchMatchIDs` must hold
  * no filtered-out span: such a span has no row either, and the pass would mark the row before it.
  */
 export function buildSpanIDsWithCollapsedSearchMatches(
@@ -408,7 +410,7 @@ export default function generateRowStates(
   treeMode: TreeMode = 'remove'
 ): RowStates {
   if (!spans) {
-    return { rows: [], tree: RECORDED_TREE, spanIndexToRowIndex: NO_ROWS };
+    return { rows: [], tree: RECORDED_TREE, spanIndexToRowIndex: NO_ROW_INDEXES };
   }
   if (treeMode === 'lift' && filteredOutSpanIDs.size > 0) {
     const liftedRows = buildLiftedRows(

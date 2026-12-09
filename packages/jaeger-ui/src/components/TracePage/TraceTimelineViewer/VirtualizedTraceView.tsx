@@ -144,11 +144,11 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
     [props.trace, props.criticalPath, props.filteredOutSpanIDs, props.treeMode]
   );
 
-  const getRowStateData = useCallback((): RowStates => {
+  const getRowStates = useCallback((): RowStates => {
     const { trace, collapsedSpanIDs, filteredOutSpanIDs, detailStates, detailPanelMode, treeMode } =
       propsRef.current;
     return memoizedGenerateRowStates(
-      trace?.spans,
+      trace.spans,
       collapsedSpanIDs,
       filteredOutSpanIDs,
       detailStates,
@@ -161,12 +161,12 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
     const { trace: currentTrace, findMatchesIDs: searchMatchIDs } = propsRef.current;
     return memoizedSpanIDsWithCollapsedSearchMatches(
       currentTrace.spans,
-      getRowStateData().spanIndexToRowIndex,
+      getRowStates().spanIndexToRowIndex,
       searchMatchIDs
     );
-  }, [getRowStateData]);
+  }, [getRowStates]);
 
-  const getRowStates = useCallback((): RowState[] => getRowStateData().rows, [getRowStateData]);
+  const getRows = useCallback((): RowState[] => getRowStates().rows, [getRowStates]);
 
   const getClippingCssClasses = useCallback((): string => {
     return memoizedGetCssClasses(propsRef.current.currentViewRangeTime);
@@ -217,14 +217,11 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
   const getViewRange = useCallback(() => propsRef.current.currentViewRangeTime, []);
   const getSearchedSpanIDs = useCallback(() => propsRef.current.findMatchesIDs, []);
 
-  const mapRowIndexToSpanIndex = useCallback(
-    (index: number) => getRowStates()[index]?.spanIndex,
-    [getRowStates]
-  );
+  const mapRowIndexToSpanIndex = useCallback((index: number) => getRows()[index]?.spanIndex, [getRows]);
 
   const mapSpanIndexToRowIndex = useCallback(
-    (index: number) => getRowStateData().spanIndexToRowIndex.get(index),
-    [getRowStateData]
+    (index: number) => getRowStates().spanIndexToRowIndex.get(index),
+    [getRowStates]
   );
 
   const getAccessors = useCallback(() => {
@@ -259,13 +256,13 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
   // https://github.com/facebook/flow/issues/3076#issuecomment-290944051
   const getKeyFromIndex = useCallback(
     (index: number) => {
-      const row = getRowStates()[index];
+      const row = getRows()[index];
       if ('isPrunedPlaceholder' in row) {
         return `${row.span.spanID}--pruned`;
       }
       return `${row.span.spanID}--${row.isDetail ? 'detail' : 'bar'}`;
     },
-    [getRowStates]
+    [getRows]
   );
 
   const getIndexFromKey = useCallback(
@@ -273,7 +270,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       const parts = key.split('--');
       const _spanID = parts[0];
       const _type = parts[1];
-      const rows = getRowStates();
+      const rows = getRows();
       for (let i = 0; i < rows.length; i++) {
         const row = rows[i];
         if (row.span.spanID !== _spanID) continue;
@@ -283,12 +280,12 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       }
       return -1;
     },
-    [getRowStates]
+    [getRows]
   );
 
   const getRowHeight = useCallback(
     (index: number) => {
-      const row = getRowStates()[index];
+      const row = getRows()[index];
       if ('isPrunedPlaceholder' in row) {
         return DEFAULT_HEIGHTS.bar;
       }
@@ -300,7 +297,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       }
       return DEFAULT_HEIGHTS.detail;
     },
-    [getRowStates]
+    [getRows]
   );
 
   const handleListResize = useCallback(() => {
@@ -374,7 +371,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       const { spans } = trace;
 
       const color = colorGenerator.getColorByKey(serviceName);
-      const { tree } = getRowStateData();
+      const { tree } = getRowStates();
       // A collapsed span whose children are all filtered out draws no children, so its row is not drawn
       // as collapsed either.
       const isCollapsed = collapsedSpanIDs.has(spanID) && tree.childCount(span) > 0;
@@ -462,7 +459,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       getViewedBounds,
       focusSpan,
       criticalPathContext,
-      getRowStateData,
+      getRowStates,
       getSpanIDsWithCollapsedSearchMatches,
     ]
   );
@@ -517,17 +514,17 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
             currentViewRangeTime={currentViewRangeTime}
             traceDuration={trace.duration}
             useOtelTerms={useOtelTerms}
-            tree={getRowStateData().tree}
+            tree={getRowStates().tree}
           />
         </div>
       );
     },
-    [linksGetterFromAttributes, eventItemToggleAdapter, focusSpan, getRowStateData]
+    [linksGetterFromAttributes, eventItemToggleAdapter, focusSpan, getRowStates]
   );
 
   const renderRow = useCallback(
     (key: string, style: React.CSSProperties, index: number, attrs: object) => {
-      const row = getRowStates()[index];
+      const row = getRows()[index];
       if ('isPrunedPlaceholder' in row) {
         return renderPrunedSpanRow(
           row.span,
@@ -543,7 +540,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
         ? renderSpanDetailRow(span, key, style, attrs)
         : renderSpanBarRow(span, spanIndex, key, style, attrs);
     },
-    [getRowStates, renderPrunedSpanRow, renderSpanDetailRow, renderSpanBarRow]
+    [getRows, renderPrunedSpanRow, renderSpanDetailRow, renderSpanBarRow]
   );
 
   const prevTraceRef = useRef<IOtelTrace | TNil | undefined>(undefined);
@@ -592,7 +589,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
     <div className="VirtualizedTraceView--spans">
       <ListView
         ref={setListView}
-        dataLength={getRowStates().length}
+        dataLength={getRows().length}
         itemHeightGetter={getRowHeight}
         itemRenderer={renderRow}
         viewBuffer={300}

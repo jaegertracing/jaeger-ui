@@ -12,17 +12,25 @@ import { act, render } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { MemoryRouter } from 'react-router-dom';
 
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
 import { TraceTimelineViewerImpl } from './index';
+import type ListView from './ListView';
 import { useDisplayedLayoutStore, useTraceTimelineStore } from './store';
 import { specToTrace } from '../../../model/test/materializer-otlp';
-import { evaluateSpanFilter } from '../spanFilter';
+import { evaluateSpanFilter, ISpanFilter } from '../spanFilter';
+
+type TMockListViewProps = Pick<
+  React.ComponentProps<typeof ListView>,
+  'dataLength' | 'getKeyFromIndex' | 'itemRenderer'
+>;
 
 vi.mock('./store.track');
 vi.mock('./TimelineHeaderRow', () => mockDefault(() => null));
 // Draws every row, so that the test reads the rows from the DOM.
-vi.mock('./ListView', () => {
-  const ReactModule = require('react');
-  const MockListView = ReactModule.forwardRef(function MockListView(props, ref) {
+vi.mock('./ListView', async () => {
+  const ReactModule = await import('react');
+  const MockListView = ReactModule.forwardRef<object, TMockListViewProps>(function MockListView(props, ref) {
     ReactModule.useImperativeHandle(ref, () => ({}));
     return ReactModule.createElement(
       'div',
@@ -45,7 +53,7 @@ describe('<TraceTimelineViewer> search matches without a row', () => {
       { spanID: 'leaf', name: 'query', parentSpanID: 'mid', startTime: 1020, duration: 50 },
     ],
   });
-  const hideLookup = {
+  const hideLookup: ISpanFilter = {
     clauses: [{ verb: 'hide', criterion: { shape: 'text', text: 'lookup' } }],
     treeMode: 'lift',
   };
@@ -73,13 +81,13 @@ describe('<TraceTimelineViewer> search matches without a row', () => {
           filterTrace={trace}
           uiFind="lookup query"
           filteredOutSpanIDs={filteredOutSpanIDs}
-          onSearchResults={jest.fn()}
-          registerAccessors={jest.fn()}
-          scrollToFirstVisibleSpan={jest.fn()}
+          onSearchResults={vi.fn()}
+          registerAccessors={vi.fn()}
+          scrollToFirstVisibleSpan={vi.fn()}
           criticalPath={[]}
           pageHeaderHeight={0}
-          updateNextViewRangeTime={jest.fn()}
-          updateViewRangeTime={jest.fn()}
+          updateNextViewRangeTime={vi.fn()}
+          updateViewRangeTime={vi.fn()}
           viewRange={{ time: { current: [0, 1] } }}
           useOtelTerms={false}
         />
