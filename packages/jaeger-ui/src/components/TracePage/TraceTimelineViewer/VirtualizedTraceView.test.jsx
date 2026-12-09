@@ -10,15 +10,11 @@ import DetailState from './SpanDetail/DetailState';
 import SpanDetailRow from './SpanDetailRow';
 
 import { makeCriticalPathContext } from './criticalPath';
-import generateRowStates, { RECORDED_TREE } from './generateRowStates';
+import { RECORDED_TREE } from './generateRowStates';
 import { EMPTY_SPAN_FILTER, evaluateSpanFilter, withHiddenServices } from '../spanFilter';
 import { useDisplayedLayoutStore, useTraceTimelineStore } from './store';
 import * as track from './store.track';
-import VirtualizedTraceView, {
-  DEFAULT_HEIGHTS,
-  VirtualizedTraceViewImpl,
-  findCollapsedRowsHidingMatches,
-} from './VirtualizedTraceView';
+import VirtualizedTraceView, { DEFAULT_HEIGHTS, VirtualizedTraceViewImpl } from './VirtualizedTraceView';
 // oxlint-disable-next-line no-restricted-imports
 import traceGenerator from '../../../demo/trace-generators';
 // oxlint-disable-next-line no-restricted-imports
@@ -256,24 +252,8 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const accessors = mockProps.registerAccessors.mock.calls[0][0];
       expect(accessors).toHaveProperty('getViewRange');
       expect(accessors).toHaveProperty('getSearchedSpanIDs');
-      expect(accessors).toHaveProperty('getCollapsedSpanIDs');
-      expect(accessors).toHaveProperty('getFilteredOutSpanIDs');
       expect(accessors).toHaveProperty('mapRowIndexToSpanIndex');
       expect(accessors).toHaveProperty('mapSpanIndexToRowIndex');
-    });
-
-    it('hands the collapse state and the filtered-out set to the scroll manager as they are', () => {
-      const spanID = mockProps.trace.spans[0].spanID;
-      const liftProps = {
-        ...mockProps,
-        collapsedSpanIDs: new Set([spanID]),
-        filteredOutSpanIDs: new Set([spanID]),
-        treeMode: 'lift',
-      };
-      render(<VirtualizedTraceViewImpl {...liftProps} />);
-      const accessors = mockProps.registerAccessors.mock.calls[0][0];
-      expect(accessors.getCollapsedSpanIDs()).toBe(liftProps.collapsedSpanIDs);
-      expect(accessors.getFilteredOutSpanIDs()).toBe(liftProps.filteredOutSpanIDs);
     });
 
     it('invokes when registerAccessors changes', () => {
@@ -329,13 +309,6 @@ describe('<VirtualizedTraceViewImpl>', () => {
     render(<VirtualizedTraceViewImpl {...{ ...mockProps, findMatchesIDs }} />);
     const accessors = mockProps.registerAccessors.mock.calls[0][0];
     expect(accessors.getSearchedSpanIDs()).toBe(findMatchesIDs);
-  });
-
-  it('returns collapsedSpanIDs via getCollapsedSpanIDs()', () => {
-    const collapsedSpanIDs = new Set();
-    render(<VirtualizedTraceViewImpl {...{ ...mockProps, collapsedSpanIDs }} />);
-    const accessors = mockProps.registerAccessors.mock.calls[0][0];
-    expect(accessors.getCollapsedSpanIDs()).toBe(collapsedSpanIDs);
   });
 
   describe('mapRowIndexToSpanIndex() maps row index to span index', () => {
@@ -398,9 +371,23 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const accessors = props.registerAccessors.mock.calls[0][0];
       expect(accessors.mapSpanIndexToRowIndex(0)).toBe(0);
       expect(accessors.mapSpanIndexToRowIndex(1)).toBe(1);
-      expect(() => accessors.mapSpanIndexToRowIndex(2)).toThrow(/unable to find row for span index/);
-      expect(() => accessors.mapSpanIndexToRowIndex(3)).toThrow(/unable to find row for span index/);
+      expect(accessors.mapSpanIndexToRowIndex(2)).toBeUndefined();
+      expect(accessors.mapSpanIndexToRowIndex(3)).toBeUndefined();
       expect(accessors.mapSpanIndexToRowIndex(4)).toBe(2);
+    });
+
+    it('gives a filtered-out span no row and its lifted child one, whatever the collapse state of the span', () => {
+      const spanID = mockProps.trace.spans[0].spanID;
+      const liftProps = {
+        ...mockProps,
+        collapsedSpanIDs: new Set([spanID]),
+        filteredOutSpanIDs: new Set([spanID]),
+        treeMode: 'lift',
+      };
+      render(<VirtualizedTraceViewImpl {...liftProps} />);
+      const accessors = mockProps.registerAccessors.mock.calls[0][0];
+      expect(accessors.mapSpanIndexToRowIndex(0)).toBeUndefined();
+      expect(accessors.mapSpanIndexToRowIndex(1)).toBe(0);
     });
   });
 
@@ -1507,205 +1494,5 @@ describe('<VirtualizedTraceView> wrapper', () => {
       );
     });
     expect(track.trackDetailLogItemToggle).toHaveBeenCalledWith(spanID, logItem);
-  });
-});
-
-describe('findCollapsedRowsHidingMatches()', () => {
-  function createMockTrace(spanDefs) {
-    const spans = [];
-    const spanMap = new Map();
-
-    for (const def of spanDefs) {
-      const span = {
-        traceId: 'trace-1',
-        spanID: def.spanID,
-        name: def.name || `op-${def.spanID}`,
-        startTime: 100,
-        endTime: 200,
-        duration: 100,
-        depth: 0,
-        hasChildren: false,
-        childSpans: [],
-        resource: { serviceName: def.serviceName || 'service-a' },
-        status: { code: 'OK' },
-        attributes: { getValue: () => null },
-      };
-      spans.push(span);
-      spanMap.set(def.spanID, span);
-    }
-
-    for (let i = 0; i < spanDefs.length; i++) {
-      const def = spanDefs[i];
-      const span = spans[i];
-      if (def.parentID) {
-        const parent = spanMap.get(def.parentID);
-        if (parent) {
-          span.parentSpan = parent;
-          span.depth = parent.depth + 1;
-          parent.childSpans.push(span);
-          parent.hasChildren = true;
-        }
-      }
-    }
-
-    return {
-      traceID: 'trace-1',
-      spans,
-      spanMap,
-    };
-  }
-
-  const sampleTrace = createMockTrace([
-    { spanID: 'root' },
-    { spanID: 'p1', parentID: 'root' },
-    { spanID: 'p2', parentID: 'p1' },
-    { spanID: 'leaf', parentID: 'p2' },
-  ]);
-
-  it('returns an empty set when collapses are empty or matches are missing or empty', () => {
-    expect(findCollapsedRowsHidingMatches(sampleTrace, new Set(), new Set(['leaf']), RECORDED_TREE)).toEqual(
-      new Set()
-    );
-    expect(findCollapsedRowsHidingMatches(sampleTrace, new Set(['p1']), null, RECORDED_TREE)).toEqual(
-      new Set()
-    );
-    expect(findCollapsedRowsHidingMatches(sampleTrace, new Set(['p1']), new Set(), RECORDED_TREE)).toEqual(
-      new Set()
-    );
-  });
-
-  it('marks a single collapsed parent with a matching descendant', () => {
-    const result = findCollapsedRowsHidingMatches(
-      sampleTrace,
-      new Set(['p2']),
-      new Set(['leaf']),
-      RECORDED_TREE
-    );
-    expect(result).toEqual(new Set(['p2']));
-  });
-
-  it('removes mark when the parent is expanded', () => {
-    const collapsed = findCollapsedRowsHidingMatches(
-      sampleTrace,
-      new Set(['p2']),
-      new Set(['leaf']),
-      RECORDED_TREE
-    );
-    expect(collapsed).toEqual(new Set(['p2']));
-
-    const expanded = findCollapsedRowsHidingMatches(sampleTrace, new Set(), new Set(['leaf']), RECORDED_TREE);
-    expect(expanded).toEqual(new Set());
-  });
-
-  it('marks only the outermost visible collapsed ancestor and transfers the mark on outer expansion', () => {
-    const matches = new Set(['leaf']);
-    // Both p1 and p2 are collapsed; only p1 is visible, so only p1 is marked
-    const nestedResult = findCollapsedRowsHidingMatches(
-      sampleTrace,
-      new Set(['p1', 'p2']),
-      matches,
-      RECORDED_TREE
-    );
-    expect(nestedResult).toEqual(new Set(['p1']));
-
-    // Expanding p1 leaves p2 collapsed, transferring the mark from p1 to p2
-    const transferredResult = findCollapsedRowsHidingMatches(
-      sampleTrace,
-      new Set(['p2']),
-      matches,
-      RECORDED_TREE
-    );
-    expect(transferredResult).toEqual(new Set(['p2']));
-  });
-
-  it('does not mark a collapsed span when the match is the collapsed span itself without collapsed descendants', () => {
-    // p2 is collapsed, but the match is p2 itself; p2 is visible and will be highlighted directly
-    const result = findCollapsedRowsHidingMatches(
-      sampleTrace,
-      new Set(['p2']),
-      new Set(['p2']),
-      RECORDED_TREE
-    );
-    expect(result).toEqual(new Set());
-  });
-
-  it('marks a collapsed span when it matches itself AND has a collapsed matching descendant', () => {
-    const result = findCollapsedRowsHidingMatches(
-      sampleTrace,
-      new Set(['p2']),
-      new Set(['p2', 'leaf']),
-      RECORDED_TREE
-    );
-    expect(result).toEqual(new Set(['p2']));
-  });
-
-  it('ignores match IDs that are not in the trace', () => {
-    const result = findCollapsedRowsHidingMatches(
-      sampleTrace,
-      new Set(['p2']),
-      new Set(['non-existent-span']),
-      RECORDED_TREE
-    );
-    expect(result).toEqual(new Set());
-  });
-
-  it('marks a collapsed span that hides a lifted match in lift mode', () => {
-    // Hide p2 in lift mode; leaf is lifted to p1
-    const filteredOutSpanIDs = new Set(['p2']);
-    const { tree: liftedTree } = generateRowStates(
-      sampleTrace.spans,
-      new Set(),
-      filteredOutSpanIDs,
-      new Map(),
-      'inline',
-      'lift'
-    );
-    expect(liftedTree.parentOf(sampleTrace.spanMap.get('leaf'))?.spanID).toBe('p1');
-
-    // p1 is collapsed, hiding the lifted leaf match
-    expect(
-      findCollapsedRowsHidingMatches(sampleTrace, new Set(['p1']), new Set(['leaf']), liftedTree)
-    ).toEqual(new Set(['p1']));
-  });
-
-  it('correctly marks collapsed branches in traces up to 80,000 spans', () => {
-    const spanCount = 80000;
-    const branchSize = 100;
-    const numBranches = spanCount / branchSize; // 800 branches
-
-    const spanDefs = [{ spanID: 'root' }];
-    const collapsedSet = new Set();
-    const matchesSet = new Set();
-    const expectedMarked = new Set();
-
-    // Build 800 independent branch trees under root
-    for (let b = 0; b < numBranches; b++) {
-      const branchRoot = `b-${b}-root`;
-      spanDefs.push({ spanID: branchRoot, parentID: 'root' });
-
-      // Collapse some branches
-      if (b % 10 === 0) {
-        collapsedSet.add(branchRoot);
-        expectedMarked.add(branchRoot);
-      }
-
-      let parent = branchRoot;
-      for (let d = 1; d < branchSize; d++) {
-        const id = `b-${b}-s-${d}`;
-        spanDefs.push({ spanID: id, parentID: parent });
-        parent = id;
-
-        // Add matches inside collapsed and non-collapsed branches
-        if (d === branchSize - 1 && b % 10 === 0) {
-          matchesSet.add(id);
-        }
-      }
-    }
-
-    const largeTrace = createMockTrace(spanDefs);
-    expect(largeTrace.spans.length).toBe(spanCount + 1);
-
-    const result = findCollapsedRowsHidingMatches(largeTrace, collapsedSet, matchesSet, RECORDED_TREE);
-    expect(result).toEqual(expectedMarked);
   });
 });

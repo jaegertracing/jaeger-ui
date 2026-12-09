@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { TNil } from '../../types';
-import { IOtelSpan, IOtelTrace } from '../../types/otel';
+import { IOtelTrace } from '../../types/otel';
 
 /**
  * `Accessors` is necessary because `ScrollManager` needs to be created by
@@ -17,53 +17,19 @@ import { IOtelSpan, IOtelTrace } from '../../types/otel';
 export type Accessors = {
   getViewRange: () => [number, number];
   getSearchedSpanIDs: () => Set<string> | TNil;
-  getCollapsedSpanIDs: () => ReadonlySet<string> | TNil;
-  getFilteredOutSpanIDs: () => ReadonlySet<string>;
   getViewHeight: () => number;
   getBottomRowIndexVisible: () => number;
   getTopRowIndexVisible: () => number;
   getRowPosition: (rowIndex: number) => { height: number; y: number };
   // Returns undefined when the row does not exist, which happens when the filter hides every span.
   mapRowIndexToSpanIndex: (rowIndex: number) => number | undefined;
-  mapSpanIndexToRowIndex: (spanIndex: number) => number;
+  // Returns undefined when the span has no row, because the filter or a collapsed ancestor hides it.
+  mapSpanIndexToRowIndex: (spanIndex: number) => number | undefined;
 };
 
 interface IScroller {
   scrollTo: (y: number) => void;
   scrollBy: (yDelta: number, appendToLast?: boolean) => void;
-}
-
-/**
- * Returns `{ hasCollapsedAncestor: true, ... }` if one of the parents of `span` is
- * collapsed.
- *
- * @param {IOtelSpan} span The Span to check for.
- * @param {ReadonlySet<string>} collapsedSubtreeSpanIDs The set of Spans whose children have no
- *                                              rows, either because it is
- *                                              collapsed or has a collapsed parent.
- * @param {ReadonlySet<string>} filteredOutSpanIDs The filtered-out spans. A filtered-out
- *                                        span has no row, so its collapse state
- *                                        has no effect on its lifted descendants.
- * @returns {{ hasCollapsedAncestor: boolean, parentIDs: Set<string> }}
- */
-function walkToCollapsedAncestor(
-  span: IOtelSpan,
-  collapsedSubtreeSpanIDs: ReadonlySet<string>,
-  filteredOutSpanIDs: ReadonlySet<string>
-) {
-  const parentIDs = new Set<string>();
-  let current: IOtelSpan | undefined = span.parentSpan;
-
-  while (current) {
-    if (!filteredOutSpanIDs.has(current.spanID)) {
-      parentIDs.add(current.spanID);
-      if (collapsedSubtreeSpanIDs.has(current.spanID)) {
-        return { hasCollapsedAncestor: true, parentIDs };
-      }
-    }
-    current = current.parentSpan;
-  }
-  return { parentIDs, hasCollapsedAncestor: false };
 }
 
 /**
@@ -146,25 +112,9 @@ export default class ScrollManager {
     // A search whose every match the filter hides has nothing to go to; the fallback below would
     // land on a span without a row.
     if (findMatches && findMatches.size === 0) return;
-    const filteredOutSpanIDs = xrs.getFilteredOutSpanIDs();
-    const _collapsed = xrs.getCollapsedSpanIDs();
-    const collapsedSubtreeSpanIDs = _collapsed ? new Set(_collapsed) : null;
-    // A span has a row unless it is filtered out or a visible ancestor of it is collapsed. The
-    // visible ancestors found on the way are added to the set too, to shorten later walks.
-    const hasRow = (span: IOtelSpan): boolean => {
-      if (filteredOutSpanIDs.has(span.spanID)) return false;
-      if (!collapsedSubtreeSpanIDs) return true;
-      const { hasCollapsedAncestor, parentIDs } = walkToCollapsedAncestor(
-        span,
-        collapsedSubtreeSpanIDs,
-        filteredOutSpanIDs
-      );
-      if (hasCollapsedAncestor) parentIDs.forEach(id => collapsedSubtreeSpanIDs.add(id));
-      return !hasCollapsedAncestor;
-    };
 
     const boundary = direction < 0 ? -1 : spans.length;
-    let nextSpanIndex: number | undefined;
+    let nextRow: number | undefined;
     for (let i = fullViewSpanIndex + direction; i !== boundary; i += direction) {
       const span = spans[i];
       const { duration: spanDuration, spanID, startTime: spanStartTime } = span;
@@ -177,24 +127,16 @@ export default class ScrollManager {
         // skip to search matches (when searching)
         continue;
       }
-      if (!hasRow(span)) {
-        continue;
-      }
-      nextSpanIndex = i;
-      break;
-    }
-    if (nextSpanIndex === undefined || nextSpanIndex === boundary) {
-      // might as well scroll to the top or bottom
-      nextSpanIndex = boundary - direction;
-
-      // Walk back past the spans without a row, filtered out or inside a collapsed subtree,
-      // to the last span that has one.
-      while (!hasRow(spans[nextSpanIndex])) {
-        nextSpanIndex -= direction;
-        if (nextSpanIndex === -1 || nextSpanIndex === spans.length) return;
+      nextRow = xrs.mapSpanIndexToRowIndex(i);
+      if (nextRow !== undefined) {
+        break;
       }
     }
-    const nextRow = xrs.mapSpanIndexToRowIndex(nextSpanIndex);
+    // Might as well scroll to the top or bottom, which is the span nearest to that end that has a row.
+    for (let i = boundary - direction; nextRow === undefined; i -= direction) {
+      if (i === -1 || i === spans.length) return;
+      nextRow = xrs.mapSpanIndexToRowIndex(i);
+    }
     this._scrollPast(nextRow, direction);
   }
 

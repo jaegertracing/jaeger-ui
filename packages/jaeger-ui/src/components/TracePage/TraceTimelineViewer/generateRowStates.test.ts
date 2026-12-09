@@ -9,7 +9,11 @@ import { wireOTLPToTrace } from '../../../model/test/materializer-otlp';
 import { IOtelSpan, SpanKind, StatusCode, UNKNOWN_SCOPE_NAME } from '../../../types/otel';
 import { makeAttributes } from '../../../model/attributes';
 import filterSpans from '../../../utils/filter-spans';
-import generateRowStates, { collapseTargets, RECORDED_TREE } from './generateRowStates';
+import generateRowStates, {
+  buildSpanIDsWithCollapsedSearchMatches,
+  collapseTargets,
+  RECORDED_TREE,
+} from './generateRowStates';
 import { EMPTY_SPAN_FILTER, evaluateSpanFilter, ISpanFilter, withHiddenServices } from '../spanFilter';
 
 function makeSpan(overrides: Partial<IOtelSpan> & { spanID: string; depth: number }): IOtelSpan {
@@ -97,6 +101,47 @@ describe('generateRowStates', () => {
     const details = new Map([['span-1', new DetailState()]]);
     const rows = rowsOf(spans, new Set(), new Set(), details, 'sidepanel');
     expect(rows.filter(r => r.isDetail)).toHaveLength(0);
+  });
+
+  describe('spanIndexToRowIndex', () => {
+    const rowIndexesOf = (...args: Parameters<typeof generateRowStates>) => [
+      ...generateRowStates(...args).spanIndexToRowIndex,
+    ];
+
+    it('is empty for null spans', () => {
+      expect(rowIndexesOf(null, new Set(), new Set(), new Map(), 'inline')).toEqual([]);
+    });
+
+    it('maps a span to its bar row when a detail row follows it', () => {
+      const details = new Map([['span-1', new DetailState()]]);
+      expect(rowIndexesOf(makeTestSpans(), new Set(), new Set(), details, 'inline')).toEqual([
+        [0, 0],
+        [1, 1],
+        [2, 3],
+        [3, 4],
+      ]);
+    });
+
+    it('has no entry for the descendants of a collapsed span, at more than one level of ancestry', () => {
+      expect(rowIndexesOf(makeTestSpans(), new Set(['span-0']), new Set(), new Map(), 'inline')).toEqual([
+        [0, 0],
+      ]);
+      expect(rowIndexesOf(makeTestSpans(), new Set(['span-1']), new Set(), new Map(), 'inline')).toEqual([
+        [0, 0],
+        [1, 1],
+        [3, 2],
+      ]);
+    });
+
+    it('maps a span to its bar row when a placeholder row repeats its span index', () => {
+      const spans = makeTestSpans();
+      // Pruning svc-c (span-3) appends a placeholder that carries the index of span-2.
+      expect(rowIndexesOf(spans, new Set(), filteredOutIDsFor(spans, 'svc-c'), new Map(), 'inline')).toEqual([
+        [0, 0],
+        [1, 1],
+        [2, 2],
+      ]);
+    });
   });
 
   describe('service filter pruning', () => {
@@ -349,6 +394,36 @@ describe('generateRowStates in lift mode', () => {
     expect(rows.map(r => r.span.spanID)).toEqual(['span-0', 'span-2', 'span-3']);
   });
 
+  it('gives the lifted child of a collapsed filtered-out span a row, and the span itself none', () => {
+    const spans = makeLiftSpans();
+    const { spanIndexToRowIndex } = generateRowStates(
+      spans,
+      new Set(['span-1']),
+      filteredOutIDsOf(spans, hideMid),
+      new Map(),
+      'inline',
+      'lift'
+    );
+    expect([...spanIndexToRowIndex]).toEqual([
+      [0, 0],
+      [2, 1],
+      [3, 2],
+    ]);
+  });
+
+  it('gives a lifted span no row when its visible ancestor is collapsed', () => {
+    const spans = makeLiftSpans();
+    const { spanIndexToRowIndex } = generateRowStates(
+      spans,
+      new Set(['span-0']),
+      filteredOutIDsOf(spans, hideMid),
+      new Map(),
+      'inline',
+      'lift'
+    );
+    expect([...spanIndexToRowIndex]).toEqual([[0, 0]]);
+  });
+
   it('does not treat the lifted children of a filtered-out sibling of a collapsed span as collapsed', () => {
     const spans = makeLiftSpans();
     // Collapse span-3 (a leaf, so collapsing it hides nothing) and hide span-1; span-2 at depth 2
@@ -598,5 +673,131 @@ describe('collapseTargets', () => {
       ['span-2', 1],
       ['span-3', 0],
     ]);
+  });
+});
+
+describe('buildSpanIDsWithCollapsedSearchMatches', () => {
+  // Spans in trace order from [spanID, depth] pairs.
+  const makeSpansAtDepths = (...spanDefs: [string, number][]) =>
+    spanDefs.map(([spanID, depth]) => makeSpan({ spanID, depth }));
+
+  // root > p1 > p2 > leaf
+  const sampleSpans = makeSpansAtDepths(['root', 0], ['p1', 1], ['p2', 2], ['leaf', 3]);
+
+  // The marked spans over the rows that generateRowStates builds for the collapse state.
+  function markedSpanIDs(
+    spans: ReadonlyArray<IOtelSpan>,
+    collapsedSpanIDs: Set<string>,
+    searchMatchIDs: ReadonlySet<string> | null
+  ) {
+    const { spanIndexToRowIndex } = generateRowStates(
+      spans,
+      collapsedSpanIDs,
+      new Set(),
+      new Map(),
+      'inline'
+    );
+    return buildSpanIDsWithCollapsedSearchMatches(spans, spanIndexToRowIndex, searchMatchIDs);
+  }
+
+  it('returns an empty set when collapses are empty or matches are missing or empty', () => {
+    expect(markedSpanIDs(sampleSpans, new Set(), new Set(['leaf']))).toEqual(new Set());
+    expect(markedSpanIDs(sampleSpans, new Set(['p1']), null)).toEqual(new Set());
+    expect(markedSpanIDs(sampleSpans, new Set(['p1']), new Set())).toEqual(new Set());
+  });
+
+  it('marks a single collapsed parent with a matching descendant', () => {
+    expect(markedSpanIDs(sampleSpans, new Set(['p2']), new Set(['leaf']))).toEqual(new Set(['p2']));
+  });
+
+  it('removes mark when the parent is expanded', () => {
+    expect(markedSpanIDs(sampleSpans, new Set(['p2']), new Set(['leaf']))).toEqual(new Set(['p2']));
+    expect(markedSpanIDs(sampleSpans, new Set(), new Set(['leaf']))).toEqual(new Set());
+  });
+
+  it('marks only the outermost visible collapsed ancestor and transfers the mark on outer expansion', () => {
+    const matches = new Set(['leaf']);
+    // Both p1 and p2 are collapsed; only p1 is visible, so only p1 is marked
+    expect(markedSpanIDs(sampleSpans, new Set(['p1', 'p2']), matches)).toEqual(new Set(['p1']));
+    // Expanding p1 leaves p2 collapsed, transferring the mark from p1 to p2
+    expect(markedSpanIDs(sampleSpans, new Set(['p2']), matches)).toEqual(new Set(['p2']));
+  });
+
+  it('does not mark a collapsed span when the match is the collapsed span itself without collapsed descendants', () => {
+    // p2 is collapsed, but the match is p2 itself; p2 is visible and will be highlighted directly
+    expect(markedSpanIDs(sampleSpans, new Set(['p2']), new Set(['p2']))).toEqual(new Set());
+  });
+
+  it('marks a collapsed span when it matches itself AND has a collapsed matching descendant', () => {
+    expect(markedSpanIDs(sampleSpans, new Set(['p2']), new Set(['p2', 'leaf']))).toEqual(new Set(['p2']));
+  });
+
+  it('ignores match IDs that are not in the trace', () => {
+    expect(markedSpanIDs(sampleSpans, new Set(['p2']), new Set(['non-existent-span']))).toEqual(new Set());
+  });
+
+  it('marks a collapsed span that hides a lifted match in lift mode', () => {
+    // Hide p2 in lift mode; leaf is lifted to p1
+    const filteredOutSpanIDs = new Set(['p2']);
+    const { tree: liftedTree } = generateRowStates(
+      sampleSpans,
+      new Set(),
+      filteredOutSpanIDs,
+      new Map(),
+      'inline',
+      'lift'
+    );
+    expect(liftedTree.parentOf(sampleSpans[3])?.spanID).toBe('p1');
+
+    // p1 is collapsed, hiding the lifted leaf match
+    const { spanIndexToRowIndex } = generateRowStates(
+      sampleSpans,
+      new Set(['p1']),
+      filteredOutSpanIDs,
+      new Map(),
+      'inline',
+      'lift'
+    );
+    expect(
+      buildSpanIDsWithCollapsedSearchMatches(sampleSpans, spanIndexToRowIndex, new Set(['leaf']))
+    ).toEqual(new Set(['p1']));
+  });
+
+  it('correctly marks collapsed branches in traces up to 80,000 spans', () => {
+    const spanCount = 80000;
+    const branchSize = 100;
+    const numBranches = spanCount / branchSize; // 800 branches
+
+    const spanDefs: [string, number][] = [['root', 0]];
+    const collapsedSet = new Set<string>();
+    const matchesSet = new Set<string>();
+    const expectedMarked = new Set<string>();
+
+    // Build 800 independent branch trees under root
+    for (let b = 0; b < numBranches; b++) {
+      const branchRoot = `b-${b}-root`;
+      spanDefs.push([branchRoot, 1]);
+
+      // Collapse some branches
+      if (b % 10 === 0) {
+        collapsedSet.add(branchRoot);
+        expectedMarked.add(branchRoot);
+      }
+
+      for (let d = 1; d < branchSize; d++) {
+        const id = `b-${b}-s-${d}`;
+        spanDefs.push([id, d + 1]);
+
+        // Add matches inside collapsed and non-collapsed branches
+        if (d === branchSize - 1 && b % 10 === 0) {
+          matchesSet.add(id);
+        }
+      }
+    }
+
+    const largeSpans = makeSpansAtDepths(...spanDefs);
+    expect(largeSpans.length).toBe(spanCount + 1);
+
+    expect(markedSpanIDs(largeSpans, collapsedSet, matchesSet)).toEqual(expectedMarked);
   });
 });
