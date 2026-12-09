@@ -11,6 +11,12 @@ on:
       - labeled
       - unlabeled
 
+# The job checks out nothing. The token is only used to read the pull
+# request's labels, authenticated so the request gets the token's rate limit
+# instead of the shared per-IP limit of anonymous requests.
+permissions:
+  pull-requests: read
+
 jobs:
   check-label:
     # Auto-succeed when triggered by merge_group event.
@@ -21,7 +27,7 @@ jobs:
         if: github.event.pull_request.user.login != 'dependabot'
         run: |
           LABEL_NAME="changelog:"
-          if [[ $(curl -s "https://api.github.com/repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}" | jq -r '.labels[].name' | grep -c "^$LABEL_NAME") -eq 0 ]]; then
+          if [[ $(curl -s -H "Authorization: Bearer $GITHUB_TOKEN" "https://api.github.com/repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}" | jq -r '.labels[].name' | grep -c "^$LABEL_NAME") -eq 0 ]]; then
             echo "Error: Pull request is missing a required label of the form '${LABEL_NAME}***'."
             exit 1
           fi
