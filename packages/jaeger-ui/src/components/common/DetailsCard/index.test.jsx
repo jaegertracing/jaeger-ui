@@ -67,4 +67,13 @@ describe('DetailsCard', () => {
     fireEvent.click(toggleBtn);
     expect(collapsedWrapper).toHaveClass('is-collapsed');
   });
+
+  it('names the collapse button after the header and reports whether the details are expanded', () => {
+    render(<DetailsCard header={header} details="info" collapsible />);
+    const toggleBtn = screen.getByRole('button', { name: `Toggle ${header}` });
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+  });
 });

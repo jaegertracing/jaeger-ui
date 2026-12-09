@@ -46,6 +46,8 @@ function DetailsCard({ className, collapsible = false, description, header, colu
             onClick={toggleCollapsed}
             type="button"
             className={cx('DetailsCard--Collapser', { 'is-collapsed': isCollapsed })}
+            aria-expanded={!isCollapsed}
+            aria-label={`Toggle ${header}`}
           >
             <IoChevronDown />
           </button>

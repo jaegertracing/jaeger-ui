@@ -143,6 +143,14 @@ describe('<SidePanel>', () => {
     });
   });
 
+  describe('accessible names', () => {
+    it('names the icon-only close and info buttons', () => {
+      render(<SidePanel selectedDecoration={testID} selectedVertex={testVertex} />);
+      expect(screen.getByRole('button', { name: 'Close details panel' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Show decoration options' })).toBeInTheDocument();
+    });
+  });
+
   describe('componentDidUpdate', () => {
     it('tracks change in vertex from absent to present', () => {
       const { rerender } = render(<SidePanel />);
