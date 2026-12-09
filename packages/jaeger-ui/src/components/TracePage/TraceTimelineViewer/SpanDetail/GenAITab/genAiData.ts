@@ -618,8 +618,7 @@ const REGISTRY: SectionBuilder[] = [
     const name = asString(get('gen_ai.tool.name'));
     const args = get('gen_ai.tool.call.arguments');
     const result = get('gen_ai.tool.call.result');
-    // Presence, not truthiness - same reason as the agent builder above.
-    return id !== undefined || name !== undefined || args !== undefined || result !== undefined
+    return id || name || args !== undefined || result !== undefined
       ? { type: 'toolCall', data: { id, name, arguments: args, result } }
       : undefined;
   },
