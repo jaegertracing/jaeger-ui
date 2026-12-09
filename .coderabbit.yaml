@@ -1,4 +1,7 @@
-# The pull request description becomes the squash commit message, so CodeRabbit must not write
-# into it. Its generated summary reported a rename of identifiers as a list of bug fixes.
+# Copyright (c) 2026 The Jaeger Authors.
+# SPDX-License-Identifier: Apache-2.0
+
+# The pull request description becomes the squash commit message. A summary that CodeRabbit
+# generates can misdescribe the change, so the summary is turned off.
 reviews:
   high_level_summary: false
