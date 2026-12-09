@@ -69,7 +69,7 @@ vi.mock('./VirtualizedTraceView', () =>
     <div
       data-testid="virtualized-trace-view-mock"
       data-list-top-offset-key={props.listTopOffsetKey}
-      data-find-matches={props.findMatchesIDs ? [...props.findMatchesIDs].sort().join(',') : 'none'}
+      data-search-match-ids={props.searchMatchIDs ? [...props.searchMatchIDs].sort().join(',') : 'none'}
     />
   ))
 );
@@ -170,7 +170,7 @@ describe('<TraceTimelineViewer>', () => {
     expect(textMatches.has(filteredOutSpan.spanID)).toBe(true);
     const visible = [...textMatches].filter(id => id !== filteredOutSpan.spanID);
     expect(screen.getByTestId('virtualized-trace-view-mock')).toHaveAttribute(
-      'data-find-matches',
+      'data-search-match-ids',
       visible.sort().join(',')
     );
     expect(onSearchResults).toHaveBeenLastCalledWith(new Set(visible), textMatches.size - visible.length);
@@ -179,7 +179,10 @@ describe('<TraceTimelineViewer>', () => {
   it('highlights nothing and reports no matches without search text', () => {
     const onSearchResults = jest.fn();
     render(<TraceTimelineViewerImpl {...props} onSearchResults={onSearchResults} />);
-    expect(screen.getByTestId('virtualized-trace-view-mock')).toHaveAttribute('data-find-matches', 'none');
+    expect(screen.getByTestId('virtualized-trace-view-mock')).toHaveAttribute(
+      'data-search-match-ids',
+      'none'
+    );
     expect(onSearchResults).toHaveBeenLastCalledWith(null, 0);
   });
 

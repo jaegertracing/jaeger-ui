@@ -29,8 +29,8 @@ type SpanBarRowProps = {
   nameColumnWidth: number;
   isChildrenExpanded: boolean;
   isDetailExpanded: boolean;
-  isMatchingFilter: boolean;
-  hasCollapsedMatches?: boolean;
+  isSearchMatch: boolean;
+  hasCollapsedSearchMatches?: boolean;
   isSelected?: boolean;
   timelineBarsVisible: boolean;
   onDetailToggled: (spanID: string) => void;
@@ -102,8 +102,8 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
   nameColumnWidth,
   isChildrenExpanded,
   isDetailExpanded,
-  isMatchingFilter,
-  hasCollapsedMatches = false,
+  isSearchMatch,
+  hasCollapsedSearchMatches = false,
   isSelected,
   timelineBarsVisible,
   numTicks,
@@ -180,17 +180,17 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
           span-row
           ${className || ''}
           ${isDetailExpanded ? 'is-expanded' : ''}
-          ${isMatchingFilter ? 'is-matching-filter' : ''}
-          ${hasCollapsedMatches ? 'has-collapsed-matches' : ''}
+          ${isSearchMatch ? 'is-search-match' : ''}
+          ${hasCollapsedSearchMatches ? 'has-collapsed-search-matches' : ''}
           ${isSelected ? 'is-selected' : ''}
         `}
     >
       <TimelineRow.Cell className="span-name-column" width={nameColumnWidth}>
         <div
-          className={`span-name-wrapper ${isMatchingFilter ? 'is-matching-filter' : ''} ${
-            hasCollapsedMatches ? 'has-collapsed-matches' : ''
+          className={`span-name-wrapper ${isSearchMatch ? 'is-search-match' : ''} ${
+            hasCollapsedSearchMatches ? 'has-collapsed-search-matches' : ''
           }`}
-          title={hasCollapsedMatches ? 'Contains collapsed search matches' : undefined}
+          title={hasCollapsedSearchMatches ? 'Contains collapsed search matches' : undefined}
         >
           <SpanTreeOffset
             childrenVisible={isChildrenExpanded}
@@ -198,7 +198,7 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
             tree={tree}
             onClick={isParent ? _childrenToggle : undefined}
             color={color}
-            hasCollapsedMatches={hasCollapsedMatches}
+            hasCollapsedSearchMatches={hasCollapsedSearchMatches}
           />
           <a
             className={`span-name ${isDetailExpanded ? 'is-detail-expanded' : ''}`}

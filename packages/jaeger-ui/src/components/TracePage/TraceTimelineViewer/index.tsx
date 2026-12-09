@@ -82,7 +82,7 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
     ...rest
   } = props;
 
-  const findMatchesIDs = useTimelineSearch(uiFind, trace.spans, filteredOutSpanIDs, onSearchResults);
+  const searchMatchIDs = useTimelineSearch(uiFind, trace.spans, filteredOutSpanIDs, onSearchResults);
 
   // Layout preferences are owned by Zustand. Each handler tracks before it updates the store.
   const detailPanelMode = useDisplayedLayoutStore(s => s.detailPanelMode);
@@ -241,7 +241,7 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
   const virtualizedView = (
     <VirtualizedTraceView
       {...rest}
-      findMatchesIDs={findMatchesIDs}
+      searchMatchIDs={searchMatchIDs}
       trace={trace}
       useOtelTerms={useOtelTerms}
       currentViewRangeTime={viewRange.time.current}
