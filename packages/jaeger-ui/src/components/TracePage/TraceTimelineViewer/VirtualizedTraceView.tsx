@@ -471,12 +471,12 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       const { serviceName } = span.resource;
       const {
         collapsedSpanIDs,
+        filteredOutSpanIDs,
         childrenToggle,
         detailStates,
         detailToggle,
         findMatchesIDs,
         nameColumnWidth,
-        filteredOutSpanIDs,
         selectedSpanID,
         timelineBarsVisible,
         trace,
@@ -745,10 +745,10 @@ function VirtualizedTraceViewWrapper(
   const detailPanelMode = useDisplayedLayoutStore(s => s.detailPanelMode);
   const timelineBarsVisible = useDisplayedLayoutStore(s => s.timelineBarsVisible);
   const traceID = useTraceTimelineStore(s => s.traceID);
-  const collapsedSpanIDs = useTraceTimelineStore(s => s.collapsedSpanIDs);
   const detailStates = useTraceTimelineStore(s => s.detailStates);
   const shouldScrollToFirstUiFindMatch = useTraceTimelineStore(s => s.shouldScrollToFirstUiFindMatch);
   const spanFilter = useTraceTimelineStore(s => s.spanFilter);
+  const collapsedSpanIDs = useTraceTimelineStore(s => s.collapsedSpanIDs);
   const filteredOutSpanIDs = useMemo(
     () => evaluateSpanFilter(ownProps.trace.spans, spanFilter).filteredOutSpanIDs,
     [ownProps.trace.spans, spanFilter]
@@ -835,9 +835,9 @@ function VirtualizedTraceViewWrapper(
     timelineBarsVisible,
     traceID,
     collapsedSpanIDs,
+    filteredOutSpanIDs,
     detailStates,
     shouldScrollToFirstUiFindMatch,
-    filteredOutSpanIDs,
     treeMode: spanFilter.treeMode,
     selectedSpanID,
     setTrace,

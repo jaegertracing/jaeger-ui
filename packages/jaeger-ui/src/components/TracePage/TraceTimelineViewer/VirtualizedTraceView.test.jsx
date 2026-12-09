@@ -73,6 +73,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
 
     mockProps = {
       collapsedSpanIDs: new Set(),
+      filteredOutSpanIDs: new Set(),
       childrenToggle: jest.fn(),
       clearShouldScrollToFirstUiFindMatch: jest.fn(),
       currentViewRangeTime: [0.25, 0.75],
@@ -92,7 +93,6 @@ describe('<VirtualizedTraceViewImpl>', () => {
       shouldScrollToFirstUiFindMatch: false,
       spanNameColumnWidth: 0.5,
       nameColumnWidth: 0.5,
-      filteredOutSpanIDs: new Set(),
       trace,
       filterTrace: trace,
       criticalPath,
@@ -1229,9 +1229,9 @@ describe('<VirtualizedTraceViewImpl>', () => {
         return {
           ...mockProps,
           trace: customTrace,
+          collapsedSpanIDs: new Set(['span-0']),
           filteredOutSpanIDs,
           treeMode,
-          collapsedSpanIDs: new Set(['span-0']),
         };
       };
       const rootRowProps = props => {
@@ -1259,8 +1259,8 @@ describe('<VirtualizedTraceViewImpl>', () => {
         const props = {
           ...mockProps,
           trace: customTrace,
-          filteredOutSpanIDs: new Set(['span-2']),
           collapsedSpanIDs: new Set(['span-1']),
+          filteredOutSpanIDs: new Set(['span-2']),
         };
         const span1Row = treeMode => {
           const { listViewProps } = renderAndCapture({ ...props, treeMode });
@@ -1389,9 +1389,9 @@ describe('<VirtualizedTraceViewImpl>', () => {
           {...mockProps}
           trace={nestedTrace}
           filterTrace={nestedTrace}
+          collapsedSpanIDs={new Set(['span-0'])}
           filteredOutSpanIDs={new Set(['span-1'])}
           treeMode="lift"
-          collapsedSpanIDs={new Set(['span-0'])}
           findMatchesIDs={new Set(['span-2'])}
         />
       );
@@ -1423,8 +1423,8 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const sharedProps = {
         ...mockProps,
         collapsedSpanIDs: sameCollapsedSet,
-        findMatchesIDs: sameMatchesSet,
         filteredOutSpanIDs: new Set(),
+        findMatchesIDs: sameMatchesSet,
       };
       const { rerender } = render(
         <VirtualizedTraceViewImpl {...sharedProps} trace={initialTrace} filterTrace={initialTrace} />
