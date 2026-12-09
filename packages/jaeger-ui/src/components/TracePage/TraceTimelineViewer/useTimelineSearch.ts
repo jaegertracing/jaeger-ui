@@ -5,7 +5,7 @@ import { useEffect, useMemo } from 'react';
 import memoizeOne from 'memoize-one';
 
 import filterSpans from '../../../utils/filter-spans';
-import { withoutHiddenSpans } from '../spanFilter';
+import { withoutFilteredOutSpans } from '../spanFilter';
 import { TOnSearchResults } from '../types';
 import { TNil } from '../../../types';
 import { IOtelSpan } from '../../../types/otel';
@@ -31,7 +31,7 @@ export default function useTimelineSearch(
   const search = useMemo(() => {
     if (!uiFind) return NO_SEARCH;
     const textMatches = filterSpansMemo(uiFind, spans);
-    const matches = withoutHiddenSpans(textMatches, hiddenIDs);
+    const matches = withoutFilteredOutSpans(textMatches, hiddenIDs);
     return { matches, hiddenCount: (textMatches?.size ?? 0) - (matches?.size ?? 0) };
   }, [uiFind, spans, hiddenIDs, filterSpansMemo]);
 

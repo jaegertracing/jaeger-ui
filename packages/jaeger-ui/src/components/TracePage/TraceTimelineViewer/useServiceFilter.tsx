@@ -421,7 +421,7 @@ export function useSpanFilter(
           key={trace.traceID}
           trace={trace}
           filter={spanFilter}
-          hiddenCount={hiddenIDs.size}
+          filteredOutSpanCount={hiddenIDs.size}
           onChange={applyFilter}
           applyThreshold={applyThreshold}
         />

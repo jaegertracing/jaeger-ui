@@ -12,7 +12,7 @@ import {
   encodeClause,
   evaluateSpanFilter,
   hiddenServices,
-  hidesEverySpan,
+  filtersOutEverySpan,
   IClause,
   ISpanFilter,
   KEEP_NEEDS_LIFT,
@@ -25,7 +25,7 @@ import {
   Verb,
   withHiddenServices,
   withKeepRange,
-  withoutHiddenSpans,
+  withoutFilteredOutSpans,
   withSetClause,
 } from './spanFilter';
 import genaiTestTrace from './TraceTimelineViewer/genaiTestTrace.json';
@@ -308,7 +308,7 @@ describe('evaluateSpanFilter', () => {
   });
 });
 
-describe('hidesEverySpan', () => {
+describe('filtersOutEverySpan', () => {
   const a = makeSpan('a', 'svc-a');
   const b = makeSpan('b', 'svc-b');
   const keep = (values: string[]): ISpanFilter => ({
@@ -317,13 +317,13 @@ describe('hidesEverySpan', () => {
   });
 
   it('is true only when the filter hides each of the spans', () => {
-    expect(hidesEverySpan([a, b], keep(['svc-c']))).toBe(true);
-    expect(hidesEverySpan([a, b], keep(['svc-b']))).toBe(false);
-    expect(hidesEverySpan([a, b], EMPTY_SPAN_FILTER)).toBe(false);
+    expect(filtersOutEverySpan([a, b], keep(['svc-c']))).toBe(true);
+    expect(filtersOutEverySpan([a, b], keep(['svc-b']))).toBe(false);
+    expect(filtersOutEverySpan([a, b], EMPTY_SPAN_FILTER)).toBe(false);
   });
 
   it('is false for no spans', () => {
-    expect(hidesEverySpan([], keep(['svc-c']))).toBe(false);
+    expect(filtersOutEverySpan([], keep(['svc-c']))).toBe(false);
   });
 });
 
@@ -430,22 +430,22 @@ describe('hiddenServices and withHiddenServices', () => {
   });
 });
 
-describe('withoutHiddenSpans', () => {
+describe('withoutFilteredOutSpans', () => {
   it('returns the input unchanged when nothing is hidden', () => {
     const ids = new Set(['s1']);
-    expect(withoutHiddenSpans(ids, new Set())).toBe(ids);
+    expect(withoutFilteredOutSpans(ids, new Set())).toBe(ids);
   });
 
   it('returns the input unchanged when it is null', () => {
-    expect(withoutHiddenSpans(null, new Set(['s1']))).toBeNull();
+    expect(withoutFilteredOutSpans(null, new Set(['s1']))).toBeNull();
   });
 
   it('removes the hidden spans', () => {
-    expect(withoutHiddenSpans(new Set(['s1', 's2']), new Set(['s1']))).toEqual(new Set(['s2']));
+    expect(withoutFilteredOutSpans(new Set(['s1', 's2']), new Set(['s1']))).toEqual(new Set(['s2']));
   });
 
   it('returns an empty set, not null, when every match is hidden', () => {
-    expect(withoutHiddenSpans(new Set(['s1']), new Set(['s1', 's2']))).toEqual(new Set());
+    expect(withoutFilteredOutSpans(new Set(['s1']), new Set(['s1', 's2']))).toEqual(new Set());
   });
 });
 

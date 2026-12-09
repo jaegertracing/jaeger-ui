@@ -314,11 +314,11 @@ describe('generateRowStates in lift mode', () => {
       'lift'
     );
     expect(rows.map(r => r.span.spanID)).toEqual(['span-0', 'span-3']);
-    expect(tree.hiddenErrors(spans[0]).map(s => s.spanID)).toEqual(['span-2']);
-    expect(tree.hiddenErrors(spans[3])).toEqual([]);
-    expect(tree.hiddenErrorIDs(spans[0])).toEqual(new Set(['span-2']));
-    expect(tree.hiddenErrorIDs(spans[0])).toBe(tree.hiddenErrorIDs(spans[0]));
-    expect(tree.hiddenErrorIDs(spans[3])).toBe(RECORDED_TREE.hiddenErrorIDs(spans[3]));
+    expect(tree.filteredOutErrors(spans[0]).map(s => s.spanID)).toEqual(['span-2']);
+    expect(tree.filteredOutErrors(spans[3])).toEqual([]);
+    expect(tree.filteredOutErrorIDs(spans[0])).toEqual(new Set(['span-2']));
+    expect(tree.filteredOutErrorIDs(spans[0])).toBe(tree.filteredOutErrorIDs(spans[0]));
+    expect(tree.filteredOutErrorIDs(spans[3])).toBe(RECORDED_TREE.filteredOutErrorIDs(spans[3]));
     expect(tree.childCount(spans[0])).toBe(1);
   });
 
@@ -412,8 +412,8 @@ describe('generateRowStates in lift mode', () => {
     expect(tree.isLastChild(sibling)).toBe(false);
     expect(tree.liftedPast(mid)).toEqual([root]);
     expect(tree.parentOf(leaf)).toBe(mid);
-    expect(tree.hiddenErrors(mid)).toEqual([]);
-    expect(tree.hiddenErrors(sibling)).toEqual([]);
+    expect(tree.filteredOutErrors(mid)).toEqual([]);
+    expect(tree.filteredOutErrors(sibling)).toEqual([]);
   });
 
   it('lifts past two consecutive hidden spans and names both, outermost first', () => {

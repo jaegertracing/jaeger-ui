@@ -242,8 +242,8 @@ describe('SpanTreeOffset', () => {
         depthOf: span => (span === ownSpan ? 1 : 0),
         childCount: span => (span === rootSpan ? 1 : 0),
         liftedPast: () => [],
-        hiddenErrors: () => [],
-        hiddenErrorIDs: () => new Set(),
+        filteredOutErrors: () => [],
+        filteredOutErrorIDs: () => new Set(),
       };
       const { container } = render(<SpanTreeOffset {...props} tree={tree} />);
       const indentGuides = container.querySelectorAll('.SpanTreeOffset--indentGuide');
@@ -261,8 +261,8 @@ describe('SpanTreeOffset', () => {
         depthOf: span => (span === ownSpan ? 2 : span === parentSpan ? 1 : 0),
         childCount: span => (span === ownSpan ? 0 : 1),
         liftedPast: () => [],
-        hiddenErrors: () => [],
-        hiddenErrorIDs: () => new Set(),
+        filteredOutErrors: () => [],
+        filteredOutErrorIDs: () => new Set(),
       };
       const { container } = render(<SpanTreeOffset {...props} tree={tree} />);
       const indentGuides = container.querySelectorAll('.SpanTreeOffset--indentGuide');
@@ -278,8 +278,8 @@ describe('SpanTreeOffset', () => {
         depthOf: () => 0,
         childCount: () => 3,
         liftedPast: () => [],
-        hiddenErrors: () => [],
-        hiddenErrorIDs: () => new Set(),
+        filteredOutErrors: () => [],
+        filteredOutErrorIDs: () => new Set(),
       };
       const { container } = render(<SpanTreeOffset {...props} tree={tree} />);
       expect(container.querySelector('.SpanTreeOffset--box')).toHaveTextContent('3');

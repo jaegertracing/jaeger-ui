@@ -242,7 +242,7 @@ export const evaluateSpanFilter: (
  * it is about to apply, through the same memoized evaluation as the page, so the committed filter
  * costs nothing to ask about.
  */
-export function hidesEverySpan(spans: ReadonlyArray<IOtelSpan>, filter: ISpanFilter): boolean {
+export function filtersOutEverySpan(spans: ReadonlyArray<IOtelSpan>, filter: ISpanFilter): boolean {
   return spans.length > 0 && evaluateSpanFilter(spans, filter).hiddenIDs.size === spans.length;
 }
 
@@ -252,7 +252,7 @@ export function hidesEverySpan(spans: ReadonlyArray<IOtelSpan>, filter: ISpanFil
  * yields an empty set, not null, because the timeline recomputes its focus for an active search
  * and skips that for no search.
  */
-export function withoutHiddenSpans(
+export function withoutFilteredOutSpans(
   spanIDs: ReadonlySet<string> | TNil,
   hiddenIDs: ReadonlySet<string>
 ): Set<string> | TNil {

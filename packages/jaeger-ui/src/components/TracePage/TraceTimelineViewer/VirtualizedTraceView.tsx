@@ -85,7 +85,7 @@ type TDispatchProps = {
   focusUiFindMatches: (
     trace: IOtelTrace,
     matches: string | ReadonlySet<string> | TNil,
-    allowHide?: boolean
+    allowCollapse?: boolean
   ) => void;
 };
 
@@ -313,8 +313,8 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
 
   const getViewRange = useCallback(() => propsRef.current.currentViewRangeTime, []);
   const getSearchedSpanIDs = useCallback(() => propsRef.current.findMatchesIDs, []);
-  const getCollapsedChildren = useCallback(() => propsRef.current.childrenHiddenIDs, []);
-  const getHiddenSpanIDs = useCallback(() => propsRef.current.hiddenIDs, []);
+  const getCollapsedSpanIDs = useCallback(() => propsRef.current.childrenHiddenIDs, []);
+  const getFilteredOutSpanIDs = useCallback(() => propsRef.current.hiddenIDs, []);
 
   const mapRowIndexToSpanIndex = useCallback(
     (index: number) => getRowStates()[index]?.spanIndex,
@@ -342,8 +342,8 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
     return {
       getViewRange,
       getSearchedSpanIDs,
-      getCollapsedChildren,
-      getHiddenSpanIDs,
+      getCollapsedSpanIDs,
+      getFilteredOutSpanIDs,
       getViewHeight: lv.getViewHeight,
       getBottomRowIndexVisible: lv.getBottomVisibleIndex,
       getTopRowIndexVisible: lv.getTopVisibleIndex,
@@ -354,8 +354,8 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
   }, [
     getViewRange,
     getSearchedSpanIDs,
-    getCollapsedChildren,
-    getHiddenSpanIDs,
+    getCollapsedSpanIDs,
+    getFilteredOutSpanIDs,
     mapRowIndexToSpanIndex,
     mapSpanIndexToRowIndex,
   ]);
@@ -491,7 +491,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
 
       const color = colorGenerator.getColorByKey(serviceName);
       const { tree } = getRowStateData();
-      // A collapsed span whose children are all hidden draws no children, so its row is not drawn
+      // A collapsed span whose children are all filtered out draws no children, so its row is not drawn
       // as collapsed either.
       const isCollapsed = childrenHiddenIDs.has(spanID) && tree.childCount(span) > 0;
       const isDetailExpanded = detailStates.has(spanID);
@@ -502,7 +502,8 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       const hasOwnError = isErrorSpan(span);
       // The hidden errors that this row's badge already reports are not reported a second time as a
       // child error; the badges of collapsed descendants have no row, so their errors still count.
-      const hasChildError = isCollapsed && spanContainsErredSpan(spans, spanIndex, tree.hiddenErrorIDs(span));
+      const hasChildError =
+        isCollapsed && spanContainsErredSpan(spans, spanIndex, tree.filteredOutErrorIDs(span));
       const hasPrunedChildren =
         hiddenIDs.size > 0 && span.childSpans.some(child => hiddenIDs.has(child.spanID));
       const criticalPathSections = criticalPathContext.sectionsFor(span, isCollapsed, hasPrunedChildren);

@@ -42,9 +42,9 @@ export type VisibleTree = {
   /** The hidden spans between the span and its visible parent, outermost first; empty unless lifted. */
   liftedPast(span: IOtelSpan): ReadonlyArray<IOtelSpan>;
   /** The hidden error spans credited to the span's row, in trace order. */
-  hiddenErrors(span: IOtelSpan): ReadonlyArray<IOtelSpan>;
-  /** The IDs of hiddenErrors(span), built once per span so that a redraw does not rebuild them. */
-  hiddenErrorIDs(span: IOtelSpan): ReadonlySet<string>;
+  filteredOutErrors(span: IOtelSpan): ReadonlyArray<IOtelSpan>;
+  /** The IDs of filteredOutErrors(span), built once per span so that a redraw does not rebuild them. */
+  filteredOutErrorIDs(span: IOtelSpan): ReadonlySet<string>;
 };
 
 const NO_SPANS: ReadonlyArray<IOtelSpan> = [];
@@ -60,8 +60,8 @@ export const RECORDED_TREE: VisibleTree = {
   depthOf: span => span.depth,
   childCount: span => span.childSpans.length,
   liftedPast: () => NO_SPANS,
-  hiddenErrors: () => NO_SPANS,
-  hiddenErrorIDs: () => NO_IDS,
+  filteredOutErrors: () => NO_SPANS,
+  filteredOutErrorIDs: () => NO_IDS,
 };
 
 export type RowStates = {
@@ -236,8 +236,8 @@ function buildLiftedTree(spans: ReadonlyArray<IOtelSpan>, hiddenIDs: ReadonlySet
   const depths = new Map<string, number>();
   const lastVisibleChild = new Map<string, string>();
   const childCounts = new Map<string, number>();
-  const hiddenErrors = new Map<string, IOtelSpan[]>();
-  const hiddenErrorIDs = new Map<string, ReadonlySet<string>>();
+  const filteredOutErrors = new Map<string, IOtelSpan[]>();
+  const filteredOutErrorIDs = new Map<string, ReadonlySet<string>>();
   const nearestVisible: (IOtelSpan | null)[] = [];
 
   for (const span of spans) {
@@ -246,9 +246,9 @@ function buildLiftedTree(spans: ReadonlyArray<IOtelSpan>, hiddenIDs: ReadonlySet
     if (hiddenIDs.has(spanID)) {
       nearestVisible[depth] = visibleParent;
       if (visibleParent && isErrorSpan(span)) {
-        const parentErrors = hiddenErrors.get(visibleParent.spanID);
+        const parentErrors = filteredOutErrors.get(visibleParent.spanID);
         if (parentErrors) parentErrors.push(span);
-        else hiddenErrors.set(visibleParent.spanID, [span]);
+        else filteredOutErrors.set(visibleParent.spanID, [span]);
       }
       continue;
     }
@@ -281,14 +281,14 @@ function buildLiftedTree(spans: ReadonlyArray<IOtelSpan>, hiddenIDs: ReadonlySet
       }
       return hiddenAncestors.reverse();
     },
-    hiddenErrors: span => hiddenErrors.get(span.spanID) ?? NO_SPANS,
-    hiddenErrorIDs: span => {
-      const errors = hiddenErrors.get(span.spanID);
+    filteredOutErrors: span => filteredOutErrors.get(span.spanID) ?? NO_SPANS,
+    filteredOutErrorIDs: span => {
+      const errors = filteredOutErrors.get(span.spanID);
       if (!errors) return NO_IDS;
-      let ids = hiddenErrorIDs.get(span.spanID);
+      let ids = filteredOutErrorIDs.get(span.spanID);
       if (!ids) {
         ids = new Set(errors.map(s => s.spanID));
-        hiddenErrorIDs.set(span.spanID, ids);
+        filteredOutErrorIDs.set(span.spanID, ids);
       }
       return ids;
     },
@@ -298,7 +298,7 @@ function buildLiftedTree(spans: ReadonlyArray<IOtelSpan>, hiddenIDs: ReadonlySet
 const memoizedLiftedTree = memoizeOne(buildLiftedTree);
 
 /**
- * Lift mode rows. Manual collapse hides every descendant of the collapsed span, lifted or not, and
+ * Lift mode rows. A collapsed span leaves every descendant of it without a row, lifted or not, and
  * the collapse state of a hidden span has no effect because that span has no row to expand it from.
  */
 function buildLiftedRows(

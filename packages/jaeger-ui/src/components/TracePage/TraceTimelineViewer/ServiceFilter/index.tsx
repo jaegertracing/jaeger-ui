@@ -21,7 +21,7 @@ import {
   hiddenServices,
   attributeMatchIDs,
   evaluateSpanFilter,
-  hidesEverySpan,
+  filtersOutEverySpan,
   IClause,
   ISpanFilter,
   keepRange,
@@ -74,7 +74,7 @@ type SpanFilterButtonProps = {
   trace: IOtelTrace;
   filter: ISpanFilter;
   // The number of spans the filter hides, for the "N of M spans shown" count.
-  hiddenCount: number;
+  filteredOutSpanCount: number;
   // Applies the filter and writes it to the URL; with saveAsDefault it also saves the service
   // selection for future traces.
   onChange: (filter: ISpanFilter, options?: { saveAsDefault?: boolean }) => void;
@@ -132,7 +132,7 @@ function hasDistinctValues(values: ReadonlyArray<number>): boolean {
 export default function SpanFilterButton({
   trace,
   filter,
-  hiddenCount,
+  filteredOutSpanCount,
   onChange,
   applyThreshold,
 }: SpanFilterButtonProps) {
@@ -176,7 +176,7 @@ export default function SpanFilterButton({
       if (serviceEntries.length > 0 && serviceEntries.every(s => hidden.has(s.name))) {
         return 'At least one service must be visible';
       }
-      return hidesEverySpan(trace.spans, f) ? LEAVES_NO_SPAN : '';
+      return filtersOutEverySpan(trace.spans, f) ? LEAVES_NO_SPAN : '';
     },
     [serviceEntries, trace.spans]
   );
@@ -402,7 +402,7 @@ export default function SpanFilterButton({
   }, [editing, onChange, serviceEntries]);
 
   const activeCount = filter.clauses.length;
-  const visibleCount = trace.spans.length - hiddenCount;
+  const visibleCount = trace.spans.length - filteredOutSpanCount;
 
   const facetList = (property: SetProperty, title: string, rows: FacetRow[]) => (
     <FacetList

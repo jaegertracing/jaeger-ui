@@ -5,7 +5,7 @@ import { createContext, useContext } from 'react';
 import memoizeOne from 'memoize-one';
 
 import type { IOtelSpan } from '../../../types/otel';
-import { attributeMatchIDs, clauseDisabledReason, ISpanFilter, withoutHiddenSpans } from '../spanFilter';
+import { attributeMatchIDs, clauseDisabledReason, ISpanFilter, withoutFilteredOutSpans } from '../spanFilter';
 import type { Verb } from '../spanFilter';
 import type { ISpanPill } from './spanDecorations';
 
@@ -74,7 +74,7 @@ export function makeSpanPillActions(page: {
     },
     disabledReasons: pill => {
       const matches = memoizedAttributeMatchIDs(trace.spans, spanPillAttributeText(pill));
-      const visibleMatches = withoutHiddenSpans(matches, hiddenIDs) as ReadonlySet<string>;
+      const visibleMatches = withoutFilteredOutSpans(matches, hiddenIDs) as ReadonlySet<string>;
       const reason = (verb: Verb) =>
         clauseDisabledReason(verb, visibleMatches, trace, hiddenIDs, spanFilter.treeMode);
       return { keep: reason('keep'), hide: reason('hide') };

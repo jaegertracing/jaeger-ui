@@ -256,8 +256,8 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const accessors = mockProps.registerAccessors.mock.calls[0][0];
       expect(accessors).toHaveProperty('getViewRange');
       expect(accessors).toHaveProperty('getSearchedSpanIDs');
-      expect(accessors).toHaveProperty('getCollapsedChildren');
-      expect(accessors).toHaveProperty('getHiddenSpanIDs');
+      expect(accessors).toHaveProperty('getCollapsedSpanIDs');
+      expect(accessors).toHaveProperty('getFilteredOutSpanIDs');
       expect(accessors).toHaveProperty('mapRowIndexToSpanIndex');
       expect(accessors).toHaveProperty('mapSpanIndexToRowIndex');
     });
@@ -272,8 +272,8 @@ describe('<VirtualizedTraceViewImpl>', () => {
       };
       render(<VirtualizedTraceViewImpl {...liftProps} />);
       const accessors = mockProps.registerAccessors.mock.calls[0][0];
-      expect(accessors.getCollapsedChildren()).toBe(liftProps.childrenHiddenIDs);
-      expect(accessors.getHiddenSpanIDs()).toBe(liftProps.hiddenIDs);
+      expect(accessors.getCollapsedSpanIDs()).toBe(liftProps.childrenHiddenIDs);
+      expect(accessors.getFilteredOutSpanIDs()).toBe(liftProps.hiddenIDs);
     });
 
     it('invokes when registerAccessors changes', () => {
@@ -331,11 +331,11 @@ describe('<VirtualizedTraceViewImpl>', () => {
     expect(accessors.getSearchedSpanIDs()).toBe(findMatchesIDs);
   });
 
-  it('returns childrenHiddenIDs via getCollapsedChildren()', () => {
+  it('returns childrenHiddenIDs via getCollapsedSpanIDs()', () => {
     const childrenHiddenIDs = new Set();
     render(<VirtualizedTraceViewImpl {...{ ...mockProps, childrenHiddenIDs }} />);
     const accessors = mockProps.registerAccessors.mock.calls[0][0];
-    expect(accessors.getCollapsedChildren()).toBe(childrenHiddenIDs);
+    expect(accessors.getCollapsedSpanIDs()).toBe(childrenHiddenIDs);
   });
 
   describe('mapRowIndexToSpanIndex() maps row index to span index', () => {
@@ -1242,13 +1242,13 @@ describe('<VirtualizedTraceViewImpl>', () => {
       it('shows the error that the badge of a collapsed visible descendant reports', () => {
         // span-2 is credited to span-1, whose row is collapsed away, so span-0 is the only row.
         const row = rootRowProps(collapsedRootProps(new Set(['span-2'])));
-        expect(row.tree.hiddenErrors(row.span)).toEqual([]);
+        expect(row.tree.filteredOutErrors(row.span)).toEqual([]);
         expect(row.hasChildError).toBe(true);
       });
 
       it('does not repeat the error that its own badge reports', () => {
         const row = rootRowProps(collapsedRootProps(hiddenFor(makeSpansWithServices().spans, 'svc-b')));
-        expect(row.tree.hiddenErrors(row.span).map(s => s.spanID)).toEqual(['span-2']);
+        expect(row.tree.filteredOutErrors(row.span).map(s => s.spanID)).toEqual(['span-2']);
         expect(row.hasChildError).toBe(false);
       });
 

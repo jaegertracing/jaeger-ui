@@ -13,9 +13,9 @@ export type CollapseTarget = { spanID: string; depth: number; hasChildren: boole
 
 export function shouldDisableCollapse(
   allSpans: ReadonlyArray<CollapseTarget>,
-  hiddenSpansIds: Set<string>
+  collapsedSpanIDs: Set<string>
 ): boolean {
-  return allSpans.filter(s => s.hasChildren).every(p => hiddenSpansIds.has(p.spanID));
+  return allSpans.filter(s => s.hasChildren).every(p => collapsedSpanIDs.has(p.spanID));
 }
 
 type FocusedFindRowStates = {
@@ -47,7 +47,7 @@ export function trimFocusedDetailStatesForSidePanel(
 export function calculateFocusedFindRowStates(
   matches: string | ReadonlySet<string> | TNil,
   spans: ReadonlyArray<IOtelSpan>,
-  allowHide = true
+  allowCollapse = true
 ): FocusedFindRowStates {
   const spansMap = new Map<string, IOtelSpan>();
   const childrenHiddenIDs: Set<string> = new Set();
@@ -56,7 +56,7 @@ export function calculateFocusedFindRowStates(
 
   spans.forEach(span => {
     spansMap.set(span.spanID, span);
-    if (allowHide && span.hasChildren) {
+    if (allowCollapse && span.hasChildren) {
       childrenHiddenIDs.add(span.spanID);
     }
   });

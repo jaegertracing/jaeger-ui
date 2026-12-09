@@ -578,8 +578,8 @@ describe('<SpanBarRow>', () => {
       depthOf: () => 1,
       childCount: () => 0,
       liftedPast: () => [hiddenSpan],
-      hiddenErrors: () => [errorSpan, errorSpan, errorSpan, errorSpan, errorSpan, errorSpan, errorSpan],
-      hiddenErrorIDs: () => new Set(['err-1']),
+      filteredOutErrors: () => [errorSpan, errorSpan, errorSpan, errorSpan, errorSpan, errorSpan, errorSpan],
+      filteredOutErrorIDs: () => new Set(['err-1']),
     };
 
     it('draws the indent guides from the lifted tree', () => {
@@ -599,7 +599,9 @@ describe('<SpanBarRow>', () => {
     it('shows a hidden-errors badge whose hover text names at most a few spans', () => {
       render(<SpanBarRow {...defaultProps} tree={liftedTree} />);
       expect(screen.getByTestId('hidden-errors')).toHaveTextContent('7 hidden errors');
-      const { container } = render(<SpanListTooltip heading="Hidden" spans={liftedTree.hiddenErrors()} />);
+      const { container } = render(
+        <SpanListTooltip heading="Hidden" spans={liftedTree.filteredOutErrors()} />
+      );
       const items = container.querySelectorAll('li');
       expect(items).toHaveLength(TOOLTIP_SPAN_LIMIT + 1);
       expect(items[0]).toHaveTextContent('k8s-api::GET /pods');
