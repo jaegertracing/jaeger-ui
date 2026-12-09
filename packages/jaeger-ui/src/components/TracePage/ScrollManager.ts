@@ -17,7 +17,7 @@ import { IOtelSpan, IOtelTrace } from '../../types/otel';
 export type Accessors = {
   getViewRange: () => [number, number];
   getSearchedSpanIDs: () => Set<string> | TNil;
-  getCollapsedSpanIDs: () => Set<string> | TNil;
+  getCollapsedSpanIDs: () => ReadonlySet<string> | TNil;
   getFilteredOutSpanIDs: () => ReadonlySet<string>;
   getViewHeight: () => number;
   getBottomRowIndexVisible: () => number;
@@ -38,7 +38,7 @@ interface IScroller {
  * collapsed.
  *
  * @param {IOtelSpan} span The Span to check for.
- * @param {Set<string>} collapsedSubtreeSpanIDs The set of Spans whose children have no
+ * @param {ReadonlySet<string>} collapsedSubtreeSpanIDs The set of Spans whose children have no
  *                                              rows, either because it is
  *                                              collapsed or has a collapsed parent.
  * @param {ReadonlySet<string>} filteredOutSpanIDs The filtered-out spans. A filtered-out
@@ -48,7 +48,7 @@ interface IScroller {
  */
 function walkToCollapsedAncestor(
   span: IOtelSpan,
-  collapsedSubtreeSpanIDs: Set<string>,
+  collapsedSubtreeSpanIDs: ReadonlySet<string>,
   filteredOutSpanIDs: ReadonlySet<string>
 ) {
   const parentIDs = new Set<string>();

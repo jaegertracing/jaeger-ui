@@ -68,25 +68,25 @@ function makeTestSpans(): IOtelSpan[] {
 
 describe('generateRowStates', () => {
   it('returns empty array for null spans', () => {
-    expect(rowsOf(null, new Set(), new Map(), 'inline', new Set())).toEqual([]);
+    expect(rowsOf(null, new Set(), new Set(), new Map(), 'inline')).toEqual([]);
   });
 
   it('returns all spans when no collapse or pruning', () => {
     const spans = makeTestSpans();
-    const rows = rowsOf(spans, new Set(), new Map(), 'inline', new Set());
+    const rows = rowsOf(spans, new Set(), new Set(), new Map(), 'inline');
     expect(rows.map(r => r.span.spanID)).toEqual(['span-0', 'span-1', 'span-2', 'span-3']);
   });
 
   it('collapses children when span is in collapsedSpanIDs', () => {
     const spans = makeTestSpans();
-    const rows = rowsOf(spans, new Set(['span-1']), new Map(), 'inline', new Set());
+    const rows = rowsOf(spans, new Set(['span-1']), new Set(), new Map(), 'inline');
     expect(rows.map(r => r.span.spanID)).toEqual(['span-0', 'span-1', 'span-3']);
   });
 
   it('adds detail rows for spans in detailStates (inline mode)', () => {
     const spans = makeTestSpans();
     const details = new Map([['span-1', new DetailState()]]);
-    const rows = rowsOf(spans, new Set(), details, 'inline', new Set());
+    const rows = rowsOf(spans, new Set(), new Set(), details, 'inline');
     const detailRows = rows.filter(r => r.isDetail);
     expect(detailRows).toHaveLength(1);
     expect(detailRows[0].span.spanID).toBe('span-1');
@@ -95,27 +95,27 @@ describe('generateRowStates', () => {
   it('skips detail rows in sidepanel mode', () => {
     const spans = makeTestSpans();
     const details = new Map([['span-1', new DetailState()]]);
-    const rows = rowsOf(spans, new Set(), details, 'sidepanel', new Set());
+    const rows = rowsOf(spans, new Set(), new Set(), details, 'sidepanel');
     expect(rows.filter(r => r.isDetail)).toHaveLength(0);
   });
 
   describe('service filter pruning', () => {
     it('prunes spans of a pruned service and their subtrees', () => {
       const spans = makeTestSpans();
-      const rows = rowsOf(spans, new Set(), new Map(), 'inline', filteredOutIDsFor(spans, 'svc-b'));
+      const rows = rowsOf(spans, new Set(), filteredOutIDsFor(spans, 'svc-b'), new Map(), 'inline');
       const spanIDs = rows.filter(r => !('isPrunedPlaceholder' in r)).map(r => r.span.spanID);
       expect(spanIDs).toEqual(['span-0', 'span-3']);
     });
 
     it('renders no rows and no placeholder when the root itself is filtered out', () => {
       const spans = makeTestSpans();
-      const rows = rowsOf(spans, new Set(), new Map(), 'inline', new Set(spans.map(s => s.spanID)));
+      const rows = rowsOf(spans, new Set(), new Set(spans.map(s => s.spanID)), new Map(), 'inline');
       expect(rows).toEqual([]);
     });
 
     it('inserts a pruned placeholder with total subtree count', () => {
       const spans = makeTestSpans();
-      const rows = rowsOf(spans, new Set(), new Map(), 'inline', filteredOutIDsFor(spans, 'svc-b'));
+      const rows = rowsOf(spans, new Set(), filteredOutIDsFor(spans, 'svc-b'), new Map(), 'inline');
       const placeholders = rows.filter(r => 'isPrunedPlaceholder' in r);
       expect(placeholders).toHaveLength(1);
       expect(placeholders[0].prunedChildrenCount).toBe(2); // span-1 + span-2
@@ -124,21 +124,21 @@ describe('generateRowStates', () => {
 
     it('counts errors in pruned subtrees', () => {
       const spans = makeTestSpans();
-      const rows = rowsOf(spans, new Set(), new Map(), 'inline', filteredOutIDsFor(spans, 'svc-b'));
+      const rows = rowsOf(spans, new Set(), filteredOutIDsFor(spans, 'svc-b'), new Map(), 'inline');
       const placeholder = rows.find(r => 'isPrunedPlaceholder' in r);
       expect(placeholder!.prunedErrorCount).toBe(1);
     });
 
     it('produces no placeholders when nothing is filtered out', () => {
       const spans = makeTestSpans();
-      const rows = rowsOf(spans, new Set(), new Map(), 'inline', new Set());
+      const rows = rowsOf(spans, new Set(), new Set(), new Map(), 'inline');
       expect(rows.filter(r => 'isPrunedPlaceholder' in r)).toHaveLength(0);
     });
 
     it('places placeholder after visible children of the parent', () => {
       const spans = makeTestSpans();
       // Prune svc-c (span-3); span-0's visible children are span-1 subtree, placeholder should be last
-      const rows = rowsOf(spans, new Set(), new Map(), 'inline', filteredOutIDsFor(spans, 'svc-c'));
+      const rows = rowsOf(spans, new Set(), filteredOutIDsFor(spans, 'svc-c'), new Map(), 'inline');
       const lastRow = rows[rows.length - 1];
       expect('isPrunedPlaceholder' in lastRow).toBe(true);
       expect(lastRow.span.spanID).toBe('span-0');
@@ -147,7 +147,7 @@ describe('generateRowStates', () => {
     it('assigns non-decreasing spanIndex to placeholder rows', () => {
       const spans = makeTestSpans();
       // Prune svc-c (span-3, index 3 in the spans array)
-      const rows = rowsOf(spans, new Set(), new Map(), 'inline', filteredOutIDsFor(spans, 'svc-c'));
+      const rows = rowsOf(spans, new Set(), filteredOutIDsFor(spans, 'svc-c'), new Map(), 'inline');
       // Collect spanIndex values from non-detail rows (span bars + placeholders).
       const spanIndices = rows.filter(r => !r.isDetail).map(r => r.spanIndex);
       // Verify monotonically non-decreasing.
@@ -176,7 +176,7 @@ describe('service filter pruning on the GenAI sample trace', () => {
   ]);
 
   const visibleSpans = (pruned: Set<string>) =>
-    rowsOf(trace.spans, new Set(), new Map(), 'inline', filteredOutIDsFor(trace.spans, ...pruned)).filter(
+    rowsOf(trace.spans, new Set(), filteredOutIDsFor(trace.spans, ...pruned), new Map(), 'inline').filter(
       r => !('isPrunedPlaceholder' in r)
     );
 
@@ -226,9 +226,9 @@ describe('service filter pruning on the GenAI sample trace', () => {
     const rows = rowsOf(
       trace.spans,
       new Set(),
+      filteredOutIDsFor(trace.spans, ...PLAIN_LEAF_SERVICES),
       new Map(),
-      'inline',
-      filteredOutIDsFor(trace.spans, ...PLAIN_LEAF_SERVICES)
+      'inline'
     );
     const placeholders = rows.filter(r => 'isPrunedPlaceholder' in r);
     const filteredOutCount = trace.spans.filter(s => PLAIN_LEAF_SERVICES.has(s.resource.serviceName)).length;
@@ -264,9 +264,9 @@ describe('generateRowStates in lift mode', () => {
     const { rows, tree } = generateRowStates(
       spans,
       new Set(),
+      filteredOutIDsOf(spans, hideMid),
       new Map(),
       'inline',
-      filteredOutIDsOf(spans, hideMid),
       'lift'
     );
     expect(rows.map(r => r.span.spanID)).toEqual(['span-0', 'span-2', 'span-3']);
@@ -290,9 +290,9 @@ describe('generateRowStates in lift mode', () => {
     const { rows } = generateRowStates(
       spans,
       new Set(),
+      filteredOutIDsOf(spans, hideMid),
       details,
       'sidepanel',
-      filteredOutIDsOf(spans, hideMid),
       'lift'
     );
     expect(rows.map(r => r.span.spanID)).toEqual(['span-0', 'span-2', 'span-3']);
@@ -308,9 +308,9 @@ describe('generateRowStates in lift mode', () => {
     const { rows, tree } = generateRowStates(
       spans,
       new Set(),
+      filteredOutIDsOf(spans, hideSvcB),
       new Map(),
       'inline',
-      filteredOutIDsOf(spans, hideSvcB),
       'lift'
     );
     expect(rows.map(r => r.span.spanID)).toEqual(['span-0', 'span-3']);
@@ -327,9 +327,9 @@ describe('generateRowStates in lift mode', () => {
     const { rows, tree } = generateRowStates(
       spans,
       new Set(['span-0']),
+      filteredOutIDsOf(spans, hideMid),
       new Map(),
       'inline',
-      filteredOutIDsOf(spans, hideMid),
       'lift'
     );
     expect(rows.map(r => r.span.spanID)).toEqual(['span-0']);
@@ -341,9 +341,9 @@ describe('generateRowStates in lift mode', () => {
     const { rows } = generateRowStates(
       spans,
       new Set(['span-1']),
+      filteredOutIDsOf(spans, hideMid),
       new Map(),
       'inline',
-      filteredOutIDsOf(spans, hideMid),
       'lift'
     );
     expect(rows.map(r => r.span.spanID)).toEqual(['span-0', 'span-2', 'span-3']);
@@ -359,9 +359,9 @@ describe('generateRowStates in lift mode', () => {
     const { rows } = generateRowStates(
       reordered,
       new Set(['span-3']),
+      filteredOutIDsOf(reordered, hideMid),
       new Map(),
       'inline',
-      filteredOutIDsOf(reordered, hideMid),
       'lift'
     );
     expect(rows.map(r => r.span.spanID)).toEqual(['span-0', 'span-3', 'span-2']);
@@ -370,21 +370,21 @@ describe('generateRowStates in lift mode', () => {
   it('keeps the tree identity across collapse and detail changes', () => {
     const spans = makeLiftSpans();
     const filteredOutIDs = filteredOutIDsOf(spans, hideMid);
-    const open = generateRowStates(spans, new Set(), new Map(), 'inline', filteredOutIDs, 'lift');
+    const open = generateRowStates(spans, new Set(), filteredOutIDs, new Map(), 'inline', 'lift');
     const collapsed = generateRowStates(
       spans,
       new Set(['span-0']),
+      filteredOutIDs,
       new Map(),
       'inline',
-      filteredOutIDs,
       'lift'
     );
     const detailed = generateRowStates(
       spans,
       new Set(),
+      filteredOutIDs,
       new Map([['span-2', new DetailState()]]),
       'inline',
-      filteredOutIDs,
       'lift'
     );
     expect(collapsed.tree).toBe(open.tree);
@@ -408,9 +408,9 @@ describe('generateRowStates in lift mode', () => {
     const { rows, tree } = generateRowStates(
       spans,
       new Set(),
+      filteredOutIDsOf(spans, hideRoot),
       new Map(),
       'inline',
-      filteredOutIDsOf(spans, hideRoot),
       'lift'
     );
     expect(rows.map(r => r.span.spanID)).toEqual(['span-1', 'span-2', 'span-3']);
@@ -444,9 +444,9 @@ describe('generateRowStates in lift mode', () => {
     const { rows, tree } = generateRowStates(
       withDeep,
       new Set(),
+      filteredOutIDsOf(withDeep, hideSvcB),
       new Map(),
       'inline',
-      filteredOutIDsOf(withDeep, hideSvcB),
       'lift'
     );
     expect(rows.map(r => r.span.spanID)).toEqual(['span-0', 'span-4', 'span-3']);
@@ -465,9 +465,9 @@ describe('generateRowStates in lift mode', () => {
     const { tree } = generateRowStates(
       reordered,
       new Set(),
+      filteredOutIDsOf(reordered, hideMid),
       new Map(),
       'inline',
-      filteredOutIDsOf(reordered, hideMid),
       'lift'
     );
     expect(tree.isLastChild(leaf)).toBe(true);
@@ -476,7 +476,7 @@ describe('generateRowStates in lift mode', () => {
 
   it('falls back to the span tree when nothing is filtered out', () => {
     const spans = makeLiftSpans();
-    const { rows, tree } = generateRowStates(spans, new Set(), new Map(), 'inline', new Set(), 'lift');
+    const { rows, tree } = generateRowStates(spans, new Set(), new Set(), new Map(), 'inline', 'lift');
     expect(rows).toHaveLength(4);
     expect(tree).toBe(RECORDED_TREE);
   });
@@ -487,9 +487,9 @@ describe('generateRowStates in lift mode', () => {
       generateRowStates(
         trace.spans,
         new Set(),
+        evaluateSpanFilter(trace.spans, filter).filteredOutSpanIDs,
         new Map(),
         'inline',
-        evaluateSpanFilter(trace.spans, filter).filteredOutSpanIDs,
         filter.treeMode
       );
     const rowCount = (filter: ISpanFilter) => rowStates(filter).rows;

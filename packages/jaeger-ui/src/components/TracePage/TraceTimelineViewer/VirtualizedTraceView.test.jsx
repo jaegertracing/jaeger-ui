@@ -1655,9 +1655,9 @@ describe('findCollapsedRowsHidingMatches()', () => {
     const { tree: liftedTree } = generateRowStates(
       sampleTrace.spans,
       new Set(),
+      filteredOutSpanIDs,
       new Map(),
       'inline',
-      filteredOutSpanIDs,
       'lift'
     );
     expect(liftedTree.parentOf(sampleTrace.spanMap.get('leaf'))?.spanID).toBe('p1');

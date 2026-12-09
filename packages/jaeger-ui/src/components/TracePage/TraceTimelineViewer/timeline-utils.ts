@@ -13,7 +13,7 @@ export type CollapseTarget = { spanID: string; depth: number; hasChildren: boole
 
 export function shouldDisableCollapse(
   allSpans: ReadonlyArray<CollapseTarget>,
-  collapsedSpanIDs: Set<string>
+  collapsedSpanIDs: ReadonlySet<string>
 ): boolean {
   return allSpans.filter(s => s.hasChildren).every(p => collapsedSpanIDs.has(p.spanID));
 }

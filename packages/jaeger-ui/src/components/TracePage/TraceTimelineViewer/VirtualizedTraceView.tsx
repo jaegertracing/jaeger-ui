@@ -118,10 +118,10 @@ const NUM_TICKS = 5;
 
 function generateRowStatesFromTrace(
   trace: IOtelTrace | TNil,
-  collapsedSpanIDs: Set<string>,
+  collapsedSpanIDs: ReadonlySet<string>,
+  filteredOutSpanIDs: ReadonlySet<string>,
   detailStates: Map<string, DetailState | TNil>,
   detailPanelMode: 'inline' | 'sidepanel',
-  filteredOutSpanIDs: ReadonlySet<string>,
   treeMode: TreeMode
 ): RowStateData {
   if (!trace) {
@@ -135,9 +135,9 @@ function generateRowStatesFromTrace(
   const { rows, tree } = generateRowStates(
     trace.spans,
     collapsedSpanIDs,
+    filteredOutSpanIDs,
     detailStates,
     detailPanelMode,
-    filteredOutSpanIDs,
     treeMode
   );
 
@@ -252,9 +252,9 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
     return memoizedGenerateRowStates(
       trace,
       collapsedSpanIDs,
+      filteredOutSpanIDs,
       detailStates,
       detailPanelMode,
-      filteredOutSpanIDs,
       treeMode
     );
   }, []);

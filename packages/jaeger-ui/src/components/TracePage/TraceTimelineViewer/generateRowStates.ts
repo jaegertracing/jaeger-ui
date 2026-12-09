@@ -84,10 +84,10 @@ type PrunedStats = {
  */
 function buildVisibleRows(
   spans: ReadonlyArray<IOtelSpan>,
-  collapsedSpanIDs: Set<string>,
+  collapsedSpanIDs: ReadonlySet<string>,
+  filteredOutSpanIDs: ReadonlySet<string>,
   detailStates: Map<string, DetailState | TNil>,
-  detailPanelMode: 'inline' | 'sidepanel',
-  filteredOutSpanIDs: ReadonlySet<string>
+  detailPanelMode: 'inline' | 'sidepanel'
 ): { rows: RowState[]; prunedStats: PrunedStats | null } {
   const hasPruning = filteredOutSpanIDs.size > 0;
   let collapseDepth: number | null = null;
@@ -306,10 +306,10 @@ const memoizedLiftedTree = memoizeOne(buildLiftedTree);
  */
 function buildLiftedRows(
   spans: ReadonlyArray<IOtelSpan>,
-  collapsedSpanIDs: Set<string>,
+  collapsedSpanIDs: ReadonlySet<string>,
+  filteredOutSpanIDs: ReadonlySet<string>,
   detailStates: Map<string, DetailState | TNil>,
-  detailPanelMode: 'inline' | 'sidepanel',
-  filteredOutSpanIDs: ReadonlySet<string>
+  detailPanelMode: 'inline' | 'sidepanel'
 ): RowState[] {
   const rows: RowState[] = [];
   let collapseDepth: number | null = null;
@@ -361,10 +361,10 @@ export function collapseTargets(
  */
 export default function generateRowStates(
   spans: ReadonlyArray<IOtelSpan> | TNil,
-  collapsedSpanIDs: Set<string>,
+  collapsedSpanIDs: ReadonlySet<string>,
+  filteredOutSpanIDs: ReadonlySet<string>,
   detailStates: Map<string, DetailState | TNil>,
   detailPanelMode: 'inline' | 'sidepanel',
-  filteredOutSpanIDs: ReadonlySet<string>,
   treeMode: TreeMode = 'remove'
 ): RowStates {
   if (!spans) {
@@ -372,16 +372,16 @@ export default function generateRowStates(
   }
   if (treeMode === 'lift' && filteredOutSpanIDs.size > 0) {
     return {
-      rows: buildLiftedRows(spans, collapsedSpanIDs, detailStates, detailPanelMode, filteredOutSpanIDs),
+      rows: buildLiftedRows(spans, collapsedSpanIDs, filteredOutSpanIDs, detailStates, detailPanelMode),
       tree: memoizedLiftedTree(spans, filteredOutSpanIDs),
     };
   }
   const { rows, prunedStats } = buildVisibleRows(
     spans,
     collapsedSpanIDs,
+    filteredOutSpanIDs,
     detailStates,
-    detailPanelMode,
-    filteredOutSpanIDs
+    detailPanelMode
   );
   return { rows: prunedStats ? insertPrunedPlaceholders(rows, prunedStats) : rows, tree: RECORDED_TREE };
 }

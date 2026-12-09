@@ -6,7 +6,7 @@ import TNil from './TNil';
 import type { SpanDetailPanelMode } from './config';
 
 type TTraceTimeline = {
-  collapsedSpanIDs: Set<string>;
+  collapsedSpanIDs: ReadonlySet<string>;
   detailStates: Map<string, DetailState>;
   detailPanelMode: SpanDetailPanelMode;
   shouldScrollToFirstUiFindMatch: boolean;
