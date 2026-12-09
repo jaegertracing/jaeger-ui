@@ -87,8 +87,12 @@ const VIEW_CHANGE_BASE = 0.005;
 const VIEW_CHANGE_FAST = 0.05;
 const NO_SPAN_IDS: ReadonlySet<string> = new Set();
 // A view's last search report, tagged with the view that sent it.
-type TViewFind = { view: ETraceViewType | null; matches: Set<string> | TNil; hiddenCount: number };
-const NO_VIEW_FIND: TViewFind = { view: null, matches: null, hiddenCount: 0 };
+type TViewFind = {
+  view: ETraceViewType | null;
+  searchMatches: Set<string> | TNil;
+  filteredOutSearchMatchCount: number;
+};
+const NO_VIEW_FIND: TViewFind = { view: null, searchMatches: null, filteredOutSearchMatchCount: 0 };
 const EMPTY_TRACE = { spans: [], rootSpans: [] };
 
 // export for tests
@@ -221,8 +225,8 @@ export function TracePageImpl(props: TProps) {
   const searchReporters = useMemo(() => {
     const reportFor =
       (view: ETraceViewType): TOnSearchResults =>
-      (matches, hiddenCount = 0) =>
-        setViewFind({ view, matches, hiddenCount });
+      (searchMatches, filteredOutSearchMatchCount = 0) =>
+        setViewFind({ view, searchMatches, filteredOutSearchMatchCount });
     return {
       timeline: reportFor(ETraceViewType.TraceTimelineViewer),
       genAI: reportFor(ETraceViewType.GenAITimelineViewer),
@@ -238,7 +242,7 @@ export function TracePageImpl(props: TProps) {
   const filterSpansMemo = useRef(memoizeOne(filterSpans)).current;
   // The text matches of the views without their own search. They draw the whole trace, so the
   // filter takes none of them out.
-  const pageFindMatches = useMemo(() => {
+  const pageSearchMatchIDs = useMemo(() => {
     if (!traceData || !uiFind) return null;
     if (viewType === ETraceViewType.TraceGraph || viewTypeIsNavigable(viewType)) return null;
     return filterSpansMemo(uiFind, traceData.spans);
@@ -246,30 +250,32 @@ export function TracePageImpl(props: TProps) {
   // The current view's report. A report is ignored once the search is cleared, so that a view's
   // last report is never counted for an empty search.
   const currentViewFind = uiFind && viewFind.view === viewType ? viewFind : NO_VIEW_FIND;
-  const viewFindMatches = currentViewFind.matches;
+  const viewSearchMatches = currentViewFind.searchMatches;
   // The span matches the header acts on. The graph view has none: its matches are vertex keys.
-  const timelineFindMatches = viewTypeIsNavigable(viewType) ? viewFindMatches : pageFindMatches;
+  const spanSearchMatchIDs = viewTypeIsNavigable(viewType) ? viewSearchMatches : pageSearchMatchIDs;
   // The text matches the filter hides, reported beside the match count so that a match the filter
   // hides is not mistaken for no match.
-  const hiddenFindCount = viewTypeIsNavigable(viewType) ? currentViewFind.hiddenCount : 0;
+  const filteredOutSearchMatchCount = viewTypeIsNavigable(viewType)
+    ? currentViewFind.filteredOutSearchMatchCount
+    : 0;
 
   const keepDisabledReason = clauseDisabledReason(
     'keep',
-    timelineFindMatches ?? NO_SPAN_IDS,
+    spanSearchMatchIDs ?? NO_SPAN_IDS,
     traceData ?? EMPTY_TRACE,
     filteredOutSpanIDs,
     spanFilter.treeMode
   );
   const hideDisabledReason = useMemo(() => {
-    if (!traceData || !timelineFindMatches) return null;
+    if (!traceData || !spanSearchMatchIDs) return null;
     return clauseDisabledReason(
       'hide',
-      timelineFindMatches,
+      spanSearchMatchIDs,
       traceData,
       filteredOutSpanIDs,
       spanFilter.treeMode
     );
-  }, [traceData, timelineFindMatches, filteredOutSpanIDs, spanFilter.treeMode]);
+  }, [traceData, spanSearchMatchIDs, filteredOutSpanIDs, spanFilter.treeMode]);
 
   const scrollManagerRef = useRef<ScrollManager>(new ScrollManager(traceData, { scrollBy, scrollTo }));
 
@@ -396,9 +402,9 @@ export function TracePageImpl(props: TProps) {
   const focusUiFindMatches = useCallback(() => {
     if (traceData) {
       trackFocusMatches();
-      zustandFocusUiFindMatches(traceData, timelineFindMatches);
+      zustandFocusUiFindMatches(traceData, spanSearchMatchIDs);
     }
-  }, [zustandFocusUiFindMatches, traceData, timelineFindMatches]);
+  }, [zustandFocusUiFindMatches, traceData, spanSearchMatchIDs]);
 
   // Turns the search text into a keep or hide chip and clears the input, in one URL update.
   const convertSearchToClause = useCallback(
@@ -456,10 +462,10 @@ export function TracePageImpl(props: TProps) {
     return <LoadingIndicator className="u-mt-vast" centered label="Loading trace" />;
   }
 
-  // timelineFindMatches is null in the graph view, which counts the vertex keys it reports.
-  let findCount = timelineFindMatches ? timelineFindMatches.size : 0;
+  // spanSearchMatchIDs is null in the graph view, which counts the vertex keys it reports.
+  let searchMatchCount = spanSearchMatchIDs ? spanSearchMatchIDs.size : 0;
   if (viewType === ETraceViewType.TraceGraph) {
-    findCount = viewFindMatches ? viewFindMatches.size : 0;
+    searchMatchCount = viewSearchMatches ? viewSearchMatches.size : 0;
   }
 
   const locationState = location.state;
@@ -489,8 +495,8 @@ export function TracePageImpl(props: TProps) {
     onTraceViewChange: onUserViewChange,
     prevResult,
     ref: searchBarRef,
-    resultCount: findCount,
-    hiddenResultCount: hiddenFindCount,
+    searchMatchCount,
+    filteredOutSearchMatchCount,
     // The graph, statistics and flame graph views draw the whole trace, so the funnel belongs to
     // the timeline views alone.
     keepDisabledReason,
@@ -568,7 +574,7 @@ export function TracePageImpl(props: TProps) {
     view = (
       <TraceStatistics
         trace={traceData}
-        uiFindVertexKeys={timelineFindMatches}
+        uiFindVertexKeys={spanSearchMatchIDs}
         uiFind={uiFind}
         useOtelTerms={useOtelTerms}
       />
@@ -578,7 +584,7 @@ export function TracePageImpl(props: TProps) {
       <TraceSpanView
         key={traceData.traceID}
         trace={traceData}
-        uiFindVertexKeys={timelineFindMatches}
+        uiFindVertexKeys={spanSearchMatchIDs}
         uiFind={uiFind}
         useOtelTerms={useOtelTerms}
       />
