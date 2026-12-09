@@ -86,12 +86,11 @@ function buildSpanIndexToRowIndex(rows: ReadonlyArray<RowState>): ReadonlyMap<nu
 }
 
 /**
- * The spans whose row stands for a search match inside its collapsed subtree. The row builders emit
- * no span row for a descendant of a collapsed span that has a row (a detail row of the collapsed
- * span itself may follow its bar row, and in lift mode a collapsed span that is filtered out has no
- * row and does not hide its lifted descendants), so the last span with a row before a match without
- * one is the outermost collapsed ancestor of that match that has a row. `searchMatchIDs` must hold
- * no filtered-out span: such a span has no row either, and the pass would mark the row before it.
+ * The spans whose row stands for a search match inside its collapsed subtree. A collapsed span that
+ * has a row leaves every descendant without one, so the last span with a row before a match without
+ * one is the outermost collapsed ancestor of that match that has a row. In lift mode a collapsed
+ * span that is filtered out has no row and hides nothing. `searchMatchIDs` must hold no filtered-out
+ * span: such a span has no row either, and the pass would mark the row before it.
  */
 export function buildSpanIDsWithCollapsedSearchMatches(
   spans: ReadonlyArray<IOtelSpan>,

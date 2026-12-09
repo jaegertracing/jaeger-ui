@@ -1501,7 +1501,8 @@ describe('<VirtualizedTraceView> wrapper', () => {
 });
 
 describe('buildSpanIDsWithCollapsedSearchMatches()', () => {
-  // Marks the rows that generateRowStates() builds, and fails unless they are the rows of `tree`.
+  // Marks the rows that generateRowStates() builds, and fails unless generateRowStates() returns
+  // `tree` as the tree of those rows.
   function findCollapsedRowsHidingMatches(
     trace,
     collapsedSpanIDs,
