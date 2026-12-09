@@ -247,7 +247,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
   );
 
   const getRowStateData = useCallback((): RowStateData => {
-    const { trace, collapsedSpanIDs, detailStates, detailPanelMode, filteredOutSpanIDs, treeMode } =
+    const { trace, collapsedSpanIDs, filteredOutSpanIDs, detailStates, detailPanelMode, treeMode } =
       propsRef.current;
     return memoizedGenerateRowStates(
       trace,

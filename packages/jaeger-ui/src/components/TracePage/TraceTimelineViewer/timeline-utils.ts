@@ -19,7 +19,7 @@ export function shouldDisableCollapse(
 }
 
 type FocusedFindRowStates = {
-  collapsedSpanIDs: Set<string>;
+  collapsedSpanIDs: ReadonlySet<string>;
   detailStates: Map<string, DetailState>;
   shouldScrollToFirstUiFindMatch: boolean;
 };
