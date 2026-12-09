@@ -1,0 +1,4 @@
+# The pull request description becomes the squash commit message, so CodeRabbit must not write
+# into it. Its generated summary reported a rename of identifiers as a list of bug fixes.
+reviews:
+  high_level_summary: false
