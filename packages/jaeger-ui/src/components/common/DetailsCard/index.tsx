@@ -57,7 +57,7 @@ function DetailsCard({ className, collapsible = false, description, header, colu
           {description && <p className="DetailsCard--Description">{description}</p>}
         </div>
       </div>
-      <div className={cx('DetailsCard--DetailsWrapper', { 'is-collapsed': isCollapsed })}>
+      <div className={cx('DetailsCard--DetailsWrapper', { 'is-collapsed': isCollapsed })} inert={isCollapsed}>
         {renderDetails()}
       </div>
     </div>

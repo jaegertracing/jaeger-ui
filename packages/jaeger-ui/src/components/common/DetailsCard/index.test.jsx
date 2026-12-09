@@ -76,4 +76,13 @@ describe('DetailsCard', () => {
     fireEvent.click(toggleBtn);
     expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
   });
+
+  it('keeps collapsed details out of the accessibility tree and the tab order', () => {
+    const { container } = render(<DetailsCard header={header} details="info" collapsible />);
+    const detailsWrapper = container.querySelector('.DetailsCard--DetailsWrapper');
+    expect(detailsWrapper).toHaveAttribute('inert');
+
+    fireEvent.click(screen.getByRole('button', { name: `Toggle ${header}` }));
+    expect(detailsWrapper).not.toHaveAttribute('inert');
+  });
 });
