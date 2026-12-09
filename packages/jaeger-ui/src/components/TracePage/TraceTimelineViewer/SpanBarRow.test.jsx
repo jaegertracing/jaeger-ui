@@ -13,9 +13,9 @@ import { makeAttributes } from '../../../model/attributes';
 import { GEN_AI_REQUEST_MODEL } from '../../../utils/genai/attributes';
 
 vi.mock('./SpanTreeOffset', () => ({
-  default: jest.fn(({ span, childrenVisible, onClick }) => (
+  default: jest.fn(({ span, isCollapsed, onClick }) => (
     <div data-testid="span-tree-offset" onClick={onClick}>
-      SpanTreeOffset: {span.spanID} - {childrenVisible ? 'expanded' : 'collapsed'}
+      SpanTreeOffset: {span.spanID} - {isCollapsed ? 'collapsed' : 'expanded'}
     </div>
   )),
 }));
@@ -61,7 +61,7 @@ describe('<SpanBarRow>', () => {
     color: 'color-a',
     criticalPath: [],
     nameColumnWidth: 0.5,
-    isChildrenExpanded: true,
+    isCollapsed: false,
     isDetailExpanded: false,
     isSearchMatch: false,
     timelineBarsVisible: true,
@@ -368,12 +368,7 @@ describe('<SpanBarRow>', () => {
 
       it('describes the toggle of a collapsed row that hides search matches by the badge', () => {
         render(
-          <SpanBarRow
-            {...defaultProps}
-            isChildrenExpanded={false}
-            isSearchMatch={false}
-            collapsedSearchMatchCount={3}
-          />
+          <SpanBarRow {...defaultProps} isCollapsed isSearchMatch={false} collapsedSearchMatchCount={3} />
         );
         // The test asserts the reference and the name of its target, because jest-dom computes
         // an accessible description without the aria-label of the element that it points at.
@@ -390,10 +385,10 @@ describe('<SpanBarRow>', () => {
     });
   });
 
-  it('applies is-children-collapsed class when isParent is true and isChildrenExpanded is false', () => {
+  it('applies is-children-collapsed class when isParent is true and isCollapsed is true', () => {
     const props = {
       ...defaultProps,
-      isChildrenExpanded: false,
+      isCollapsed: true,
     };
     render(<SpanBarRow {...props} />);
     const svcName = screen.getByText('service-name').closest('.span-svc-name');
@@ -774,7 +769,7 @@ describe('<SpanBarRow>', () => {
     });
 
     it('applies is-children-collapsed to endpoint-name when showServiceName is false and children are collapsed', () => {
-      render(<SpanBarRow {...defaultProps} rpc={null} showServiceName={false} isChildrenExpanded={false} />);
+      render(<SpanBarRow {...defaultProps} rpc={null} showServiceName={false} isCollapsed />);
       const endpoint = screen.getByText('op-name');
       expect(endpoint).toHaveClass('endpoint-name', 'is-children-collapsed');
     });
