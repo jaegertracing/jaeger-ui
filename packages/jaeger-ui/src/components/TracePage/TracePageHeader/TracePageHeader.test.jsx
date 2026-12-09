@@ -11,11 +11,7 @@ import TracePageHeaderWithRef, {
   TracePageHeaderFn as TracePageHeader,
   HEADER_ITEMS,
 } from './TracePageHeader';
-// oxlint-disable-next-line no-restricted-imports
-import traceGenerator from '../../../demo/trace-generators';
-import { getTraceName } from '../../../model/trace-display-helpers';
-// oxlint-disable-next-line no-restricted-imports
-import transformTraceData from '../../../model/transform-trace-data';
+import { specToTrace } from '../../../model/test/materializer-otlp';
 import { ETraceViewType } from '../types';
 import getConfig, * as getConfigModule from '../../../utils/config/get-config';
 
@@ -94,18 +90,33 @@ const renderWithRouter = component => {
 describe('<TracePageHeader>', () => {
   it('counts the error spans in the summary', () => {
     const errorCount = HEADER_ITEMS.find(item => item.key === 'error-count');
-    const raw = traceGenerator.trace({ numberOfSpans: 6 });
-    raw.spans[1].tags = [{ key: 'error', type: 'bool', value: true }];
-    raw.spans[4].tags = [{ key: 'error', type: 'bool', value: true }];
-    const trace = transformTraceData(raw).asOtelTrace();
+    const trace = specToTrace({
+      traceID: '0123456789abcdef0123456789abcdef',
+      serviceName: 'frontend',
+      spans: [
+        { spanID: 'root', name: 'GET /orders' },
+        { spanID: 'orders', parentSpanID: 'root', name: 'fetch orders', status: { code: 'error' } },
+        { spanID: 'session', parentSpanID: 'root', name: 'read session' },
+        { spanID: 'config', parentSpanID: 'root', name: 'load configuration' },
+        { spanID: 'stock', parentSpanID: 'root', name: 'check stock', status: { code: 'error' } },
+        { spanID: 'response', parentSpanID: 'root', name: 'render response' },
+      ],
+    });
     expect(errorCount.renderer(trace)).toBe(2);
   });
 
-  const trace = transformTraceData(traceGenerator.trace({}));
+  const trace = specToTrace({
+    traceID: 'abcdef0123456789abcdef0123456789',
+    serviceName: 'frontend',
+    spans: [
+      { spanID: 'root', name: 'GET /orders', startTime: 1000, duration: 500 },
+      { spanID: 'child', parentSpanID: 'root', name: 'fetch orders', startTime: 1100, duration: 250 },
+    ],
+  });
   const mockRef = React.createRef();
 
   const defaultProps = {
-    trace: trace.asOtelTrace(),
+    trace,
     canCollapse: false,
     clearSearch: jest.fn(),
     detailPanelMode: 'inline',
@@ -186,7 +197,7 @@ describe('<TracePageHeader>', () => {
 
   it('renders the trace title', () => {
     const traceNameElement = screen.getByTestId('trace-name');
-    expect(traceNameElement).toHaveAttribute('data-trace-name', getTraceName(trace.spans));
+    expect(traceNameElement).toHaveAttribute('data-trace-name', 'frontend: GET /orders');
   });
 
   it('renders the header items', () => {
@@ -458,7 +469,7 @@ describe('<TracePageHeader>', () => {
   describe('<TracePageHeaderWithRef>', () => {
     it('renders default export (forwardRef wrapper) correctly', () => {
       const props = {
-        trace: trace.asOtelTrace(),
+        trace,
         canCollapse: false,
         clearSearch: jest.fn(),
         focusUiFindMatches: jest.fn(),
