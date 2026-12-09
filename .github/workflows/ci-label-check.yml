@@ -11,6 +11,10 @@ on:
       - labeled
       - unlabeled
 
+# The job checks out nothing and reads the labels through an unauthenticated
+# request to the public API, so the token needs no permissions.
+permissions: {}
+
 jobs:
   check-label:
     # Auto-succeed when triggered by merge_group event.
