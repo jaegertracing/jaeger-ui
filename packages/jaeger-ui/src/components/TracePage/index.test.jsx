@@ -229,7 +229,7 @@ vi.mock('./TracePageHeader', async () => {
     default: forwardRef(function MockTracePageHeader(props, ref) {
       capturedHeaderProps = { ...props, ref };
       renderedViewTypes.push(props.viewType);
-      renderedResultCounts.push({ viewType: props.viewType, resultCount: props.resultCount });
+      renderedResultCounts.push({ viewType: props.viewType, searchMatchCount: props.searchMatchCount });
       return (
         <div className="TracePageHeader">
           {!props.hideSummary && <div className="TracePageHeader--overviewItems" />}
@@ -573,7 +573,7 @@ describe('<TracePage>', () => {
     render(<TracePage {...defaultProps} params={{ id: raw.traceID }} uiFind="everywhere" />);
 
     // Span 1 and its descendant are filtered out, so only the root span stays in the count.
-    expect(capturedHeaderProps.resultCount).toBe(1);
+    expect(capturedHeaderProps.searchMatchCount).toBe(1);
     mockTraceTimelineStore.spanFilter = EMPTY_SPAN_FILTER;
     filterSpansSpy.mockImplementation(() => new Set());
   });
@@ -678,11 +678,11 @@ describe('<TracePage>', () => {
     try {
       render(<TracePage {...defaultProps} uiFind="text" />);
       const shown = textMatches.filter(s => s.resource.serviceName !== root.resource.serviceName);
-      expect(capturedHeaderProps.resultCount).toBe(shown.length);
-      expect(capturedHeaderProps.hiddenResultCount).toBe(textMatches.length - shown.length);
+      expect(capturedHeaderProps.searchMatchCount).toBe(shown.length);
+      expect(capturedHeaderProps.filteredOutSearchMatchCount).toBe(textMatches.length - shown.length);
       act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.TraceStatistics));
-      expect(capturedHeaderProps.resultCount).toBe(textMatches.length);
-      expect(capturedHeaderProps.hiddenResultCount).toBe(0);
+      expect(capturedHeaderProps.searchMatchCount).toBe(textMatches.length);
+      expect(capturedHeaderProps.filteredOutSearchMatchCount).toBe(0);
     } finally {
       mockTraceTimelineStore.spanFilter = EMPTY_SPAN_FILTER;
     }
@@ -695,16 +695,16 @@ describe('<TracePage>', () => {
     filterSpansSpy.mockReturnValue(matched);
     try {
       render(<TracePage {...defaultProps} uiFind="text" />);
-      expect(capturedHeaderProps.resultCount).toBe(matched.size);
+      expect(capturedHeaderProps.searchMatchCount).toBe(matched.size);
 
       act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.GenAITimelineViewer));
       expect(screen.getByTestId('mock-timeline-viewer')).toBeInTheDocument();
-      expect(capturedHeaderProps.resultCount).toBe(matched.size);
+      expect(capturedHeaderProps.searchMatchCount).toBe(matched.size);
       capturedHeaderProps.focusUiFindMatches();
       expect(mockTraceTimelineStore.focusUiFindMatches).toHaveBeenLastCalledWith(trace, matched);
 
       act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.TraceTimelineViewer));
-      expect(capturedHeaderProps.resultCount).toBe(matched.size);
+      expect(capturedHeaderProps.searchMatchCount).toBe(matched.size);
     } finally {
       filterSpansSpy.mockImplementation(() => new Set());
     }
@@ -717,7 +717,7 @@ describe('<TracePage>', () => {
       render(<TracePage {...defaultProps} uiFind="text" />);
       act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.TraceGraph));
       // The mocked graph reports one vertex key.
-      expect(capturedHeaderProps.resultCount).toBe(1);
+      expect(capturedHeaderProps.searchMatchCount).toBe(1);
 
       // The remounted timeline reports an empty set inside the same act, so only the first render
       // after the switch shows whether the page still counted the graph's report.
@@ -725,9 +725,9 @@ describe('<TracePage>', () => {
       act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.TraceTimelineViewer));
       expect(renderedResultCounts[firstRenderAfterSwitch]).toEqual({
         viewType: ETraceViewType.TraceTimelineViewer,
-        resultCount: 0,
+        searchMatchCount: 0,
       });
-      expect(capturedHeaderProps.resultCount).toBe(0);
+      expect(capturedHeaderProps.searchMatchCount).toBe(0);
     } finally {
       filterSpansSpy.mockImplementation(() => new Set());
     }
@@ -810,13 +810,13 @@ describe('<TracePage>', () => {
 
     const props = { ...defaultProps, params: { id: raw.traceID }, uiFind: 'arrived-on-reload' };
     const { rerender } = render(<TracePage {...props} />);
-    expect(capturedHeaderProps.resultCount).toBe(0);
+    expect(capturedHeaderProps.searchMatchCount).toBe(0);
     filterSpansSpy.mockClear();
 
     useTraceMock.mockReturnValue({ data: completeTrace, isPending: false, isError: false, error: null });
     rerender(<TracePage {...props} />);
 
-    expect(capturedHeaderProps.resultCount).toBe(1);
+    expect(capturedHeaderProps.searchMatchCount).toBe(1);
     expect(filterSpansSpy).toHaveBeenCalledOnce();
     expect(filterSpansSpy).toHaveBeenLastCalledWith(props.uiFind, completeTrace.spans);
     rerender(<TracePage {...props} />);
@@ -1044,7 +1044,7 @@ describe('<TracePage>', () => {
       });
 
       expect(capturedGraphProps.uiFind).toBe('some-search');
-      expect(capturedHeaderProps.resultCount).toBe(1);
+      expect(capturedHeaderProps.searchMatchCount).toBe(1);
     });
 
     it.each([undefined, ''])('is 0 when uiFind is %j, whatever TraceGraph reports', uiFind => {
@@ -1055,7 +1055,7 @@ describe('<TracePage>', () => {
       });
 
       expect(screen.getByTestId('mock-trace-graph')).toBeInTheDocument();
-      expect(capturedHeaderProps.resultCount).toBe(0);
+      expect(capturedHeaderProps.searchMatchCount).toBe(0);
     });
   });
 
@@ -1209,7 +1209,7 @@ describe('<TracePage>', () => {
       });
     });
 
-    describe('resultCount', () => {
+    describe('searchMatchCount', () => {
       beforeEach(() => {
         filterSpansSpy.mockReset();
       });
@@ -1229,13 +1229,13 @@ describe('<TracePage>', () => {
           uiFind: 'test-find',
         };
 
-        let resultCount;
+        let searchMatchCount;
         if (props.uiFind) {
           const spanFindMatches = filterSpansSpy(props.uiFind, trace.spans);
-          resultCount = spanFindMatches ? spanFindMatches.size : 0;
+          searchMatchCount = spanFindMatches ? spanFindMatches.size : 0;
         }
 
-        expect(resultCount).toBe(size);
+        expect(searchMatchCount).toBe(size);
       });
 
       it('defaults to 0 when no matches found', () => {
@@ -1246,13 +1246,13 @@ describe('<TracePage>', () => {
           uiFind: 'no-matches',
         };
 
-        let resultCount = null;
+        let searchMatchCount = null;
         if (props.uiFind) {
           const spanFindMatches = filterSpansSpy(props.uiFind, trace.spans);
-          resultCount = spanFindMatches ? spanFindMatches.size : 0;
+          searchMatchCount = spanFindMatches ? spanFindMatches.size : 0;
         }
 
-        expect(resultCount).toBe(0);
+        expect(searchMatchCount).toBe(0);
       });
     });
 

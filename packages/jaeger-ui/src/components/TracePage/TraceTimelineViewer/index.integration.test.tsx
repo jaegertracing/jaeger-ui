@@ -96,12 +96,12 @@ describe('<TraceTimelineViewer> search matches without a row', () => {
 
     // The rows are the root and the lifted leaf, which is the one match left.
     expect(container.querySelectorAll('.span-row')).toHaveLength(2);
-    expect(container.querySelectorAll('.span-row.is-matching-filter')).toHaveLength(1);
-    expect(container.querySelector('.span-row.has-collapsed-matches')).toBeNull();
+    expect(container.querySelectorAll('.span-row.is-search-match')).toHaveLength(1);
+    expect(container.querySelector('.span-row.has-collapsed-search-matches')).toBeNull();
 
     // Collapsing the root leaves the leaf without a row, and that match marks the root.
     act(() => useTraceTimelineStore.getState().childrenToggle(trace.spans[0].spanID));
     expect(container.querySelectorAll('.span-row')).toHaveLength(1);
-    expect(container.querySelector('.span-row.has-collapsed-matches')).not.toBeNull();
+    expect(container.querySelector('.span-row.has-collapsed-search-matches')).not.toBeNull();
   });
 });

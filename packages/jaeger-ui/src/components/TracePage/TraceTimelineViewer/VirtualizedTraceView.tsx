@@ -53,7 +53,7 @@ import { evaluateSpanFilter, TreeMode } from '../spanFilter';
 
 type TVirtualizedTraceViewOwnProps = {
   currentViewRangeTime: [number, number];
-  findMatchesIDs: Set<string> | TNil;
+  searchMatchIDs: Set<string> | TNil;
   nameColumnWidth: number;
   scrollToFirstVisibleSpan: () => void;
   registerAccessors: (accesors: Accessors) => void;
@@ -78,7 +78,7 @@ type TDispatchProps = {
   detailProcessToggle: (spanID: string) => void;
   detailTagsToggle: (spanID: string) => void;
   detailToggle: (spanID: string) => void;
-  setTrace: (trace: IOtelTrace | TNil, findMatchesIDs: ReadonlySet<string> | TNil) => void;
+  setTrace: (trace: IOtelTrace | TNil, searchMatchIDs: ReadonlySet<string> | TNil) => void;
   focusUiFindMatches: (
     trace: IOtelTrace,
     matches: string | ReadonlySet<string> | TNil,
@@ -129,7 +129,7 @@ const memoizedGetCssClasses = memoizeOne(getCssClasses, _isEqual);
 export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceViewImpl(
   props: VirtualizedTraceViewProps
 ) {
-  const { trace, findMatchesIDs } = props;
+  const { trace, searchMatchIDs } = props;
   const listViewRef = useRef<ListViewRef | TNil>(null);
 
   // TODO: React documents writing a ref during render as unsafe, because a render that gets
@@ -158,11 +158,11 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
   }, []);
 
   const getSpanIDsWithCollapsedSearchMatches = useCallback((): ReadonlySet<string> => {
-    const { trace: currentTrace, findMatchesIDs: searchMatchIDs } = propsRef.current;
+    const { trace: currentTrace, searchMatchIDs: currentSearchMatchIDs } = propsRef.current;
     return memoizedSpanIDsWithCollapsedSearchMatches(
       currentTrace.spans,
       getRowStates().spanIndexToRowIndex,
-      searchMatchIDs
+      currentSearchMatchIDs
     );
   }, [getRowStates]);
 
@@ -215,7 +215,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
   );
 
   const getViewRange = useCallback(() => propsRef.current.currentViewRangeTime, []);
-  const getSearchedSpanIDs = useCallback(() => propsRef.current.findMatchesIDs, []);
+  const getSearchMatchIDs = useCallback(() => propsRef.current.searchMatchIDs, []);
 
   const mapRowIndexToSpanIndex = useCallback((index: number) => getRows()[index]?.spanIndex, [getRows]);
 
@@ -231,7 +231,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
     }
     return {
       getViewRange,
-      getSearchedSpanIDs,
+      getSearchMatchIDs,
       getViewHeight: lv.getViewHeight,
       getBottomRowIndexVisible: lv.getBottomVisibleIndex,
       getTopRowIndexVisible: lv.getTopVisibleIndex,
@@ -239,7 +239,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       mapRowIndexToSpanIndex,
       mapSpanIndexToRowIndex,
     };
-  }, [getViewRange, getSearchedSpanIDs, mapRowIndexToSpanIndex, mapSpanIndexToRowIndex]);
+  }, [getViewRange, getSearchMatchIDs, mapRowIndexToSpanIndex, mapSpanIndexToRowIndex]);
 
   const setListView = useCallback(
     (listView: ListViewRef | TNil) => {
@@ -355,7 +355,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
         childrenToggle,
         detailStates,
         detailToggle,
-        findMatchesIDs,
+        searchMatchIDs,
         nameColumnWidth,
         selectedSpanID,
         timelineBarsVisible,
@@ -376,8 +376,8 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       // as collapsed either.
       const isCollapsed = collapsedSpanIDs.has(spanID) && tree.childCount(span) > 0;
       const isDetailExpanded = detailStates.has(spanID);
-      const isMatchingFilter = findMatchesIDs ? findMatchesIDs.has(spanID) : false;
-      const hasCollapsedMatches = getSpanIDsWithCollapsedSearchMatches().has(spanID);
+      const isSearchMatch = searchMatchIDs ? searchMatchIDs.has(spanID) : false;
+      const hasCollapsedSearchMatches = getSpanIDsWithCollapsedSearchMatches().has(spanID);
       const isSelected = selectedSpanID === spanID;
       const hasOwnError = isErrorSpan(span);
       // The filtered-out errors that this row's badge already reports are not reported a second time as a
@@ -430,8 +430,8 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
             nameColumnWidth={nameColumnWidth}
             isChildrenExpanded={!isCollapsed}
             isDetailExpanded={isDetailExpanded}
-            isMatchingFilter={isMatchingFilter}
-            hasCollapsedMatches={hasCollapsedMatches}
+            isSearchMatch={isSearchMatch}
+            hasCollapsedSearchMatches={hasCollapsedSearchMatches}
             isSelected={isSelected}
             timelineBarsVisible={timelineBarsVisible}
             numTicks={NUM_TICKS}
@@ -551,10 +551,10 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
   const { filterTrace, setTrace } = props;
   useEffect(() => {
     if (trace !== prevTraceRef.current && (!trace || filterTrace === trace)) {
-      setTrace(trace, findMatchesIDs);
+      setTrace(trace, searchMatchIDs);
       prevTraceRef.current = trace;
     }
-  }, [trace, filterTrace, findMatchesIDs, setTrace]);
+  }, [trace, filterTrace, searchMatchIDs, setTrace]);
 
   useEffect(() => {
     window.addEventListener('jaeger:list-resize', handleListResize);
@@ -651,8 +651,8 @@ function VirtualizedTraceViewWrapper(
   const focusUiFindMatches = useTraceTimelineStore(s => s.focusUiFindMatches);
 
   const setTrace = useCallback(
-    (trace: IOtelTrace | TNil, findMatchesIDs: ReadonlySet<string> | TNil) => {
-      if (trace) zustandSetTrace(trace, findMatchesIDs);
+    (trace: IOtelTrace | TNil, searchMatchIDs: ReadonlySet<string> | TNil) => {
+      if (trace) zustandSetTrace(trace, searchMatchIDs);
     },
     [zustandSetTrace]
   );

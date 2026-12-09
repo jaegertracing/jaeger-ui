@@ -16,7 +16,7 @@ import { IOtelTrace } from '../../types/otel';
  */
 export type Accessors = {
   getViewRange: () => [number, number];
-  getSearchedSpanIDs: () => Set<string> | TNil;
+  getSearchMatchIDs: () => Set<string> | TNil;
   getViewHeight: () => number;
   getBottomRowIndexVisible: () => number;
   getTopRowIndexVisible: () => number;
@@ -108,10 +108,10 @@ export default class ScrollManager {
     // use NaN as fallback to make flow happy
     const startTime = checkVisibility ? traceStartTime + duration * viewStart : NaN;
     const endTime = checkVisibility ? traceStartTime + duration * viewEnd : NaN;
-    const findMatches = xrs.getSearchedSpanIDs();
+    const searchMatchIDs = xrs.getSearchMatchIDs();
     // A search whose every match the filter hides has nothing to go to; the fallback below would
     // land on a span without a row.
-    if (findMatches && findMatches.size === 0) return;
+    if (searchMatchIDs && searchMatchIDs.size === 0) return;
 
     const boundary = direction < 0 ? -1 : spans.length;
     let nextRow: number | undefined;
@@ -123,7 +123,7 @@ export default class ScrollManager {
         // span is not visible within the view range
         continue;
       }
-      if (findMatches && !findMatches.has(spanID)) {
+      if (searchMatchIDs && !searchMatchIDs.has(spanID)) {
         // skip to search matches (when searching)
         continue;
       }
@@ -180,7 +180,7 @@ export default class ScrollManager {
 
   /**
    * Scrolls to the next visible span, ignoring spans that do not match the
-   * text filter, if there is one. It is bounds in the ctor, so it can
+   * search text, if there is one. It is bounds in the ctor, so it can
    * be used as a keyboard shortcut handler.
    */
   scrollToNextVisibleSpan = () => {
@@ -189,7 +189,7 @@ export default class ScrollManager {
 
   /**
    * Scrolls to the previous visible span, ignoring spans that do not match the
-   * text filter, if there is one. It is bounds in the ctor, so it can
+   * search text, if there is one. It is bounds in the ctor, so it can
    * be used as a keyboard shortcut handler.
    */
   scrollToPrevVisibleSpan = () => {

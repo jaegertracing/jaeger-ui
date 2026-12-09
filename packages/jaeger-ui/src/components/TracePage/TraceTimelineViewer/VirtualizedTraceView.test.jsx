@@ -84,7 +84,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
       detailToggle: jest.fn(),
       detailWarningsToggle: jest.fn(),
       detailReferencesToggle: jest.fn(),
-      findMatchesIDs: null,
+      searchMatchIDs: null,
       registerAccessors: jest.fn(),
       scrollToFirstVisibleSpan: jest.fn(),
       focusUiFindMatches: focusUiFindMatchesMock,
@@ -236,14 +236,14 @@ describe('<VirtualizedTraceViewImpl>', () => {
 
   it('calls setTrace with the trace and uiFind when the trace changes', () => {
     render(<VirtualizedTraceViewImpl {...mockProps} />);
-    expect(mockProps.setTrace).toHaveBeenCalledWith(trace, mockProps.findMatchesIDs);
+    expect(mockProps.setTrace).toHaveBeenCalledWith(trace, mockProps.searchMatchIDs);
 
     const { rerender } = render(<VirtualizedTraceViewImpl {...mockProps} trace={trace} />);
     mockProps.setTrace.mockReset();
     const traceID = 'some-other-id';
     const _trace = { ...trace, traceID };
     rerender(<VirtualizedTraceViewImpl {...mockProps} trace={_trace} filterTrace={_trace} />);
-    expect(mockProps.setTrace).toHaveBeenCalledWith(_trace, mockProps.findMatchesIDs);
+    expect(mockProps.setTrace).toHaveBeenCalledWith(_trace, mockProps.searchMatchIDs);
   });
 
   describe('props.registerAccessors', () => {
@@ -254,7 +254,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
       expect(mockProps.registerAccessors).toHaveBeenCalled();
       const accessors = mockProps.registerAccessors.mock.calls[0][0];
       expect(accessors).toHaveProperty('getViewRange');
-      expect(accessors).toHaveProperty('getSearchedSpanIDs');
+      expect(accessors).toHaveProperty('getSearchMatchIDs');
       expect(accessors).toHaveProperty('mapRowIndexToSpanIndex');
       expect(accessors).toHaveProperty('mapSpanIndexToRowIndex');
     });
@@ -275,7 +275,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const newTrace = { ...trace, traceID: 'new-id' };
       rerender(<VirtualizedTraceViewImpl {...mockProps} trace={newTrace} filterTrace={newTrace} />);
 
-      expect(mockProps.setTrace).toHaveBeenCalledWith(newTrace, mockProps.findMatchesIDs);
+      expect(mockProps.setTrace).toHaveBeenCalledWith(newTrace, mockProps.searchMatchIDs);
     });
 
     it('sets a reloaded trace once its filter is resolved, with the matches of that filter', () => {
@@ -284,7 +284,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
 
       const reloaded = { ...trace, spans: [...trace.spans] };
       const staleMatches = new Set();
-      rerender(<VirtualizedTraceViewImpl {...mockProps} trace={reloaded} findMatchesIDs={staleMatches} />);
+      rerender(<VirtualizedTraceViewImpl {...mockProps} trace={reloaded} searchMatchIDs={staleMatches} />);
       expect(mockProps.setTrace).not.toHaveBeenCalled();
 
       const matches = new Set([trace.spans[0].spanID]);
@@ -293,7 +293,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
           {...mockProps}
           trace={reloaded}
           filterTrace={reloaded}
-          findMatchesIDs={matches}
+          searchMatchIDs={matches}
         />
       );
       expect(mockProps.setTrace).toHaveBeenCalledTimes(1);
@@ -307,11 +307,11 @@ describe('<VirtualizedTraceViewImpl>', () => {
     expect(accessors.getViewRange()).toBe(mockProps.currentViewRangeTime);
   });
 
-  it('returns findMatchesIDs via getSearchedSpanIDs()', () => {
-    const findMatchesIDs = new Set();
-    render(<VirtualizedTraceViewImpl {...{ ...mockProps, findMatchesIDs }} />);
+  it('returns searchMatchIDs via getSearchMatchIDs()', () => {
+    const searchMatchIDs = new Set();
+    render(<VirtualizedTraceViewImpl {...{ ...mockProps, searchMatchIDs }} />);
     const accessors = mockProps.registerAccessors.mock.calls[0][0];
-    expect(accessors.getSearchedSpanIDs()).toBe(findMatchesIDs);
+    expect(accessors.getSearchMatchIDs()).toBe(searchMatchIDs);
   });
 
   describe('mapRowIndexToSpanIndex() maps row index to span index', () => {
@@ -1305,41 +1305,41 @@ describe('<VirtualizedTraceViewImpl>', () => {
   });
 
   describe('collapsed search matches in collapsed spans', () => {
-    it('passes hasCollapsedMatches=true to SpanBarRow when collapsed parent hides a match', () => {
+    it('passes hasCollapsedSearchMatches=true to SpanBarRow when collapsed parent hides a match', () => {
       const rootSpan = trace.spans[0];
       const childSpan = trace.spans[1];
       const props = {
         ...mockProps,
         collapsedSpanIDs: new Set([rootSpan.spanID]),
-        findMatchesIDs: new Set([childSpan.spanID]),
+        searchMatchIDs: new Set([childSpan.spanID]),
       };
       const { listViewProps } = renderAndCapture(props);
       const rowResult = listViewProps.itemRenderer('key', {}, 0, {});
       const spanBarRow = rowResult.props.children;
-      expect(spanBarRow.props.hasCollapsedMatches).toBe(true);
+      expect(spanBarRow.props.hasCollapsedSearchMatches).toBe(true);
     });
 
-    it('passes hasCollapsedMatches=false when the parent is expanded', () => {
+    it('passes hasCollapsedSearchMatches=false when the parent is expanded', () => {
       const childSpan = trace.spans[1];
       const props = {
         ...mockProps,
         collapsedSpanIDs: new Set(),
-        findMatchesIDs: new Set([childSpan.spanID]),
+        searchMatchIDs: new Set([childSpan.spanID]),
       };
       const { listViewProps } = renderAndCapture(props);
       const rowResult = listViewProps.itemRenderer('key', {}, 0, {});
       const spanBarRow = rowResult.props.children;
-      expect(spanBarRow.props.hasCollapsedMatches).toBe(false);
+      expect(spanBarRow.props.hasCollapsedSearchMatches).toBe(false);
     });
 
-    it('transfers hasCollapsedMatches to the inner parent when the outer parent is expanded', () => {
+    it('transfers hasCollapsedSearchMatches to the inner parent when the outer parent is expanded', () => {
       const nestedTrace = makeSpansWithServices();
       const matchesIDs = new Set(['span-2']);
       const baseProps = {
         ...mockProps,
         trace: nestedTrace,
         filterTrace: nestedTrace,
-        findMatchesIDs: matchesIDs,
+        searchMatchIDs: matchesIDs,
       };
       const { rerender } = render(
         <VirtualizedTraceViewImpl {...baseProps} collapsedSpanIDs={new Set(['span-0', 'span-1'])} />
@@ -1352,7 +1352,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
         listViewPropsCapture.current.getIndexFromKey('span-0--bar'),
         {}
       );
-      expect(outerCollapsedRow.props.children.props.hasCollapsedMatches).toBe(true);
+      expect(outerCollapsedRow.props.children.props.hasCollapsedSearchMatches).toBe(true);
 
       // Expand span-0 while span-1 stays collapsed
       rerender(<VirtualizedTraceViewImpl {...baseProps} collapsedSpanIDs={new Set(['span-1'])} />);
@@ -1368,8 +1368,8 @@ describe('<VirtualizedTraceViewImpl>', () => {
         listViewPropsCapture.current.getIndexFromKey('span-1--bar'),
         {}
       );
-      expect(outerExpandedRow.props.children.props.hasCollapsedMatches).toBe(false);
-      expect(innerCollapsedRow.props.children.props.hasCollapsedMatches).toBe(true);
+      expect(outerExpandedRow.props.children.props.hasCollapsedSearchMatches).toBe(false);
+      expect(innerCollapsedRow.props.children.props.hasCollapsedSearchMatches).toBe(true);
     });
 
     it('marks a collapsed parent that hides a lifted match in lift mode', () => {
@@ -1382,7 +1382,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
           collapsedSpanIDs={new Set(['span-0'])}
           filteredOutSpanIDs={new Set(['span-1'])}
           treeMode="lift"
-          findMatchesIDs={new Set(['span-2'])}
+          searchMatchIDs={new Set(['span-2'])}
         />
       );
       const rowResult = listViewPropsCapture.current.itemRenderer(
@@ -1391,10 +1391,10 @@ describe('<VirtualizedTraceViewImpl>', () => {
         listViewPropsCapture.current.getIndexFromKey('span-0--bar'),
         {}
       );
-      expect(rowResult.props.children.props.hasCollapsedMatches).toBe(true);
+      expect(rowResult.props.children.props.hasCollapsedSearchMatches).toBe(true);
     });
 
-    it('updates hasCollapsedMatches on same-ID reload even when match set reference is unchanged', () => {
+    it('updates hasCollapsedSearchMatches on same-ID reload even when match set reference is unchanged', () => {
       const fullTrace = makeSpansWithServices();
       const initialSpans = fullTrace.spans.filter(s => s.spanID !== 'span-2').map(s => ({ ...s }));
       initialSpans[1].childSpans = [];
@@ -1414,18 +1414,18 @@ describe('<VirtualizedTraceViewImpl>', () => {
         ...mockProps,
         collapsedSpanIDs: sameCollapsedSet,
         filteredOutSpanIDs: new Set(),
-        findMatchesIDs: sameMatchesSet,
+        searchMatchIDs: sameMatchesSet,
       };
       const { rerender } = render(
         <VirtualizedTraceViewImpl {...sharedProps} trace={initialTrace} filterTrace={initialTrace} />
       );
       let rowResult = listViewPropsCapture.current.itemRenderer('key', {}, 0, {});
-      expect(rowResult.props.children.props.hasCollapsedMatches).toBe(false);
+      expect(rowResult.props.children.props.hasCollapsedSearchMatches).toBe(false);
 
       // Same-ID reload with exact same match set, collapse set, and RECORDED_TREE
       rerender(<VirtualizedTraceViewImpl {...sharedProps} trace={fullTrace} filterTrace={fullTrace} />);
       rowResult = listViewPropsCapture.current.itemRenderer('key', {}, 0, {});
-      expect(rowResult.props.children.props.hasCollapsedMatches).toBe(true);
+      expect(rowResult.props.children.props.hasCollapsedSearchMatches).toBe(true);
     });
   });
 });
@@ -1458,7 +1458,7 @@ describe('<VirtualizedTraceView> wrapper', () => {
       <MemoryRouter>
         <VirtualizedTraceView
           currentViewRangeTime={[0, 1]}
-          findMatchesIDs={null}
+          searchMatchIDs={null}
           nameColumnWidth={0.25}
           scrollToFirstVisibleSpan={jest.fn()}
           registerAccessors={jest.fn()}
@@ -1503,7 +1503,7 @@ describe('<VirtualizedTraceView> wrapper', () => {
 describe('buildSpanIDsWithCollapsedSearchMatches()', () => {
   // Marks the rows that generateRowStates() builds, and fails unless generateRowStates() returns
   // `tree` as the tree of those rows.
-  function findCollapsedRowsHidingMatches(
+  function spanIDsWithCollapsedSearchMatchesOf(
     trace,
     collapsedSpanIDs,
     searchMatchIDs,
@@ -1574,19 +1574,19 @@ describe('buildSpanIDsWithCollapsedSearchMatches()', () => {
   ]);
 
   it('returns an empty set when collapses are empty or matches are missing or empty', () => {
-    expect(findCollapsedRowsHidingMatches(sampleTrace, new Set(), new Set(['leaf']), RECORDED_TREE)).toEqual(
+    expect(
+      spanIDsWithCollapsedSearchMatchesOf(sampleTrace, new Set(), new Set(['leaf']), RECORDED_TREE)
+    ).toEqual(new Set());
+    expect(spanIDsWithCollapsedSearchMatchesOf(sampleTrace, new Set(['p1']), null, RECORDED_TREE)).toEqual(
       new Set()
     );
-    expect(findCollapsedRowsHidingMatches(sampleTrace, new Set(['p1']), null, RECORDED_TREE)).toEqual(
-      new Set()
-    );
-    expect(findCollapsedRowsHidingMatches(sampleTrace, new Set(['p1']), new Set(), RECORDED_TREE)).toEqual(
-      new Set()
-    );
+    expect(
+      spanIDsWithCollapsedSearchMatchesOf(sampleTrace, new Set(['p1']), new Set(), RECORDED_TREE)
+    ).toEqual(new Set());
   });
 
   it('marks a single collapsed parent with a matching descendant', () => {
-    const result = findCollapsedRowsHidingMatches(
+    const result = spanIDsWithCollapsedSearchMatchesOf(
       sampleTrace,
       new Set(['p2']),
       new Set(['leaf']),
@@ -1596,7 +1596,7 @@ describe('buildSpanIDsWithCollapsedSearchMatches()', () => {
   });
 
   it('removes mark when the parent is expanded', () => {
-    const collapsed = findCollapsedRowsHidingMatches(
+    const collapsed = spanIDsWithCollapsedSearchMatchesOf(
       sampleTrace,
       new Set(['p2']),
       new Set(['leaf']),
@@ -1604,14 +1604,19 @@ describe('buildSpanIDsWithCollapsedSearchMatches()', () => {
     );
     expect(collapsed).toEqual(new Set(['p2']));
 
-    const expanded = findCollapsedRowsHidingMatches(sampleTrace, new Set(), new Set(['leaf']), RECORDED_TREE);
+    const expanded = spanIDsWithCollapsedSearchMatchesOf(
+      sampleTrace,
+      new Set(),
+      new Set(['leaf']),
+      RECORDED_TREE
+    );
     expect(expanded).toEqual(new Set());
   });
 
   it('marks only the outermost visible collapsed ancestor and transfers the mark on outer expansion', () => {
     const matches = new Set(['leaf']);
     // Both p1 and p2 are collapsed; only p1 is visible, so only p1 is marked
-    const nestedResult = findCollapsedRowsHidingMatches(
+    const nestedResult = spanIDsWithCollapsedSearchMatchesOf(
       sampleTrace,
       new Set(['p1', 'p2']),
       matches,
@@ -1620,7 +1625,7 @@ describe('buildSpanIDsWithCollapsedSearchMatches()', () => {
     expect(nestedResult).toEqual(new Set(['p1']));
 
     // Expanding p1 leaves p2 collapsed, transferring the mark from p1 to p2
-    const transferredResult = findCollapsedRowsHidingMatches(
+    const transferredResult = spanIDsWithCollapsedSearchMatchesOf(
       sampleTrace,
       new Set(['p2']),
       matches,
@@ -1631,7 +1636,7 @@ describe('buildSpanIDsWithCollapsedSearchMatches()', () => {
 
   it('does not mark a collapsed span when the match is the collapsed span itself without collapsed descendants', () => {
     // p2 is collapsed, but the match is p2 itself; p2 is visible and will be highlighted directly
-    const result = findCollapsedRowsHidingMatches(
+    const result = spanIDsWithCollapsedSearchMatchesOf(
       sampleTrace,
       new Set(['p2']),
       new Set(['p2']),
@@ -1641,7 +1646,7 @@ describe('buildSpanIDsWithCollapsedSearchMatches()', () => {
   });
 
   it('marks a collapsed span when it matches itself AND has a collapsed matching descendant', () => {
-    const result = findCollapsedRowsHidingMatches(
+    const result = spanIDsWithCollapsedSearchMatchesOf(
       sampleTrace,
       new Set(['p2']),
       new Set(['p2', 'leaf']),
@@ -1651,7 +1656,7 @@ describe('buildSpanIDsWithCollapsedSearchMatches()', () => {
   });
 
   it('ignores match IDs that are not in the trace', () => {
-    const result = findCollapsedRowsHidingMatches(
+    const result = spanIDsWithCollapsedSearchMatchesOf(
       sampleTrace,
       new Set(['p2']),
       new Set(['non-existent-span']),
@@ -1675,7 +1680,7 @@ describe('buildSpanIDsWithCollapsedSearchMatches()', () => {
 
     // p1 is collapsed, hiding the lifted leaf match
     expect(
-      findCollapsedRowsHidingMatches(
+      spanIDsWithCollapsedSearchMatchesOf(
         sampleTrace,
         new Set(['p1']),
         new Set(['leaf']),
@@ -1722,7 +1727,7 @@ describe('buildSpanIDsWithCollapsedSearchMatches()', () => {
     const largeTrace = createMockTrace(spanDefs);
     expect(largeTrace.spans.length).toBe(spanCount + 1);
 
-    const result = findCollapsedRowsHidingMatches(largeTrace, collapsedSet, matchesSet, RECORDED_TREE);
+    const result = spanIDsWithCollapsedSearchMatchesOf(largeTrace, collapsedSet, matchesSet, RECORDED_TREE);
     expect(result).toEqual(expectedMarked);
   });
 });
