@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { TNil } from '../../types';
-import { IOtelSpan, IOtelTrace } from '../../types/otel';
+import { IOtelTrace } from '../../types/otel';
 
 /**
  * `Accessors` is necessary because `ScrollManager` needs to be created by
@@ -16,43 +16,20 @@ import { IOtelSpan, IOtelTrace } from '../../types/otel';
  */
 export type Accessors = {
   getViewRange: () => [number, number];
-  getSearchedSpanIDs: () => Set<string> | TNil;
-  getCollapsedChildren: () => Set<string> | TNil;
+  getSearchMatchIDs: () => Set<string> | TNil;
   getViewHeight: () => number;
   getBottomRowIndexVisible: () => number;
   getTopRowIndexVisible: () => number;
   getRowPosition: (rowIndex: number) => { height: number; y: number };
-  mapRowIndexToSpanIndex: (rowIndex: number) => number;
-  mapSpanIndexToRowIndex: (spanIndex: number) => number;
+  // Returns undefined when the row does not exist, which happens when the filter hides every span.
+  mapRowIndexToSpanIndex: (rowIndex: number) => number | undefined;
+  // Returns undefined when the span has no row, because the filter or a collapsed ancestor hides it.
+  mapSpanIndexToRowIndex: (spanIndex: number) => number | undefined;
 };
 
 interface IScroller {
   scrollTo: (y: number) => void;
   scrollBy: (yDelta: number, appendToLast?: boolean) => void;
-}
-
-/**
- * Returns `{ isHidden: true, ... }` if one of the parents of `span` is
- * collapsed, e.g. has children hidden.
- *
- * @param {IOtelSpan} span The Span to check for.
- * @param {Set<string>} childrenAreHidden The set of Spans known to have hidden
- *                                        children, either because it is
- *                                        collapsed or has a collapsed parent.
- * @returns {{ isHidden: boolean, parentIds: Set<string> }}
- */
-function isSpanHidden(span: IOtelSpan, childrenAreHidden: Set<string>) {
-  const parentIDs = new Set<string>();
-  let current: IOtelSpan | undefined = span.parentSpan;
-
-  while (current) {
-    parentIDs.add(current.spanID);
-    if (childrenAreHidden.has(current.spanID)) {
-      return { isHidden: true, parentIDs };
-    }
-    current = current.parentSpan;
-  }
-  return { parentIDs, isHidden: false };
 }
 
 /**
@@ -113,6 +90,9 @@ export default class ScrollManager {
       boundaryRow = xrs.getBottomRowIndexVisible();
     }
     const spanIndex = xrs.mapRowIndexToSpanIndex(boundaryRow);
+    if (spanIndex == null) {
+      return;
+    }
     if ((spanIndex === 0 && isUp) || (spanIndex === spans.length - 1 && !isUp)) {
       return;
     }
@@ -128,12 +108,13 @@ export default class ScrollManager {
     // use NaN as fallback to make flow happy
     const startTime = checkVisibility ? traceStartTime + duration * viewStart : NaN;
     const endTime = checkVisibility ? traceStartTime + duration * viewEnd : NaN;
-    const findMatches = xrs.getSearchedSpanIDs();
-    const _collapsed = xrs.getCollapsedChildren();
-    const childrenAreHidden = _collapsed ? new Set(_collapsed) : null;
+    const searchMatchIDs = xrs.getSearchMatchIDs();
+    // A search whose every match the filter hides has nothing to go to; the fallback below would
+    // land on a span without a row.
+    if (searchMatchIDs && searchMatchIDs.size === 0) return;
 
     const boundary = direction < 0 ? -1 : spans.length;
-    let nextSpanIndex: number | undefined;
+    let nextRow: number | undefined;
     for (let i = fullViewSpanIndex + direction; i !== boundary; i += direction) {
       const span = spans[i];
       const { duration: spanDuration, spanID, startTime: spanStartTime } = span;
@@ -142,39 +123,20 @@ export default class ScrollManager {
         // span is not visible within the view range
         continue;
       }
-      if (findMatches && !findMatches.has(spanID)) {
+      if (searchMatchIDs && !searchMatchIDs.has(spanID)) {
         // skip to search matches (when searching)
         continue;
       }
-      if (childrenAreHidden) {
-        // make sure the span is not collapsed
-        const { isHidden, parentIDs } = isSpanHidden(span, childrenAreHidden);
-        if (isHidden) {
-          parentIDs.forEach(id => childrenAreHidden.add(id));
-          continue;
-        }
-      }
-      nextSpanIndex = i;
-      break;
-    }
-    if (nextSpanIndex === undefined || nextSpanIndex === boundary) {
-      // might as well scroll to the top or bottom
-      nextSpanIndex = boundary - direction;
-
-      // If there are hidden children, scroll to the last visible span
-      if (childrenAreHidden) {
-        let isFallbackHidden: boolean;
-        do {
-          const { isHidden, parentIDs } = isSpanHidden(spans[nextSpanIndex], childrenAreHidden);
-          if (isHidden) {
-            parentIDs.forEach(id => childrenAreHidden.add(id));
-            nextSpanIndex--;
-          }
-          isFallbackHidden = isHidden;
-        } while (isFallbackHidden);
+      nextRow = xrs.mapSpanIndexToRowIndex(i);
+      if (nextRow !== undefined) {
+        break;
       }
     }
-    const nextRow = xrs.mapSpanIndexToRowIndex(nextSpanIndex);
+    // Might as well scroll to the top or bottom, which is the span nearest to that end that has a row.
+    for (let i = boundary - direction; nextRow === undefined; i -= direction) {
+      if (i === -1 || i === spans.length) return;
+      nextRow = xrs.mapSpanIndexToRowIndex(i);
+    }
     this._scrollPast(nextRow, direction);
   }
 
@@ -218,7 +180,7 @@ export default class ScrollManager {
 
   /**
    * Scrolls to the next visible span, ignoring spans that do not match the
-   * text filter, if there is one. It is bounds in the ctor, so it can
+   * search text, if there is one. It is bounds in the ctor, so it can
    * be used as a keyboard shortcut handler.
    */
   scrollToNextVisibleSpan = () => {
@@ -227,7 +189,7 @@ export default class ScrollManager {
 
   /**
    * Scrolls to the previous visible span, ignoring spans that do not match the
-   * text filter, if there is one. It is bounds in the ctor, so it can
+   * search text, if there is one. It is bounds in the ctor, so it can
    * be used as a keyboard shortcut handler.
    */
   scrollToPrevVisibleSpan = () => {

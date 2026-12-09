@@ -29,8 +29,7 @@ function getTrace() {
 function getAccessors() {
   return {
     getViewRange: jest.fn(() => [0, 1]),
-    getSearchedSpanIDs: jest.fn(),
-    getCollapsedChildren: jest.fn(),
+    getSearchMatchIDs: jest.fn(),
     getViewHeight: jest.fn(() => SPAN_HEIGHT * 2),
     getBottomRowIndexVisible: jest.fn(),
     getTopRowIndexVisible: jest.fn(),
@@ -97,9 +96,12 @@ describe('ScrollManager', () => {
   });
 
   describe('_scrollToVisibleSpan()', () => {
-    function linkParent(childSpan, parentSpan) {
-      childSpan.parentSpan = parentSpan;
-      childSpan.parentSpanID = parentSpan.spanID;
+    // Leaves the spans at the given indexes without a row, as the filter or a collapsed ancestor does.
+    function removeRowsOf(...spanIndexes) {
+      const spanIndexesWithoutRow = new Set(spanIndexes);
+      accessors.mapSpanIndexToRowIndex.mockImplementation(i =>
+        spanIndexesWithoutRow.has(i) ? undefined : i
+      );
     }
 
     let scrollPastMock;
@@ -116,6 +118,13 @@ describe('ScrollManager', () => {
       manager.setTrace(null);
       manager._scrollToVisibleSpan(1);
       expect(scrollPastMock.mock.calls.length).toBe(0);
+    });
+
+    it('does nothing when no span has a row', () => {
+      accessors.mapRowIndexToSpanIndex.mockReturnValue(undefined);
+      manager._scrollToVisibleSpan(1, 0);
+      manager._scrollToVisibleSpan(-1);
+      expect(scrollPastMock).not.toHaveBeenCalled();
     });
 
     it('does nothing if already at the boundary', () => {
@@ -150,18 +159,61 @@ describe('ScrollManager', () => {
     it('skips spans that do not match the text search', () => {
       accessors.getTopRowIndexVisible.mockReturnValue(trace.spans.length - 1);
       accessors.getBottomRowIndexVisible.mockReturnValue(0);
-      accessors.getSearchedSpanIDs = () => new Set([trace.spans[4].spanID]);
+      accessors.getSearchMatchIDs = () => new Set([trace.spans[4].spanID]);
       manager._scrollToVisibleSpan(1);
       expect(scrollPastMock).toHaveBeenLastCalledWith(4, 1);
       manager._scrollToVisibleSpan(-1);
       expect(scrollPastMock).toHaveBeenLastCalledWith(4, -1);
     });
 
+    it('does nothing when the search has matches but the filter hides them all', () => {
+      accessors.getSearchMatchIDs = () => new Set();
+      manager._scrollToVisibleSpan(1, 0);
+      expect(manager._scrollPast).not.toHaveBeenCalled();
+      expect(accessors.mapSpanIndexToRowIndex).not.toHaveBeenCalled();
+    });
+
+    it('skips spans that the filter hides', () => {
+      accessors.getTopRowIndexVisible.mockReturnValue(trace.spans.length - 1);
+      accessors.getBottomRowIndexVisible.mockReturnValue(0);
+      removeRowsOf(1, 2, 3);
+      manager._scrollToVisibleSpan(1);
+      expect(scrollPastMock).toHaveBeenLastCalledWith(4, 1);
+    });
+
+    it('falls back to the first span with a row when the filter hides the boundary span', () => {
+      accessors.getTopRowIndexVisible.mockReturnValue(5);
+      accessors.getBottomRowIndexVisible.mockReturnValue(5);
+      removeRowsOf(0, 1);
+      accessors.getSearchMatchIDs = () => new Set([trace.spans[7].spanID]);
+      manager._scrollToVisibleSpan(-1);
+      expect(scrollPastMock).toHaveBeenLastCalledWith(2, -1);
+    });
+
+    it('falls back to the last span with a row when the filter hides the trailing spans', () => {
+      const n = trace.spans.length;
+      accessors.getTopRowIndexVisible.mockReturnValue(5);
+      accessors.getBottomRowIndexVisible.mockReturnValue(5);
+      removeRowsOf(n - 1, n - 2);
+      accessors.getSearchMatchIDs = () => new Set([trace.spans[0].spanID]);
+      manager._scrollToVisibleSpan(1);
+      expect(scrollPastMock).toHaveBeenLastCalledWith(n - 3, 1);
+    });
+
+    it('does nothing when the filter hides every span', () => {
+      accessors.getTopRowIndexVisible.mockReturnValue(5);
+      accessors.getBottomRowIndexVisible.mockReturnValue(5);
+      removeRowsOf(...trace.spans.keys());
+      manager._scrollToVisibleSpan(-1);
+      manager._scrollToVisibleSpan(1);
+      expect(scrollPastMock).not.toHaveBeenCalled();
+    });
+
     it('scrolls to boundary when scrolling away from closest spanID in findMatches', () => {
       const closetFindMatchesSpanID = 4;
       accessors.getTopRowIndexVisible.mockReturnValue(closetFindMatchesSpanID - 1);
       accessors.getBottomRowIndexVisible.mockReturnValue(closetFindMatchesSpanID + 1);
-      accessors.getSearchedSpanIDs = () => new Set([trace.spans[closetFindMatchesSpanID].spanID]);
+      accessors.getSearchMatchIDs = () => new Set([trace.spans[closetFindMatchesSpanID].spanID]);
 
       manager._scrollToVisibleSpan(1);
       expect(scrollPastMock).toHaveBeenLastCalledWith(trace.spans.length - 1, 1);
@@ -170,25 +222,21 @@ describe('ScrollManager', () => {
       expect(scrollPastMock).toHaveBeenLastCalledWith(0, -1);
     });
 
-    it('scrolls to last visible row when boundary is hidden', () => {
-      const parentOfLastRowWithHiddenChildrenIndex = trace.spans.length - 2;
-      const parentSpan = trace.spans[parentOfLastRowWithHiddenChildrenIndex];
-      const childSpan = trace.spans[trace.spans.length - 1];
+    it('scrolls to last visible row when boundary is under a collapsed parent', () => {
+      const parentOfLastRowWithCollapsedChildrenIndex = trace.spans.length - 2;
 
       accessors.getBottomRowIndexVisible.mockReturnValue(0);
-      accessors.getCollapsedChildren = () => new Set([parentSpan.spanID]);
-      accessors.getSearchedSpanIDs = () => new Set([trace.spans[0].spanID]);
-
-      linkParent(childSpan, parentSpan);
+      removeRowsOf(trace.spans.length - 1);
+      accessors.getSearchMatchIDs = () => new Set([trace.spans[0].spanID]);
 
       manager._scrollToVisibleSpan(1);
-      expect(scrollPastMock).toHaveBeenLastCalledWith(parentOfLastRowWithHiddenChildrenIndex, 1);
+      expect(scrollPastMock).toHaveBeenLastCalledWith(parentOfLastRowWithCollapsedChildrenIndex, 1);
     });
 
     it('scrolls to index 0 when scrolling down and index 0 is the only match', () => {
       accessors.getTopRowIndexVisible.mockReturnValue(5);
       accessors.getBottomRowIndexVisible.mockReturnValue(5);
-      accessors.getSearchedSpanIDs = () => new Set([trace.spans[0].spanID]);
+      accessors.getSearchMatchIDs = () => new Set([trace.spans[0].spanID]);
 
       manager._scrollToVisibleSpan(1, 0);
       expect(scrollPastMock).toHaveBeenLastCalledWith(0, 1);
@@ -198,7 +246,7 @@ describe('ScrollManager', () => {
       // Mock non-1:1 mapping: row 2 maps to span 4, and span 4 maps to row 2
       accessors.mapRowIndexToSpanIndex.mockImplementation(r => (r === 2 ? 4 : r));
       accessors.mapSpanIndexToRowIndex.mockImplementation(s => (s === 4 ? 2 : s));
-      accessors.getSearchedSpanIDs = () => new Set([trace.spans[4].spanID]);
+      accessors.getSearchMatchIDs = () => new Set([trace.spans[4].spanID]);
 
       manager._scrollToVisibleSpan(1, 2);
       expect(accessors.mapRowIndexToSpanIndex).toHaveBeenCalledWith(2);
@@ -208,7 +256,7 @@ describe('ScrollManager', () => {
     it('scrolls to index 0 when scrolling up and index 0 is the only match', () => {
       accessors.getTopRowIndexVisible.mockReturnValue(1);
       accessors.getBottomRowIndexVisible.mockReturnValue(1);
-      accessors.getSearchedSpanIDs = () => new Set([trace.spans[0].spanID]);
+      accessors.getSearchMatchIDs = () => new Set([trace.spans[0].spanID]);
 
       manager._scrollToVisibleSpan(-1);
       expect(scrollPastMock).toHaveBeenLastCalledWith(0, -1);
@@ -216,44 +264,14 @@ describe('ScrollManager', () => {
 
     describe('scrollToNextVisibleSpan() and scrollToPrevVisibleSpan()', () => {
       beforeEach(() => {
-        // change spans so 0 and 4 are top-level and their children are collapsed
-        const spans = trace.spans;
-        let parentSpan;
-        for (let i = 0; i < spans.length; i++) {
-          switch (i) {
-            case 0:
-            case 4:
-              parentSpan = spans[i];
-              break;
-            default:
-              if (parentSpan) {
-                linkParent(spans[i], parentSpan);
-              }
-          }
-        }
-        // set which spans are "in-view" and which have collapsed children
+        // spans 0 and 4 are top-level and collapsed, so the other spans, their descendants, have no rows
+        removeRowsOf(1, 2, 3, 5, 6, 7, 8, 9);
+        // set which spans are "in-view"
         accessors.getTopRowIndexVisible.mockReturnValue(trace.spans.length - 1);
         accessors.getBottomRowIndexVisible.mockReturnValue(0);
-        accessors.getCollapsedChildren.mockReturnValue(new Set([spans[0].spanID, spans[4].spanID]));
       });
 
-      it('skips spans that are hidden because their parent is collapsed', () => {
-        manager.scrollToNextVisibleSpan();
-        expect(scrollPastMock).toHaveBeenLastCalledWith(4, 1);
-        manager.scrollToPrevVisibleSpan();
-        expect(scrollPastMock).toHaveBeenLastCalledWith(4, -1);
-      });
-
-      it('handles more than one level of ancestry', () => {
-        // modify spans[2] so that it is child of spans[1] which is child of spans[0]
-        const spans = trace.spans;
-        // 0 is parent of 1, 1 is parent of 2
-        // remove 1's link to 0 first to be clean? loop above already linked 1 to 0
-        linkParent(spans[2], spans[1]);
-
-        // 0 is collapsed. 1 is hidden. 2 is hidden.
-        // next visible should be 4.
-
+      it('skips spans that have no row because their parent is collapsed', () => {
         manager.scrollToNextVisibleSpan();
         expect(scrollPastMock).toHaveBeenLastCalledWith(4, 1);
         manager.scrollToPrevVisibleSpan();

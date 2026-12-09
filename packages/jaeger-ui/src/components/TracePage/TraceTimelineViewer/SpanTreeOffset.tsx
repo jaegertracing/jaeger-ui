@@ -4,40 +4,48 @@
 import React, { useMemo } from 'react';
 import cx from 'classnames';
 
+import { RECORDED_TREE, VisibleTree } from './generateRowStates';
 import { IOtelSpan } from '../../../types/otel';
 import colorGenerator from '../../../utils/color-generator';
 
 import './SpanTreeOffset.css';
 
 type TProps = {
-  childrenVisible?: boolean;
+  isCollapsed?: boolean;
   onClick?: () => void;
   showChildrenIcon?: boolean;
   isDetailRow?: boolean;
   span: IOtelSpan;
   color: string;
+  // The tree the rows draw; it differs from the span tree when the filter lifts children.
+  tree?: VisibleTree;
+  // The id of an element whose text describes the toggle of the child spans to assistive technology.
+  childrenToggleDescribedBy?: string;
 };
 
 const SpanTreeOffset: React.FC<TProps> = ({
-  childrenVisible = false,
+  isCollapsed = false,
   onClick = undefined,
   showChildrenIcon = true,
   isDetailRow = false,
   span,
   color,
+  tree = RECORDED_TREE,
+  childrenToggleDescribedBy,
 }) => {
-  // Build ancestor chain directly from span.parentSpan
+  // The visible ancestors, root first.
   const ancestors = useMemo(() => {
     const chain: IOtelSpan[] = [];
-    let current = span.parentSpan;
+    let current = tree.parentOf(span);
     while (current) {
       chain.unshift(current);
-      current = current.parentSpan;
+      current = tree.parentOf(current);
     }
     return chain;
-  }, [span]);
+  }, [span, tree]);
 
-  const { hasChildren, spanID, childSpans } = span;
+  const childCount = tree.childCount(span);
+  const hasChildren = childCount > 0;
   const _childrenToggleKeyDown = (e: React.KeyboardEvent) => {
     if ((e.key === 'Enter' || e.key === ' ') && onClick) {
       e.preventDefault();
@@ -53,19 +61,18 @@ const SpanTreeOffset: React.FC<TProps> = ({
           tabIndex: 0,
         }),
         role: 'switch',
-        'aria-checked': childrenVisible,
+        'aria-checked': !isCollapsed,
         'aria-label': 'Expand or collapse child spans',
+        'aria-describedby': childrenToggleDescribedBy,
       }
     : null;
 
   // Get parent color for horizontal line
-  const parentSpan = span.parentSpan;
+  const parentSpan = tree.parentOf(span);
   const parentColor = parentSpan ? colorGenerator.getColorByKey(parentSpan.resource.serviceName) : color;
 
   // Check if this span is the last child of its parent
-  const isLastChild = parentSpan
-    ? parentSpan.childSpans[parentSpan.childSpans.length - 1]?.spanID === spanID
-    : false;
+  const isLastChild = tree.isLastChild(span);
 
   return (
     <span className={`SpanTreeOffset ${hasChildren ? 'is-parent' : ''}`} {...wrapperProps}>
@@ -86,10 +93,7 @@ const SpanTreeOffset: React.FC<TProps> = ({
           // For non-immediate ancestors, check if their descendant in the chain is the last child
           // The descendant of this ancestor in the chain is at index + 1
           const descendantInChain = ancestors[index + 1];
-          if (descendantInChain && descendantInChain.parentSpan) {
-            const parentChildren = descendantInChain.parentSpan.childSpans;
-            shouldTerminate = parentChildren[parentChildren.length - 1]?.spanID === descendantInChain.spanID;
-          }
+          shouldTerminate = descendantInChain ? tree.isLastChild(descendantInChain) : false;
         }
 
         return (
@@ -123,14 +127,14 @@ const SpanTreeOffset: React.FC<TProps> = ({
       {showChildrenIcon && (
         <span
           className={cx('SpanTreeOffset--iconWrapper', {
-            'is-collapsed': !childrenVisible,
+            'is-collapsed': isCollapsed,
           })}
           data-testid="icon-wrapper"
         >
           {hasChildren ? (
             <span
               className={cx('SpanTreeOffset--box', {
-                'is-collapsed': !childrenVisible,
+                'is-collapsed': isCollapsed,
               })}
               style={
                 {
@@ -138,7 +142,7 @@ const SpanTreeOffset: React.FC<TProps> = ({
                 } as React.CSSProperties
               }
             >
-              {childSpans.length}
+              {childCount}
             </span>
           ) : (
             <span

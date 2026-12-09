@@ -6,6 +6,7 @@ import React from 'react';
 import SpanDetail from './SpanDetail';
 import DetailState from './SpanDetail/DetailState';
 import SpanTreeOffset from './SpanTreeOffset';
+import { RECORDED_TREE, VisibleTree } from './generateRowStates';
 import TimelineRow from './TimelineRow';
 
 import { IOtelSpan, IAttributes, IEvent } from '../../../types/otel';
@@ -25,7 +26,10 @@ type SpanDetailRowProps = {
   resourceToggle: (spanID: string) => void;
   linksToggle: (spanID: string) => void;
   warningsToggle: (spanID: string) => void;
+  spanFieldsToggle: (spanID: string) => void;
+  scopeToggle: (spanID: string) => void;
   span: IOtelSpan;
+  tree?: VisibleTree;
   attributesToggle: (spanID: string) => void;
   traceStartTime: number;
   focusSpan: (uiFind: string) => void;
@@ -48,7 +52,10 @@ const SpanDetailRow = React.memo((props: SpanDetailRowProps) => {
     resourceToggle,
     linksToggle,
     warningsToggle,
+    spanFieldsToggle,
+    scopeToggle,
     span,
+    tree = RECORDED_TREE,
     attributesToggle,
     traceStartTime,
     focusSpan,
@@ -62,7 +69,7 @@ const SpanDetailRow = React.memo((props: SpanDetailRowProps) => {
     <TimelineRow className="detail-row">
       {timelineBarsVisible && (
         <TimelineRow.Cell width={nameColumnWidth}>
-          <SpanTreeOffset span={span} showChildrenIcon={false} isDetailRow color={color} />
+          <SpanTreeOffset span={span} tree={tree} showChildrenIcon={false} isDetailRow color={color} />
           <span>
             <span
               className="detail-row-expanded-accent"
@@ -84,6 +91,8 @@ const SpanDetailRow = React.memo((props: SpanDetailRowProps) => {
             resourceToggle={resourceToggle}
             linksToggle={linksToggle}
             warningsToggle={warningsToggle}
+            spanFieldsToggle={spanFieldsToggle}
+            scopeToggle={scopeToggle}
             span={span}
             attributesToggle={attributesToggle}
             traceStartTime={traceStartTime}

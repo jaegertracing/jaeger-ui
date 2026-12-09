@@ -24,10 +24,6 @@ SPDX-License-Identifier: Apache-2.0
   background: var(--surface-tertiary);
 }
 
-.AccordionAttributes--emptyIcon {
-  color: var(--text-muted);
-}
-
 .AccordionAttributes--summary {
   display: inline;
   list-style: none;

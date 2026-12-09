@@ -3,7 +3,7 @@
 
 import { JaegerClient, jaegerClient } from './client';
 import { ZodError } from 'zod';
-import { ALL_SERVICES } from '../../constants/search-form';
+import { ALL_OPERATIONS, ALL_SERVICES } from '../../constants/search-form';
 import { MAX_DETAIL_LENGTH } from '../../utils/error-message';
 
 describe('JaegerClient', () => {
@@ -755,7 +755,8 @@ describe('JaegerClient', () => {
 
     it('preserves caller cancellation for a request with a deadline', async () => {
       const caller = new AbortController();
-      const abortError = new DOMException('Caller cancelled request', 'AbortError');
+      const abortError = new Error('Caller cancelled request');
+      abortError.name = 'AbortError';
       mockFetch.mockImplementation((_url: string, options: RequestInit) => {
         return new Promise((_resolve, reject) => {
           options.signal?.addEventListener('abort', () => reject(options.signal?.reason));
@@ -771,7 +772,8 @@ describe('JaegerClient', () => {
 
     it('forwards an already cancelled caller signal to a request with a deadline', async () => {
       const caller = new AbortController();
-      const abortError = new DOMException('Caller cancelled request', 'AbortError');
+      const abortError = new Error('Caller cancelled request');
+      abortError.name = 'AbortError';
       caller.abort(abortError);
       mockFetch.mockImplementation((_url: string, options: RequestInit) => {
         expect(options.signal?.aborted).toBe(true);
@@ -781,6 +783,28 @@ describe('JaegerClient', () => {
       await expect(
         client['fetchJson']('/test', 'Failed', { timeout: 1000, signal: caller.signal })
       ).rejects.toBe(abortError);
+    });
+
+    it('reports a timeout with a caller signal when AbortSignal.any is unavailable', async () => {
+      const descriptor = Object.getOwnPropertyDescriptor(AbortSignal, 'any');
+      const caller = new AbortController();
+      mockFetch.mockImplementation((_url: string, options: RequestInit) => {
+        return new Promise((_resolve, reject) => {
+          options.signal?.addEventListener('abort', () => reject(options.signal?.reason));
+        });
+      });
+
+      try {
+        Reflect.deleteProperty(AbortSignal, 'any');
+        expect(AbortSignal.any).toBeUndefined();
+        const promise = client['fetchJson']('/test', 'Failed', { timeout: 1000, signal: caller.signal });
+        vi.advanceTimersByTime(1000);
+
+        await expect(promise).rejects.toThrow('Request timeout after 1000ms');
+        expect(caller.signal.aborted).toBe(false);
+      } finally {
+        if (descriptor) Object.defineProperty(AbortSignal, 'any', descriptor);
+      }
     });
 
     it('clears timeout after successful request', async () => {
@@ -1019,6 +1043,36 @@ describe('JaegerClient', () => {
       const calledUrl = mockFetch.mock.calls[0][0] as string;
       expect(calledUrl).not.toContain('query.serviceName');
       expect(calledUrl).toContain('query.attributes=http.status%3D500');
+    });
+
+    it('omits the operation name for an all-operations search', async () => {
+      mockFetch.mockResolvedValue({ ok: true, json: async () => ({ summaries: [] }) });
+
+      const promise = client.fetchTraceSummaries({
+        ...query,
+        operation: ALL_OPERATIONS,
+      });
+      vi.runAllTimers();
+      await promise;
+
+      // ALL_OPERATIONS is a UI-only value; the API reads an absent operation name as
+      // "any operation", so it must not travel to the backend as a literal filter.
+      const calledUrl = mockFetch.mock.calls[0][0] as string;
+      expect(calledUrl).not.toContain('query.operationName');
+    });
+
+    it('omits the operation name when given legacy "all"', async () => {
+      mockFetch.mockResolvedValue({ ok: true, json: async () => ({ summaries: [] }) });
+
+      const promise = client.fetchTraceSummaries({
+        ...query,
+        operation: 'all',
+      });
+      vi.runAllTimers();
+      await promise;
+
+      const calledUrl = mockFetch.mock.calls[0][0] as string;
+      expect(calledUrl).not.toContain('query.operationName');
     });
 
     it('omits startTimeMin when start timestamp is out of JavaScript Date range', async () => {

@@ -158,6 +158,10 @@ export type Config = {
   // traceIdDisplayLength controls the length of the trace ID displayed in the UI.
   traceIdDisplayLength?: number;
 
+  // timeFormat controls the clock used for displayed timestamps.
+  // When unset, each view keeps the clock it already used. Search form time inputs always use HH:mm.
+  timeFormat?: '12h' | '24h';
+
   // backendCapabilities is the capability blob advertised by the backend
   // (overlaid on top of any embedded UI config at index.html boot). Internal
   // UI code reads this field.
@@ -187,6 +191,10 @@ export type Config = {
     // which allows passing functions to the configuration.
     // See https://github.com/jaegertracing/jaeger-ui/issues/652 for background.
     customWebAnalytics: IWebAnalyticsFunc | TNil;
+
+    // cookiesToDimensions maps browser cookies to Google Analytics
+    // custom dimensions, so a cookie value is sent with every event.
+    cookiesToDimensions?: readonly { cookie: string; dimension: string }[] | TNil;
   };
 
   // linkPatterns allow customizing the display of traces with external links.
@@ -234,19 +242,24 @@ export type Config = {
   traceTimeline?: {
     // enableSidePanel enables the side panel layout option in the trace timeline.
     // When false, the side panel toggle is hidden and only inline detail mode is available.
-    // Default: true (experimental, opt-out).
+    // Default: true.
     enableSidePanel?: boolean;
 
     // defaultDetailPanelMode sets the initial detail panel mode when enableSidePanel is true
     // and the user has not yet stored a preference in localStorage.
-    // 'inline' preserves the current behavior as the default.
-    // 'sidepanel' makes the side panel the default experience for new users.
-    // Default: 'inline'.
+    // 'inline' expands the detail of a span below its row in the timeline.
+    // 'sidepanel' shows the detail of the selected span in a panel beside the timeline.
+    // Default: 'sidepanel'.
     defaultDetailPanelMode?: SpanDetailPanelMode;
 
     // spanPillsEnabled controls span pill overlays in the trace timeline.
     // Default: true. Set to false to disable if needed.
     spanPillsEnabled?: boolean;
+
+    // filterApplyThreshold is the span count above which a change in the span filter popover
+    // waits for the Apply button instead of applying as it is made. Below it the button is not
+    // rendered. Default: 10000.
+    filterApplyThreshold?: number;
   };
 
   // useOpenTelemetryTerms determines whether the UI uses OpenTelemetry terminology
