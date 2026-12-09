@@ -5,7 +5,7 @@ import { createContext, useContext } from 'react';
 import memoizeOne from 'memoize-one';
 
 import type { IOtelSpan } from '../../../types/otel';
-import { attributeMatchIDs, clauseDisabledReason, ISpanFilter, withoutHiddenSpans } from '../spanFilter';
+import { attributeMatchIDs, clauseDisabledReason, ISpanFilter, withoutFilteredOutSpans } from '../spanFilter';
 import type { Verb } from '../spanFilter';
 import type { ISpanPill } from './spanDecorations';
 
@@ -58,11 +58,11 @@ export function spanPillAttributeText(pill: ISpanPill): string {
 export function makeSpanPillActions(page: {
   trace: { spans: ReadonlyArray<IOtelSpan>; rootSpans: ReadonlyArray<IOtelSpan> };
   spanFilter: ISpanFilter;
-  hiddenIDs: ReadonlySet<string>;
+  filteredOutSpanIDs: ReadonlySet<string>;
   applyFilter: (filter: ISpanFilter) => void;
   setUiFind: (uiFind: string) => void;
 }): ISpanPillActions {
-  const { trace, spanFilter, hiddenIDs, applyFilter, setUiFind } = page;
+  const { trace, spanFilter, filteredOutSpanIDs, applyFilter, setUiFind } = page;
   return {
     applyVerb: (verb, pill) => {
       if (verb === 'find') {
@@ -74,9 +74,9 @@ export function makeSpanPillActions(page: {
     },
     disabledReasons: pill => {
       const matches = memoizedAttributeMatchIDs(trace.spans, spanPillAttributeText(pill));
-      const visibleMatches = withoutHiddenSpans(matches, hiddenIDs) as ReadonlySet<string>;
+      const visibleMatches = withoutFilteredOutSpans(matches, filteredOutSpanIDs) as ReadonlySet<string>;
       const reason = (verb: Verb) =>
-        clauseDisabledReason(verb, visibleMatches, trace, hiddenIDs, spanFilter.treeMode);
+        clauseDisabledReason(verb, visibleMatches, trace, filteredOutSpanIDs, spanFilter.treeMode);
       return { keep: reason('keep'), hide: reason('hide') };
     },
   };

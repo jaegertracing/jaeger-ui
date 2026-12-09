@@ -13,15 +13,15 @@ vi.mock('../../../utils/filter-spans');
 const filterSpansMock = vi.mocked(filterSpans);
 
 const spans = [{ spanID: 'a' }, { spanID: 'b' }, { spanID: 'c' }] as unknown as IOtelSpan[];
-const NONE_HIDDEN: ReadonlySet<string> = new Set();
+const NONE_FILTERED_OUT: ReadonlySet<string> = new Set();
 
-type THookProps = { uiFind: string | null; spans: IOtelSpan[]; hiddenIDs: ReadonlySet<string> };
+type THookProps = { uiFind: string | null; spans: IOtelSpan[]; filteredOutSpanIDs: ReadonlySet<string> };
 
 function renderSearch(initialProps: THookProps) {
   const onSearchResults = vi.fn();
   const hook = renderHook(
-    ({ uiFind, spans: hookSpans, hiddenIDs }: THookProps) =>
-      useTimelineSearch(uiFind, hookSpans, hiddenIDs, onSearchResults),
+    ({ uiFind, spans: hookSpans, filteredOutSpanIDs }: THookProps) =>
+      useTimelineSearch(uiFind, hookSpans, filteredOutSpanIDs, onSearchResults),
     { initialProps }
   );
   return { ...hook, onSearchResults };
@@ -34,33 +34,49 @@ describe('useTimelineSearch', () => {
   });
 
   it('reports no matches and skips the search when there is no search text', () => {
-    const { result, onSearchResults } = renderSearch({ uiFind: null, spans, hiddenIDs: NONE_HIDDEN });
+    const { result, onSearchResults } = renderSearch({
+      uiFind: null,
+      spans,
+      filteredOutSpanIDs: NONE_FILTERED_OUT,
+    });
     expect(result.current).toBeNull();
     expect(onSearchResults).toHaveBeenLastCalledWith(null, 0);
     expect(filterSpansMock).not.toHaveBeenCalled();
   });
 
   it('reports every text match when the filter hides no span', () => {
-    const { result, onSearchResults } = renderSearch({ uiFind: 'x', spans, hiddenIDs: NONE_HIDDEN });
+    const { result, onSearchResults } = renderSearch({
+      uiFind: 'x',
+      spans,
+      filteredOutSpanIDs: NONE_FILTERED_OUT,
+    });
     expect(filterSpansMock).toHaveBeenCalledWith('x', spans);
     expect(result.current).toEqual(new Set(['a', 'b']));
     expect(onSearchResults).toHaveBeenLastCalledWith(result.current, 0);
   });
 
   it('leaves out the matches the filter hides and reports how many it left out', () => {
-    const { result, onSearchResults } = renderSearch({ uiFind: 'x', spans, hiddenIDs: new Set(['b', 'c']) });
+    const { result, onSearchResults } = renderSearch({
+      uiFind: 'x',
+      spans,
+      filteredOutSpanIDs: new Set(['b', 'c']),
+    });
     expect(result.current).toEqual(new Set(['a']));
     expect(onSearchResults).toHaveBeenLastCalledWith(result.current, 1);
   });
 
   it('reports an empty set, not null, when the filter hides every match', () => {
-    const { result, onSearchResults } = renderSearch({ uiFind: 'x', spans, hiddenIDs: new Set(['a', 'b']) });
+    const { result, onSearchResults } = renderSearch({
+      uiFind: 'x',
+      spans,
+      filteredOutSpanIDs: new Set(['a', 'b']),
+    });
     expect(result.current).toEqual(new Set());
     expect(onSearchResults).toHaveBeenLastCalledWith(result.current, 2);
   });
 
   it('keeps one Set identity and reports once while its inputs stay the same', () => {
-    const props = { uiFind: 'x', spans, hiddenIDs: NONE_HIDDEN };
+    const props = { uiFind: 'x', spans, filteredOutSpanIDs: NONE_FILTERED_OUT };
     const { result, rerender, onSearchResults } = renderSearch(props);
     const first = result.current;
     rerender({ ...props });
@@ -72,9 +88,9 @@ describe('useTimelineSearch', () => {
     const { result, rerender, onSearchResults } = renderSearch({
       uiFind: 'x',
       spans,
-      hiddenIDs: NONE_HIDDEN,
+      filteredOutSpanIDs: NONE_FILTERED_OUT,
     });
-    rerender({ uiFind: 'x', spans, hiddenIDs: new Set(['a']) });
+    rerender({ uiFind: 'x', spans, filteredOutSpanIDs: new Set(['a']) });
     expect(filterSpansMock).toHaveBeenCalledTimes(1);
     expect(result.current).toEqual(new Set(['b']));
     expect(onSearchResults).toHaveBeenLastCalledWith(result.current, 1);
@@ -84,9 +100,9 @@ describe('useTimelineSearch', () => {
     const { result, rerender, onSearchResults } = renderSearch({
       uiFind: 'x',
       spans,
-      hiddenIDs: NONE_HIDDEN,
+      filteredOutSpanIDs: NONE_FILTERED_OUT,
     });
-    rerender({ uiFind: null, spans, hiddenIDs: NONE_HIDDEN });
+    rerender({ uiFind: null, spans, filteredOutSpanIDs: NONE_FILTERED_OUT });
     expect(result.current).toBeNull();
     expect(onSearchResults).toHaveBeenLastCalledWith(null, 0);
   });
