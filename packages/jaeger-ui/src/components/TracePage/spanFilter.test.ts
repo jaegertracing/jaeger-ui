@@ -81,7 +81,7 @@ describe('evaluateSpanFilter', () => {
   const grandchild = makeSpan('grandchild', 'svc-c', child, { duration: 100 });
   const sibling = makeSpan('sibling', 'svc-c', root, { duration: 200 });
   const spans = [root, child, grandchild, sibling];
-  const filteredOut = (filter: ISpanFilter) => evaluateSpanFilter(spans, filter).filteredOutSpanIDs;
+  const filteredOutIDs = (filter: ISpanFilter) => evaluateSpanFilter(spans, filter).filteredOutSpanIDs;
 
   it('hides nothing when no service is pruned', () => {
     const a = evaluateSpanFilter(spans, EMPTY_SPAN_FILTER);
@@ -105,19 +105,19 @@ describe('evaluateSpanFilter', () => {
   });
 
   it('hides the spans of a pruned service and their descendants', () => {
-    expect(filteredOut(withHiddenServices(REMOVE_FILTER, new Set(['svc-b'])))).toEqual(
+    expect(filteredOutIDs(withHiddenServices(REMOVE_FILTER, new Set(['svc-b'])))).toEqual(
       new Set(['child', 'grandchild'])
     );
   });
 
   it('hides only the matching spans in lift mode', () => {
     expect(
-      filteredOut(withHiddenServices({ ...EMPTY_SPAN_FILTER, treeMode: 'lift' }, new Set(['svc-b'])))
+      filteredOutIDs(withHiddenServices({ ...EMPTY_SPAN_FILTER, treeMode: 'lift' }, new Set(['svc-b'])))
     ).toEqual(new Set(['child']));
   });
 
   it('leaves a span of a pruned service visible only when nothing above it is pruned', () => {
-    expect(filteredOut(withHiddenServices(REMOVE_FILTER, new Set(['svc-c'])))).toEqual(
+    expect(filteredOutIDs(withHiddenServices(REMOVE_FILTER, new Set(['svc-c'])))).toEqual(
       new Set(['grandchild', 'sibling'])
     );
   });
@@ -128,7 +128,7 @@ describe('evaluateSpanFilter', () => {
   });
 
   it('hides the whole trace when the root service is pruned', () => {
-    expect(filteredOut(withHiddenServices(REMOVE_FILTER, new Set(['svc-a'])))).toEqual(
+    expect(filteredOutIDs(withHiddenServices(REMOVE_FILTER, new Set(['svc-a'])))).toEqual(
       new Set(['root', 'child', 'grandchild', 'sibling'])
     );
   });
@@ -138,7 +138,7 @@ describe('evaluateSpanFilter', () => {
       clauses: [{ verb: 'hide', criterion: { shape: 'text', text: 'op-root' } }],
       treeMode: 'remove',
     };
-    expect(filteredOut(hideRoot)).toEqual(new Set(['root', 'child', 'grandchild', 'sibling']));
+    expect(filteredOutIDs(hideRoot)).toEqual(new Set(['root', 'child', 'grandchild', 'sibling']));
   });
 
   it('keeps only the spans that match every keep clause', () => {
@@ -146,22 +146,22 @@ describe('evaluateSpanFilter', () => {
       verb: 'keep',
       criterion: { shape: 'set', property: 'status', values: ['error'] },
     });
-    expect(filteredOut(errors)).toEqual(new Set(['root', 'grandchild', 'sibling']));
+    expect(filteredOutIDs(errors)).toEqual(new Set(['root', 'grandchild', 'sibling']));
     const errorsOfC = liftFilterOf(
       { verb: 'keep', criterion: { shape: 'set', property: 'status', values: ['error'] } },
       { verb: 'keep', criterion: { shape: 'set', property: 'service', values: ['svc-c'] } }
     );
-    expect(filteredOut(errorsOfC).size).toBe(4);
+    expect(filteredOutIDs(errorsOfC).size).toBe(4);
   });
 
   it('takes the whole trace with the root when a keep clause fails the root in remove mode', () => {
     const f = filterOf({ verb: 'keep', criterion: { shape: 'set', property: 'status', values: ['error'] } });
-    expect(filteredOut(f)).toEqual(new Set(['root', 'child', 'grandchild', 'sibling']));
+    expect(filteredOutIDs(f)).toEqual(new Set(['root', 'child', 'grandchild', 'sibling']));
   });
 
   it('maps an unset status to ok, a GenAI kind to its lower-cased span type, and no usage to no token value', () => {
     expect(
-      filteredOut(
+      filteredOutIDs(
         liftFilterOf({ verb: 'keep', criterion: { shape: 'set', property: 'status', values: ['OK'] } })
       )
     ).toEqual(new Set(['child']));
@@ -177,7 +177,7 @@ describe('evaluateSpanFilter', () => {
     ).toEqual(new Set(['llm']));
     // A span without usage has no token value, so neither a hide nor a keep range on tokens matches it.
     expect(
-      filteredOut(
+      filteredOutIDs(
         liftFilterOf({ verb: 'hide', criterion: { shape: 'range', property: 'tokens', min: 0, max: 0 } })
       )
     ).toEqual(new Set());
@@ -185,12 +185,12 @@ describe('evaluateSpanFilter', () => {
 
   it('matches span kind case-insensitively and span type as none for plain spans', () => {
     expect(
-      filteredOut(
+      filteredOutIDs(
         liftFilterOf({ verb: 'hide', criterion: { shape: 'set', property: 'kind', values: ['server'] } })
       )
     ).toEqual(new Set(['root']));
     expect(
-      filteredOut(
+      filteredOutIDs(
         liftFilterOf({ verb: 'hide', criterion: { shape: 'set', property: 'spanType', values: ['none'] } })
       ).size
     ).toBe(4);
@@ -201,7 +201,7 @@ describe('evaluateSpanFilter', () => {
       verb: 'keep',
       criterion: { shape: 'range', property: 'duration', min: 100, max: 5_000 },
     });
-    expect(filteredOut(f)).toEqual(new Set(['root']));
+    expect(filteredOutIDs(f)).toEqual(new Set(['root']));
   });
 
   it('adds input and output tokens for the tokens range and does not double count their breakdowns', () => {
@@ -209,18 +209,19 @@ describe('evaluateSpanFilter', () => {
       verb: 'keep',
       criterion: { shape: 'range', property: 'tokens', min: 140, max: 200 },
     });
-    expect(filteredOut(f)).toEqual(new Set(['root', 'grandchild', 'sibling']));
+    expect(filteredOutIDs(f)).toEqual(new Set(['root', 'grandchild', 'sibling']));
   });
 
   it('matches an attribute criterion against key:value, a bare key and a bare value', () => {
-    const filteredOutByAttr = (text: string) =>
-      filteredOut(liftFilterOf({ verb: 'hide', criterion: { shape: 'attr', text } }));
-    expect(filteredOutByAttr('http.method:GET')).toEqual(new Set(['child']));
-    expect(filteredOutByAttr('http.method')).toEqual(new Set(['child']));
-    expect(filteredOutByAttr('get')).toEqual(new Set(['child']));
-    expect(filteredOutByAttr('host.name:host-svc-c')).toEqual(new Set(['grandchild', 'sibling']));
+    const filteredOutIDsByAttr = (text: string) =>
+      filteredOutIDs(liftFilterOf({ verb: 'hide', criterion: { shape: 'attr', text } }));
+    expect(filteredOutIDsByAttr('http.method:GET')).toEqual(new Set(['child']));
+    expect(filteredOutIDsByAttr('http.method')).toEqual(new Set(['child']));
+    expect(filteredOutIDsByAttr('get')).toEqual(new Set(['child']));
+    expect(filteredOutIDsByAttr('host.name:host-svc-c')).toEqual(new Set(['grandchild', 'sibling']));
     expect(
-      filteredOut(liftFilterOf({ verb: 'hide', criterion: { shape: 'attr', text: 'http.method:POST' } })).size
+      filteredOutIDs(liftFilterOf({ verb: 'hide', criterion: { shape: 'attr', text: 'http.method:POST' } }))
+        .size
     ).toBe(0);
   });
 
@@ -287,7 +288,7 @@ describe('evaluateSpanFilter', () => {
 
   it('evaluates a text clause with the search semantics', () => {
     expect(
-      filteredOut(liftFilterOf({ verb: 'hide', criterion: { shape: 'text', text: 'op-child svc-c' } }))
+      filteredOutIDs(liftFilterOf({ verb: 'hide', criterion: { shape: 'text', text: 'op-child svc-c' } }))
     ).toEqual(new Set(['child', 'grandchild', 'sibling']));
   });
 
@@ -303,10 +304,10 @@ describe('evaluateSpanFilter', () => {
       'k8s-api',
       'vector-store',
     ]);
-    const filteredOutBy = (services: Set<string>) =>
+    const filteredOutIDsBy = (services: Set<string>) =>
       evaluateSpanFilter(trace.spans, withHiddenServices(REMOVE_FILTER, services)).filteredOutSpanIDs;
-    expect(filteredOutBy(new Set(['mcp-gateway'])).has(nestedLlm.spanID)).toBe(true);
-    expect(filteredOutBy(plainLeafServices).has(nestedLlm.spanID)).toBe(false);
+    expect(filteredOutIDsBy(new Set(['mcp-gateway'])).has(nestedLlm.spanID)).toBe(true);
+    expect(filteredOutIDsBy(plainLeafServices).has(nestedLlm.spanID)).toBe(false);
   });
 });
 

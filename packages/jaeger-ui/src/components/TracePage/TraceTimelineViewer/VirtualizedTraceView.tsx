@@ -505,9 +505,9 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       // child error; the badges of collapsed descendants have no row, so their errors still count.
       const hasChildError =
         isCollapsed && spanContainsErredSpan(spans, spanIndex, tree.filteredOutErrorIDs(span));
-      const hasPrunedChildren =
+      const hasFilteredOutChildren =
         filteredOutSpanIDs.size > 0 && span.childSpans.some(child => filteredOutSpanIDs.has(child.spanID));
-      const criticalPathSections = criticalPathContext.sectionsFor(span, isCollapsed, hasPrunedChildren);
+      const criticalPathSections = criticalPathContext.sectionsFor(span, isCollapsed, hasFilteredOutChildren);
       // Check for direct child "server" span if the span is a "client" span.
       let rpc = null;
       if (isCollapsed) {

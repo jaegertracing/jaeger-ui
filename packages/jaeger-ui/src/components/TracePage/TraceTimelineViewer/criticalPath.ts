@@ -119,7 +119,7 @@ function buildPrunedCriticalPaths(
  */
 function getVisibleCriticalPathSections(
   isCollapsed: boolean,
-  hasPrunedChildren: boolean,
+  hasFilteredOutChildren: boolean,
   trace: IOtelTrace,
   span: IOtelSpan,
   criticalPath: CriticalPathSection[],
@@ -132,7 +132,7 @@ function getVisibleCriticalPathSections(
 
   const ownSections = pathBySpanID.get(span.spanID) ?? [];
 
-  if (hasPrunedChildren) {
+  if (hasFilteredOutChildren) {
     // Precomputed map of parent spanID → critical path sections from pruned subtrees.
     const prunedSections = prunedPaths.get(span.spanID);
     if (prunedSections && prunedSections.length > 0) {
@@ -144,7 +144,7 @@ function getVisibleCriticalPathSections(
 }
 
 export type CriticalPathContext = {
-  sectionsFor(span: IOtelSpan, isCollapsed: boolean, hasPrunedChildren: boolean): CriticalPathSection[];
+  sectionsFor(span: IOtelSpan, isCollapsed: boolean, hasFilteredOutChildren: boolean): CriticalPathSection[];
 };
 
 export function makeCriticalPathContext(
@@ -157,10 +157,10 @@ export function makeCriticalPathContext(
   const pruned = buildPrunedCriticalPaths(index, filteredOutSpanIDs, trace.spans, treeMode);
 
   return {
-    sectionsFor(span, isCollapsed, hasPrunedChildren) {
+    sectionsFor(span, isCollapsed, hasFilteredOutChildren) {
       return getVisibleCriticalPathSections(
         isCollapsed,
-        hasPrunedChildren,
+        hasFilteredOutChildren,
         trace,
         span,
         criticalPath,

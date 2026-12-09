@@ -293,7 +293,7 @@ export function useSpanFilter(
   // through a ref so that a change to either does not re-run the resolve effect below.
   const latestProps = useRef({ trace, detailPanelMode });
   latestProps.current = { trace, detailPanelMode };
-  const deselectFilteredOut = useCallback((filter: ISpanFilter) => {
+  const deselectFilteredOutSpan = useCallback((filter: ISpanFilter) => {
     const { trace: current, detailPanelMode: mode } = latestProps.current;
     if (!current || mode !== 'sidepanel') return;
     const currentSelectedID = getSelectedSpanID(useTraceTimelineStore.getState().detailStates);
@@ -351,7 +351,7 @@ export function useSpanFilter(
     // selection is checked either way, because a trace that arrives after the filter can select a
     // span the filter hides.
     if (!spanFiltersEqual(current, filter)) setSpanFilter(filter);
-    deselectFilteredOut(filter);
+    deselectFilteredOutSpan(filter);
     setFilterTrace(latestProps.current.trace);
     if (cleanSearch != null && cleanSearch !== location.search) {
       writtenSearch.current = cleanSearch;
@@ -361,7 +361,7 @@ export function useSpanFilter(
       );
     }
   }, [
-    deselectFilteredOut,
+    deselectFilteredOutSpan,
     location.key,
     location.pathname,
     location.search,
@@ -390,7 +390,7 @@ export function useSpanFilter(
         storage.set(SVC_FILTER_DEFAULTS_KEY, defaults);
       }
 
-      deselectFilteredOut(nextFilter);
+      deselectFilteredOutSpan(nextFilter);
 
       let search = buildFilterSearch(location.search, nextFilter, viewDefault);
       if (options.clearUiFind) {
@@ -406,7 +406,7 @@ export function useSpanFilter(
     },
     [
       setSpanFilter,
-      deselectFilteredOut,
+      deselectFilteredOutSpan,
       rootServiceNames,
       trace,
       location.pathname,

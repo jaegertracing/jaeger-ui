@@ -197,7 +197,7 @@ function compileCriterion(criterion: Criterion, spans: ReadonlyArray<IOtelSpan>)
 }
 
 export interface ISpanFilterResult {
-  // Every span the filter hides. In remove mode this includes the descendants of a filtered-out span.
+  // Every span the filter removes from the timeline. In remove mode this includes the descendants of a filtered-out span.
   filteredOutSpanIDs: ReadonlySet<string>;
 }
 
@@ -216,9 +216,9 @@ function evaluate(spans: ReadonlyArray<IOtelSpan> | TNil, filter: ISpanFilter): 
   const removeMode = filter.treeMode === 'remove';
   const filteredOutSpanIDs = new Set<string>();
   for (const span of spans) {
-    const parentFilteredOut =
+    const isParentFilteredOut =
       removeMode && span.parentSpan ? filteredOutSpanIDs.has(span.parentSpan.spanID) : false;
-    const visible = !parentFilteredOut && keeps.every(p => p(span)) && !hides.some(p => p(span));
+    const visible = !isParentFilteredOut && keeps.every(p => p(span)) && !hides.some(p => p(span));
     if (!visible) filteredOutSpanIDs.add(span.spanID);
   }
   // A filter that hides nothing shares the empty set, so the row and critical-path memos keyed on

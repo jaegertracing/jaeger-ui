@@ -38,17 +38,17 @@ interface IScroller {
  * collapsed.
  *
  * @param {IOtelSpan} span The Span to check for.
- * @param {Set<string>} collapsedSpanIDs The set of Spans whose children have no
- *                                       rows, either because it is
- *                                       collapsed or has a collapsed parent.
- * @param {ReadonlySet<string>} filteredOutSpanIDs The spans the filter hides. A filtered-out
+ * @param {Set<string>} collapsedSubtreeSpanIDs The set of Spans whose children have no
+ *                                              rows, either because it is
+ *                                              collapsed or has a collapsed parent.
+ * @param {ReadonlySet<string>} filteredOutSpanIDs The filtered-out spans. A filtered-out
  *                                        span has no row, so its collapse state
  *                                        has no effect on its lifted descendants.
  * @returns {{ hasCollapsedAncestor: boolean, parentIDs: Set<string> }}
  */
 function walkToCollapsedAncestor(
   span: IOtelSpan,
-  collapsedSpanIDs: Set<string>,
+  collapsedSubtreeSpanIDs: Set<string>,
   filteredOutSpanIDs: ReadonlySet<string>
 ) {
   const parentIDs = new Set<string>();
@@ -57,7 +57,7 @@ function walkToCollapsedAncestor(
   while (current) {
     if (!filteredOutSpanIDs.has(current.spanID)) {
       parentIDs.add(current.spanID);
-      if (collapsedSpanIDs.has(current.spanID)) {
+      if (collapsedSubtreeSpanIDs.has(current.spanID)) {
         return { hasCollapsedAncestor: true, parentIDs };
       }
     }
@@ -148,18 +148,18 @@ export default class ScrollManager {
     if (findMatches && findMatches.size === 0) return;
     const filteredOutSpanIDs = xrs.getFilteredOutSpanIDs();
     const _collapsed = xrs.getCollapsedSpanIDs();
-    const collapsedSpanIDs = _collapsed ? new Set(_collapsed) : null;
-    // A span has a row unless the filter hides it or a visible ancestor of it is collapsed. The
-    // visible ancestors found on the way are remembered as collapsed too, to shorten later walks.
+    const collapsedSubtreeSpanIDs = _collapsed ? new Set(_collapsed) : null;
+    // A span has a row unless it is filtered out or a visible ancestor of it is collapsed. The
+    // visible ancestors found on the way are added to the set too, to shorten later walks.
     const hasRow = (span: IOtelSpan): boolean => {
       if (filteredOutSpanIDs.has(span.spanID)) return false;
-      if (!collapsedSpanIDs) return true;
+      if (!collapsedSubtreeSpanIDs) return true;
       const { hasCollapsedAncestor, parentIDs } = walkToCollapsedAncestor(
         span,
-        collapsedSpanIDs,
+        collapsedSubtreeSpanIDs,
         filteredOutSpanIDs
       );
-      if (hasCollapsedAncestor) parentIDs.forEach(id => collapsedSpanIDs.add(id));
+      if (hasCollapsedAncestor) parentIDs.forEach(id => collapsedSubtreeSpanIDs.add(id));
       return !hasCollapsedAncestor;
     };
 
@@ -187,7 +187,7 @@ export default class ScrollManager {
       // might as well scroll to the top or bottom
       nextSpanIndex = boundary - direction;
 
-      // Walk back past the spans without a row, hidden by the filter or inside a collapsed subtree,
+      // Walk back past the spans without a row, filtered out or inside a collapsed subtree,
       // to the last span that has one.
       while (!hasRow(spans[nextSpanIndex])) {
         nextSpanIndex -= direction;

@@ -200,23 +200,23 @@ describe('ScrollManager', () => {
     });
 
     it('ignores the collapse state of a filtered-out span, which has no row to expand it from', () => {
-      const [, filteredOut, lifted] = trace.spans;
-      lifted.parentSpan = filteredOut;
+      const [, filteredOutSpan, lifted] = trace.spans;
+      lifted.parentSpan = filteredOutSpan;
       accessors.getTopRowIndexVisible.mockReturnValue(trace.spans.length - 1);
       accessors.getBottomRowIndexVisible.mockReturnValue(0);
-      accessors.getFilteredOutSpanIDs = () => new Set([filteredOut.spanID]);
-      accessors.getCollapsedSpanIDs = () => new Set([filteredOut.spanID]);
+      accessors.getFilteredOutSpanIDs = () => new Set([filteredOutSpan.spanID]);
+      accessors.getCollapsedSpanIDs = () => new Set([filteredOutSpan.spanID]);
       manager._scrollToVisibleSpan(1);
       expect(scrollPastMock).toHaveBeenLastCalledWith(2, 1);
     });
 
     it('skips a lifted span whose visible ancestor is collapsed', () => {
-      const [root, filteredOut, lifted] = trace.spans;
-      filteredOut.parentSpan = root;
-      lifted.parentSpan = filteredOut;
+      const [root, filteredOutSpan, lifted] = trace.spans;
+      filteredOutSpan.parentSpan = root;
+      lifted.parentSpan = filteredOutSpan;
       accessors.getTopRowIndexVisible.mockReturnValue(trace.spans.length - 1);
       accessors.getBottomRowIndexVisible.mockReturnValue(0);
-      accessors.getFilteredOutSpanIDs = () => new Set([filteredOut.spanID]);
+      accessors.getFilteredOutSpanIDs = () => new Set([filteredOutSpan.spanID]);
       accessors.getCollapsedSpanIDs = () => new Set([root.spanID]);
       manager._scrollToVisibleSpan(1);
       expect(scrollPastMock).toHaveBeenLastCalledWith(3, 1);

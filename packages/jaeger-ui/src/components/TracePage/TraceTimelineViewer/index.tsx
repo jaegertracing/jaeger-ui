@@ -39,7 +39,7 @@ type TProps = {
   registerAccessors: (accessors: Accessors) => void;
   // The search text. The view finds its own matches and reports them through `onSearchResults`.
   uiFind: string | TNil;
-  // The spans the page's span filter hides, which the search leaves out of the matches.
+  // The spans the page's span filter removes from the timeline, which the search leaves out of the matches.
   filteredOutSpanIDs: ReadonlySet<string>;
   onSearchResults: TOnSearchResults;
   scrollToFirstVisibleSpan: () => void;

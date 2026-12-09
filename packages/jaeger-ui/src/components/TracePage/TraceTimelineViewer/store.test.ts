@@ -1243,11 +1243,11 @@ describe('trace timeline zustand stores', () => {
       it('spends no click on a filtered-out level when the targets come from the lifted tree', () => {
         const span = (spanID: string, depth: number) => ({ spanID, depth, status: {} });
         const root = span('root', 0);
-        const filteredOut = span('filtered-out', 1);
+        const filteredOutSpan = span('filtered-out', 1);
         const lifted = span('lifted', 2);
         const leaf = span('leaf', 3);
         const targets = collapseTargets(
-          [root, filteredOut, lifted, leaf] as unknown as IOtelSpan[],
+          [root, filteredOutSpan, lifted, leaf] as unknown as IOtelSpan[],
           new Set(['filtered-out']),
           'lift'
         );

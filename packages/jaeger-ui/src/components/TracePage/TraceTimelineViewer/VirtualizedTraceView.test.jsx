@@ -30,7 +30,7 @@ import { specToTrace } from '../../../model/test/materializer-otlp';
 
 import criticalPathTest from '../CriticalPath/testCases/test2';
 
-const filteredOutFor = (spans, ...services) =>
+const filteredOutIDsFor = (spans, ...services) =>
   evaluateSpanFilter(spans, withHiddenServices(EMPTY_SPAN_FILTER, new Set(services))).filteredOutSpanIDs;
 
 vi.mock('./SpanTreeOffset');
@@ -972,7 +972,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
       expect(result).toEqual(fakeCriticalPath);
     });
 
-    it('merges only pruned subtree critical path when hasPrunedChildren is true', () => {
+    it('merges only pruned subtree critical path when hasFilteredOutChildren is true', () => {
       const prunedChild = {
         spanID: 'pruned-child',
         hasChildren: false,
@@ -1152,7 +1152,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const { listViewProps } = renderAndCapture({
         ...mockProps,
         trace: customTrace,
-        filteredOutSpanIDs: filteredOutFor(customTrace.spans, 'svc-b'),
+        filteredOutSpanIDs: filteredOutIDsFor(customTrace.spans, 'svc-b'),
       });
       const renderedSpanIDs = [];
       for (let i = 0; i < listViewProps.dataLength; i++) {
@@ -1170,7 +1170,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const { listViewProps } = renderAndCapture({
         ...mockProps,
         trace: customTrace,
-        filteredOutSpanIDs: filteredOutFor(customTrace.spans, 'svc-b'),
+        filteredOutSpanIDs: filteredOutIDsFor(customTrace.spans, 'svc-b'),
       });
       // Find the pruned row index by inspecting keys
       let prunedIdx = -1;
@@ -1190,7 +1190,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const { listViewProps } = renderAndCapture({
         ...mockProps,
         trace: customTrace,
-        filteredOutSpanIDs: filteredOutFor(customTrace.spans, 'svc-b'),
+        filteredOutSpanIDs: filteredOutIDsFor(customTrace.spans, 'svc-b'),
       });
       const prunedIdx = listViewProps.getIndexFromKey('span-0--pruned');
       expect(prunedIdx).toBeGreaterThan(-1);
@@ -1201,7 +1201,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const { listViewProps } = renderAndCapture({
         ...mockProps,
         trace: customTrace,
-        filteredOutSpanIDs: filteredOutFor(customTrace.spans, 'svc-b'),
+        filteredOutSpanIDs: filteredOutIDsFor(customTrace.spans, 'svc-b'),
       });
       const prunedIdx = listViewProps.getIndexFromKey('span-0--pruned');
       expect(listViewProps.itemHeightGetter(prunedIdx)).toBe(DEFAULT_HEIGHTS.bar);
@@ -1247,7 +1247,9 @@ describe('<VirtualizedTraceViewImpl>', () => {
       });
 
       it('does not repeat the error that its own badge reports', () => {
-        const row = rootRowProps(collapsedRootProps(filteredOutFor(makeSpansWithServices().spans, 'svc-b')));
+        const row = rootRowProps(
+          collapsedRootProps(filteredOutIDsFor(makeSpansWithServices().spans, 'svc-b'))
+        );
         expect(row.tree.filteredOutErrors(row.span).map(s => s.spanID)).toEqual(['span-2']);
         expect(row.hasChildError).toBe(false);
       });
@@ -1280,7 +1282,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const { listViewProps } = renderAndCapture({
         ...mockProps,
         trace: customTrace,
-        filteredOutSpanIDs: filteredOutFor(customTrace.spans, 'svc-b'),
+        filteredOutSpanIDs: filteredOutIDsFor(customTrace.spans, 'svc-b'),
       });
       const prunedIdx = listViewProps.getIndexFromKey('span-0--pruned');
       // renderRow should not throw for pruned placeholder
@@ -1295,7 +1297,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const { listViewProps } = renderAndCapture({
         ...mockProps,
         trace: customTrace,
-        filteredOutSpanIDs: filteredOutFor(customTrace.spans, 'svc-b'),
+        filteredOutSpanIDs: filteredOutIDsFor(customTrace.spans, 'svc-b'),
         criticalPath: [
           { spanID: 'span-0', sectionStart: 0, sectionEnd: 10 },
           { spanID: 'span-1', sectionStart: 10, sectionEnd: 20 },

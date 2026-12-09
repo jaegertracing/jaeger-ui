@@ -36,7 +36,7 @@ TracePage (index.tsx)
 
 Key state in Redux (`TTraceTimeline` via `duck.ts`):
 - `detailStates: Map<string, DetailState>` -- which spans have details expanded, and accordion open/close state per span
-- `collapsedSpanIDs: Set<string>` -- collapsed parent spans in the tree
+- `childrenHiddenIDs: Set<string>` -- collapsed parent spans in the tree
 - `spanNameColumnWidth: number` -- ratio (0-1) for the left/right column split, persisted to localStorage
 
 The two-column layout uses flexbox with `TimelineRow.Cell` components. `VerticalResizer` provides drag-to-resize between columns (min 0.15, max 0.85, default 0.25).

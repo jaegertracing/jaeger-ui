@@ -155,20 +155,20 @@ describe('<TraceTimelineViewer>', () => {
   });
 
   it('highlights and reports the search matches the filter leaves visible', () => {
-    const [root, filteredOut] = trace.spans;
-    const uiFind = `${root.spanID} ${filteredOut.spanID}`;
+    const [root, filteredOutSpan] = trace.spans;
+    const uiFind = `${root.spanID} ${filteredOutSpan.spanID}`;
     const onSearchResults = jest.fn();
     render(
       <TraceTimelineViewerImpl
         {...props}
         uiFind={uiFind}
-        filteredOutSpanIDs={new Set([filteredOut.spanID])}
+        filteredOutSpanIDs={new Set([filteredOutSpan.spanID])}
         onSearchResults={onSearchResults}
       />
     );
     const textMatches = filterSpans(uiFind, trace.spans);
-    expect(textMatches.has(filteredOut.spanID)).toBe(true);
-    const visible = [...textMatches].filter(id => id !== filteredOut.spanID);
+    expect(textMatches.has(filteredOutSpan.spanID)).toBe(true);
+    const visible = [...textMatches].filter(id => id !== filteredOutSpan.spanID);
     expect(screen.getByTestId('virtualized-trace-view-mock')).toHaveAttribute(
       'data-find-matches',
       visible.sort().join(',')

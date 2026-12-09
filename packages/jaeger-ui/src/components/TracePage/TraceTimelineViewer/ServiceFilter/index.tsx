@@ -73,7 +73,7 @@ const ATTRIBUTE_HELP = (
 type SpanFilterButtonProps = {
   trace: IOtelTrace;
   filter: ISpanFilter;
-  // The number of spans the filter hides, for the "N of M spans shown" count.
+  // The number of filtered-out spans, for the "N of M spans shown" count.
   filteredOutSpanCount: number;
   // Applies the filter and writes it to the URL; with saveAsDefault it also saves the service
   // selection for future traces.
@@ -291,13 +291,13 @@ export default function SpanFilterButton({
   // that would make the clause valid afterwards. A text that matches no span disables both eyes:
   // keeping it would empty the tree and hiding it would change nothing. A text that matches some
   // spans disables an eye only when its clause, with the draft's clauses, leaves no span shown. The
-  // text is matched once per keystroke, and the draft's hidden set is evaluated once per draft, so
+  // text is matched once per keystroke, and the draft's filtered-out set is evaluated once per draft, so
   // the two eyes cost a set walk each rather than a second and third pass over the attributes.
   const attributeMatches = useMemo(
     () => (attributeText ? attributeMatchIDs(trace.spans, attributeText) : NO_IDS),
     [attributeText, trace.spans]
   );
-  const draftHidden = useMemo(
+  const draftFilteredOutSpanIDs = useMemo(
     () => (attributeText ? evaluateSpanFilter(trace.spans, editing).filteredOutSpanIDs : NO_IDS),
     [attributeText, editing, trace.spans]
   );
@@ -308,19 +308,19 @@ export default function SpanFilterButton({
       if (attributeMatches.size === 0) return NO_SPAN_MATCHES;
       let visibleMatches = 0;
       attributeMatches.forEach(id => {
-        if (!draftHidden.has(id)) visibleMatches += 1;
+        if (!draftFilteredOutSpanIDs.has(id)) visibleMatches += 1;
       });
       if (verb === 'keep') return visibleMatches === 0 ? LEAVES_NO_SPAN : null;
       if (editing.treeMode === 'remove') {
         // A filtered-out root has no subtree on screen, and a matching root takes its subtree with it.
         const everyRoot = trace.rootSpans.every(
-          span => draftHidden.has(span.spanID) || attributeMatches.has(span.spanID)
+          span => draftFilteredOutSpanIDs.has(span.spanID) || attributeMatches.has(span.spanID)
         );
         return everyRoot ? LEAVES_NO_SPAN : null;
       }
-      return visibleMatches === trace.spans.length - draftHidden.size ? LEAVES_NO_SPAN : null;
+      return visibleMatches === trace.spans.length - draftFilteredOutSpanIDs.size ? LEAVES_NO_SPAN : null;
     },
-    [attributeMatches, attributeText, draftHidden, editing.treeMode, keepAllowed, trace]
+    [attributeMatches, attributeText, draftFilteredOutSpanIDs, editing.treeMode, keepAllowed, trace]
   );
   const attributeKeepReason = attributeReason('keep');
   const attributeHideReason = attributeReason('hide');
