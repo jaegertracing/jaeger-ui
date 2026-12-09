@@ -27,7 +27,7 @@ type SpanBarRowProps = {
   color: string;
   criticalPath: CriticalPathSection[];
   nameColumnWidth: number;
-  isChildrenExpanded: boolean;
+  isCollapsed: boolean;
   isDetailExpanded: boolean;
   isSearchMatch: boolean;
   collapsedSearchMatchCount?: number;
@@ -133,7 +133,7 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
   color,
   criticalPath,
   nameColumnWidth,
-  isChildrenExpanded,
+  isCollapsed,
   isDetailExpanded,
   isSearchMatch,
   collapsedSearchMatchCount = 0,
@@ -222,7 +222,7 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
       <TimelineRow.Cell className="span-name-column" width={nameColumnWidth}>
         <div className={`span-name-wrapper ${isSearchMatch ? 'is-search-match' : ''}`}>
           <SpanTreeOffset
-            childrenVisible={isChildrenExpanded}
+            isCollapsed={isCollapsed}
             span={span}
             tree={tree}
             onClick={isParent ? _childrenToggle : undefined}
@@ -239,9 +239,7 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
             style={{ borderColor: color }}
             tabIndex={0}
           >
-            <span
-              className={`span-svc-name ${isParent && !isChildrenExpanded ? 'is-children-collapsed' : ''}`}
-            >
+            <span className={`span-svc-name ${isParent && isCollapsed ? 'is-children-collapsed' : ''}`}>
               {liftedPast.length > 0 && (
                 <Tooltip
                   mouseEnterDelay={0}
@@ -292,7 +290,7 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
             </span>
             <small
               className={`endpoint-name ${
-                !shouldShowServiceName && isParent && !isChildrenExpanded ? 'is-children-collapsed' : ''
+                !shouldShowServiceName && isParent && isCollapsed ? 'is-children-collapsed' : ''
               }`}
             >
               {rpc ? rpc.operationName : operationName}

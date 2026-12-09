@@ -185,20 +185,20 @@ describe('SpanTreeOffset', () => {
       expect(container.querySelector('.SpanTreeOffset--iconWrapper')).toBeNull();
     });
 
-    it('renders icon wrapper with child count if props.span.hasChildren is true and props.childrenVisible is false', () => {
+    it('renders icon wrapper with child count if props.span.hasChildren is true and props.isCollapsed is false', () => {
       const { container } = renderResult;
       const iconWrapper = container.querySelector('.SpanTreeOffset--iconWrapper');
       expect(iconWrapper).not.toBeNull();
       expect(iconWrapper.textContent).toBe('1'); // One child
     });
 
-    it('renders icon wrapper if props.span.hasChildren is true and props.childrenVisible is true', () => {
-      const propsWithVisibleChildren = {
+    it('renders icon wrapper if props.span.hasChildren is true and props.isCollapsed is true', () => {
+      const propsWithCollapsedChildren = {
         ...props,
         span: spanWithChildren,
-        childrenVisible: true,
+        isCollapsed: true,
       };
-      const { container } = render(<SpanTreeOffset {...propsWithVisibleChildren} />);
+      const { container } = render(<SpanTreeOffset {...propsWithCollapsedChildren} />);
       expect(container.querySelector('.SpanTreeOffset--iconWrapper')).not.toBeNull();
     });
 
@@ -289,7 +289,7 @@ describe('SpanTreeOffset', () => {
   it('names the toggle of a collapsed parent for expanding or collapsing its child spans', () => {
     const spanWithChildren = { ...ownSpan, hasChildren: true, childSpans: [{}] };
     const { getByRole } = render(
-      <SpanTreeOffset {...props} span={spanWithChildren} onClick={jest.fn()} childrenVisible={false} />
+      <SpanTreeOffset {...props} span={spanWithChildren} onClick={jest.fn()} isCollapsed />
     );
     const toggle = getByRole('switch', { name: 'Expand or collapse child spans' });
     expect(toggle).toHaveAttribute('aria-checked', 'false');

@@ -484,7 +484,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
       expect(spanBarRow.type).toBe(SpanBarRow);
       // span is now an IOtelSpan from trace.asOtelTrace()
       expect(spanBarRow.props.span.spanID).toBe(trace.spans[1].spanID);
-      expect(spanBarRow.props.isChildrenExpanded).toBe(true);
+      expect(spanBarRow.props.isCollapsed).toBe(false);
       expect(spanBarRow.props.isDetailExpanded).toBe(false);
     });
 
@@ -1254,8 +1254,8 @@ describe('<VirtualizedTraceViewImpl>', () => {
           return listViewProps.itemRenderer('key', {}, listViewProps.getIndexFromKey('span-1--bar'), {}).props
             .children.props;
         };
-        expect(span1Row('lift').isChildrenExpanded).toBe(true);
-        expect(span1Row('remove').isChildrenExpanded).toBe(false);
+        expect(span1Row('lift').isCollapsed).toBe(false);
+        expect(span1Row('remove').isCollapsed).toBe(true);
       });
 
       it('counts every filtered-out error in remove mode', () => {
