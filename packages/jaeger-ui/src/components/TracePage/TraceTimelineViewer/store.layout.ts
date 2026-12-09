@@ -192,6 +192,11 @@ const layoutPrefsStorage: PersistStorage<Partial<LayoutSettings>> = {
       } catch {
         // Invalid JSON: try the old keys instead.
       }
+      // Only discard the record that was inspected. Another tab may have replaced it since the read
+      // (migrating the old keys and then deleting them), and removing that copy would lose both.
+      if (storage.getItem(name) !== raw) {
+        return layoutPrefsStorage.getItem(name);
+      }
       storage.removeItem(name);
     }
     const legacy = readLegacyLayoutPrefs();

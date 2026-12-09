@@ -1711,6 +1711,24 @@ describe('layout preference hydration with storage blocked', () => {
     expect(localStorage.getItem('spanNameColumnWidth')).toBeNull();
   });
 
+  it('keeps a record that another tab saved while an invalid one was being discarded', async () => {
+    const replacement = JSON.stringify({ state: { spanNameColumnWidth: 0.4 }, version: 1 });
+    localStorage.setItem('jaeger.layout', '{broken');
+    // The other tab finishes its migration after our first read: it saves a valid record and
+    // deletes the old keys, so there is nothing left to fall back to.
+    const realGetItem = Storage.prototype.getItem;
+    let layoutReads = 0;
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key: string) {
+      if (key === 'jaeger.layout' && ++layoutReads === 2) {
+        Storage.prototype.setItem.call(this, 'jaeger.layout', replacement);
+      }
+      return realGetItem.call(this, key);
+    });
+    const state = await rehydrateLayoutPrefs();
+    expect(state.spanNameColumnWidth).toBeCloseTo(0.4);
+    expect(localStorage.getItem('jaeger.layout')).toBe(replacement);
+  });
+
   it('keeps the width setters working when writing is blocked', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('QuotaExceededError');
