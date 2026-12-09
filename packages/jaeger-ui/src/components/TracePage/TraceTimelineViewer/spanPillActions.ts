@@ -58,11 +58,11 @@ export function spanPillAttributeText(pill: ISpanPill): string {
 export function makeSpanPillActions(page: {
   trace: { spans: ReadonlyArray<IOtelSpan>; rootSpans: ReadonlyArray<IOtelSpan> };
   spanFilter: ISpanFilter;
-  hiddenIDs: ReadonlySet<string>;
+  filteredOutSpanIDs: ReadonlySet<string>;
   applyFilter: (filter: ISpanFilter) => void;
   setUiFind: (uiFind: string) => void;
 }): ISpanPillActions {
-  const { trace, spanFilter, hiddenIDs, applyFilter, setUiFind } = page;
+  const { trace, spanFilter, filteredOutSpanIDs, applyFilter, setUiFind } = page;
   return {
     applyVerb: (verb, pill) => {
       if (verb === 'find') {
@@ -74,9 +74,9 @@ export function makeSpanPillActions(page: {
     },
     disabledReasons: pill => {
       const matches = memoizedAttributeMatchIDs(trace.spans, spanPillAttributeText(pill));
-      const visibleMatches = withoutFilteredOutSpans(matches, hiddenIDs) as ReadonlySet<string>;
+      const visibleMatches = withoutFilteredOutSpans(matches, filteredOutSpanIDs) as ReadonlySet<string>;
       const reason = (verb: Verb) =>
-        clauseDisabledReason(verb, visibleMatches, trace, hiddenIDs, spanFilter.treeMode);
+        clauseDisabledReason(verb, visibleMatches, trace, filteredOutSpanIDs, spanFilter.treeMode);
       return { keep: reason('keep'), hide: reason('hide') };
     },
   };

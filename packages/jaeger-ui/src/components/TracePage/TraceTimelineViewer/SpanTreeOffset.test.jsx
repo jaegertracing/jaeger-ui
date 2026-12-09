@@ -235,7 +235,7 @@ describe('SpanTreeOffset', () => {
   });
   describe('with a lifted tree', () => {
     it('draws the indent guides of the visible ancestors and the last-child state the tree reports', () => {
-      // parentSpan is hidden: ownSpan is drawn directly under rootSpan, as its last child.
+      // parentSpan is filtered out: ownSpan is drawn directly under rootSpan, as its last child.
       const tree = {
         parentOf: span => (span === ownSpan ? rootSpan : null),
         isLastChild: span => span === ownSpan,

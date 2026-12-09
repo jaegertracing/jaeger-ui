@@ -566,7 +566,7 @@ describe('<SpanBarRow>', () => {
     });
   });
   describe('lift mode', () => {
-    const hiddenSpan = {
+    const filteredOutSpan = {
       spanID: 'hidden-1',
       name: 'gateway',
       resource: { serviceName: 'mcp-gateway' },
@@ -577,7 +577,7 @@ describe('<SpanBarRow>', () => {
       isLastChild: () => false,
       depthOf: () => 1,
       childCount: () => 0,
-      liftedPast: () => [hiddenSpan],
+      liftedPast: () => [filteredOutSpan],
       filteredOutErrors: () => [errorSpan, errorSpan, errorSpan, errorSpan, errorSpan, errorSpan, errorSpan],
       filteredOutErrorIDs: () => new Set(['err-1']),
     };

@@ -42,37 +42,37 @@ const section = (spanID: string, sectionStart: number, sectionEnd: number) =>
 describe('makeCriticalPathContext', () => {
   const { trace, root, mid, leaf } = makeTrace();
   const criticalPath = [section('root', 0, 10), section('mid', 10, 20), section('leaf', 20, 30)];
-  const hidden = new Set(['mid']);
+  const filteredOut = new Set(['mid']);
 
-  it('bubbles the whole hidden subtree onto the parent in remove mode', () => {
-    const ctx = makeCriticalPathContext(trace, criticalPath, hidden, 'remove');
+  it('bubbles the whole filtered-out subtree onto the parent in remove mode', () => {
+    const ctx = makeCriticalPathContext(trace, criticalPath, filteredOut, 'remove');
     expect(ctx.sectionsFor(root, false, true).map(s => s.spanID)).toEqual(['root', 'mid', 'leaf']);
   });
 
-  it('bubbles only the hidden spans onto the nearest visible ancestor in lift mode', () => {
-    const ctx = makeCriticalPathContext(trace, criticalPath, hidden, 'lift');
+  it('bubbles only the filtered-out spans onto the nearest visible ancestor in lift mode', () => {
+    const ctx = makeCriticalPathContext(trace, criticalPath, filteredOut, 'lift');
     expect(ctx.sectionsFor(root, false, true).map(s => s.spanID)).toEqual(['root', 'mid']);
     expect(ctx.sectionsFor(leaf, false, false).map(s => s.spanID)).toEqual(['leaf']);
   });
 
-  it('leaves a span without hidden children with its own sections', () => {
-    const ctx = makeCriticalPathContext(trace, criticalPath, hidden, 'lift');
+  it('leaves a span without filtered-out children with its own sections', () => {
+    const ctx = makeCriticalPathContext(trace, criticalPath, filteredOut, 'lift');
     expect(ctx.sectionsFor(mid, false, false).map(s => s.spanID)).toEqual(['mid']);
   });
 
-  it('bubbles a hidden chain onto its nearest visible ancestor in lift mode', () => {
+  it('bubbles a filtered-out chain onto its nearest visible ancestor in lift mode', () => {
     const ctx = makeCriticalPathContext(trace, criticalPath, new Set(['mid', 'leaf']), 'lift');
     expect(ctx.sectionsFor(root, false, true).map(s => s.spanID)).toEqual(['root', 'mid', 'leaf']);
   });
 
-  it('drops the sections of a hidden root, which has no visible ancestor to carry them', () => {
+  it('drops the sections of a filtered-out root, which has no visible ancestor to carry them', () => {
     const ctx = makeCriticalPathContext(trace, criticalPath, new Set(['root']), 'lift');
     expect(ctx.sectionsFor(mid, false, false).map(s => s.spanID)).toEqual(['mid']);
     expect(ctx.sectionsFor(leaf, false, false).map(s => s.spanID)).toEqual(['leaf']);
   });
 
   it('merges the whole subtree onto a collapsed row in lift mode', () => {
-    const ctx = makeCriticalPathContext(trace, criticalPath, hidden, 'lift');
+    const ctx = makeCriticalPathContext(trace, criticalPath, filteredOut, 'lift');
     expect(
       ctx
         .sectionsFor(root, true, true)

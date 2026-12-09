@@ -19,7 +19,7 @@ export function shouldDisableCollapse(
 }
 
 type FocusedFindRowStates = {
-  childrenHiddenIDs: Set<string>;
+  collapsedSpanIDs: Set<string>;
   detailStates: Map<string, DetailState>;
   shouldScrollToFirstUiFindMatch: boolean;
 };
@@ -50,14 +50,14 @@ export function calculateFocusedFindRowStates(
   allowCollapse = true
 ): FocusedFindRowStates {
   const spansMap = new Map<string, IOtelSpan>();
-  const childrenHiddenIDs: Set<string> = new Set();
+  const collapsedSpanIDs: Set<string> = new Set();
   const detailStates: Map<string, DetailState> = new Map();
   let shouldScrollToFirstUiFindMatch = false;
 
   spans.forEach(span => {
     spansMap.set(span.spanID, span);
     if (allowCollapse && span.hasChildren) {
-      childrenHiddenIDs.add(span.spanID);
+      collapsedSpanIDs.add(span.spanID);
     }
   });
 
@@ -69,14 +69,14 @@ export function calculateFocusedFindRowStates(
         return;
       }
       detailStates.set(spanID, new DetailState());
-      spanAncestorIds(span).forEach(ancestorID => childrenHiddenIDs.delete(ancestorID));
+      spanAncestorIds(span).forEach(ancestorID => collapsedSpanIDs.delete(ancestorID));
     });
     if (detailStates.size > 0) {
       shouldScrollToFirstUiFindMatch = true;
     }
   }
 
-  return { childrenHiddenIDs, detailStates, shouldScrollToFirstUiFindMatch };
+  return { collapsedSpanIDs, detailStates, shouldScrollToFirstUiFindMatch };
 }
 
 // Returns the currently selected span ID in side-panel mode (first key of detailStates), or null.

@@ -41,7 +41,7 @@ interface IScroller {
  * @param {Set<string>} collapsedSpanIDs The set of Spans whose children have no
  *                                       rows, either because it is
  *                                       collapsed or has a collapsed parent.
- * @param {ReadonlySet<string>} hiddenIDs The spans the filter hides. A hidden
+ * @param {ReadonlySet<string>} filteredOutSpanIDs The spans the filter hides. A filtered-out
  *                                        span has no row, so its collapse state
  *                                        has no effect on its lifted descendants.
  * @returns {{ hasCollapsedAncestor: boolean, parentIDs: Set<string> }}
@@ -49,13 +49,13 @@ interface IScroller {
 function walkToCollapsedAncestor(
   span: IOtelSpan,
   collapsedSpanIDs: Set<string>,
-  hiddenIDs: ReadonlySet<string>
+  filteredOutSpanIDs: ReadonlySet<string>
 ) {
   const parentIDs = new Set<string>();
   let current: IOtelSpan | undefined = span.parentSpan;
 
   while (current) {
-    if (!hiddenIDs.has(current.spanID)) {
+    if (!filteredOutSpanIDs.has(current.spanID)) {
       parentIDs.add(current.spanID);
       if (collapsedSpanIDs.has(current.spanID)) {
         return { hasCollapsedAncestor: true, parentIDs };
@@ -146,15 +146,19 @@ export default class ScrollManager {
     // A search whose every match the filter hides has nothing to go to; the fallback below would
     // land on a span without a row.
     if (findMatches && findMatches.size === 0) return;
-    const hiddenIDs = xrs.getFilteredOutSpanIDs();
+    const filteredOutSpanIDs = xrs.getFilteredOutSpanIDs();
     const _collapsed = xrs.getCollapsedSpanIDs();
     const collapsedSpanIDs = _collapsed ? new Set(_collapsed) : null;
     // A span has a row unless the filter hides it or a visible ancestor of it is collapsed. The
     // visible ancestors found on the way are remembered as collapsed too, to shorten later walks.
     const hasRow = (span: IOtelSpan): boolean => {
-      if (hiddenIDs.has(span.spanID)) return false;
+      if (filteredOutSpanIDs.has(span.spanID)) return false;
       if (!collapsedSpanIDs) return true;
-      const { hasCollapsedAncestor, parentIDs } = walkToCollapsedAncestor(span, collapsedSpanIDs, hiddenIDs);
+      const { hasCollapsedAncestor, parentIDs } = walkToCollapsedAncestor(
+        span,
+        collapsedSpanIDs,
+        filteredOutSpanIDs
+      );
       if (hasCollapsedAncestor) parentIDs.forEach(id => collapsedSpanIDs.add(id));
       return !hasCollapsedAncestor;
     };

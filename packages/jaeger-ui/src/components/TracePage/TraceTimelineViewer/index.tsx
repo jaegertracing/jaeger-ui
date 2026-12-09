@@ -40,7 +40,7 @@ type TProps = {
   // The search text. The view finds its own matches and reports them through `onSearchResults`.
   uiFind: string | TNil;
   // The spans the page's span filter hides, which the search leaves out of the matches.
-  hiddenIDs: ReadonlySet<string>;
+  filteredOutSpanIDs: ReadonlySet<string>;
   onSearchResults: TOnSearchResults;
   scrollToFirstVisibleSpan: () => void;
   // Height of the TracePage header, which pads this view down by that much. The side panel measures
@@ -77,12 +77,12 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
     spanFilterNode,
     useOtelTerms,
     uiFind,
-    hiddenIDs,
+    filteredOutSpanIDs,
     onSearchResults,
     ...rest
   } = props;
 
-  const findMatchesIDs = useTimelineSearch(uiFind, trace.spans, hiddenIDs, onSearchResults);
+  const findMatchesIDs = useTimelineSearch(uiFind, trace.spans, filteredOutSpanIDs, onSearchResults);
 
   // Layout preferences are owned by Zustand. Each handler tracks before it updates the store.
   const detailPanelMode = useDisplayedLayoutStore(s => s.detailPanelMode);
@@ -100,11 +100,11 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
   const zustandExpandOne = useTraceTimelineStore(s => s.expandOne);
   const spanFilter = useTraceTimelineStore(s => s.spanFilter);
   // The bulk collapse actions walk the spans that have rows, at their depth in the drawn tree, so
-  // that a hidden span cannot absorb a level of "collapse one" or "expand one" that the user never
+  // that a filtered-out span cannot absorb a level of "collapse one" or "expand one" that the user never
   // sees.
   const collapseSpans = useMemo(() => {
-    const { hiddenIDs } = evaluateSpanFilter(trace.spans, spanFilter);
-    return collapseTargets(trace.spans, hiddenIDs, spanFilter.treeMode);
+    const { filteredOutSpanIDs } = evaluateSpanFilter(trace.spans, spanFilter);
+    return collapseTargets(trace.spans, filteredOutSpanIDs, spanFilter.treeMode);
   }, [trace.spans, spanFilter]);
 
   const setSpanNameColumnWidth = useCallback(

@@ -161,7 +161,7 @@ export default function SpanFilterButton({
   }, [trace.rootSpans]);
 
   // Remove mode needs at least one root service visible, because hiding every root empties the
-  // tree; lift mode does not, because a hidden root's children become roots.
+  // tree; lift mode does not, because a filtered-out root's children become roots.
   const keepAllowed = editing.treeMode === 'lift';
   const lockedService = !keepAllowed && rootServices.size === 1 ? [...rootServices][0] : null;
 
@@ -169,7 +169,7 @@ export default function SpanFilterButton({
   // and the warning says which. The hide set is matched by name, because a URL can name a service
   // the trace does not have. The whole filter is evaluated over the trace, because the clauses
   // together can hide every span while no one of them does: a keep clause and a hidden service in
-  // lift mode, or a hidden root in remove mode.
+  // lift mode, or a filtered-out root in remove mode.
   const warningFor = useCallback(
     (f: ISpanFilter): string => {
       const hidden = hiddenServices(f);
@@ -298,7 +298,7 @@ export default function SpanFilterButton({
     [attributeText, trace.spans]
   );
   const draftHidden = useMemo(
-    () => (attributeText ? evaluateSpanFilter(trace.spans, editing).hiddenIDs : NO_IDS),
+    () => (attributeText ? evaluateSpanFilter(trace.spans, editing).filteredOutSpanIDs : NO_IDS),
     [attributeText, editing, trace.spans]
   );
   const attributeReason = useCallback(
@@ -312,7 +312,7 @@ export default function SpanFilterButton({
       });
       if (verb === 'keep') return visibleMatches === 0 ? LEAVES_NO_SPAN : null;
       if (editing.treeMode === 'remove') {
-        // A hidden root has no subtree on screen, and a matching root takes its subtree with it.
+        // A filtered-out root has no subtree on screen, and a matching root takes its subtree with it.
         const everyRoot = trace.rootSpans.every(
           span => draftHidden.has(span.spanID) || attributeMatches.has(span.spanID)
         );

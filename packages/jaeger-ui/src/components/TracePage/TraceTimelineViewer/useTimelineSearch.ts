@@ -23,17 +23,17 @@ const NO_SEARCH: TTimelineSearch = { matches: null, hiddenCount: 0 };
 export default function useTimelineSearch(
   uiFind: string | TNil,
   spans: ReadonlyArray<IOtelSpan>,
-  hiddenIDs: ReadonlySet<string>,
+  filteredOutSpanIDs: ReadonlySet<string>,
   onSearchResults: TOnSearchResults
 ): Set<string> | TNil {
-  // A filter change keeps the text matches, so only the hidden spans are taken out again.
+  // A filter change keeps the text matches, so only the filtered-out spans are taken out again.
   const filterSpansMemo = useMemo(() => memoizeOne(filterSpans), []);
   const search = useMemo(() => {
     if (!uiFind) return NO_SEARCH;
     const textMatches = filterSpansMemo(uiFind, spans);
-    const matches = withoutFilteredOutSpans(textMatches, hiddenIDs);
+    const matches = withoutFilteredOutSpans(textMatches, filteredOutSpanIDs);
     return { matches, hiddenCount: (textMatches?.size ?? 0) - (matches?.size ?? 0) };
-  }, [uiFind, spans, hiddenIDs, filterSpansMemo]);
+  }, [uiFind, spans, filteredOutSpanIDs, filterSpansMemo]);
 
   useEffect(() => {
     onSearchResults(search.matches, search.hiddenCount);

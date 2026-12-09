@@ -109,7 +109,7 @@ describe('<TraceTimelineViewer>', () => {
   const trace = legacyTrace.asOtelTrace();
   const props = {
     trace,
-    hiddenIDs: new Set(),
+    filteredOutSpanIDs: new Set(),
     onSearchResults: jest.fn(),
     textFilter: null,
     viewRange: {
@@ -155,20 +155,20 @@ describe('<TraceTimelineViewer>', () => {
   });
 
   it('highlights and reports the search matches the filter leaves visible', () => {
-    const [root, hidden] = trace.spans;
-    const uiFind = `${root.spanID} ${hidden.spanID}`;
+    const [root, filteredOut] = trace.spans;
+    const uiFind = `${root.spanID} ${filteredOut.spanID}`;
     const onSearchResults = jest.fn();
     render(
       <TraceTimelineViewerImpl
         {...props}
         uiFind={uiFind}
-        hiddenIDs={new Set([hidden.spanID])}
+        filteredOutSpanIDs={new Set([filteredOut.spanID])}
         onSearchResults={onSearchResults}
       />
     );
     const textMatches = filterSpans(uiFind, trace.spans);
-    expect(textMatches.has(hidden.spanID)).toBe(true);
-    const visible = [...textMatches].filter(id => id !== hidden.spanID);
+    expect(textMatches.has(filteredOut.spanID)).toBe(true);
+    const visible = [...textMatches].filter(id => id !== filteredOut.spanID);
     expect(screen.getByTestId('virtualized-trace-view-mock')).toHaveAttribute(
       'data-find-matches',
       visible.sort().join(',')
@@ -269,12 +269,12 @@ describe('<TraceTimelineViewer>', () => {
       const targets = mockTraceTimelineStore.collapseAll.mock.calls[0][0];
       expect(mockTraceTimelineStore.collapseOne.mock.calls[0][0]).toBe(targets);
       expect(mockTraceTimelineStore.expandOne.mock.calls[0][0]).toBe(targets);
-      const hiddenIDs = new Set(
+      const filteredOutSpanIDs = new Set(
         props.trace.spans.filter(s => s.resource.serviceName === hiddenService).map(s => s.spanID)
       );
-      expect(targets.length).toBe(props.trace.spans.length - hiddenIDs.size);
-      expect(targets.every(t => !hiddenIDs.has(t.spanID))).toBe(true);
-      // The root is hidden, so every remaining span is lifted at least one level.
+      expect(targets.length).toBe(props.trace.spans.length - filteredOutSpanIDs.size);
+      expect(targets.every(t => !filteredOutSpanIDs.has(t.spanID))).toBe(true);
+      // The root is filtered out, so every remaining span is lifted at least one level.
       const depthOf = new Map(props.trace.spans.map(s => [s.spanID, s.depth]));
       expect(targets.every(t => t.depth < depthOf.get(t.spanID))).toBe(true);
     } finally {

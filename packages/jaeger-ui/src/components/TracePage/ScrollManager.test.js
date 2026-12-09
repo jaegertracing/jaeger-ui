@@ -199,24 +199,24 @@ describe('ScrollManager', () => {
       expect(scrollPastMock).toHaveBeenLastCalledWith(n - 3, 1);
     });
 
-    it('ignores the collapse state of a hidden span, which has no row to expand it from', () => {
-      const [, hidden, lifted] = trace.spans;
-      lifted.parentSpan = hidden;
+    it('ignores the collapse state of a filtered-out span, which has no row to expand it from', () => {
+      const [, filteredOut, lifted] = trace.spans;
+      lifted.parentSpan = filteredOut;
       accessors.getTopRowIndexVisible.mockReturnValue(trace.spans.length - 1);
       accessors.getBottomRowIndexVisible.mockReturnValue(0);
-      accessors.getFilteredOutSpanIDs = () => new Set([hidden.spanID]);
-      accessors.getCollapsedSpanIDs = () => new Set([hidden.spanID]);
+      accessors.getFilteredOutSpanIDs = () => new Set([filteredOut.spanID]);
+      accessors.getCollapsedSpanIDs = () => new Set([filteredOut.spanID]);
       manager._scrollToVisibleSpan(1);
       expect(scrollPastMock).toHaveBeenLastCalledWith(2, 1);
     });
 
     it('skips a lifted span whose visible ancestor is collapsed', () => {
-      const [root, hidden, lifted] = trace.spans;
-      hidden.parentSpan = root;
-      lifted.parentSpan = hidden;
+      const [root, filteredOut, lifted] = trace.spans;
+      filteredOut.parentSpan = root;
+      lifted.parentSpan = filteredOut;
       accessors.getTopRowIndexVisible.mockReturnValue(trace.spans.length - 1);
       accessors.getBottomRowIndexVisible.mockReturnValue(0);
-      accessors.getFilteredOutSpanIDs = () => new Set([hidden.spanID]);
+      accessors.getFilteredOutSpanIDs = () => new Set([filteredOut.spanID]);
       accessors.getCollapsedSpanIDs = () => new Set([root.spanID]);
       manager._scrollToVisibleSpan(1);
       expect(scrollPastMock).toHaveBeenLastCalledWith(3, 1);
@@ -244,7 +244,7 @@ describe('ScrollManager', () => {
       expect(scrollPastMock).toHaveBeenLastCalledWith(0, -1);
     });
 
-    it('scrolls to last visible row when boundary is hidden', () => {
+    it('scrolls to last visible row when boundary is under a collapsed parent', () => {
       const parentOfLastRowWithCollapsedChildrenIndex = trace.spans.length - 2;
       const parentSpan = trace.spans[parentOfLastRowWithCollapsedChildrenIndex];
       const childSpan = trace.spans[trace.spans.length - 1];
@@ -311,7 +311,7 @@ describe('ScrollManager', () => {
         accessors.getCollapsedSpanIDs.mockReturnValue(new Set([spans[0].spanID, spans[4].spanID]));
       });
 
-      it('skips spans that are hidden because their parent is collapsed', () => {
+      it('skips spans that have no row because their parent is collapsed', () => {
         manager.scrollToNextVisibleSpan();
         expect(scrollPastMock).toHaveBeenLastCalledWith(4, 1);
         manager.scrollToPrevVisibleSpan();

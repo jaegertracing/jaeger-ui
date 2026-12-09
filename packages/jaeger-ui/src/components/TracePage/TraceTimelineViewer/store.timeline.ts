@@ -18,7 +18,7 @@ import {
 type TraceTimelineInteractionStore = {
   traceID: string | null;
   traceSpans: IOtelTrace['spans'] | null;
-  childrenHiddenIDs: Set<string>;
+  collapsedSpanIDs: Set<string>;
   detailStates: Map<string, DetailState>;
   shouldScrollToFirstUiFindMatch: boolean;
   // The active span filter (RFC 0009). Consumers evaluate it over the trace they render.
@@ -55,7 +55,7 @@ type TraceTimelineInteractionStore = {
 };
 
 const emptyEphemeralFields = () => ({
-  childrenHiddenIDs: new Set<string>(),
+  collapsedSpanIDs: new Set<string>(),
   detailStates: new Map<string, DetailState>(),
   shouldScrollToFirstUiFindMatch: false,
 });
@@ -121,26 +121,26 @@ export const useTraceTimelineStore = create<TraceTimelineInteractionStore>()((se
   },
 
   childrenToggle: (spanID: string) => {
-    const childrenHiddenIDs = new Set(get().childrenHiddenIDs);
-    if (childrenHiddenIDs.has(spanID)) {
-      childrenHiddenIDs.delete(spanID);
+    const collapsedSpanIDs = new Set(get().collapsedSpanIDs);
+    if (collapsedSpanIDs.has(spanID)) {
+      collapsedSpanIDs.delete(spanID);
     } else {
-      childrenHiddenIDs.add(spanID);
+      collapsedSpanIDs.add(spanID);
     }
-    set({ childrenHiddenIDs });
+    set({ collapsedSpanIDs });
   },
 
   expandAll: () => {
-    set({ childrenHiddenIDs: new Set<string>() });
+    set({ collapsedSpanIDs: new Set<string>() });
   },
 
   expandOne: (spans: ReadonlyArray<CollapseTarget>) => {
-    const current = get().childrenHiddenIDs;
+    const current = get().collapsedSpanIDs;
     if (current.size === 0) return;
     let prevExpandedDepth = -1;
     let expandNextCollapsedSpan = true;
     let expanded = false;
-    const childrenHiddenIDs = spans.reduce((res, s) => {
+    const collapsedSpanIDs = spans.reduce((res, s) => {
       if (s.depth <= prevExpandedDepth) {
         expandNextCollapsedSpan = true;
       }
@@ -155,24 +155,24 @@ export const useTraceTimelineStore = create<TraceTimelineInteractionStore>()((se
       return res;
     }, new Set(current));
     // An unchanged set keeps its identity, so the memoized rows are not regenerated for nothing.
-    if (expanded) set({ childrenHiddenIDs });
+    if (expanded) set({ collapsedSpanIDs });
   },
 
   collapseAll: (spans: ReadonlyArray<CollapseTarget>) => {
-    const { childrenHiddenIDs: current } = get();
+    const { collapsedSpanIDs: current } = get();
     if (shouldDisableCollapse(spans, current)) return;
-    const childrenHiddenIDs = spans.reduce((res, s) => {
+    const collapsedSpanIDs = spans.reduce((res, s) => {
       if (s.hasChildren) res.add(s.spanID);
       return res;
     }, new Set<string>());
-    set({ childrenHiddenIDs });
+    set({ collapsedSpanIDs });
   },
 
   collapseOne: (spans: ReadonlyArray<CollapseTarget>) => {
-    const { childrenHiddenIDs: current } = get();
+    const { collapsedSpanIDs: current } = get();
     if (shouldDisableCollapse(spans, current)) return;
     let nearestCollapsedAncestor: CollapseTarget | undefined;
-    const childrenHiddenIDs = spans.reduce((res, curSpan) => {
+    const collapsedSpanIDs = spans.reduce((res, curSpan) => {
       if (nearestCollapsedAncestor && curSpan.depth <= nearestCollapsedAncestor.depth) {
         res.add(nearestCollapsedAncestor.spanID);
         if (curSpan.hasChildren) {
@@ -184,9 +184,9 @@ export const useTraceTimelineStore = create<TraceTimelineInteractionStore>()((se
       return res;
     }, new Set(current));
     if (nearestCollapsedAncestor) {
-      childrenHiddenIDs.add(nearestCollapsedAncestor.spanID);
+      collapsedSpanIDs.add(nearestCollapsedAncestor.spanID);
     }
-    set({ childrenHiddenIDs });
+    set({ collapsedSpanIDs });
   },
 
   detailToggle: (spanID: string) => {
