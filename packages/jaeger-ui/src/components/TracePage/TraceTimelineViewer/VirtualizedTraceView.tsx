@@ -9,11 +9,7 @@ import _isEqual from 'lodash/isEqual';
 import memoizeOne from 'memoize-one';
 import type { Location, NavigateFunction } from 'react-router-dom';
 import { makeCriticalPathContext } from './criticalPath';
-import generateRowStates, {
-  buildSpanIDsWithCollapsedSearchMatches,
-  RowState,
-  RowStates,
-} from './generateRowStates';
+import generateRowStates, { buildCollapsedSearchMatchCounts, RowState, RowStates } from './generateRowStates';
 import ListView, { ListViewRef } from './ListView';
 import PrunedSpanRow from './PrunedSpanRow';
 import SpanBarRow from './SpanBarRow';
@@ -122,7 +118,7 @@ function getCssClasses(currentViewRange: [number, number]) {
 }
 
 const memoizedGenerateRowStates = memoizeOne(generateRowStates);
-const memoizedSpanIDsWithCollapsedSearchMatches = memoizeOne(buildSpanIDsWithCollapsedSearchMatches);
+const memoizedCollapsedSearchMatchCounts = memoizeOne(buildCollapsedSearchMatchCounts);
 const memoizedViewBoundsFunc = memoizeOne(createViewedBoundsFunc, _isEqual);
 const memoizedGetCssClasses = memoizeOne(getCssClasses, _isEqual);
 // export for tests
@@ -157,9 +153,9 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
     );
   }, []);
 
-  const getSpanIDsWithCollapsedSearchMatches = useCallback((): ReadonlySet<string> => {
+  const getCollapsedSearchMatchCounts = useCallback((): ReadonlyMap<string, number> => {
     const { trace: currentTrace, searchMatchIDs: currentSearchMatchIDs } = propsRef.current;
-    return memoizedSpanIDsWithCollapsedSearchMatches(
+    return memoizedCollapsedSearchMatchCounts(
       currentTrace.spans,
       getRowStates().spanIndexToRowIndex,
       currentSearchMatchIDs
@@ -377,7 +373,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       const isCollapsed = collapsedSpanIDs.has(spanID) && tree.childCount(span) > 0;
       const isDetailExpanded = detailStates.has(spanID);
       const isSearchMatch = searchMatchIDs ? searchMatchIDs.has(spanID) : false;
-      const hasCollapsedSearchMatches = getSpanIDsWithCollapsedSearchMatches().has(spanID);
+      const collapsedSearchMatchCount = getCollapsedSearchMatchCounts().get(spanID) ?? 0;
       const isSelected = selectedSpanID === spanID;
       const hasOwnError = isErrorSpan(span);
       // The filtered-out errors that this row's badge already reports are not reported a second time as a
@@ -431,7 +427,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
             isChildrenExpanded={!isCollapsed}
             isDetailExpanded={isDetailExpanded}
             isSearchMatch={isSearchMatch}
-            hasCollapsedSearchMatches={hasCollapsedSearchMatches}
+            collapsedSearchMatchCount={collapsedSearchMatchCount}
             isSelected={isSelected}
             timelineBarsVisible={timelineBarsVisible}
             numTicks={NUM_TICKS}
@@ -460,7 +456,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       focusSpan,
       criticalPathContext,
       getRowStates,
-      getSpanIDsWithCollapsedSearchMatches,
+      getCollapsedSearchMatchCounts,
     ]
   );
 
