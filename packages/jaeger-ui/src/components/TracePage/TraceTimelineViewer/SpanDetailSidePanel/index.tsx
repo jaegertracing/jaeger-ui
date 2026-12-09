@@ -95,10 +95,10 @@ export function SpanDetailSidePanelImpl(props: TProps) {
   // creates a detailStates entry for that span (since detailSubsectionToggle auto-initialises). This
   // is intentional: the span then becomes explicitly selected and gains selection highlight, while
   // the panel label stays "Trace Root" because selectedSpanID === rootSpanID.
-  const { hiddenIDs } = evaluateSpanFilter(trace.spans, spanFilter);
+  const { filteredOutSpanIDs } = evaluateSpanFilter(trace.spans, spanFilter);
   const firstShownSpanID = useMemo(
-    () => trace.spans.find(s => !hiddenIDs.has(s.spanID))?.spanID,
-    [trace.spans, hiddenIDs]
+    () => trace.spans.find(s => !filteredOutSpanIDs.has(s.spanID))?.spanID,
+    [trace.spans, filteredOutSpanIDs]
   );
   const spanID = getSelectedSpanID(detailStates) ?? firstShownSpanID;
   if (!spanID) return null;

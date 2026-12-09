@@ -85,7 +85,7 @@ type TDispatchProps = {
   focusUiFindMatches: (
     trace: IOtelTrace,
     matches: string | ReadonlySet<string> | TNil,
-    allowHide?: boolean
+    allowCollapse?: boolean
   ) => void;
 };
 
@@ -96,7 +96,7 @@ type RouteProps = {
 
 type TDerivedStateProps = {
   selectedSpanID: string | null;
-  hiddenIDs: ReadonlySet<string>;
+  filteredOutSpanIDs: ReadonlySet<string>;
   treeMode: TreeMode;
 };
 
@@ -118,10 +118,10 @@ const NUM_TICKS = 5;
 
 function generateRowStatesFromTrace(
   trace: IOtelTrace | TNil,
-  childrenHiddenIDs: Set<string>,
+  collapsedSpanIDs: ReadonlySet<string>,
+  filteredOutSpanIDs: ReadonlySet<string>,
   detailStates: Map<string, DetailState | TNil>,
   detailPanelMode: 'inline' | 'sidepanel',
-  hiddenIDs: ReadonlySet<string>,
   treeMode: TreeMode
 ): RowStateData {
   if (!trace) {
@@ -134,10 +134,10 @@ function generateRowStatesFromTrace(
 
   const { rows, tree } = generateRowStates(
     trace.spans,
-    childrenHiddenIDs,
+    collapsedSpanIDs,
+    filteredOutSpanIDs,
     detailStates,
     detailPanelMode,
-    hiddenIDs,
     treeMode
   );
 
@@ -167,11 +167,11 @@ function getCssClasses(currentViewRange: [number, number]) {
 /** Returns the IDs of outermost visible collapsed ancestors that have a matching descendant. */
 export function findCollapsedRowsHidingMatches(
   trace: IOtelTrace,
-  childrenHiddenIDs: ReadonlySet<string>,
+  collapsedSpanIDs: ReadonlySet<string>,
   findMatchesIDs: ReadonlySet<string> | TNil,
   tree: VisibleTree
 ): Set<string> {
-  if (childrenHiddenIDs.size === 0 || !findMatchesIDs || findMatchesIDs.size === 0) {
+  if (collapsedSpanIDs.size === 0 || !findMatchesIDs || findMatchesIDs.size === 0) {
     return new Set();
   }
 
@@ -204,7 +204,7 @@ export function findCollapsedRowsHidingMatches(
         const parentTop = topCollapsedCache.get(parent.spanID);
         if (parentTop != null) {
           top = parentTop;
-        } else if (childrenHiddenIDs.has(parent.spanID)) {
+        } else if (collapsedSpanIDs.has(parent.spanID)) {
           top = parent;
         } else {
           top = null;
@@ -242,25 +242,26 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
   propsRef.current = props;
 
   const criticalPathContext = useMemo(
-    () => makeCriticalPathContext(props.trace, props.criticalPath, props.hiddenIDs, props.treeMode),
-    [props.trace, props.criticalPath, props.hiddenIDs, props.treeMode]
+    () => makeCriticalPathContext(props.trace, props.criticalPath, props.filteredOutSpanIDs, props.treeMode),
+    [props.trace, props.criticalPath, props.filteredOutSpanIDs, props.treeMode]
   );
 
   const getRowStateData = useCallback((): RowStateData => {
-    const { trace, childrenHiddenIDs, detailStates, detailPanelMode, hiddenIDs, treeMode } = propsRef.current;
+    const { trace, collapsedSpanIDs, filteredOutSpanIDs, detailStates, detailPanelMode, treeMode } =
+      propsRef.current;
     return memoizedGenerateRowStates(
       trace,
-      childrenHiddenIDs,
+      collapsedSpanIDs,
+      filteredOutSpanIDs,
       detailStates,
       detailPanelMode,
-      hiddenIDs,
       treeMode
     );
   }, []);
 
   const getCollapsedMatchRowIDs = useCallback((): Set<string> => {
-    const { trace: currentTrace, childrenHiddenIDs, findMatchesIDs: matches } = propsRef.current;
-    return memoizedCollapsedMatchRowIDs(currentTrace, childrenHiddenIDs, matches, getRowStateData().tree);
+    const { trace: currentTrace, collapsedSpanIDs, findMatchesIDs: matches } = propsRef.current;
+    return memoizedCollapsedMatchRowIDs(currentTrace, collapsedSpanIDs, matches, getRowStateData().tree);
   }, [getRowStateData]);
 
   const getRowStates = useCallback((): RowState[] => getRowStateData().rows, [getRowStateData]);
@@ -313,8 +314,8 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
 
   const getViewRange = useCallback(() => propsRef.current.currentViewRangeTime, []);
   const getSearchedSpanIDs = useCallback(() => propsRef.current.findMatchesIDs, []);
-  const getCollapsedChildren = useCallback(() => propsRef.current.childrenHiddenIDs, []);
-  const getHiddenSpanIDs = useCallback(() => propsRef.current.hiddenIDs, []);
+  const getCollapsedSpanIDs = useCallback(() => propsRef.current.collapsedSpanIDs, []);
+  const getFilteredOutSpanIDs = useCallback(() => propsRef.current.filteredOutSpanIDs, []);
 
   const mapRowIndexToSpanIndex = useCallback(
     (index: number) => getRowStates()[index]?.spanIndex,
@@ -342,8 +343,8 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
     return {
       getViewRange,
       getSearchedSpanIDs,
-      getCollapsedChildren,
-      getHiddenSpanIDs,
+      getCollapsedSpanIDs,
+      getFilteredOutSpanIDs,
       getViewHeight: lv.getViewHeight,
       getBottomRowIndexVisible: lv.getBottomVisibleIndex,
       getTopRowIndexVisible: lv.getTopVisibleIndex,
@@ -354,8 +355,8 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
   }, [
     getViewRange,
     getSearchedSpanIDs,
-    getCollapsedChildren,
-    getHiddenSpanIDs,
+    getCollapsedSpanIDs,
+    getFilteredOutSpanIDs,
     mapRowIndexToSpanIndex,
     mapSpanIndexToRowIndex,
   ]);
@@ -469,13 +470,13 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       const { spanID } = span;
       const { serviceName } = span.resource;
       const {
-        childrenHiddenIDs,
+        collapsedSpanIDs,
+        filteredOutSpanIDs,
         childrenToggle,
         detailStates,
         detailToggle,
         findMatchesIDs,
         nameColumnWidth,
-        hiddenIDs,
         selectedSpanID,
         timelineBarsVisible,
         trace,
@@ -491,21 +492,22 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
 
       const color = colorGenerator.getColorByKey(serviceName);
       const { tree } = getRowStateData();
-      // A collapsed span whose children are all hidden draws no children, so its row is not drawn
+      // A collapsed span whose children are all filtered out draws no children, so its row is not drawn
       // as collapsed either.
-      const isCollapsed = childrenHiddenIDs.has(spanID) && tree.childCount(span) > 0;
+      const isCollapsed = collapsedSpanIDs.has(spanID) && tree.childCount(span) > 0;
       const isDetailExpanded = detailStates.has(spanID);
       const isMatchingFilter = findMatchesIDs ? findMatchesIDs.has(spanID) : false;
       const collapsedMatchRowIDs = getCollapsedMatchRowIDs();
       const hasCollapsedMatches = collapsedMatchRowIDs.has(spanID);
       const isSelected = selectedSpanID === spanID;
       const hasOwnError = isErrorSpan(span);
-      // The hidden errors that this row's badge already reports are not reported a second time as a
+      // The filtered-out errors that this row's badge already reports are not reported a second time as a
       // child error; the badges of collapsed descendants have no row, so their errors still count.
-      const hasChildError = isCollapsed && spanContainsErredSpan(spans, spanIndex, tree.hiddenErrorIDs(span));
-      const hasPrunedChildren =
-        hiddenIDs.size > 0 && span.childSpans.some(child => hiddenIDs.has(child.spanID));
-      const criticalPathSections = criticalPathContext.sectionsFor(span, isCollapsed, hasPrunedChildren);
+      const hasChildError =
+        isCollapsed && spanContainsErredSpan(spans, spanIndex, tree.filteredOutErrorIDs(span));
+      const hasFilteredOutChildren =
+        filteredOutSpanIDs.size > 0 && span.childSpans.some(child => filteredOutSpanIDs.has(child.spanID));
+      const criticalPathSections = criticalPathContext.sectionsFor(span, isCollapsed, hasFilteredOutChildren);
       // Check for direct child "server" span if the span is a "client" span.
       let rpc = null;
       if (isCollapsed) {
@@ -664,7 +666,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
 
   const prevTraceRef = useRef<IOtelTrace | TNil | undefined>(undefined);
   // The focus on load takes the matches the filter leaves visible, the same set the count and the
-  // highlighting use, so a hidden span is never opened or selected. It waits until the page has
+  // highlighting use, so a filtered-out span is never opened or selected. It waits until the page has
   // resolved the filter for this trace, because until then the matches are those of the filter the
   // previous trace left behind, and a reload of the same trace runs this effect only once.
   const { filterTrace, setTrace } = props;
@@ -743,12 +745,12 @@ function VirtualizedTraceViewWrapper(
   const detailPanelMode = useDisplayedLayoutStore(s => s.detailPanelMode);
   const timelineBarsVisible = useDisplayedLayoutStore(s => s.timelineBarsVisible);
   const traceID = useTraceTimelineStore(s => s.traceID);
-  const childrenHiddenIDs = useTraceTimelineStore(s => s.childrenHiddenIDs);
   const detailStates = useTraceTimelineStore(s => s.detailStates);
   const shouldScrollToFirstUiFindMatch = useTraceTimelineStore(s => s.shouldScrollToFirstUiFindMatch);
   const spanFilter = useTraceTimelineStore(s => s.spanFilter);
-  const hiddenIDs = useMemo(
-    () => evaluateSpanFilter(ownProps.trace.spans, spanFilter).hiddenIDs,
+  const collapsedSpanIDs = useTraceTimelineStore(s => s.collapsedSpanIDs);
+  const filteredOutSpanIDs = useMemo(
+    () => evaluateSpanFilter(ownProps.trace.spans, spanFilter).filteredOutSpanIDs,
     [ownProps.trace.spans, spanFilter]
   );
   const selectedSpanID = detailPanelMode === 'sidepanel' ? getSelectedSpanID(detailStates) : null;
@@ -832,10 +834,10 @@ function VirtualizedTraceViewWrapper(
     detailPanelMode,
     timelineBarsVisible,
     traceID,
-    childrenHiddenIDs,
+    collapsedSpanIDs,
+    filteredOutSpanIDs,
     detailStates,
     shouldScrollToFirstUiFindMatch,
-    hiddenIDs,
     treeMode: spanFilter.treeMode,
     selectedSpanID,
     setTrace,

@@ -147,7 +147,7 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
   } = span;
   const isParent = tree.childCount(span) > 0;
   const liftedPast = tree.liftedPast(span);
-  const hiddenErrors = tree.hiddenErrors(span);
+  const filteredOutErrors = tree.filteredOutErrors(span);
   const pills = spanPillsEnabled ? getSpanPillsForSpan(span) : [];
   const decoration = getSpanDecorationIcon(span);
   const label = formatDurationCompact(duration);
@@ -270,15 +270,15 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
             {pills.map(pill => (
               <SpanPill key={pill.label} pill={pill} />
             ))}
-            {hiddenErrors.length > 0 && (
+            {filteredOutErrors.length > 0 && (
               <Tooltip
                 mouseEnterDelay={0}
                 rootClassName="SpanBarRow--spanListTip"
-                title={<SpanListTooltip heading="Hidden spans with errors" spans={hiddenErrors} />}
+                title={<SpanListTooltip heading="Hidden spans with errors" spans={filteredOutErrors} />}
               >
                 <span className="SpanBarRow--hiddenErrors" data-testid="hidden-errors">
                   <IoAlert className="SpanBarRow--errorIcon SpanBarRow--errorIcon--hollow" />
-                  {hiddenErrors.length} hidden {hiddenErrors.length === 1 ? 'error' : 'errors'}
+                  {filteredOutErrors.length} hidden {filteredOutErrors.length === 1 ? 'error' : 'errors'}
                 </span>
               </Tooltip>
             )}

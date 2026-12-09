@@ -30,8 +30,8 @@ import { specToTrace } from '../../../model/test/materializer-otlp';
 
 import criticalPathTest from '../CriticalPath/testCases/test2';
 
-const hiddenFor = (spans, ...services) =>
-  evaluateSpanFilter(spans, withHiddenServices(EMPTY_SPAN_FILTER, new Set(services))).hiddenIDs;
+const filteredOutIDsFor = (spans, ...services) =>
+  evaluateSpanFilter(spans, withHiddenServices(EMPTY_SPAN_FILTER, new Set(services))).filteredOutSpanIDs;
 
 vi.mock('./SpanTreeOffset');
 vi.mock('./store.track');
@@ -72,7 +72,8 @@ describe('<VirtualizedTraceViewImpl>', () => {
     focusUiFindMatchesMock = jest.fn();
 
     mockProps = {
-      childrenHiddenIDs: new Set(),
+      collapsedSpanIDs: new Set(),
+      filteredOutSpanIDs: new Set(),
       childrenToggle: jest.fn(),
       clearShouldScrollToFirstUiFindMatch: jest.fn(),
       currentViewRangeTime: [0.25, 0.75],
@@ -92,7 +93,6 @@ describe('<VirtualizedTraceViewImpl>', () => {
       shouldScrollToFirstUiFindMatch: false,
       spanNameColumnWidth: 0.5,
       nameColumnWidth: 0.5,
-      hiddenIDs: new Set(),
       trace,
       filterTrace: trace,
       criticalPath,
@@ -116,7 +116,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
   }
 
   function addSpansAndCollapseTheirParent(newSpanID = 'some-id') {
-    const childrenHiddenIDs = new Set([newSpanID]);
+    const collapsedSpanIDs = new Set([newSpanID]);
     const spans = [
       trace.spans[0],
       // this span is considered to have collapsed children
@@ -129,7 +129,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
         process: trace.spans[0].process,
         references: [],
       },
-      // these two "spans" are children and should be hidden
+      // these two "spans" are children and should have no rows
       {
         ...trace.spans[0],
         spanID: 'child-1',
@@ -151,7 +151,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
       ...trace.spans.slice(1),
     ];
     const _trace = { ...trace, spans };
-    return { props: { ...mockProps, childrenHiddenIDs, trace: _trace }, spans };
+    return { props: { ...mockProps, collapsedSpanIDs, trace: _trace }, spans };
   }
 
   /**
@@ -256,24 +256,24 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const accessors = mockProps.registerAccessors.mock.calls[0][0];
       expect(accessors).toHaveProperty('getViewRange');
       expect(accessors).toHaveProperty('getSearchedSpanIDs');
-      expect(accessors).toHaveProperty('getCollapsedChildren');
-      expect(accessors).toHaveProperty('getHiddenSpanIDs');
+      expect(accessors).toHaveProperty('getCollapsedSpanIDs');
+      expect(accessors).toHaveProperty('getFilteredOutSpanIDs');
       expect(accessors).toHaveProperty('mapRowIndexToSpanIndex');
       expect(accessors).toHaveProperty('mapSpanIndexToRowIndex');
     });
 
-    it('hands the collapse state and the hidden set to the scroll manager as they are', () => {
+    it('hands the collapse state and the filtered-out set to the scroll manager as they are', () => {
       const spanID = mockProps.trace.spans[0].spanID;
       const liftProps = {
         ...mockProps,
-        childrenHiddenIDs: new Set([spanID]),
-        hiddenIDs: new Set([spanID]),
+        collapsedSpanIDs: new Set([spanID]),
+        filteredOutSpanIDs: new Set([spanID]),
         treeMode: 'lift',
       };
       render(<VirtualizedTraceViewImpl {...liftProps} />);
       const accessors = mockProps.registerAccessors.mock.calls[0][0];
-      expect(accessors.getCollapsedChildren()).toBe(liftProps.childrenHiddenIDs);
-      expect(accessors.getHiddenSpanIDs()).toBe(liftProps.hiddenIDs);
+      expect(accessors.getCollapsedSpanIDs()).toBe(liftProps.collapsedSpanIDs);
+      expect(accessors.getFilteredOutSpanIDs()).toBe(liftProps.filteredOutSpanIDs);
     });
 
     it('invokes when registerAccessors changes', () => {
@@ -331,17 +331,17 @@ describe('<VirtualizedTraceViewImpl>', () => {
     expect(accessors.getSearchedSpanIDs()).toBe(findMatchesIDs);
   });
 
-  it('returns childrenHiddenIDs via getCollapsedChildren()', () => {
-    const childrenHiddenIDs = new Set();
-    render(<VirtualizedTraceViewImpl {...{ ...mockProps, childrenHiddenIDs }} />);
+  it('returns collapsedSpanIDs via getCollapsedSpanIDs()', () => {
+    const collapsedSpanIDs = new Set();
+    render(<VirtualizedTraceViewImpl {...{ ...mockProps, collapsedSpanIDs }} />);
     const accessors = mockProps.registerAccessors.mock.calls[0][0];
-    expect(accessors.getCollapsedChildren()).toBe(childrenHiddenIDs);
+    expect(accessors.getCollapsedSpanIDs()).toBe(collapsedSpanIDs);
   });
 
   describe('mapRowIndexToSpanIndex() maps row index to span index', () => {
     it('returns undefined for every row when the filter hides every span', () => {
-      const hiddenIDs = new Set(trace.spans.map(s => s.spanID));
-      render(<VirtualizedTraceViewImpl {...{ ...mockProps, hiddenIDs }} />);
+      const filteredOutSpanIDs = new Set(trace.spans.map(s => s.spanID));
+      render(<VirtualizedTraceViewImpl {...{ ...mockProps, filteredOutSpanIDs }} />);
       const accessors = mockProps.registerAccessors.mock.calls[0][0];
       expect(accessors.mapRowIndexToSpanIndex(0)).toBeUndefined();
     });
@@ -521,7 +521,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const { props } = expandRow(1);
       const { listViewProps } = renderAndCapture({
         ...props,
-        hiddenIDs: new Set([trace.spans[0].spanID]),
+        filteredOutSpanIDs: new Set([trace.spans[0].spanID]),
         treeMode: 'lift',
       });
       const barRow = listViewProps.itemRenderer('key', {}, 0, {}).props.children;
@@ -543,11 +543,11 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const newLegacyTrace = { ...legacyTrace, spans: newLegacySpans };
       const altTrace = transformTraceData(newLegacyTrace).asOtelTrace();
 
-      const childrenHiddenIDs = new Set([altTrace.spans[0].spanID]);
+      const collapsedSpanIDs = new Set([altTrace.spans[0].spanID]);
 
       const { listViewProps } = renderAndCapture({
         ...mockProps,
-        childrenHiddenIDs,
+        collapsedSpanIDs,
         trace: altTrace,
       });
 
@@ -597,7 +597,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
         ...mockProps,
         timelineBarsVisible: true,
         currentViewRangeTime: [0, 1],
-        childrenHiddenIDs: new Set([clientSpan.spanID]),
+        collapsedSpanIDs: new Set([clientSpan.spanID]),
         trace: otelTrace,
         filterTrace: otelTrace,
         criticalPath: [],
@@ -663,7 +663,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
         ...mockProps,
         timelineBarsVisible: true,
         currentViewRangeTime: [0, 1],
-        childrenHiddenIDs: new Set(),
+        collapsedSpanIDs: new Set(),
         trace: otelTrace,
         filterTrace: otelTrace,
         criticalPath: [],
@@ -710,7 +710,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
         ...mockProps,
         timelineBarsVisible: true,
         currentViewRangeTime: [0, 1],
-        childrenHiddenIDs: new Set([otelTrace.spans[0].spanID]),
+        collapsedSpanIDs: new Set([otelTrace.spans[0].spanID]),
         trace: otelTrace,
         filterTrace: otelTrace,
         criticalPath: [],
@@ -814,14 +814,14 @@ describe('<VirtualizedTraceViewImpl>', () => {
 
       it('passes showServiceName=true when same-service child is lifted across a hidden service to a different visible service', () => {
         // Trace structure:
-        // span-0 (svc-a) -> span-1 (svc-b, hidden) -> span-2 (svc-b)
+        // span-0 (svc-a) -> span-1 (svc-b, filtered out) -> span-2 (svc-b)
         // In lift mode, span-2 is lifted under span-0 (svc-a).
         // Since visible parent is svc-a, span-2 crosses a visible service boundary and must show service name.
         const customTrace = makeSpansWithServices();
         const { listViewProps } = renderAndCapture({
           ...mockProps,
           trace: customTrace,
-          hiddenIDs: new Set(['span-1']),
+          filteredOutSpanIDs: new Set(['span-1']),
           treeMode: 'lift',
         });
         const span2Index = listViewProps.getIndexFromKey('span-2--bar');
@@ -831,7 +831,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
 
       it('passes showServiceName=true when same-service child is lifted to a root in lift mode', () => {
         // Trace structure:
-        // span-0 (svc-b, hidden) -> span-1 (svc-b) -> span-2 (svc-b)
+        // span-0 (svc-b, filtered out) -> span-1 (svc-b) -> span-2 (svc-b)
         // In lift mode, span-1 becomes a visible root.
         // As a visible root, span-1 must show service name.
         // span-2 is under visible parent span-1 (both svc-b), so span-2 hides service name.
@@ -840,7 +840,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
         const { listViewProps } = renderAndCapture({
           ...mockProps,
           trace: customTrace,
-          hiddenIDs: new Set(['span-0']),
+          filteredOutSpanIDs: new Set(['span-0']),
           treeMode: 'lift',
         });
         const span1Index = listViewProps.getIndexFromKey('span-1--bar');
@@ -881,11 +881,11 @@ describe('<VirtualizedTraceViewImpl>', () => {
     });
 
     it('renders Critical Path segments merged if consecutive when row is collapsed', () => {
-      const childrenHiddenIDs = new Set([criticalPathTest.trace.spans[0].spanID]);
+      const collapsedSpanIDs = new Set([criticalPathTest.trace.spans[0].spanID]);
       render(
         <VirtualizedTraceViewImpl
           {...mockProps}
-          childrenHiddenIDs={childrenHiddenIDs}
+          collapsedSpanIDs={collapsedSpanIDs}
           trace={criticalPathTest.trace}
           criticalPath={criticalPathTest.criticalPathSections}
         />
@@ -972,7 +972,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
       expect(result).toEqual(fakeCriticalPath);
     });
 
-    it('merges only pruned subtree critical path when hasPrunedChildren is true', () => {
+    it('merges only pruned subtree critical path when hasFilteredOutChildren is true', () => {
       const prunedChild = {
         spanID: 'pruned-child',
         hasChildren: false,
@@ -1152,7 +1152,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const { listViewProps } = renderAndCapture({
         ...mockProps,
         trace: customTrace,
-        hiddenIDs: hiddenFor(customTrace.spans, 'svc-b'),
+        filteredOutSpanIDs: filteredOutIDsFor(customTrace.spans, 'svc-b'),
       });
       const renderedSpanIDs = [];
       for (let i = 0; i < listViewProps.dataLength; i++) {
@@ -1170,7 +1170,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const { listViewProps } = renderAndCapture({
         ...mockProps,
         trace: customTrace,
-        hiddenIDs: hiddenFor(customTrace.spans, 'svc-b'),
+        filteredOutSpanIDs: filteredOutIDsFor(customTrace.spans, 'svc-b'),
       });
       // Find the pruned row index by inspecting keys
       let prunedIdx = -1;
@@ -1190,7 +1190,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const { listViewProps } = renderAndCapture({
         ...mockProps,
         trace: customTrace,
-        hiddenIDs: hiddenFor(customTrace.spans, 'svc-b'),
+        filteredOutSpanIDs: filteredOutIDsFor(customTrace.spans, 'svc-b'),
       });
       const prunedIdx = listViewProps.getIndexFromKey('span-0--pruned');
       expect(prunedIdx).toBeGreaterThan(-1);
@@ -1201,16 +1201,16 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const { listViewProps } = renderAndCapture({
         ...mockProps,
         trace: customTrace,
-        hiddenIDs: hiddenFor(customTrace.spans, 'svc-b'),
+        filteredOutSpanIDs: filteredOutIDsFor(customTrace.spans, 'svc-b'),
       });
       const prunedIdx = listViewProps.getIndexFromKey('span-0--pruned');
       expect(listViewProps.itemHeightGetter(prunedIdx)).toBe(DEFAULT_HEIGHTS.bar);
     });
 
-    it('produces no placeholders when nothing is hidden', () => {
+    it('produces no placeholders when nothing is filtered out', () => {
       const { listViewProps } = renderAndCapture({
         ...mockProps,
-        hiddenIDs: new Set(),
+        filteredOutSpanIDs: new Set(),
       });
       let hasPruned = false;
       for (let i = 0; i < listViewProps.dataLength; i++) {
@@ -1224,14 +1224,14 @@ describe('<VirtualizedTraceViewImpl>', () => {
 
     describe('child error icon of a collapsed row in lift mode', () => {
       // span-0 -> span-1 -> span-2, where span-2 has the only error (see makeSpansWithServices).
-      const collapsedRootProps = (hiddenIDs, treeMode = 'lift') => {
+      const collapsedRootProps = (filteredOutSpanIDs, treeMode = 'lift') => {
         const customTrace = makeSpansWithServices();
         return {
           ...mockProps,
           trace: customTrace,
-          hiddenIDs,
+          collapsedSpanIDs: new Set(['span-0']),
+          filteredOutSpanIDs,
           treeMode,
-          childrenHiddenIDs: new Set(['span-0']),
         };
       };
       const rootRowProps = props => {
@@ -1242,23 +1242,25 @@ describe('<VirtualizedTraceViewImpl>', () => {
       it('shows the error that the badge of a collapsed visible descendant reports', () => {
         // span-2 is credited to span-1, whose row is collapsed away, so span-0 is the only row.
         const row = rootRowProps(collapsedRootProps(new Set(['span-2'])));
-        expect(row.tree.hiddenErrors(row.span)).toEqual([]);
+        expect(row.tree.filteredOutErrors(row.span)).toEqual([]);
         expect(row.hasChildError).toBe(true);
       });
 
       it('does not repeat the error that its own badge reports', () => {
-        const row = rootRowProps(collapsedRootProps(hiddenFor(makeSpansWithServices().spans, 'svc-b')));
-        expect(row.tree.hiddenErrors(row.span).map(s => s.spanID)).toEqual(['span-2']);
+        const row = rootRowProps(
+          collapsedRootProps(filteredOutIDsFor(makeSpansWithServices().spans, 'svc-b'))
+        );
+        expect(row.tree.filteredOutErrors(row.span).map(s => s.spanID)).toEqual(['span-2']);
         expect(row.hasChildError).toBe(false);
       });
 
-      it('draws a collapsed span whose children are all hidden as expanded in lift mode', () => {
+      it('draws a collapsed span whose children are all filtered out as expanded in lift mode', () => {
         const customTrace = makeSpansWithServices();
         const props = {
           ...mockProps,
           trace: customTrace,
-          hiddenIDs: new Set(['span-2']),
-          childrenHiddenIDs: new Set(['span-1']),
+          collapsedSpanIDs: new Set(['span-1']),
+          filteredOutSpanIDs: new Set(['span-2']),
         };
         const span1Row = treeMode => {
           const { listViewProps } = renderAndCapture({ ...props, treeMode });
@@ -1269,7 +1271,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
         expect(span1Row('remove').isChildrenExpanded).toBe(false);
       });
 
-      it('counts every hidden error in remove mode', () => {
+      it('counts every filtered-out error in remove mode', () => {
         const row = rootRowProps(collapsedRootProps(new Set(['span-2']), 'remove'));
         expect(row.hasChildError).toBe(true);
       });
@@ -1280,7 +1282,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const { listViewProps } = renderAndCapture({
         ...mockProps,
         trace: customTrace,
-        hiddenIDs: hiddenFor(customTrace.spans, 'svc-b'),
+        filteredOutSpanIDs: filteredOutIDsFor(customTrace.spans, 'svc-b'),
       });
       const prunedIdx = listViewProps.getIndexFromKey('span-0--pruned');
       // renderRow should not throw for pruned placeholder
@@ -1295,7 +1297,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const { listViewProps } = renderAndCapture({
         ...mockProps,
         trace: customTrace,
-        hiddenIDs: hiddenFor(customTrace.spans, 'svc-b'),
+        filteredOutSpanIDs: filteredOutIDsFor(customTrace.spans, 'svc-b'),
         criticalPath: [
           { spanID: 'span-0', sectionStart: 0, sectionEnd: 10 },
           { spanID: 'span-1', sectionStart: 10, sectionEnd: 20 },
@@ -1318,7 +1320,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const childSpan = trace.spans[1];
       const props = {
         ...mockProps,
-        childrenHiddenIDs: new Set([rootSpan.spanID]),
+        collapsedSpanIDs: new Set([rootSpan.spanID]),
         findMatchesIDs: new Set([childSpan.spanID]),
       };
       const { listViewProps } = renderAndCapture(props);
@@ -1331,7 +1333,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const childSpan = trace.spans[1];
       const props = {
         ...mockProps,
-        childrenHiddenIDs: new Set(),
+        collapsedSpanIDs: new Set(),
         findMatchesIDs: new Set([childSpan.spanID]),
       };
       const { listViewProps } = renderAndCapture(props);
@@ -1350,7 +1352,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
         findMatchesIDs: matchesIDs,
       };
       const { rerender } = render(
-        <VirtualizedTraceViewImpl {...baseProps} childrenHiddenIDs={new Set(['span-0', 'span-1'])} />
+        <VirtualizedTraceViewImpl {...baseProps} collapsedSpanIDs={new Set(['span-0', 'span-1'])} />
       );
 
       expect(listViewPropsCapture.current.getIndexFromKey('span-1--bar')).toBe(-1);
@@ -1363,7 +1365,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
       expect(outerCollapsedRow.props.children.props.hasCollapsedMatches).toBe(true);
 
       // Expand span-0 while span-1 stays collapsed
-      rerender(<VirtualizedTraceViewImpl {...baseProps} childrenHiddenIDs={new Set(['span-1'])} />);
+      rerender(<VirtualizedTraceViewImpl {...baseProps} collapsedSpanIDs={new Set(['span-1'])} />);
       const outerExpandedRow = listViewPropsCapture.current.itemRenderer(
         'key',
         {},
@@ -1387,9 +1389,9 @@ describe('<VirtualizedTraceViewImpl>', () => {
           {...mockProps}
           trace={nestedTrace}
           filterTrace={nestedTrace}
-          hiddenIDs={new Set(['span-1'])}
+          collapsedSpanIDs={new Set(['span-0'])}
+          filteredOutSpanIDs={new Set(['span-1'])}
           treeMode="lift"
-          childrenHiddenIDs={new Set(['span-0'])}
           findMatchesIDs={new Set(['span-2'])}
         />
       );
@@ -1420,9 +1422,9 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const sameMatchesSet = new Set(['span-2']);
       const sharedProps = {
         ...mockProps,
-        childrenHiddenIDs: sameCollapsedSet,
+        collapsedSpanIDs: sameCollapsedSet,
+        filteredOutSpanIDs: new Set(),
         findMatchesIDs: sameMatchesSet,
-        hiddenIDs: new Set(),
       };
       const { rerender } = render(
         <VirtualizedTraceViewImpl {...sharedProps} trace={initialTrace} filterTrace={initialTrace} />
@@ -1649,13 +1651,13 @@ describe('findCollapsedRowsHidingMatches()', () => {
 
   it('marks a collapsed span that hides a lifted match in lift mode', () => {
     // Hide p2 in lift mode; leaf is lifted to p1
-    const hiddenIDs = new Set(['p2']);
+    const filteredOutSpanIDs = new Set(['p2']);
     const { tree: liftedTree } = generateRowStates(
       sampleTrace.spans,
       new Set(),
+      filteredOutSpanIDs,
       new Map(),
       'inline',
-      hiddenIDs,
       'lift'
     );
     expect(liftedTree.parentOf(sampleTrace.spanMap.get('leaf'))?.spanID).toBe('p1');
