@@ -751,7 +751,7 @@ describe('GenAITab', () => {
     expect(screen.getByText('ID')).toBeInTheDocument();
     expect(screen.getByText('call_1')).toBeInTheDocument();
   });
-    it('renders an empty tool call ID instead of hiding it', () => {
+  it('renders an empty tool call ID instead of hiding it', () => {
     render(<GenAITab span={makeSpan([{ key: 'gen_ai.tool.call.id', value: '' }])} />);
     expect(screen.getByText('Tool Call')).toBeInTheDocument();
     expect(screen.getByText('ID')).toBeInTheDocument();
@@ -762,7 +762,6 @@ describe('GenAITab', () => {
     expect(screen.getByText('Tool Call')).toBeInTheDocument();
     expect(screen.getByText('Name')).toBeInTheDocument();
   });
-
 
   it('parses tool call arguments given as a JSON-encoded string into the interactive tree, not raw text', () => {
     const { container } = render(
