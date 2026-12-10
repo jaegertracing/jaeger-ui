@@ -7,12 +7,51 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import TraceTimelineViewer, { TraceTimelineViewerImpl } from './index';
 import * as track from './store.track';
 import * as KeyboardShortcuts from '../keyboard-shortcuts';
-// oxlint-disable-next-line no-restricted-imports
-import traceGenerator from '../../../demo/trace-generators';
-// oxlint-disable-next-line no-restricted-imports
-import transformTraceData from '../../../model/transform-trace-data';
+import { specToTrace } from '../../../model/test/materializer-otlp';
 import { EMPTY_SPAN_FILTER, withHiddenServices } from '../spanFilter';
 import filterSpans from '../../../utils/filter-spans';
+
+// Five spans across three services: the root's service owns no other span, so hiding it lifts
+// every remaining span one level.
+const traceSpec = {
+  traceID: 'abcdef0123456789abcdef0123456789',
+  serviceName: 'svc-frontend',
+  spans: [
+    { spanID: '1111111111111111', name: 'op-root', startTime: 100, duration: 100 },
+    {
+      spanID: '2222222222222222',
+      name: 'op-child-a',
+      parentSpanID: '1111111111111111',
+      serviceName: 'svc-backend',
+      startTime: 110,
+      duration: 40,
+    },
+    {
+      spanID: '3333333333333333',
+      name: 'op-grandchild',
+      parentSpanID: '2222222222222222',
+      serviceName: 'svc-db',
+      startTime: 120,
+      duration: 20,
+    },
+    {
+      spanID: '4444444444444444',
+      name: 'op-child-b',
+      parentSpanID: '1111111111111111',
+      serviceName: 'svc-backend',
+      startTime: 160,
+      duration: 20,
+    },
+    {
+      spanID: '5555555555555555',
+      name: 'op-child-c',
+      parentSpanID: '1111111111111111',
+      serviceName: 'svc-db',
+      startTime: 185,
+      duration: 10,
+    },
+  ],
+};
 
 const { mockDisplayedLayoutStore, mockTraceTimelineStore, mockUseTraceTimelineStore } = vi.hoisted(() => {
   const mockTraceTimelineStore = {
@@ -105,8 +144,7 @@ vi.mock('./TimelineHeaderRow', () =>
 );
 
 describe('<TraceTimelineViewer>', () => {
-  const legacyTrace = transformTraceData(traceGenerator.trace({ numberOfSpans: 5 }));
-  const trace = legacyTrace.asOtelTrace();
+  const trace = specToTrace(traceSpec);
   const props = {
     trace,
     filteredOutSpanIDs: new Set(),
@@ -323,7 +361,16 @@ describe('<TraceTimelineViewer>', () => {
     const { rerender } = render(<TraceTimelineViewerImpl {...props} />);
     KeyboardShortcuts.merge.mockClear();
 
-    const newTrace = transformTraceData(traceGenerator.trace({ numberOfSpans: 5 })).asOtelTrace();
+    // Same span count with one leaf replaced, so the shortcuts must follow the spans themselves
+    // and not only their number.
+    const newTrace = specToTrace({
+      ...traceSpec,
+      traceID: 'fedcba9876543210fedcba9876543210',
+      spans: traceSpec.spans.map(s =>
+        s.spanID === '5555555555555555' ? { ...s, spanID: '6666666666666666', name: 'op-other' } : s
+      ),
+    });
+    expect(newTrace.spans).toHaveLength(trace.spans.length);
     rerender(<TraceTimelineViewerImpl {...props} trace={newTrace} />);
 
     expect(KeyboardShortcuts.merge).toHaveBeenCalledWith({
