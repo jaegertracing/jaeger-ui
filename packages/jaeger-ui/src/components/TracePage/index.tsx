@@ -52,6 +52,7 @@ import { LocationState, TNil } from '../../types';
 import { reloadBackendTrace, useTrace } from '../../hooks/useTraceLoading';
 import { isUploadedTrace } from '../SearchTracePage/useUploadedTraces';
 import filterSpans from '../../utils/filter-spans';
+import { toTraceIdHex } from '../../utils/trace-id';
 import updateUiFind from '../../utils/update-ui-find';
 import TraceStatistics from './TraceStatistics/index';
 import TraceSpanView from './TraceSpanView/index';
@@ -263,7 +264,9 @@ export function TracePageImpl(props: TProps) {
   );
   const timelineScaleRef = useRef(timelineScale);
   timelineScaleRef.current = timelineScale;
-  const prevIdRef = useRef(id);
+  const normalizedId = id ? toTraceIdHex(id).toLowerCase() : '';
+  const prevIdRef = useRef(normalizedId);
+  const prevTraceDataRef = useRef(traceData);
   const filterSpansMemo = useRef(memoizeOne(filterSpans)).current;
   // The text matches of the views without their own search. They draw the whole trace, so the
   // filter takes none of them out.
@@ -380,14 +383,18 @@ export function TracePageImpl(props: TProps) {
   useEffect(() => zustandClearTrace, [zustandClearTrace]);
 
   useEffect(() => {
-    if (prevIdRef.current !== id) {
-      prevIdRef.current = id;
+    const isSameCanonicalTrace =
+      prevIdRef.current === normalizedId ||
+      Boolean(id && traceData && prevTraceDataRef.current === traceData && traceData.traceID === id);
+    prevTraceDataRef.current = traceData;
+    prevIdRef.current = normalizedId;
+    if (!isSameCanonicalTrace) {
       setPickedView(null);
       updateViewRangeTime(0, 1);
       clearSearch();
       setCriticalPathErrorDismissed(false);
     }
-  }, [id, updateViewRangeTime, clearSearch]);
+  }, [id, normalizedId, traceData, updateViewRangeTime, clearSearch]);
 
   const headerResizeObserverRef = useRef<ResizeObserver | TNil>(null);
 
