@@ -1816,6 +1816,77 @@ describe('<TracePage>', () => {
       expect(screen.getByText('Critical path could not be computed for this trace.')).toBeInTheDocument();
     });
   });
+
+  describe('canonical trace ID redirect', () => {
+    it('preserves uiFind when canonicalizing uppercase hex or base64 trace IDs', () => {
+      const trace = specToTrace({
+        ...traceSpec,
+        traceID: 'b36de06c5972ab071ac119c504ca07dc',
+      });
+      useTraceMock.mockReturnValue({ data: trace, isPending: false, isError: false, error: null });
+
+      for (const initialId of [trace.traceID.toUpperCase(), 's23gbclyqrBxrBGcUEygfA==']) {
+        updateUiFindSpy.mockClear();
+        const { rerender } = render(
+          <MemoryRouter>
+            <TracePage
+              {...defaultProps}
+              params={{ id: initialId }}
+              uiFind="my-service"
+              location={{ pathname: `/trace/${initialId}`, search: '?uiFind=my-service', state: null }}
+            />
+          </MemoryRouter>
+        );
+        expect(updateUiFindSpy).not.toHaveBeenCalled();
+
+        rerender(
+          <MemoryRouter>
+            <TracePage
+              {...defaultProps}
+              params={{ id: trace.traceID }}
+              uiFind="my-service"
+              location={{ pathname: `/trace/${trace.traceID}`, search: '?uiFind=my-service', state: null }}
+            />
+          </MemoryRouter>
+        );
+        expect(updateUiFindSpy).not.toHaveBeenCalled();
+        expect(capturedHeaderProps.textFilter).toBe('my-service');
+      }
+    });
+
+    it('clears uiFind when navigating to a genuinely different trace ID', () => {
+      const trace = specToTrace(traceSpec);
+      useTraceMock.mockReturnValue({ data: trace, isPending: false, isError: false, error: null });
+      updateUiFindSpy.mockClear();
+
+      const { rerender } = render(
+        <MemoryRouter>
+          <TracePage
+            {...defaultProps}
+            params={{ id: trace.traceID }}
+            uiFind="my-service"
+            location={{ pathname: `/trace/${trace.traceID}`, search: '?uiFind=my-service', state: null }}
+          />
+        </MemoryRouter>
+      );
+
+      rerender(
+        <MemoryRouter>
+          <TracePage
+            {...defaultProps}
+            params={{ id: '11111111111111111111111111111111' }}
+            uiFind="my-service"
+            location={{
+              pathname: '/trace/11111111111111111111111111111111',
+              search: '?uiFind=my-service',
+              state: null,
+            }}
+          />
+        </MemoryRouter>
+      );
+      expect(updateUiFindSpy).toHaveBeenCalledTimes(1);
+    });
+  });
 });
 
 describe('TracePageRoute URL search', () => {
