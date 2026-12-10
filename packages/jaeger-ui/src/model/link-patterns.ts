@@ -174,13 +174,12 @@ export function computeTraceLink(linkPatterns: ProcessedLinkPattern[], trace: IO
     .forEach(pattern => {
       const parameterValues: Record<string, any> = {};
       const allParameters = pattern.parameters.every(parameter => {
-        const { parameterName, formatFunction } = getParameterAndFormatter(parameter);
+        const { parameterName } = getParameterAndFormatter(parameter);
         const traceKV = getParameterInTrace(parameterName, trace);
 
         if (traceKV) {
-          // At this point is safe to access to trace object using parameter variable because
-          // we validated parameter against validKeys, this implies that parameter a keyof IOtelTrace.
-          parameterValues[parameterName] = formatFunction ? formatFunction(traceKV.value) : traceKV.value;
+          // Store the raw value; encodedStringSupplant() applies formatters once per placeholder.
+          parameterValues[parameterName] = traceKV.value;
 
           return true;
         }
@@ -259,12 +258,16 @@ export function computeSpanLink(linkPatterns: ProcessedLinkPattern[], span: IOte
       });
 
       if (allParameters) {
-        const url = callTemplate(pattern.url, parameterValues);
-        if (isSafeLinkUrl(url)) {
-          result.push({
-            url,
-            text: callTemplate(pattern.text, parameterValues),
-          });
+        try {
+          const url = callTemplate(pattern.url, parameterValues);
+          if (isSafeLinkUrl(url)) {
+            result.push({
+              url,
+              text: callTemplate(pattern.text, parameterValues),
+            });
+          }
+        } catch {
+          // Skip pattern if template evaluation or URI encoding fails (e.g. lone UTF-16 surrogates).
         }
       }
     });

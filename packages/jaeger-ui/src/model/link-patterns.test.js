@@ -356,6 +356,26 @@ describe('computeTraceLink()', () => {
       },
     ]);
   });
+
+  it('applies formatters once per placeholder without double-formatting zero results', () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const patterns = [
+      {
+        type: 'traces',
+        url: 'http://example.com/?dur=#{duration | add -100}&from=#{startTime | add -500}&to=#{startTime | add 500}',
+        text: 'dur #{duration | add -100}',
+      },
+    ].map(processLinkPattern);
+
+    expect(computeTraceLink(patterns, { ...trace, duration: 100, startTime: 1000 })).toEqual([
+      {
+        url: 'http://example.com/?dur=0&from=500&to=1500',
+        text: 'dur 0',
+      },
+    ]);
+    expect(errorSpy).not.toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
 });
 
 describe('getParameterInSpan()', () => {
@@ -506,6 +526,28 @@ describe('computeSpanLink()', () => {
     ].map(processLinkPattern);
 
     expect(computeSpanLink(linkPatterns, { ...span, name: undefined })).toEqual([]);
+  });
+
+  it('skips patterns whose template evaluation throws URIError on lone surrogates while keeping valid links', () => {
+    const linkPatterns = [
+      {
+        type: 'spans',
+        url: 'http://example.com/?op=#{operationName}',
+        text: 'broken op link',
+      },
+      {
+        type: 'spans',
+        url: 'http://example.com/?traceID=#{traceID}&spanID=#{spanID}',
+        text: 'valid span link',
+      },
+    ].map(processLinkPattern);
+
+    expect(computeSpanLink(linkPatterns, { ...span, name: '\ud800' })).toEqual([
+      {
+        url: 'http://example.com/?traceID=trc1&spanID=spn1',
+        text: 'valid span link',
+      },
+    ]);
   });
 });
 
