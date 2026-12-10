@@ -160,6 +160,8 @@ SPDX-License-Identifier: Apache-2.0
 
   /* Trace Graph */
   --trace-emphasis-highlight: #fff3d7;
+  /* A saturated color of the same hue as the highlight, for a mark that must show on top of it. */
+  --trace-emphasis-accent: var(--ant-color-warning-active);
 
   /* Critical Path */
   --critical-path-color: #000;
@@ -291,6 +293,7 @@ SPDX-License-Identifier: Apache-2.0
 
   /* Trace Graph */
   --trace-emphasis-highlight: #3d3520;
+  --trace-emphasis-accent: var(--ant-color-warning);
 
   /* Critical Path */
   --critical-path-color: #fff;
