@@ -25,6 +25,7 @@ const { Header, Content } = Layout;
 // chunk and only for deployments where the backend advertises the assistant. A chunk
 // that fails to load, for example from a stale index.html after a deploy, must not
 // take the page down with it, so the failure degrades to a page without the dock.
+// Errors thrown while the loaded dock renders are contained by JaegerAssistantErrorBoundary.
 // The importer is a parameter so that tests can exercise the failure path.
 export function loadJaegerAssistantDock(importer = () => import('./JaegerAssistantPanel')) {
   return importer().then(
