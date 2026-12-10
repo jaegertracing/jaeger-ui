@@ -2,25 +2,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import * as React from 'react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, InputRef } from 'antd';
 import { useNormalizeTraceId } from './useNormalizeTraceId';
 import { useNavigate } from 'react-router-dom';
 import type { Location } from 'react-router-dom';
 import _clamp from 'lodash/clamp';
-import _get from 'lodash/get';
 import _mapValues from 'lodash/mapValues';
 import memoizeOne from 'memoize-one';
-import { connect } from 'react-redux';
 
 import ArchiveNotifier from './ArchiveNotifier';
 import { useArchiveStore } from '../../stores/archive-store';
 import { useEmbeddedState } from '../../stores/embedded-store';
-import {
-  setDetailPanelMode as setDetailPanelModeZustand,
-  useLayoutPrefsStore,
-  useTraceTimelineStore,
-} from './TraceTimelineViewer/store';
+import { useTraceTimelineStore } from './TraceTimelineViewer/store';
+import { useLayoutSettings } from './useLayoutSettings';
 import { trackFilter, trackFocusMatches, trackNextMatch, trackPrevMatch, trackRange } from './index.track';
 import {
   CombokeysHandler,
@@ -35,20 +30,24 @@ import { trackSlimHeaderToggle } from './TracePageHeader/TracePageHeader.track';
 import { useConfig } from '../../hooks/useConfig';
 import TracePageHeader from './TracePageHeader';
 import TraceTimelineViewer from './TraceTimelineViewer';
-import { filterPrunedSpanIDs } from './TraceTimelineViewer/generateRowStates';
+import { useSpanFilter } from './TraceTimelineViewer/useServiceFilter';
+import { makeSpanPillActions, SpanPillActionsContext } from './TraceTimelineViewer/spanPillActions';
 import { trackDetailPanelMode, trackTimelineBarsVisible } from './TraceTimelineViewer/store.track';
 import {
   TUpdateViewRangeTimeFunction,
   IViewRange,
   ViewRangeTimeUpdate,
   ETraceViewType,
+  TOnSearchResults,
+  viewTypeIsNavigable,
   viewTypeShowsMinimap,
 } from './types';
+import { clauseDisabledReason, evaluateSpanFilter, GENAI_VIEW_FILTER } from './spanFilter';
 import { getUrl } from './url';
 import ErrorMessage from '../common/ErrorMessage';
 import LoadingIndicator from '../common/LoadingIndicator';
 import { parseUiFind } from '../common/UiFindInput';
-import { LocationState, ReduxState, TNil } from '../../types';
+import { LocationState, TNil } from '../../types';
 import { reloadBackendTrace, useTrace } from '../../hooks/useTraceLoading';
 import { isUploadedTrace } from '../SearchTracePage/useUploadedTraces';
 import filterSpans from '../../utils/filter-spans';
@@ -57,7 +56,7 @@ import TraceStatistics from './TraceStatistics/index';
 import TraceSpanView from './TraceSpanView/index';
 import TraceFlamegraph from './TraceFlamegraph/index';
 import TraceLogsView from './TraceLogsView/index';
-import type { BackendCapabilities, SpanDetailPanelMode, TraceGraphConfig } from '../../types/config';
+import type { BackendCapabilities, TraceGraphConfig } from '../../types/config';
 
 import './index.css';
 import memoizedTraceCriticalPath from './CriticalPath/index';
@@ -76,16 +75,25 @@ type TOwnProps = {
   onReloadTrace?: () => void;
 };
 
-type TReduxProps = {
+type TUrlProps = {
   uiFind: string | TNil;
 };
 
-type TProps = TOwnProps & TReduxProps;
+type TProps = TOwnProps & TUrlProps;
 
 // export for tests
 export const VIEW_MIN_RANGE = 0.01;
 const VIEW_CHANGE_BASE = 0.005;
 const VIEW_CHANGE_FAST = 0.05;
+const NO_SPAN_IDS: ReadonlySet<string> = new Set();
+// A view's last search report, tagged with the view that sent it.
+type TViewFind = {
+  view: ETraceViewType | null;
+  searchMatches: Set<string> | TNil;
+  filteredOutSearchMatchCount: number;
+};
+const NO_VIEW_FIND: TViewFind = { view: null, searchMatches: null, filteredOutSearchMatchCount: 0 };
+const EMPTY_TRACE = { spans: [], rootSpans: [] };
 
 // export for tests
 export function computeAdjustedRange(
@@ -159,24 +167,39 @@ export function TracePageImpl(props: TProps) {
     error: traceQueryError,
   } = useTrace(id);
 
-  // Layout preferences are owned by Zustand. Each setter tracks before it updates the store.
-  const detailPanelMode = useLayoutPrefsStore(s => s.detailPanelMode);
-  const timelineBarsVisible = useLayoutPrefsStore(s => s.timelineBarsVisible);
-  const zustandSetTimelineBarsVisible = useLayoutPrefsStore(s => s.setTimelineBarsVisible);
+  // Layout settings resolve from the URL, heuristics and saved preferences.
+  const {
+    detailPanelMode: { value: detailPanelMode },
+    timelineBarsVisible: { value: timelineBarsVisible },
+    setDetailPanelMode,
+    setTimelineBarsVisible,
+  } = useLayoutSettings(location, enableSidePanel);
   const zustandFocusUiFindMatches = useTraceTimelineStore(s => s.focusUiFindMatches);
-  const prunedServices = useTraceTimelineStore(s => s.prunedServices);
-
-  const setDetailPanelMode = useCallback((mode: SpanDetailPanelMode) => {
-    trackDetailPanelMode(mode);
-    setDetailPanelModeZustand(mode);
-  }, []);
-
-  const setTimelineBarsVisible = useCallback(
-    (visible: boolean) => {
-      trackTimelineBarsVisible(visible);
-      zustandSetTimelineBarsVisible(visible);
-    },
-    [zustandSetTimelineBarsVisible]
+  const zustandClearTrace = useTraceTimelineStore(s => s.clearTrace);
+  // Read the trace's own verdict rather than re-deriving it here. It is computed
+  // once from each span's cached genAIKind, so re-scanning attributes is both
+  // redundant and free to drift away from classifySpan as the detector evolves.
+  const traceIsGenAI = traceData?.isGenAITrace ?? false;
+  // The view is the one the user picked from the dropdown, or else the GenAI view for a GenAI trace
+  // and the timeline for any other. It is derived rather than set in an effect, so that the first
+  // render with the trace is already in the view the page settles on: a provisional timeline render
+  // would resolve the filter without the view default, and a span that filter hides would lose the
+  // focus the URL asked for before the view default made it visible again.
+  const [pickedView, setPickedView] = useState<ETraceViewType | null>(null);
+  const viewType =
+    pickedView ?? (traceIsGenAI ? ETraceViewType.GenAITimelineViewer : ETraceViewType.TraceTimelineViewer);
+  // The GenAI view of a GenAI trace hides the Non-GenAI spans and lifts their children while the
+  // URL is silent. A trace without GenAI spans gets no default, which would hide every span.
+  const viewDefault =
+    viewType === ETraceViewType.GenAITimelineViewer && traceIsGenAI ? GENAI_VIEW_FILTER : null;
+  const { spanFilter, filterTrace, applyFilter, spanFilterNode } = useSpanFilter(
+    traceData,
+    detailPanelMode,
+    viewDefault
+  );
+  const { filteredOutSpanIDs } = useMemo(
+    () => evaluateSpanFilter(traceData?.spans, spanFilter),
+    [traceData?.spans, spanFilter]
   );
 
   const navigate = useNavigate();
@@ -187,27 +210,72 @@ export function TracePageImpl(props: TProps) {
 
   const [headerHeight, setHeaderHeight] = useState<number | TNil>(null);
   const [slimView, setSlimView] = useState(() => Boolean(embedded?.timeline?.collapseTitle));
-  const [viewType, setViewType] = useState<ETraceViewType>(ETraceViewType.TraceTimelineViewer);
   const [viewRange, setViewRange] = useState<IViewRange>({ time: { current: [0, 1] } });
   const [criticalPathErrorDismissed, setCriticalPathErrorDismissed] = useState(false);
 
-  // TraceGraph owns its search (DAG + vertex-key matching) and reports matches through
-  // onSearchResults. Every other view uses the span matches computed below in this component,
-  // which keeps the header count working for views without search wiring (flamegraph, logs).
-  const [findMatches, setFindMatches] = useState<Set<string> | TNil>(null);
-
-  // Read the trace's own verdict rather than re-deriving it here. It is computed
-  // once from each span's cached genAIKind, so re-scanning attributes is both
-  // redundant and free to drift away from classifySpan as the detector evolves.
-  const traceIsGenAI = traceData?.isGenAITrace ?? false;
+  // TraceGraph (DAG + vertex-key matching) and the timeline views (span matches the filter leaves
+  // visible) own their search and report it through onSearchResults. Every other view uses the span
+  // matches computed below in this component, which keeps the header count working for views
+  // without search wiring (flamegraph, logs).
+  const [viewFind, setViewFind] = useState(NO_VIEW_FIND);
+  // One reporter per view, so that each report says which view sent it and the page counts only the
+  // current view's report. On a trace without GenAI spans, the timeline and GenAI views render the
+  // same TraceTimelineViewer in the same place, so a switch between them keeps the instance; the new
+  // reporter is what makes it report again.
+  const searchReporters = useMemo(() => {
+    const reportFor =
+      (view: ETraceViewType): TOnSearchResults =>
+      (searchMatches, filteredOutSearchMatchCount = 0) =>
+        setViewFind({ view, searchMatches, filteredOutSearchMatchCount });
+    return {
+      timeline: reportFor(ETraceViewType.TraceTimelineViewer),
+      genAI: reportFor(ETraceViewType.GenAITimelineViewer),
+      graph: reportFor(ETraceViewType.TraceGraph),
+    };
+  }, []);
 
   const searchBarRef = useRef<InputRef>(null);
   const headerElmRef = useRef<HTMLElement | TNil>(null);
   const viewRangeRef = useRef(viewRange);
   viewRangeRef.current = viewRange;
   const prevIdRef = useRef(id);
-  const userPickedViewRef = useRef(false);
   const filterSpansMemo = useRef(memoizeOne(filterSpans)).current;
+  // The text matches of the views without their own search. They draw the whole trace, so the
+  // filter takes none of them out.
+  const pageSearchMatchIDs = useMemo(() => {
+    if (!traceData || !uiFind) return null;
+    if (viewType === ETraceViewType.TraceGraph || viewTypeIsNavigable(viewType)) return null;
+    return filterSpansMemo(uiFind, traceData.spans);
+  }, [traceData, viewType, uiFind, filterSpansMemo]);
+  // The current view's report. A report is ignored once the search is cleared, so that a view's
+  // last report is never counted for an empty search.
+  const currentViewFind = uiFind && viewFind.view === viewType ? viewFind : NO_VIEW_FIND;
+  const viewSearchMatches = currentViewFind.searchMatches;
+  // The span matches the header acts on. The graph view has none: its matches are vertex keys.
+  const spanSearchMatchIDs = viewTypeIsNavigable(viewType) ? viewSearchMatches : pageSearchMatchIDs;
+  // The text matches the filter hides, reported beside the match count so that a match the filter
+  // hides is not mistaken for no match.
+  const filteredOutSearchMatchCount = viewTypeIsNavigable(viewType)
+    ? currentViewFind.filteredOutSearchMatchCount
+    : 0;
+
+  const keepDisabledReason = clauseDisabledReason(
+    'keep',
+    spanSearchMatchIDs ?? NO_SPAN_IDS,
+    traceData ?? EMPTY_TRACE,
+    filteredOutSpanIDs,
+    spanFilter.treeMode
+  );
+  const hideDisabledReason = useMemo(() => {
+    if (!traceData || !spanSearchMatchIDs) return null;
+    return clauseDisabledReason(
+      'hide',
+      spanSearchMatchIDs,
+      traceData,
+      filteredOutSpanIDs,
+      spanFilter.treeMode
+    );
+  }, [traceData, spanSearchMatchIDs, filteredOutSpanIDs, spanFilter.treeMode]);
 
   const scrollManagerRef = useRef<ScrollManager>(new ScrollManager(traceData, { scrollBy, scrollTo }));
 
@@ -275,10 +343,15 @@ export function TracePageImpl(props: TProps) {
     scrollManagerRef.current.setTrace(traceData);
   }, [traceData]);
 
+  // The timeline store outlives this page. Clearing it on unmount makes opening the same trace
+  // again an open, not a reload. This belongs here and not in the timeline view, because switching
+  // to another view and back must keep the collapses and the selection.
+  useEffect(() => zustandClearTrace, [zustandClearTrace]);
+
   useEffect(() => {
     if (prevIdRef.current !== id) {
       prevIdRef.current = id;
-      userPickedViewRef.current = false;
+      setPickedView(null);
       updateViewRangeTime(0, 1);
       clearSearch();
       setCriticalPathErrorDismissed(false);
@@ -314,30 +387,9 @@ export function TracePageImpl(props: TProps) {
     });
   }, []);
 
-  const setTraceView = useCallback((newViewType: ETraceViewType) => {
-    setViewType(newViewType);
-    setFindMatches(null);
+  const onUserViewChange = useCallback((newViewType: ETraceViewType) => {
+    setPickedView(newViewType);
   }, []);
-
-  const onUserViewChange = useCallback(
-    (newViewType: ETraceViewType) => {
-      userPickedViewRef.current = true;
-      setTraceView(newViewType);
-    },
-    [setTraceView]
-  );
-
-  useEffect(() => {
-    // A view the user picked from the dropdown is not overridden by the default.
-    if (userPickedViewRef.current) return;
-    if (traceIsGenAI) {
-      setTraceView(ETraceViewType.GenAITimelineViewer);
-    } else {
-      setViewType(vt =>
-        vt === ETraceViewType.GenAITimelineViewer ? ETraceViewType.TraceTimelineViewer : vt
-      );
-    }
-  }, [traceIsGenAI, setTraceView]);
 
   const archiveTrace = useCallback(() => {
     submitTraceToArchiveFn(id);
@@ -350,9 +402,36 @@ export function TracePageImpl(props: TProps) {
   const focusUiFindMatches = useCallback(() => {
     if (traceData) {
       trackFocusMatches();
-      zustandFocusUiFindMatches(traceData, uiFind);
+      zustandFocusUiFindMatches(traceData, spanSearchMatchIDs);
     }
-  }, [zustandFocusUiFindMatches, traceData, uiFind]);
+  }, [zustandFocusUiFindMatches, traceData, spanSearchMatchIDs]);
+
+  // Turns the search text into a keep or hide chip and clears the input, in one URL update.
+  const convertSearchToClause = useCallback(
+    (verb: 'keep' | 'hide') => {
+      const text = uiFind?.trim();
+      if (!text) return;
+      applyFilter(
+        { ...spanFilter, clauses: [...spanFilter.clauses, { verb, criterion: { shape: 'text', text } }] },
+        { clearUiFind: true }
+      );
+    },
+    [applyFilter, spanFilter, uiFind]
+  );
+
+  const spanPillActions = useMemo(
+    () =>
+      traceData
+        ? makeSpanPillActions({
+            trace: traceData,
+            spanFilter,
+            filteredOutSpanIDs,
+            applyFilter,
+            setUiFind: uiFind => updateUiFind({ navigate, location, trackFindFunction: trackFilter, uiFind }),
+          })
+        : null,
+    [traceData, navigate, location, applyFilter, spanFilter, filteredOutSpanIDs]
+  );
 
   const nextResult = useCallback(() => {
     trackNextMatch();
@@ -364,11 +443,15 @@ export function TracePageImpl(props: TProps) {
     scrollManagerRef.current.scrollToPrevVisibleSpan();
   }, []);
 
+  // Each toggle tracks before it updates the layout.
   const onDetailPanelModeToggle = useCallback(() => {
-    setDetailPanelMode(detailPanelMode === 'inline' ? 'sidepanel' : 'inline');
+    const mode = detailPanelMode === 'inline' ? 'sidepanel' : 'inline';
+    trackDetailPanelMode(mode);
+    setDetailPanelMode(mode);
   }, [detailPanelMode, setDetailPanelMode]);
 
   const onTimelineToggle = useCallback(() => {
+    trackTimelineBarsVisible(!timelineBarsVisible);
     setTimelineBarsVisible(!timelineBarsVisible);
   }, [setTimelineBarsVisible, timelineBarsVisible]);
 
@@ -376,21 +459,13 @@ export function TracePageImpl(props: TProps) {
     return <ErrorMessage className="ub-m3" error={traceQueryError || 'Unknown error'} />;
   }
   if (traceLoading || !traceData) {
-    return <LoadingIndicator className="u-mt-vast" centered />;
+    return <LoadingIndicator className="u-mt-vast" centered label="Loading trace" />;
   }
 
-  let findCount = 0;
-  let spanFindMatches: Set<string> | null | undefined;
+  // spanSearchMatchIDs is null in the graph view, which counts the vertex keys it reports.
+  let searchMatchCount = spanSearchMatchIDs ? spanSearchMatchIDs.size : 0;
   if (viewType === ETraceViewType.TraceGraph) {
-    findCount = uiFind && findMatches ? findMatches.size : 0;
-  } else if (uiFind) {
-    const allMatches = filterSpansMemo(uiFind, _get(traceData, 'spans'));
-    const otelTrace = traceData;
-    spanFindMatches =
-      otelTrace && prunedServices.size > 0
-        ? filterPrunedSpanIDs(allMatches, otelTrace.spanMap, prunedServices)
-        : allMatches;
-    findCount = spanFindMatches ? spanFindMatches.size : 0;
+    searchMatchCount = viewSearchMatches ? viewSearchMatches.size : 0;
   }
 
   const locationState = location.state;
@@ -420,7 +495,14 @@ export function TracePageImpl(props: TProps) {
     onTraceViewChange: onUserViewChange,
     prevResult,
     ref: searchBarRef,
-    resultCount: findCount,
+    searchMatchCount,
+    filteredOutSearchMatchCount,
+    // The graph, statistics and flame graph views draw the whole trace, so the funnel belongs to
+    // the timeline views alone.
+    keepDisabledReason,
+    hideDisabledReason,
+    onConvertSearch: convertSearchToClause,
+    spanFilterNode: viewTypeIsNavigable(viewType) ? spanFilterNode : null,
     disableJsonView,
     showArchiveButton: !isEmbedded && archiveEnabled && hasArchiveStorage,
     showStandaloneLink: isEmbedded,
@@ -444,10 +526,14 @@ export function TracePageImpl(props: TProps) {
       <TraceTimelineViewer
         registerAccessors={sm.setAccessors}
         scrollToFirstVisibleSpan={sm.scrollToFirstVisibleSpan}
-        findMatchesIDs={spanFindMatches}
+        uiFind={uiFind}
+        filteredOutSpanIDs={filteredOutSpanIDs}
+        onSearchResults={searchReporters.timeline}
         pageHeaderHeight={headerHeight}
         trace={traceData}
+        filterTrace={filterTrace}
         criticalPath={criticalPath}
+        spanFilterNode={spanFilterNode}
         updateNextViewRangeTime={updateNextViewRangeTime}
         updateViewRangeTime={updateViewRangeTime}
         viewRange={viewRange}
@@ -459,10 +545,14 @@ export function TracePageImpl(props: TProps) {
       <TraceTimelineViewer
         registerAccessors={sm.setAccessors}
         scrollToFirstVisibleSpan={sm.scrollToFirstVisibleSpan}
-        findMatchesIDs={spanFindMatches}
+        uiFind={uiFind}
+        filteredOutSpanIDs={filteredOutSpanIDs}
+        onSearchResults={searchReporters.genAI}
         pageHeaderHeight={headerHeight}
         trace={traceData}
+        filterTrace={filterTrace}
         criticalPath={criticalPath}
+        spanFilterNode={spanFilterNode}
         updateNextViewRangeTime={updateNextViewRangeTime}
         updateViewRangeTime={updateViewRangeTime}
         viewRange={viewRange}
@@ -475,7 +565,7 @@ export function TracePageImpl(props: TProps) {
         headerHeight={headerHeight}
         trace={traceData}
         uiFind={uiFind}
-        onSearchResults={setFindMatches}
+        onSearchResults={searchReporters.graph}
         traceGraphConfig={traceGraphConfig}
         useOtelTerms={useOtelTerms}
       />
@@ -484,7 +574,7 @@ export function TracePageImpl(props: TProps) {
     view = (
       <TraceStatistics
         trace={traceData}
-        uiFindVertexKeys={spanFindMatches}
+        uiFindVertexKeys={spanSearchMatchIDs}
         uiFind={uiFind}
         useOtelTerms={useOtelTerms}
       />
@@ -494,7 +584,7 @@ export function TracePageImpl(props: TProps) {
       <TraceSpanView
         key={traceData.traceID}
         trace={traceData}
-        uiFindVertexKeys={spanFindMatches}
+        uiFindVertexKeys={spanSearchMatchIDs}
         uiFind={uiFind}
         useOtelTerms={useOtelTerms}
       />
@@ -531,21 +621,14 @@ export function TracePageImpl(props: TProps) {
           />
         )}
       </div>
-      {headerHeight ? <section style={{ paddingTop: headerHeight }}>{view}</section> : null}
+      {headerHeight ? (
+        <section style={{ paddingTop: headerHeight }}>
+          <SpanPillActionsContext.Provider value={spanPillActions}>{view}</SpanPillActionsContext.Provider>
+        </section>
+      ) : null}
     </div>
   );
 }
-
-// export for tests
-export function mapStateToProps(_state: ReduxState, ownProps: { search?: string }): TReduxProps {
-  // uiFind must come from the router search string, not window.location: connect() only re-runs a
-  // one-argument mapStateToProps when Redux state changes, so URL-only updates would leave uiFind stale.
-  return {
-    uiFind: parseUiFind(ownProps.search ?? ''),
-  };
-}
-
-const ConnectedTracePage = connect(mapStateToProps)(TracePageImpl);
 
 type TracePageProps = {
   location: Location<LocationState>;
@@ -568,8 +651,9 @@ export const TracePageRoute = (props: TracePageProps) => {
   }, [traceID]);
 
   return (
-    <ConnectedTracePage
+    <TracePageImpl
       {...props}
+      uiFind={parseUiFind(props.location.search ?? '')}
       onReloadTrace={isUploaded ? undefined : onReloadTrace}
       params={{ ...props.params, id: traceID }}
       archiveEnabled={Boolean(config.archiveEnabled)}

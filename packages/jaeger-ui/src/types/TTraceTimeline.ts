@@ -6,10 +6,9 @@ import TNil from './TNil';
 import type { SpanDetailPanelMode } from './config';
 
 type TTraceTimeline = {
-  childrenHiddenIDs: Set<string>;
+  collapsedSpanIDs: ReadonlySet<string>;
   detailStates: Map<string, DetailState>;
   detailPanelMode: SpanDetailPanelMode;
-  hoverIndentGuideIds: Set<string>;
   shouldScrollToFirstUiFindMatch: boolean;
   sidePanelWidth: number;
   spanNameColumnWidth: number;

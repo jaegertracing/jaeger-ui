@@ -4,17 +4,15 @@
 import * as React from 'react';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import cx from 'classnames';
-import { useSelector } from 'react-redux';
 import _isEqual from 'lodash/isEqual';
 
 import memoizeOne from 'memoize-one';
 import type { Location, NavigateFunction } from 'react-router-dom';
 import { makeCriticalPathContext } from './criticalPath';
-import generateRowStates, { RowState } from './generateRowStates';
+import generateRowStates, { buildCollapsedSearchMatchCounts, RowState, RowStates } from './generateRowStates';
 import ListView, { ListViewRef } from './ListView';
 import PrunedSpanRow from './PrunedSpanRow';
 import SpanBarRow from './SpanBarRow';
-import DetailState from './SpanDetail/DetailState';
 import SpanDetailRow from './SpanDetailRow';
 import {
   createViewedBoundsFunc,
@@ -29,11 +27,11 @@ import { Accessors } from '../ScrollManager';
 import { parseUiFind, TExtractUiFindFromStateReturn } from '../../common/UiFindInput';
 import getLinks from '../../../model/link-patterns';
 import colorGenerator from '../../../utils/color-generator';
-import { TNil, ReduxState } from '../../../types';
+import { TNil } from '../../../types';
 import { CriticalPathSection } from '../../../types/critical_path';
 import { IOtelSpan, IOtelTrace, IAttributes, IEvent } from '../../../types/otel';
 import TTraceTimeline from '../../../types/TTraceTimeline';
-import { getSelectedSpanID, useLayoutPrefsStore, useTraceTimelineStore } from './store';
+import { getSelectedSpanID, useDisplayedLayoutStore, useTraceTimelineStore } from './store';
 import {
   trackChildrenToggle,
   trackDetailLogItemToggle,
@@ -47,22 +45,21 @@ import './VirtualizedTraceView.css';
 import updateUiFind from '../../../utils/update-ui-find';
 import { PEER_SERVICE } from '../../../constants/tag-keys';
 import withRouteProps from '../../../utils/withRouteProps';
-
-type RowStateData = {
-  rows: RowState[];
-  spanIndexToRowIndex: Map<number, number>;
-};
+import { evaluateSpanFilter, TreeMode } from '../spanFilter';
 
 type TVirtualizedTraceViewOwnProps = {
   currentViewRangeTime: [number, number];
-  findMatchesIDs: Set<string> | TNil;
+  searchMatchIDs: Set<string> | TNil;
   nameColumnWidth: number;
   scrollToFirstVisibleSpan: () => void;
   registerAccessors: (accesors: Accessors) => void;
   trace: IOtelTrace;
+  filterTrace: IOtelTrace | TNil;
   criticalPath: CriticalPathSection[];
   spanPillsEnabled: boolean;
   useOtelTerms: boolean;
+  // Changes when content above the list moves it; see ListView.
+  listTopOffsetKey?: unknown;
 };
 
 type TDispatchProps = {
@@ -72,11 +69,17 @@ type TDispatchProps = {
   detailLogsToggle: (spanID: string) => void;
   detailWarningsToggle: (spanID: string) => void;
   detailReferencesToggle: (spanID: string) => void;
+  detailSpanFieldsToggle: (spanID: string) => void;
+  detailScopeToggle: (spanID: string) => void;
   detailProcessToggle: (spanID: string) => void;
   detailTagsToggle: (spanID: string) => void;
   detailToggle: (spanID: string) => void;
-  setTrace: (trace: IOtelTrace | TNil, uiFind: string | TNil) => void;
-  focusUiFindMatches: (trace: IOtelTrace, uiFind: string | TNil, allowHide?: boolean) => void;
+  setTrace: (trace: IOtelTrace | TNil, searchMatchIDs: ReadonlySet<string> | TNil) => void;
+  focusUiFindMatches: (
+    trace: IOtelTrace,
+    matches: string | ReadonlySet<string> | TNil,
+    allowCollapse?: boolean
+  ) => void;
 };
 
 type RouteProps = {
@@ -86,7 +89,8 @@ type RouteProps = {
 
 type TDerivedStateProps = {
   selectedSpanID: string | null;
-  prunedServices: Set<string>;
+  filteredOutSpanIDs: ReadonlySet<string>;
+  treeMode: TreeMode;
 };
 
 type VirtualizedTraceViewProps = TVirtualizedTraceViewOwnProps &
@@ -105,42 +109,6 @@ export const DEFAULT_HEIGHTS = {
 
 const NUM_TICKS = 5;
 
-function generateRowStatesFromTrace(
-  trace: IOtelTrace | TNil,
-  childrenHiddenIDs: Set<string>,
-  detailStates: Map<string, DetailState | TNil>,
-  detailPanelMode: 'inline' | 'sidepanel',
-  prunedServices: Set<string>
-): RowStateData {
-  if (!trace) {
-    return {
-      rows: [],
-      spanIndexToRowIndex: new Map(),
-    };
-  }
-
-  const rows = generateRowStates(
-    trace.spans,
-    childrenHiddenIDs,
-    detailStates,
-    detailPanelMode,
-    prunedServices
-  );
-
-  const spanIndexToRowIndex = new Map<number, number>();
-
-  rows.forEach((row, rowIndex) => {
-    if (!spanIndexToRowIndex.has(row.spanIndex)) {
-      spanIndexToRowIndex.set(row.spanIndex, rowIndex);
-    }
-  });
-
-  return {
-    rows,
-    spanIndexToRowIndex,
-  };
-}
-
 function getCssClasses(currentViewRange: [number, number]) {
   const [zoomStart, zoomEnd] = currentViewRange;
   return cx({
@@ -149,13 +117,15 @@ function getCssClasses(currentViewRange: [number, number]) {
   });
 }
 
-const memoizedGenerateRowStates = memoizeOne(generateRowStatesFromTrace);
+const memoizedGenerateRowStates = memoizeOne(generateRowStates);
+const memoizedCollapsedSearchMatchCounts = memoizeOne(buildCollapsedSearchMatchCounts);
 const memoizedViewBoundsFunc = memoizeOne(createViewedBoundsFunc, _isEqual);
 const memoizedGetCssClasses = memoizeOne(getCssClasses, _isEqual);
 // export for tests
 export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceViewImpl(
   props: VirtualizedTraceViewProps
 ) {
+  const { trace, searchMatchIDs } = props;
   const listViewRef = useRef<ListViewRef | TNil>(null);
 
   // TODO: React documents writing a ref during render as unsafe, because a render that gets
@@ -166,15 +136,33 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
   propsRef.current = props;
 
   const criticalPathContext = useMemo(
-    () => makeCriticalPathContext(props.trace, props.criticalPath, props.prunedServices),
-    [props.trace, props.criticalPath, props.prunedServices]
+    () => makeCriticalPathContext(props.trace, props.criticalPath, props.filteredOutSpanIDs, props.treeMode),
+    [props.trace, props.criticalPath, props.filteredOutSpanIDs, props.treeMode]
   );
 
-  const getRowStates = useCallback((): RowState[] => {
-    const { trace, childrenHiddenIDs, detailStates, detailPanelMode, prunedServices } = propsRef.current;
-    return memoizedGenerateRowStates(trace, childrenHiddenIDs, detailStates, detailPanelMode, prunedServices)
-      .rows;
+  const getRowStates = useCallback((): RowStates => {
+    const { trace, collapsedSpanIDs, filteredOutSpanIDs, detailStates, detailPanelMode, treeMode } =
+      propsRef.current;
+    return memoizedGenerateRowStates(
+      trace.spans,
+      collapsedSpanIDs,
+      filteredOutSpanIDs,
+      detailStates,
+      detailPanelMode,
+      treeMode
+    );
   }, []);
+
+  const getCollapsedSearchMatchCounts = useCallback((): ReadonlyMap<string, number> => {
+    const { trace: currentTrace, searchMatchIDs: currentSearchMatchIDs } = propsRef.current;
+    return memoizedCollapsedSearchMatchCounts(
+      currentTrace.spans,
+      getRowStates().spanIndexToRowIndex,
+      currentSearchMatchIDs
+    );
+  }, [getRowStates]);
+
+  const getRows = useCallback((): RowState[] => getRowStates().rows, [getRowStates]);
 
   const getClippingCssClasses = useCallback((): string => {
     return memoizedGetCssClasses(propsRef.current.currentViewRangeTime);
@@ -223,31 +211,14 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
   );
 
   const getViewRange = useCallback(() => propsRef.current.currentViewRangeTime, []);
-  const getSearchedSpanIDs = useCallback(() => propsRef.current.findMatchesIDs, []);
-  const getCollapsedChildren = useCallback(() => propsRef.current.childrenHiddenIDs, []);
+  const getSearchMatchIDs = useCallback(() => propsRef.current.searchMatchIDs, []);
 
-  const mapRowIndexToSpanIndex = useCallback(
-    (index: number) => getRowStates()[index].spanIndex,
+  const mapRowIndexToSpanIndex = useCallback((index: number) => getRows()[index]?.spanIndex, [getRows]);
+
+  const mapSpanIndexToRowIndex = useCallback(
+    (index: number) => getRowStates().spanIndexToRowIndex.get(index),
     [getRowStates]
   );
-
-  const mapSpanIndexToRowIndex = useCallback((index: number) => {
-    const { spanIndexToRowIndex } = memoizedGenerateRowStates(
-      propsRef.current.trace,
-      propsRef.current.childrenHiddenIDs,
-      propsRef.current.detailStates,
-      propsRef.current.detailPanelMode,
-      propsRef.current.prunedServices
-    );
-
-    const rowIndex = spanIndexToRowIndex.get(index);
-
-    if (rowIndex == null) {
-      throw new Error(`unable to find row for span index: ${index}`);
-    }
-
-    return rowIndex;
-  }, []);
 
   const getAccessors = useCallback(() => {
     const lv = listViewRef.current;
@@ -256,8 +227,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
     }
     return {
       getViewRange,
-      getSearchedSpanIDs,
-      getCollapsedChildren,
+      getSearchMatchIDs,
       getViewHeight: lv.getViewHeight,
       getBottomRowIndexVisible: lv.getBottomVisibleIndex,
       getTopRowIndexVisible: lv.getTopVisibleIndex,
@@ -265,13 +235,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       mapRowIndexToSpanIndex,
       mapSpanIndexToRowIndex,
     };
-  }, [
-    getViewRange,
-    getSearchedSpanIDs,
-    getCollapsedChildren,
-    mapRowIndexToSpanIndex,
-    mapSpanIndexToRowIndex,
-  ]);
+  }, [getViewRange, getSearchMatchIDs, mapRowIndexToSpanIndex, mapSpanIndexToRowIndex]);
 
   const setListView = useCallback(
     (listView: ListViewRef | TNil) => {
@@ -288,13 +252,13 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
   // https://github.com/facebook/flow/issues/3076#issuecomment-290944051
   const getKeyFromIndex = useCallback(
     (index: number) => {
-      const row = getRowStates()[index];
+      const row = getRows()[index];
       if ('isPrunedPlaceholder' in row) {
         return `${row.span.spanID}--pruned`;
       }
       return `${row.span.spanID}--${row.isDetail ? 'detail' : 'bar'}`;
     },
-    [getRowStates]
+    [getRows]
   );
 
   const getIndexFromKey = useCallback(
@@ -302,7 +266,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       const parts = key.split('--');
       const _spanID = parts[0];
       const _type = parts[1];
-      const rows = getRowStates();
+      const rows = getRows();
       for (let i = 0; i < rows.length; i++) {
         const row = rows[i];
         if (row.span.spanID !== _spanID) continue;
@@ -312,12 +276,12 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       }
       return -1;
     },
-    [getRowStates]
+    [getRows]
   );
 
   const getRowHeight = useCallback(
     (index: number) => {
-      const row = getRowStates()[index];
+      const row = getRows()[index];
       if ('isPrunedPlaceholder' in row) {
         return DEFAULT_HEIGHTS.bar;
       }
@@ -329,7 +293,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       }
       return DEFAULT_HEIGHTS.detail;
     },
-    [getRowStates]
+    [getRows]
   );
 
   const handleListResize = useCallback(() => {
@@ -382,13 +346,13 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       const { spanID } = span;
       const { serviceName } = span.resource;
       const {
-        childrenHiddenIDs,
+        collapsedSpanIDs,
+        filteredOutSpanIDs,
         childrenToggle,
         detailStates,
         detailToggle,
-        findMatchesIDs,
+        searchMatchIDs,
         nameColumnWidth,
-        prunedServices,
         selectedSpanID,
         timelineBarsVisible,
         trace,
@@ -403,20 +367,26 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       const { spans } = trace;
 
       const color = colorGenerator.getColorByKey(serviceName);
-      const isCollapsed = childrenHiddenIDs.has(spanID);
+      const { tree } = getRowStates();
+      // A collapsed span whose children are all filtered out draws no children, so its row is not drawn
+      // as collapsed either.
+      const isCollapsed = collapsedSpanIDs.has(spanID) && tree.childCount(span) > 0;
       const isDetailExpanded = detailStates.has(spanID);
-      const isMatchingFilter = findMatchesIDs ? findMatchesIDs.has(spanID) : false;
+      const isSearchMatch = searchMatchIDs ? searchMatchIDs.has(spanID) : false;
+      const collapsedSearchMatchCount = getCollapsedSearchMatchCounts().get(spanID) ?? 0;
       const isSelected = selectedSpanID === spanID;
       const hasOwnError = isErrorSpan(span);
-      const hasChildError = isCollapsed && spanContainsErredSpan(spans, spanIndex);
-      const hasPrunedChildren =
-        prunedServices.size > 0 &&
-        span.childSpans.some(child => prunedServices.has(child.resource.serviceName));
-      const criticalPathSections = criticalPathContext.sectionsFor(span, isCollapsed, hasPrunedChildren);
+      // The filtered-out errors that this row's badge already reports are not reported a second time as a
+      // child error; the badges of collapsed descendants have no row, so their errors still count.
+      const hasChildError =
+        isCollapsed && spanContainsErredSpan(spans, spanIndex, tree.filteredOutErrorIDs(span));
+      const hasFilteredOutChildren =
+        filteredOutSpanIDs.size > 0 && span.childSpans.some(child => filteredOutSpanIDs.has(child.spanID));
+      const criticalPathSections = criticalPathContext.sectionsFor(span, isCollapsed, hasFilteredOutChildren);
       // Check for direct child "server" span if the span is a "client" span.
       let rpc = null;
       if (isCollapsed) {
-        const rpcSpan = findServerChildSpan(spans.slice(spanIndex));
+        const rpcSpan = findServerChildSpan(span);
         if (rpcSpan) {
           const rpcViewBounds = getViewedBounds()(rpcSpan.startTime, rpcSpan.endTime);
           rpc = {
@@ -439,6 +409,14 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
         };
       }
 
+      // Hide the service name label when the span belongs to the same service as its visible parent,
+      // to reduce visual clutter in traces with many same-service spans.
+      // Keep the service name visible on roots and across visible service boundaries.
+      // SpanBarRow handles exceptions for RPC, peer services, and empty operation names.
+      const visibleParent = tree.parentOf(span);
+      const parentServiceName = visibleParent?.resource.serviceName;
+      const showServiceName = span.resource.serviceName !== parentServiceName;
+
       return (
         <div className="VirtualizedTraceView--row" key={key} style={style} {...attrs}>
           <SpanBarRow
@@ -446,9 +424,10 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
             color={color}
             criticalPath={criticalPathSections}
             nameColumnWidth={nameColumnWidth}
-            isChildrenExpanded={!isCollapsed}
+            isCollapsed={isCollapsed}
             isDetailExpanded={isDetailExpanded}
-            isMatchingFilter={isMatchingFilter}
+            isSearchMatch={isSearchMatch}
+            collapsedSearchMatchCount={collapsedSearchMatchCount}
             isSelected={isSelected}
             timelineBarsVisible={timelineBarsVisible}
             numTicks={NUM_TICKS}
@@ -464,12 +443,21 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
             focusSpan={focusSpan}
             traceDuration={trace.duration}
             spanPillsEnabled={spanPillsEnabled}
+            showServiceName={showServiceName}
             useOtelTerms={useOtelTerms}
+            tree={tree}
           />
         </div>
       );
     },
-    [getClippingCssClasses, getViewedBounds, focusSpan, criticalPathContext]
+    [
+      getClippingCssClasses,
+      getViewedBounds,
+      focusSpan,
+      criticalPathContext,
+      getRowStates,
+      getCollapsedSearchMatchCounts,
+    ]
   );
 
   const renderSpanDetailRow = useCallback(
@@ -482,6 +470,8 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
         detailProcessToggle,
         detailReferencesToggle,
         detailWarningsToggle,
+        detailSpanFieldsToggle,
+        detailScopeToggle,
         detailStates,
         detailTagsToggle,
         detailToggle,
@@ -511,6 +501,8 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
             resourceToggle={detailProcessToggle}
             linksToggle={detailReferencesToggle}
             warningsToggle={detailWarningsToggle}
+            spanFieldsToggle={detailSpanFieldsToggle}
+            scopeToggle={detailScopeToggle}
             span={span}
             attributesToggle={detailTagsToggle}
             traceStartTime={trace.startTime}
@@ -518,16 +510,17 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
             currentViewRangeTime={currentViewRangeTime}
             traceDuration={trace.duration}
             useOtelTerms={useOtelTerms}
+            tree={getRowStates().tree}
           />
         </div>
       );
     },
-    [linksGetterFromAttributes, eventItemToggleAdapter, focusSpan]
+    [linksGetterFromAttributes, eventItemToggleAdapter, focusSpan, getRowStates]
   );
 
   const renderRow = useCallback(
     (key: string, style: React.CSSProperties, index: number, attrs: object) => {
-      const row = getRowStates()[index];
+      const row = getRows()[index];
       if ('isPrunedPlaceholder' in row) {
         return renderPrunedSpanRow(
           row.span,
@@ -543,17 +536,21 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
         ? renderSpanDetailRow(span, key, style, attrs)
         : renderSpanBarRow(span, spanIndex, key, style, attrs);
     },
-    [getRowStates, renderPrunedSpanRow, renderSpanDetailRow, renderSpanBarRow]
+    [getRows, renderPrunedSpanRow, renderSpanDetailRow, renderSpanBarRow]
   );
 
   const prevTraceRef = useRef<IOtelTrace | TNil | undefined>(undefined);
-  const { trace, uiFind, setTrace } = props;
+  // The focus on load takes the matches the filter leaves visible, the same set the count and the
+  // highlighting use, so a filtered-out span is never opened or selected. It waits until the page has
+  // resolved the filter for this trace, because until then the matches are those of the filter the
+  // previous trace left behind, and a reload of the same trace runs this effect only once.
+  const { filterTrace, setTrace } = props;
   useEffect(() => {
-    if (trace !== prevTraceRef.current) {
-      setTrace(trace, uiFind);
+    if (trace !== prevTraceRef.current && (!trace || filterTrace === trace)) {
+      setTrace(trace, searchMatchIDs);
       prevTraceRef.current = trace;
     }
-  }, [trace, uiFind, setTrace]);
+  }, [trace, filterTrace, searchMatchIDs, setTrace]);
 
   useEffect(() => {
     window.addEventListener('jaeger:list-resize', handleListResize);
@@ -588,7 +585,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
     <div className="VirtualizedTraceView--spans">
       <ListView
         ref={setListView}
-        dataLength={getRowStates().length}
+        dataLength={getRows().length}
         itemHeightGetter={getRowHeight}
         itemRenderer={renderRow}
         viewBuffer={300}
@@ -596,6 +593,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
         itemsWrapperClassName="VirtualizedTraceView--rowsWrapper"
         getKeyFromIndex={getKeyFromIndex}
         getIndexFromKey={getIndexFromKey}
+        topOffsetKey={props.listTopOffsetKey}
         windowScroller
       />
     </div>
@@ -603,10 +601,9 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
 });
 
 /**
- * Functional wrapper that reads Zustand (ephemeral timeline state + layout prefs) and the
- * remaining Redux slice (hoverIndentGuideIds, uiFind), creates action handlers that track
- * analytics before the Zustand update, so the trackers see the pre-update state, and passes
- * everything into the class component.
+ * Functional wrapper that reads Zustand (ephemeral timeline state + layout prefs), derives uiFind
+ * from the URL, creates action handlers that call the trackers before each Zustand update so
+ * analytics see pre-update state, and passes everything into the class component.
  */
 /* istanbul ignore next */
 function VirtualizedTraceViewWrapper(
@@ -616,18 +613,21 @@ function VirtualizedTraceViewWrapper(
     search?: string;
   }
 ) {
-  const hoverIndentGuideIds = useSelector((state: ReduxState) => state.traceTimeline.hoverIndentGuideIds);
   const uiFind = parseUiFind(ownProps.search ?? ownProps.location.search ?? '');
 
-  const spanNameColumnWidth = useLayoutPrefsStore(s => s.spanNameColumnWidth);
-  const sidePanelWidth = useLayoutPrefsStore(s => s.sidePanelWidth);
-  const detailPanelMode = useLayoutPrefsStore(s => s.detailPanelMode);
-  const timelineBarsVisible = useLayoutPrefsStore(s => s.timelineBarsVisible);
+  const spanNameColumnWidth = useDisplayedLayoutStore(s => s.spanNameColumnWidth);
+  const sidePanelWidth = useDisplayedLayoutStore(s => s.sidePanelWidth);
+  const detailPanelMode = useDisplayedLayoutStore(s => s.detailPanelMode);
+  const timelineBarsVisible = useDisplayedLayoutStore(s => s.timelineBarsVisible);
   const traceID = useTraceTimelineStore(s => s.traceID);
-  const childrenHiddenIDs = useTraceTimelineStore(s => s.childrenHiddenIDs);
   const detailStates = useTraceTimelineStore(s => s.detailStates);
   const shouldScrollToFirstUiFindMatch = useTraceTimelineStore(s => s.shouldScrollToFirstUiFindMatch);
-  const prunedServices = useTraceTimelineStore(s => s.prunedServices);
+  const spanFilter = useTraceTimelineStore(s => s.spanFilter);
+  const collapsedSpanIDs = useTraceTimelineStore(s => s.collapsedSpanIDs);
+  const filteredOutSpanIDs = useMemo(
+    () => evaluateSpanFilter(ownProps.trace.spans, spanFilter).filteredOutSpanIDs,
+    [ownProps.trace.spans, spanFilter]
+  );
   const selectedSpanID = detailPanelMode === 'sidepanel' ? getSelectedSpanID(detailStates) : null;
 
   const zustandSetTrace = useTraceTimelineStore(s => s.setTrace);
@@ -639,14 +639,16 @@ function VirtualizedTraceViewWrapper(
   const zustandDetailLogItemToggle = useTraceTimelineStore(s => s.detailLogItemToggle);
   const detailWarningsToggle = useTraceTimelineStore(s => s.detailWarningsToggle);
   const detailReferencesToggle = useTraceTimelineStore(s => s.detailReferencesToggle);
+  const detailSpanFieldsToggle = useTraceTimelineStore(s => s.detailSpanFieldsToggle);
+  const detailScopeToggle = useTraceTimelineStore(s => s.detailScopeToggle);
   const clearShouldScrollToFirstUiFindMatch = useTraceTimelineStore(
     s => s.clearShouldScrollToFirstUiFindMatch
   );
   const focusUiFindMatches = useTraceTimelineStore(s => s.focusUiFindMatches);
 
   const setTrace = useCallback(
-    (trace: IOtelTrace | TNil, uiFindValue: string | TNil) => {
-      if (trace) zustandSetTrace(trace, uiFindValue);
+    (trace: IOtelTrace | TNil, searchMatchIDs: ReadonlySet<string> | TNil) => {
+      if (trace) zustandSetTrace(trace, searchMatchIDs);
     },
     [zustandSetTrace]
   );
@@ -701,17 +703,17 @@ function VirtualizedTraceViewWrapper(
 
   const combinedProps: VirtualizedTraceViewProps = {
     ...ownProps,
-    hoverIndentGuideIds,
     uiFind,
     spanNameColumnWidth,
     sidePanelWidth,
     detailPanelMode,
     timelineBarsVisible,
     traceID,
-    childrenHiddenIDs,
+    collapsedSpanIDs,
+    filteredOutSpanIDs,
     detailStates,
     shouldScrollToFirstUiFindMatch,
-    prunedServices,
+    treeMode: spanFilter.treeMode,
     selectedSpanID,
     setTrace,
     childrenToggle,
@@ -722,6 +724,8 @@ function VirtualizedTraceViewWrapper(
     detailLogItemToggle,
     detailWarningsToggle,
     detailReferencesToggle,
+    detailSpanFieldsToggle,
+    detailScopeToggle,
     clearShouldScrollToFirstUiFindMatch,
     focusUiFindMatches,
   };

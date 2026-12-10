@@ -13,11 +13,12 @@ import { makeAttributes } from '../../../../model/attributes';
 const stringifyAttrs = attrs => JSON.stringify(attrs.entries());
 
 vi.mock('./AttributesTable', () => {
-  const MockAttributesTable = ({ data, linksGetter }) => (
+  const MockAttributesTable = ({ data, linksGetter, valueRenderers }) => (
     <table
       data-testid="key-values-table"
       data-data={stringifyAttrs(data)}
       data-has-links-getter={!!linksGetter}
+      data-value-renderer-keys={valueRenderers ? [...valueRenderers.keys()].join() : undefined}
     />
   );
   return mockDefault(MockAttributesTable);
@@ -52,6 +53,28 @@ describe('<AttributesSummary />', () => {
     const texts = Array.from(listItems).map(node => node.textContent);
     const expectedTexts = tagsArray.map(tag => `${tag.key}=${tag.value}`);
     expect(texts).toEqual(expectedTexts);
+  });
+
+  it('calls the value renderer of a key with the value of that key, and with no other value', () => {
+    const renderValue = vi.fn(value => ({ node: <em>rendered {value}</em> }));
+    const { container } = render(
+      <AttributesSummary data={tags} valueRenderers={new Map([['omg', renderValue]])} />
+    );
+    expect(renderValue.mock.calls).toEqual([['mos-def', { mode: 'summary', attributeKey: 'omg' }]]);
+    expect(screen.getByText('rendered mos-def').tagName).toBe('EM');
+    expect(container.querySelectorAll('em')).toHaveLength(1);
+  });
+
+  it('passes a long value to its value renderer without shortening it', () => {
+    const longValue = 'x'.repeat(201);
+    const renderValue = vi.fn(() => ({ node: null }));
+    render(
+      <AttributesSummary
+        data={makeAttributes([{ key: 'large', value: longValue }])}
+        valueRenderers={new Map([['large', renderValue]])}
+      />
+    );
+    expect(renderValue.mock.calls).toEqual([[longValue, { mode: 'summary', attributeKey: 'large' }]]);
   });
 
   it('keeps large values out of the collapsed summary', () => {
@@ -140,6 +163,15 @@ describe('<AccordionAttributes />', () => {
     const table = container.querySelector('[data-testid="key-values-table"]');
     expect(table).toBeInTheDocument();
     expect(table).toHaveAttribute('data-data', stringifyAttrs(tags));
+  });
+
+  it('passes the value renderers to the summary when collapsed and to the table when expanded', () => {
+    const valueRenderers = new Map([['omg', value => ({ node: <em>rendered {value}</em> })]]);
+    const { rerender } = render(<AccordionAttributes {...defaultProps} valueRenderers={valueRenderers} />);
+    expect(screen.getByText('rendered mos-def')).toBeInTheDocument();
+
+    rerender(<AccordionAttributes {...defaultProps} valueRenderers={valueRenderers} isOpen />);
+    expect(screen.getByTestId('key-values-table')).toHaveAttribute('data-value-renderer-keys', 'omg');
   });
 
   it('calls onToggle when data is empty and interactive is true', () => {

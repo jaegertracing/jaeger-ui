@@ -61,13 +61,20 @@ export function isErrorSpan(span: IOtelSpan): boolean {
  * @param      {number}       parentSpanIndex  The index of the parent span - only
  *                                             subsequent spans with depth less than
  *                                             the parent span will be checked.
+ * @param      {Set<string>}  [skipIDs]        Descendants to leave out, such as the spans the
+ *                                             filter hides in lift mode, whose errors the
+ *                                             row reports as hidden errors.
  * @return     {boolean}      Returns `true` if a descendant contains an error status.
  */
-export function spanContainsErredSpan(spans: ReadonlyArray<IOtelSpan>, parentSpanIndex: number): boolean {
+export function spanContainsErredSpan(
+  spans: ReadonlyArray<IOtelSpan>,
+  parentSpanIndex: number,
+  skipIDs?: ReadonlySet<string>
+): boolean {
   const { depth } = spans[parentSpanIndex];
   let i = parentSpanIndex + 1;
   for (; i < spans.length && spans[i].depth > depth; i++) {
-    if (isErrorSpan(spans[i])) {
+    if (isErrorSpan(spans[i]) && !skipIDs?.has(spans[i].spanID)) {
       return true;
     }
   }
@@ -75,23 +82,15 @@ export function spanContainsErredSpan(spans: ReadonlyArray<IOtelSpan>, parentSpa
 }
 
 /**
- * Expects the first span to be the parent span.
- * Returns the first direct child span that is a SERVER span.
+ * Returns the first direct child span that is a SERVER span when `span` is a CLIENT span.
+ * Returns `false` if `span` is not a CLIENT span or has no children, and `null` if none of its
+ * direct children is a SERVER span.
  */
-export function findServerChildSpan(spans: ReadonlyArray<IOtelSpan>): IOtelSpan | null | false {
-  if (spans.length <= 1 || spans[0].kind !== SpanKind.CLIENT) {
+export function findServerChildSpan(span: IOtelSpan): IOtelSpan | null | false {
+  if (span.kind !== SpanKind.CLIENT || span.childSpans.length === 0) {
     return false;
   }
-  const span = spans[0];
-  const spanChildDepth = span.depth + 1;
-  let i = 1;
-  while (i < spans.length && spans[i].depth === spanChildDepth) {
-    if (spans[i].kind === SpanKind.SERVER) {
-      return spans[i];
-    }
-    i++;
-  }
-  return null;
+  return span.childSpans.find(child => child.kind === SpanKind.SERVER) ?? null;
 }
 
 export const isKindClient = (span: IOtelSpan): boolean => span.kind === SpanKind.CLIENT;

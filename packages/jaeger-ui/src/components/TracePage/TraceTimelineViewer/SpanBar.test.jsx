@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
 import SpanBar from './SpanBar';
@@ -128,5 +128,30 @@ describe('<SpanBar>', () => {
     expect(criticalPathTooltip.textContent).toMatch(
       'A segment on the critical path of the overall trace/request/workflow.'
     );
+  });
+
+  it('Critical Path tooltip closes when the pointer leaves the element that was hovered', async () => {
+    const newProps = {
+      ...props,
+      criticalPath: [
+        {
+          spanId: 'Test-SpanId',
+          section_start: 10,
+          section_end: 20,
+        },
+      ],
+      getViewedBounds: () => ({ start: 0.1, end: 0.5 }),
+    };
+    render(<SpanBar {...newProps} />);
+
+    const criticalPathEl = screen.getByTestId('SpanBar--criticalPath');
+    fireEvent.mouseEnter(criticalPathEl);
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+    // The browser sends mouseleave only to the element that received mouseenter, so the
+    // segment must still be that element.
+    expect(screen.getByTestId('SpanBar--criticalPath')).toBe(criticalPathEl);
+    fireEvent.mouseLeave(criticalPathEl);
+    // jsdom runs no CSS transition, so a closed tooltip stays in the document in its leave motion.
+    await waitFor(() => expect(document.querySelector('.ant-tooltip').className).toMatch(/-leave/));
   });
 });

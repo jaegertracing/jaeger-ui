@@ -3,8 +3,7 @@
 
 import { traceToTraceSummary } from './trace-summary';
 import { makeAttributes } from './attributes';
-import transformTraceData from './transform-trace-data';
-import traceGenerator from '../demo/trace-generators';
+import { specToTrace } from './test/materializer-otlp';
 import { StatusCode, SpanKind } from '../types/otel';
 import type { IOtelTrace, IOtelSpan, IResource } from '../types/otel';
 import type { Microseconds } from '../types/units';
@@ -127,22 +126,49 @@ describe('traceToTraceSummary', () => {
     expect(summary.orphanSpanCount).toBe(3);
   });
 
-  it('round-trips correctly through transformTraceData and traceGenerator', () => {
-    const raw = traceGenerator.trace({});
-    const legacyTrace = transformTraceData(raw)!;
-    expect(legacyTrace).not.toBeNull();
+  it('summarizes a multi-service OTLP trace', () => {
+    const otelTrace = specToTrace({
+      traceID: '0123456789abcdef0123456789abcdef',
+      serviceName: 'frontend',
+      spans: [
+        {
+          spanID: '0000000000000001',
+          name: 'GET /orders',
+          kind: 'server',
+          startTime: 1000,
+          duration: 500,
+        },
+        {
+          spanID: '0000000000000002',
+          parentSpanID: '0000000000000001',
+          serviceName: 'backend',
+          name: 'fetch-orders',
+          kind: 'client',
+          startTime: 1100,
+          duration: 300,
+        },
+        {
+          spanID: '0000000000000003',
+          parentSpanID: '0000000000000001',
+          serviceName: 'backend',
+          name: 'query-db',
+          startTime: 1150,
+          duration: 150,
+        },
+      ],
+    });
 
-    const otelTrace = legacyTrace.asOtelTrace();
     const summary = traceToTraceSummary(otelTrace);
 
-    expect(summary.traceID).toBe(legacyTrace.traceID);
-    expect(summary.spanCount).toBe(otelTrace.spans.length);
-    expect(summary.duration).toBe(otelTrace.duration);
-    expect(summary.startTime).toBe(otelTrace.startTime);
-    expect(summary.services).toHaveLength(otelTrace.services.length);
-    summary.services.forEach((s, i) => {
-      expect(s.name).toBe(otelTrace.services[i].name);
-      expect(s.spanCount).toBe(otelTrace.services[i].numberOfSpans);
-    });
+    expect(summary.traceID).toBe('0123456789abcdef0123456789abcdef');
+    expect(summary.rootServiceName).toBe('frontend');
+    expect(summary.rootOperationName).toBe('GET /orders');
+    expect(summary.startTime).toBe(1000);
+    expect(summary.duration).toBe(500);
+    expect(summary.spanCount).toBe(3);
+    expect(summary.services).toEqual([
+      { name: 'frontend', spanCount: 1, errorSpanCount: 0 },
+      { name: 'backend', spanCount: 2, errorSpanCount: 0 },
+    ]);
   });
 });

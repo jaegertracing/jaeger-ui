@@ -1,7 +1,7 @@
 // Copyright (c) 2017 Uber Technologies, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import {
   getSelectedSpanID,
@@ -9,7 +9,7 @@ import {
   SIDE_PANEL_WIDTH_MIN,
   SPAN_NAME_COLUMN_WIDTH_MAX,
   SPAN_NAME_COLUMN_WIDTH_MIN,
-  useLayoutPrefsStore,
+  useDisplayedLayoutStore,
   useTraceTimelineStore,
 } from './store';
 import {
@@ -21,12 +21,14 @@ import {
 } from './store.track';
 import SpanDetailSidePanel from './SpanDetailSidePanel';
 import TimelineHeaderRow from './TimelineHeaderRow';
-import { useServiceFilter } from './useServiceFilter';
+import { collapseTargets } from './generateRowStates';
+import { evaluateSpanFilter } from '../spanFilter';
 import { useSpanPillsEnabled } from './spanPills';
+import useTimelineSearch from './useTimelineSearch';
 import VirtualizedTraceView from './VirtualizedTraceView';
 import { merge as mergeShortcuts } from '../keyboard-shortcuts';
 import { Accessors } from '../ScrollManager';
-import { TUpdateViewRangeTimeFunction, IViewRange, ViewRangeTimeUpdate } from '../types';
+import { TOnSearchResults, TUpdateViewRangeTimeFunction, IViewRange, ViewRangeTimeUpdate } from '../types';
 import { TNil } from '../../../types';
 import { IOtelTrace } from '../../../types/otel';
 import { CriticalPathSection } from '../../../types/critical_path';
@@ -35,13 +37,21 @@ import './index.css';
 
 type TProps = {
   registerAccessors: (accessors: Accessors) => void;
-  findMatchesIDs: Set<string> | TNil;
+  // The search text. The view finds its own matches and reports them through `onSearchResults`.
+  uiFind: string | TNil;
+  // The spans the page's span filter removes from the timeline, which the search leaves out of the matches.
+  filteredOutSpanIDs: ReadonlySet<string>;
+  onSearchResults: TOnSearchResults;
   scrollToFirstVisibleSpan: () => void;
   // Height of the TracePage header, which pads this view down by that much. The side panel measures
   // its own document offset, so it has to know when that padding changes.
   pageHeaderHeight: number;
   trace: IOtelTrace;
+  // The trace the page's span filter is resolved for; see `useSpanFilter`.
+  filterTrace: IOtelTrace | TNil;
   criticalPath: CriticalPathSection[];
+  // The funnel button of the span filter, which the page owns and the column header shows.
+  spanFilterNode?: React.ReactNode;
   updateNextViewRangeTime: (update: ViewRangeTimeUpdate) => void;
   updateViewRangeTime: TUpdateViewRangeTimeFunction;
   viewRange: IViewRange;
@@ -64,17 +74,23 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
     viewRange,
     pageHeaderHeight,
     trace,
+    spanFilterNode,
     useOtelTerms,
+    uiFind,
+    filteredOutSpanIDs,
+    onSearchResults,
     ...rest
   } = props;
 
+  const searchMatchIDs = useTimelineSearch(uiFind, trace.spans, filteredOutSpanIDs, onSearchResults);
+
   // Layout preferences are owned by Zustand. Each handler tracks before it updates the store.
-  const detailPanelMode = useLayoutPrefsStore(s => s.detailPanelMode);
-  const sidePanelWidth = useLayoutPrefsStore(s => s.sidePanelWidth);
-  const spanNameColumnWidth = useLayoutPrefsStore(s => s.spanNameColumnWidth);
-  const timelineBarsVisible = useLayoutPrefsStore(s => s.timelineBarsVisible);
-  const zustandSetSpanNameColumnWidth = useLayoutPrefsStore(s => s.setSpanNameColumnWidth);
-  const zustandSetSidePanelWidth = useLayoutPrefsStore(s => s.setSidePanelWidth);
+  const detailPanelMode = useDisplayedLayoutStore(s => s.detailPanelMode);
+  const sidePanelWidth = useDisplayedLayoutStore(s => s.sidePanelWidth);
+  const spanNameColumnWidth = useDisplayedLayoutStore(s => s.spanNameColumnWidth);
+  const timelineBarsVisible = useDisplayedLayoutStore(s => s.timelineBarsVisible);
+  const zustandSetSpanNameColumnWidth = useDisplayedLayoutStore(s => s.setSpanNameColumnWidth);
+  const zustandSetSidePanelWidth = useDisplayedLayoutStore(s => s.setSidePanelWidth);
 
   const detailStates = useTraceTimelineStore(s => s.detailStates);
   const selectedSpanID = detailPanelMode === 'sidepanel' ? getSelectedSpanID(detailStates) : null;
@@ -82,6 +98,14 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
   const zustandCollapseOne = useTraceTimelineStore(s => s.collapseOne);
   const zustandExpandAll = useTraceTimelineStore(s => s.expandAll);
   const zustandExpandOne = useTraceTimelineStore(s => s.expandOne);
+  const spanFilter = useTraceTimelineStore(s => s.spanFilter);
+  // The bulk collapse actions walk the spans that have rows, at their depth in the drawn tree, so
+  // that a filtered-out span cannot absorb a level of "collapse one" or "expand one" that the user never
+  // sees.
+  const collapseSpans = useMemo(() => {
+    const { filteredOutSpanIDs } = evaluateSpanFilter(trace.spans, spanFilter);
+    return collapseTargets(trace.spans, filteredOutSpanIDs, spanFilter.treeMode);
+  }, [trace.spans, spanFilter]);
 
   const setSpanNameColumnWidth = useCallback(
     (width: number) => {
@@ -104,13 +128,13 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
 
   const collapseAll = useCallback(() => {
     trackCollapseAll();
-    zustandCollapseAll(trace.spans);
-  }, [trace.spans, zustandCollapseAll]);
+    zustandCollapseAll(collapseSpans);
+  }, [collapseSpans, zustandCollapseAll]);
 
   const collapseOne = useCallback(() => {
     trackCollapseOne();
-    zustandCollapseOne(trace.spans);
-  }, [trace.spans, zustandCollapseOne]);
+    zustandCollapseOne(collapseSpans);
+  }, [collapseSpans, zustandCollapseOne]);
 
   const expandAll = useCallback(() => {
     trackExpandAll();
@@ -119,8 +143,8 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
 
   const expandOne = useCallback(() => {
     trackExpandOne();
-    zustandExpandOne(trace.spans);
-  }, [trace.spans, zustandExpandOne]);
+    zustandExpandOne(collapseSpans);
+  }, [collapseSpans, zustandExpandOne]);
 
   useEffect(() => {
     mergeShortcuts({
@@ -130,8 +154,6 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
       expandOne,
     });
   }, [collapseAll, expandAll, collapseOne, expandOne]);
-
-  const { serviceFilterNode } = useServiceFilter(trace, detailPanelMode);
 
   const spanPillsEnabled = useSpanPillsEnabled();
 
@@ -204,7 +226,7 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
       onExpandAll={expandAll}
       onExpandOne={expandOne}
       resizerMax={resizerMax}
-      serviceFilterNode={serviceFilterNode}
+      spanFilterNode={spanFilterNode}
       sidePanelVisible={sidePanelActive}
       sidePanelWidth={effectiveSidePanelWidth}
       sidePanelLabel={sidePanelLabel}
@@ -219,10 +241,13 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
   const virtualizedView = (
     <VirtualizedTraceView
       {...rest}
+      searchMatchIDs={searchMatchIDs}
       trace={trace}
       useOtelTerms={useOtelTerms}
       currentViewRangeTime={viewRange.time.current}
       nameColumnWidth={nameColumnWidth}
+      // TracePage pads this view down by the page header, so a change of its height moves the list.
+      listTopOffsetKey={pageHeaderHeight}
       spanPillsEnabled={spanPillsEnabled}
     />
   );

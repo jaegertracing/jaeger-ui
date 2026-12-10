@@ -3,6 +3,7 @@
 
 import { CriticalPathSection } from '../../../types/critical_path';
 import { IOtelSpan, IOtelTrace } from '../../../types/otel';
+import { TreeMode } from '../spanFilter';
 
 function mergeChildrenCriticalPath(
   trace: IOtelTrace,
@@ -67,12 +68,15 @@ function buildCriticalPathIndex(criticalPath: CriticalPathSection[]) {
 
 function buildPrunedCriticalPaths(
   pathBySpanID: ReturnType<typeof buildCriticalPathIndex>,
-  prunedServices: Set<string>,
-  spans: ReadonlyArray<IOtelSpan>
+  filteredOutSpanIDs: ReadonlySet<string>,
+  spans: ReadonlyArray<IOtelSpan>,
+  treeMode: TreeMode
 ): Map<string, CriticalPathSection[]> {
-  if (prunedServices.size === 0) return new Map();
+  if (filteredOutSpanIDs.size === 0) return new Map();
   const result = new Map<string, CriticalPathSection[]>();
 
+  // In lift mode a visible descendant of a filtered-out span has its own bar, so the walk stops at it
+  // and only the filtered-out spans' sections bubble up to the nearest visible ancestor.
   const collectFromSubtree = (s: IOtelSpan, sections: CriticalPathSection[]) => {
     const spanSections = pathBySpanID.get(s.spanID);
     if (spanSections) {
@@ -81,15 +85,18 @@ function buildPrunedCriticalPaths(
       }
     }
     for (const child of s.childSpans) {
+      if (treeMode === 'lift' && !filteredOutSpanIDs.has(child.spanID)) continue;
       collectFromSubtree(child, sections);
     }
   };
 
   for (const span of spans) {
-    if (!span.hasChildren) continue;
+    // A filtered-out parent has no bar to carry the sections, and its subtree is already collected
+    // on the nearest visible ancestor, so visiting it would only repeat work.
+    if (!span.hasChildren || filteredOutSpanIDs.has(span.spanID)) continue;
     const prunedSections: CriticalPathSection[] = [];
     for (const child of span.childSpans) {
-      if (prunedServices.has(child.resource.serviceName)) {
+      if (filteredOutSpanIDs.has(child.spanID)) {
         collectFromSubtree(child, prunedSections);
       }
     }
@@ -102,17 +109,17 @@ function buildPrunedCriticalPaths(
 
 /**
  * Critical path display invariant: a span's bar shows the critical path sections of
- * itself and all spans hidden beneath it, whether hidden by collapse or service filter.
+ * itself and all spans without a row beneath it, whether collapsed or filtered out.
  * - Collapsed: mergeChildrenCriticalPath collects the full subtree (pruning-unaware,
- *   which is correct — a collapsed subtree is entirely hidden regardless of filter).
- * - Expanded with pruned direct children: own sections + pruned subtree sections bubbled
- *   up via memoizedPrunedCriticalPaths. Only direct-child pruning needs handling because
- *   the service filter prunes entire subtrees, so the direct parent is always the nearest
- *   visible ancestor of a pruned span.
+ *   which is correct — a collapsed subtree has no rows regardless of filter).
+ * - Expanded with filtered-out direct children: own sections + filtered-out sections bubbled up
+ *   via buildPrunedCriticalPaths. Only filtered-out direct children need handling because every
+ *   filtered-out span has a filtered-out direct child of its nearest visible ancestor on its path, in both
+ *   tree modes.
  */
 function getVisibleCriticalPathSections(
   isCollapsed: boolean,
-  hasPrunedChildren: boolean,
+  hasFilteredOutChildren: boolean,
   trace: IOtelTrace,
   span: IOtelSpan,
   criticalPath: CriticalPathSection[],
@@ -125,7 +132,7 @@ function getVisibleCriticalPathSections(
 
   const ownSections = pathBySpanID.get(span.spanID) ?? [];
 
-  if (hasPrunedChildren) {
+  if (hasFilteredOutChildren) {
     // Precomputed map of parent spanID → critical path sections from pruned subtrees.
     const prunedSections = prunedPaths.get(span.spanID);
     if (prunedSections && prunedSections.length > 0) {
@@ -137,22 +144,23 @@ function getVisibleCriticalPathSections(
 }
 
 export type CriticalPathContext = {
-  sectionsFor(span: IOtelSpan, isCollapsed: boolean, hasPrunedChildren: boolean): CriticalPathSection[];
+  sectionsFor(span: IOtelSpan, isCollapsed: boolean, hasFilteredOutChildren: boolean): CriticalPathSection[];
 };
 
 export function makeCriticalPathContext(
   trace: IOtelTrace,
   criticalPath: CriticalPathSection[],
-  prunedServices: Set<string>
+  filteredOutSpanIDs: ReadonlySet<string>,
+  treeMode: TreeMode = 'remove'
 ): CriticalPathContext {
   const index = buildCriticalPathIndex(criticalPath);
-  const pruned = buildPrunedCriticalPaths(index, prunedServices, trace.spans);
+  const pruned = buildPrunedCriticalPaths(index, filteredOutSpanIDs, trace.spans, treeMode);
 
   return {
-    sectionsFor(span, isCollapsed, hasPrunedChildren) {
+    sectionsFor(span, isCollapsed, hasFilteredOutChildren) {
       return getVisibleCriticalPathSections(
         isCollapsed,
-        hasPrunedChildren,
+        hasFilteredOutChildren,
         trace,
         span,
         criticalPath,

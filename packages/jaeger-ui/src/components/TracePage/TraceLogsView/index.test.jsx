@@ -5,103 +5,88 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import TraceLogsView from './index';
-import transformTraceData from '../../../model/transform-trace-data';
-import { makeAttributes } from '../../../model/attributes';
+import { specToTrace } from '../../../model/test/materializer-otlp';
 
-// Test trace with logs/events on some spans
-const baseTrace = {
-  traceID: 'trace-abc',
+const ROOT_SPAN_ID = '1111111111111111';
+const CHILD_SPAN_ID = '2222222222222222';
+const LEAF_SPAN_ID = '3333333333333333';
+
+const baseTraceSpec = {
+  traceID: 'abcdef0123456789abcdef0123456789',
+  serviceName: 'frontend',
   spans: [
     {
-      traceID: 'trace-abc',
-      spanID: 'span-1',
-      operationName: 'op1',
+      spanID: ROOT_SPAN_ID,
+      name: 'op1',
+      serviceName: 'frontend',
       startTime: 1000000,
       duration: 500000,
-      references: [],
-      tags: [],
-      logs: [
+      events: [
         {
+          name: 'request_started',
           timestamp: 1100000,
-          fields: [
+          attributes: [
             { key: 'event', value: 'request_started' },
             { key: 'level', value: 'INFO' },
           ],
         },
         {
+          name: 'request_finished',
           timestamp: 1400000,
-          fields: [
+          attributes: [
             { key: 'event', value: 'request_finished' },
             { key: 'status_code', value: '200' },
           ],
         },
       ],
-      processID: 'p1',
-      warnings: null,
     },
     {
-      traceID: 'trace-abc',
-      spanID: 'span-2',
-      operationName: 'op2',
+      spanID: CHILD_SPAN_ID,
+      name: 'op2',
+      serviceName: 'backend',
+      parentSpanID: ROOT_SPAN_ID,
       startTime: 1200000,
       duration: 100000,
-      references: [{ refType: 'CHILD_OF', traceID: 'trace-abc', spanID: 'span-1' }],
-      tags: [],
-      logs: [
+      events: [
         {
+          name: 'db_query',
           timestamp: 1250000,
-          fields: [
+          attributes: [
             { key: 'event', value: 'db_query' },
             { key: 'query', value: 'SELECT *' },
           ],
         },
       ],
-      processID: 'p2',
-      warnings: null,
     },
     {
-      traceID: 'trace-abc',
-      spanID: 'span-3',
-      operationName: 'op3',
+      spanID: LEAF_SPAN_ID,
+      name: 'op3',
+      serviceName: 'frontend',
+      parentSpanID: ROOT_SPAN_ID,
       startTime: 1300000,
       duration: 50000,
-      references: [{ refType: 'CHILD_OF', traceID: 'trace-abc', spanID: 'span-1' }],
-      tags: [],
-      logs: [],
-      processID: 'p1',
-      warnings: null,
+      events: [],
     },
   ],
-  processes: {
-    p1: { serviceName: 'frontend', tags: [] },
-    p2: { serviceName: 'backend', tags: [] },
-  },
 };
 
-const noLogsTrace = {
-  traceID: 'trace-nologs',
+const noLogsTraceSpec = {
+  traceID: '0123456789abcdef0123456789abcdef',
+  serviceName: 'service-a',
   spans: [
     {
-      traceID: 'trace-nologs',
-      spanID: 'span-x',
-      operationName: 'opx',
+      spanID: '4444444444444444',
+      name: 'opx',
       startTime: 2000000,
       duration: 100000,
-      references: [],
-      tags: [],
-      logs: [],
-      processID: 'p1',
-      warnings: null,
+      events: [],
     },
   ],
-  processes: {
-    p1: { serviceName: 'service-a', tags: [] },
-  },
 };
 
 describe('<TraceLogsView>', () => {
   it('renders trace logs table with all log entries', () => {
-    const trace = transformTraceData(baseTrace).asOtelTrace();
+    const trace = specToTrace(baseTraceSpec);
     render(<TraceLogsView trace={trace} useOtelTerms={false} />);
 
     expect(screen.getByTestId('trace-logs-view')).toBeInTheDocument();
@@ -114,7 +99,7 @@ describe('<TraceLogsView>', () => {
   });
 
   it('shows empty message when trace has no logs', () => {
-    const trace = transformTraceData(noLogsTrace).asOtelTrace();
+    const trace = specToTrace(noLogsTraceSpec);
     render(<TraceLogsView trace={trace} useOtelTerms={false} />);
 
     expect(screen.getByTestId('trace-logs-empty')).toBeInTheDocument();
@@ -122,7 +107,7 @@ describe('<TraceLogsView>', () => {
   });
 
   it('uses OTel terminology when useOtelTerms is true', () => {
-    const trace = transformTraceData(baseTrace).asOtelTrace();
+    const trace = specToTrace(baseTraceSpec);
     render(<TraceLogsView trace={trace} useOtelTerms />);
 
     expect(screen.getByText('Trace Events')).toBeInTheDocument();
@@ -133,7 +118,7 @@ describe('<TraceLogsView>', () => {
   });
 
   it('uses legacy terminology when useOtelTerms is false', () => {
-    const trace = transformTraceData(baseTrace).asOtelTrace();
+    const trace = specToTrace(baseTraceSpec);
     render(<TraceLogsView trace={trace} useOtelTerms={false} />);
 
     expect(screen.getByText('Trace Logs')).toBeInTheDocument();
@@ -144,7 +129,7 @@ describe('<TraceLogsView>', () => {
   });
 
   it('shows empty OTel message when useOtelTerms is true and no events', () => {
-    const trace = transformTraceData(noLogsTrace).asOtelTrace();
+    const trace = specToTrace(noLogsTraceSpec);
     render(<TraceLogsView trace={trace} useOtelTerms />);
 
     expect(screen.getByText('Trace Events')).toBeInTheDocument();
@@ -152,7 +137,7 @@ describe('<TraceLogsView>', () => {
   });
 
   it('displays service name and span name from parent span', () => {
-    const trace = transformTraceData(baseTrace).asOtelTrace();
+    const trace = specToTrace(baseTraceSpec);
     render(<TraceLogsView trace={trace} useOtelTerms={false} />);
 
     // frontend service
@@ -162,7 +147,7 @@ describe('<TraceLogsView>', () => {
   });
 
   it('renders attributes using AccordionAttributes (collapsed summary)', () => {
-    const trace = transformTraceData(baseTrace).asOtelTrace();
+    const trace = specToTrace(baseTraceSpec);
     render(<TraceLogsView trace={trace} useOtelTerms={false} />);
 
     // AccordionAttributes renders a collapsed summary showing key=value pairs
@@ -171,17 +156,20 @@ describe('<TraceLogsView>', () => {
   });
 
   it('renders span IDs as links', () => {
-    const trace = transformTraceData(baseTrace).asOtelTrace();
+    const trace = specToTrace(baseTraceSpec);
     render(<TraceLogsView trace={trace} useOtelTerms={false} />);
 
-    const spanLinks = screen.getAllByText('span-1');
-    // span-1 has 2 logs so appears twice
+    const spanLinks = screen.getAllByText(ROOT_SPAN_ID);
+    // root span has 2 logs so appears twice
     expect(spanLinks.length).toBe(2);
-    expect(spanLinks[0].closest('a')).toHaveAttribute('href', expect.stringContaining('uiFind=span-1'));
+    expect(spanLinks[0].closest('a')).toHaveAttribute(
+      'href',
+      expect.stringContaining(`uiFind=${ROOT_SPAN_ID}`)
+    );
   });
 
   it('renders the table with correct columns', () => {
-    const trace = transformTraceData(baseTrace).asOtelTrace();
+    const trace = specToTrace(baseTraceSpec);
     render(<TraceLogsView trace={trace} useOtelTerms={false} />);
 
     expect(screen.getByText('Timestamp')).toBeInTheDocument();
@@ -192,7 +180,7 @@ describe('<TraceLogsView>', () => {
   });
 
   it('toggles attribute accordion open and closed on click', () => {
-    const trace = transformTraceData(baseTrace).asOtelTrace();
+    const trace = specToTrace(baseTraceSpec);
     render(<TraceLogsView trace={trace} useOtelTerms={false} />);
 
     // AccordionAttributes renders a div with role="switch" as the clickable toggle
@@ -208,34 +196,25 @@ describe('<TraceLogsView>', () => {
   });
 
   it('renders em dash for log entries with no attributes', () => {
-    const traceWithEmptyAttrs = {
-      traceID: 'trace-empty-attrs',
+    const trace = specToTrace({
+      traceID: 'fedcba9876543210fedcba9876543210',
+      serviceName: 'test-svc',
       spans: [
         {
-          traceID: 'trace-empty-attrs',
-          spanID: 'span-ea',
-          operationName: 'op-ea',
+          spanID: '5555555555555555',
+          name: 'op-ea',
           startTime: 3000000,
           duration: 100000,
-          references: [],
-          tags: [],
-          logs: [
+          events: [
             {
+              name: 'empty_attrs_event',
               timestamp: 3050000,
-              fields: [{ key: 'event', value: 'empty_attrs_event' }],
+              attributes: [],
             },
           ],
-          processID: 'p1',
-          warnings: null,
         },
       ],
-      processes: {
-        p1: { serviceName: 'test-svc', tags: [] },
-      },
-    };
-    const trace = transformTraceData(traceWithEmptyAttrs).asOtelTrace();
-    // Remove attributes from events to trigger the empty branch
-    trace.spans[0].events[0].attributes = makeAttributes([]);
+    });
     render(<TraceLogsView trace={trace} useOtelTerms={false} />);
 
     // Should render the em dash for empty attributes
@@ -245,7 +224,7 @@ describe('<TraceLogsView>', () => {
   });
 
   it('sorts entries by timestamp by default (ascending)', () => {
-    const trace = transformTraceData(baseTrace).asOtelTrace();
+    const trace = specToTrace(baseTraceSpec);
     render(<TraceLogsView trace={trace} useOtelTerms={false} />);
 
     // The table rows should be sorted by timestamp ascending
@@ -254,7 +233,7 @@ describe('<TraceLogsView>', () => {
   });
 
   it('handles column sorting for service name', () => {
-    const trace = transformTraceData(baseTrace).asOtelTrace();
+    const trace = specToTrace(baseTraceSpec);
     render(<TraceLogsView trace={trace} useOtelTerms={false} />);
 
     const serviceHeader = screen.getByText('Service');
@@ -263,7 +242,7 @@ describe('<TraceLogsView>', () => {
   });
 
   it('handles column sorting for operation/span name', () => {
-    const trace = transformTraceData(baseTrace).asOtelTrace();
+    const trace = specToTrace(baseTraceSpec);
     render(<TraceLogsView trace={trace} useOtelTerms={false} />);
 
     const opHeader = screen.getByText('Operation');
@@ -272,7 +251,7 @@ describe('<TraceLogsView>', () => {
   });
 
   it('handles column sorting for event/log name', () => {
-    const trace = transformTraceData(baseTrace).asOtelTrace();
+    const trace = specToTrace(baseTraceSpec);
     render(<TraceLogsView trace={trace} useOtelTerms={false} />);
 
     const logHeader = screen.getByText('Log');

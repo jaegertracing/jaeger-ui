@@ -5,15 +5,17 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
-import SpanBarRow from './SpanBarRow';
+import SpanBarRow, { SpanListTooltip, TOOLTIP_SPAN_LIMIT } from './SpanBarRow';
+import { SpanPillActionsContext } from './spanPillActions';
+import SpanTreeOffset from './SpanTreeOffset';
 import SpanBar from './SpanBar';
 import { makeAttributes } from '../../../model/attributes';
-import { GEN_AI_REQUEST_MODEL } from '../../../constants/span-attributes';
+import { GEN_AI_REQUEST_MODEL } from '../../../utils/genai/attributes';
 
 vi.mock('./SpanTreeOffset', () => ({
-  default: jest.fn(({ span, childrenVisible, onClick }) => (
+  default: jest.fn(({ span, isCollapsed, onClick }) => (
     <div data-testid="span-tree-offset" onClick={onClick}>
-      SpanTreeOffset: {span.spanID} - {childrenVisible ? 'expanded' : 'collapsed'}
+      SpanTreeOffset: {span.spanID} - {isCollapsed ? 'collapsed' : 'expanded'}
     </div>
   )),
 }));
@@ -43,6 +45,15 @@ vi.mock('./utils', async importOriginal => {
   };
 });
 
+// SpanPill throws without a SpanPillActionsContext provider. In the app the trace page is that
+// provider; a test that renders a row with pills wraps it in this one.
+const spanPillActions = { applyVerb: vi.fn(), disabledReasons: () => ({ keep: null, hide: null }) };
+function SpanPillActionsProvider({ children }) {
+  return (
+    <SpanPillActionsContext.Provider value={spanPillActions}>{children}</SpanPillActionsContext.Provider>
+  );
+}
+
 describe('<SpanBarRow>', () => {
   const spanID = 'some-id';
   const defaultProps = {
@@ -50,9 +61,9 @@ describe('<SpanBarRow>', () => {
     color: 'color-a',
     criticalPath: [],
     nameColumnWidth: 0.5,
-    isChildrenExpanded: true,
+    isCollapsed: false,
     isDetailExpanded: false,
-    isMatchingFilter: false,
+    isSearchMatch: false,
     timelineBarsVisible: true,
     onDetailToggled: jest.fn(),
     onChildrenToggled: jest.fn(),
@@ -83,6 +94,7 @@ describe('<SpanBarRow>', () => {
       instrumentationScope: { name: 'scope' },
       depth: 0,
       hasChildren: true,
+      childSpans: [{ spanID: 'child-span-id' }],
       relativeStartTime: 100,
       inboundLinks: [],
       warnings: null,
@@ -207,6 +219,23 @@ describe('<SpanBarRow>', () => {
     expect(document.querySelector('.SpanBarRow--errorIcon')).toBeInTheDocument();
   });
 
+  it('shows the status message of the span in the tooltip of the error icon', async () => {
+    const span = { ...defaultProps.span, status: { code: 'ERROR', message: 'connection refused' } };
+    render(<SpanBarRow {...defaultProps} span={span} hasOwnError />);
+    fireEvent.mouseEnter(document.querySelector('.SpanBarRow--errorIconWrap'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('connection refused');
+  });
+
+  it('loads the tooltip of the error icon on the first hover', () => {
+    const span = { ...defaultProps.span, status: { code: 'ERROR', message: 'connection refused' } };
+    render(<SpanBarRow {...defaultProps} span={span} hasOwnError />);
+    const errorIconWrap = document.querySelector('.SpanBarRow--errorIconWrap');
+    expect(errorIconWrap.querySelector('.LazyTooltip--anchor')).not.toBeInTheDocument();
+    fireEvent.mouseEnter(errorIconWrap);
+    expect(errorIconWrap.querySelector('.LazyTooltip--anchor')).toBeInTheDocument();
+    expect(screen.getByRole('tooltip')).toHaveTextContent('connection refused');
+  });
+
   it('applies is-detail-expanded class when isDetailExpanded is true', () => {
     const props = {
       ...defaultProps,
@@ -217,22 +246,149 @@ describe('<SpanBarRow>', () => {
     expect(link).toHaveClass('span-name', 'is-detail-expanded');
   });
 
-  it('applies is-matching-filter classes when isMatchingFilter is true', () => {
+  it('applies is-search-match classes when isSearchMatch is true', () => {
     const props = {
       ...defaultProps,
-      isMatchingFilter: true,
+      isSearchMatch: true,
     };
     render(<SpanBarRow {...props} />);
     const row = screen.getByTestId('span-bar').closest('.span-row');
-    expect(row).toHaveClass('is-matching-filter');
+    expect(row).toHaveClass('is-search-match');
     const wrapper = screen.getByTestId('span-tree-offset').parentElement;
-    expect(wrapper).toHaveClass('span-name-wrapper', 'is-matching-filter');
+    expect(wrapper).toHaveClass('span-name-wrapper', 'is-search-match');
   });
 
-  it('applies is-children-collapsed class when isParent is true and isChildrenExpanded is false', () => {
+  describe('search match badge', () => {
+    const queryBadge = () => screen.queryByRole('img', { name: /search/ });
+    const isRowHighlighted = () =>
+      screen.getByTestId('span-bar').closest('.span-row').classList.contains('is-search-match');
+
+    it.each([
+      {
+        rowDescription: 'is a search match and hides no search matches',
+        isSearchMatch: true,
+        collapsedSearchMatchCount: 0,
+        expectedName: 'Matches the search',
+        expectedText: '',
+      },
+      {
+        rowDescription: 'is a search match and hides 3',
+        isSearchMatch: true,
+        collapsedSearchMatchCount: 3,
+        expectedName: 'Matches the search; 3 search matches hidden in this collapsed span',
+        expectedText: '+3',
+      },
+      {
+        rowDescription: 'is not a search match and hides 3',
+        isSearchMatch: false,
+        collapsedSearchMatchCount: 3,
+        expectedName: '3 search matches hidden in this collapsed span',
+        expectedText: '3',
+      },
+      {
+        rowDescription: 'is not a search match and hides 1',
+        isSearchMatch: false,
+        collapsedSearchMatchCount: 1,
+        expectedName: '1 search match hidden in this collapsed span',
+        expectedText: '1',
+      },
+    ])(
+      'shows a badge on a row that $rowDescription',
+      ({ isSearchMatch, collapsedSearchMatchCount, expectedName, expectedText }) => {
+        render(
+          <SpanBarRow
+            {...defaultProps}
+            isSearchMatch={isSearchMatch}
+            collapsedSearchMatchCount={collapsedSearchMatchCount}
+          />
+        );
+        const badge = queryBadge();
+        expect(badge).toHaveAccessibleName(expectedName);
+        expect(badge.textContent).toBe(expectedText);
+        expect(badge.querySelector('svg')).toBeInTheDocument();
+        expect(isRowHighlighted()).toBe(isSearchMatch);
+      }
+    );
+
+    it('shows no badge on a row that is not a search match and hides none', () => {
+      render(<SpanBarRow {...defaultProps} isSearchMatch={false} collapsedSearchMatchCount={0} />);
+      expect(queryBadge()).not.toBeInTheDocument();
+      expect(isRowHighlighted()).toBe(false);
+    });
+
+    it('shows the name of the badge in a tooltip on hover', () => {
+      render(<SpanBarRow {...defaultProps} isSearchMatch collapsedSearchMatchCount={3} />);
+      fireEvent.mouseEnter(queryBadge());
+      expect(screen.getByRole('tooltip')).toHaveTextContent(
+        'Matches the search; 3 search matches hidden in this collapsed span'
+      );
+    });
+
+    it('places the badge in the name column, outside the wrapper that grows on hover', () => {
+      render(<SpanBarRow {...defaultProps} isSearchMatch collapsedSearchMatchCount={3} />);
+      const wrapper = screen.getByTestId('span-tree-offset').parentElement;
+      expect(wrapper).toHaveClass('span-name-wrapper');
+      expect(wrapper).not.toContainElement(queryBadge());
+      expect(queryBadge().parentElement).toBe(wrapper.parentElement);
+    });
+
+    it('reserves the width of the badge with a hidden spacer only on a row that has a badge', () => {
+      const { rerender } = render(
+        <SpanBarRow {...defaultProps} isSearchMatch collapsedSearchMatchCount={123} />
+      );
+      const wrapper = screen.getByTestId('span-tree-offset').parentElement;
+      const spacer = screen.getByTestId('search-match-badge-spacer');
+      expect(wrapper.lastElementChild).toBe(spacer);
+      expect(spacer.textContent).toBe('+123');
+      expect(spacer.textContent).toBe(queryBadge().textContent);
+      expect(spacer.querySelector('svg')).toBeInTheDocument();
+      expect(spacer).toHaveAttribute('aria-hidden', 'true');
+      // The row exposes one element with the name of the badge, which is the badge.
+      expect(screen.getAllByRole('img', { name: /search/ })).toEqual([queryBadge()]);
+      expect(queryBadge()).not.toBe(spacer);
+
+      rerender(<SpanBarRow {...defaultProps} isSearchMatch={false} collapsedSearchMatchCount={0} />);
+      expect(screen.queryByTestId('search-match-badge-spacer')).not.toBeInTheDocument();
+    });
+
+    describe('description of the child-count toggle', () => {
+      const getToggle = () => screen.getByRole('switch', { name: 'Expand or collapse child spans' });
+      let renderMockSpanTreeOffset;
+
+      // These tests read the toggle, so they render the SpanTreeOffset component in place of its mock.
+      beforeEach(async () => {
+        const { default: ActualSpanTreeOffset } = await vi.importActual('./SpanTreeOffset');
+        renderMockSpanTreeOffset = SpanTreeOffset.getMockImplementation();
+        SpanTreeOffset.mockImplementation(props => <ActualSpanTreeOffset {...props} />);
+      });
+
+      afterEach(() => {
+        SpanTreeOffset.mockImplementation(renderMockSpanTreeOffset);
+      });
+
+      it('describes the toggle of a collapsed row that hides search matches by the badge', () => {
+        render(
+          <SpanBarRow {...defaultProps} isCollapsed isSearchMatch={false} collapsedSearchMatchCount={3} />
+        );
+        // The test asserts the reference and the name of its target, because jest-dom computes
+        // an accessible description without the aria-label of the element that it points at.
+        const describingElement = document.getElementById(getToggle().getAttribute('aria-describedby'));
+        expect(describingElement).toBe(queryBadge());
+        expect(describingElement).toHaveAccessibleName('3 search matches hidden in this collapsed span');
+        expect(screen.getByTestId('search-match-badge-spacer')).not.toHaveAttribute('id');
+      });
+
+      it('gives the toggle of a row without a badge no description', () => {
+        render(<SpanBarRow {...defaultProps} isSearchMatch={false} collapsedSearchMatchCount={0} />);
+        expect(getToggle()).not.toHaveAttribute('aria-describedby');
+      });
+    });
+  });
+
+  it('applies is-children-collapsed class when isParent is true and isCollapsed is true', () => {
     const props = {
       ...defaultProps,
-      isChildrenExpanded: false,
+      isCollapsed: true,
     };
     render(<SpanBarRow {...props} />);
     const svcName = screen.getByText('service-name').closest('.span-svc-name');
@@ -266,7 +422,8 @@ describe('<SpanBarRow>', () => {
             ...defaultProps.span,
             attributes: makeAttributes([{ key: 'http.status_code', value: '500' }]),
           }}
-        />
+        />,
+        { wrapper: SpanPillActionsProvider }
       );
       const errorPill = screen.getByLabelText('http.status_code: 500');
       expect(errorPill).toBeInTheDocument();
@@ -282,7 +439,8 @@ describe('<SpanBarRow>', () => {
             ...defaultProps.span,
             attributes: makeAttributes([{ key: 'http.status_code', value: '200' }]),
           }}
-        />
+        />,
+        { wrapper: SpanPillActionsProvider }
       );
       const pill = screen.getByLabelText('http.status_code: 200');
       expect(pill).toBeInTheDocument();
@@ -298,7 +456,8 @@ describe('<SpanBarRow>', () => {
             ...defaultProps.span,
             attributes: makeAttributes([{ key: 'http.status_code', value: '200' }]),
           }}
-        />
+        />,
+        { wrapper: SpanPillActionsProvider }
       );
       expect(screen.queryByLabelText(/http\.status_code/)).not.toBeInTheDocument();
     });
@@ -312,7 +471,8 @@ describe('<SpanBarRow>', () => {
             ...defaultProps.span,
             attributes: makeAttributes([{ key: GEN_AI_REQUEST_MODEL, value: 'gpt-4o' }]),
           }}
-        />
+        />,
+        { wrapper: SpanPillActionsProvider }
       );
       const pill = screen.getByLabelText('gen_ai.request.model: gpt-4o');
       expect(pill).toBeInTheDocument();
@@ -331,7 +491,8 @@ describe('<SpanBarRow>', () => {
               { key: GEN_AI_REQUEST_MODEL, value: 'claude-3-haiku' },
             ]),
           }}
-        />
+        />,
+        { wrapper: SpanPillActionsProvider }
       );
       expect(screen.getByLabelText('http.status_code: 500')).toBeInTheDocument();
       expect(screen.getByLabelText('gen_ai.request.model: claude-3-haiku')).toBeInTheDocument();
@@ -349,7 +510,8 @@ describe('<SpanBarRow>', () => {
               { key: 'http.method', value: 'GET' },
             ]),
           }}
-        />
+        />,
+        { wrapper: SpanPillActionsProvider }
       );
       expect(screen.getByLabelText('http.status_code: 200')).toBeInTheDocument();
       expect(screen.getByLabelText('http.method: GET')).toBeInTheDocument();
@@ -364,7 +526,8 @@ describe('<SpanBarRow>', () => {
             ...defaultProps.span,
             attributes: makeAttributes([{ key: 'http.status_code', value: '200' }]),
           }}
-        />
+        />,
+        { wrapper: SpanPillActionsProvider }
       );
       fireEvent.mouseEnter(screen.getByLabelText('http.status_code: 200').parentElement);
       expect(await screen.findByRole('tooltip')).toHaveTextContent('http.status_code: 200');
@@ -380,7 +543,8 @@ describe('<SpanBarRow>', () => {
             ...defaultProps.span,
             attributes: makeAttributes([{ key: GEN_AI_REQUEST_MODEL, value: longModel }]),
           }}
-        />
+        />,
+        { wrapper: SpanPillActionsProvider }
       );
       const pill = screen.getByLabelText(`gen_ai.request.model: ${longModel}`);
       fireEvent.mouseEnter(pill.parentElement);
@@ -485,6 +649,129 @@ describe('<SpanBarRow>', () => {
       expect(error).toBeTruthy();
       // DOCUMENT_POSITION_FOLLOWING (4): error comes after decoration in the tree.
       expect(decoration.compareDocumentPosition(error) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+  });
+  describe('lift mode', () => {
+    const filteredOutSpan = {
+      spanID: 'hidden-1',
+      name: 'gateway',
+      resource: { serviceName: 'mcp-gateway' },
+    };
+    const errorSpan = { spanID: 'err-1', name: 'GET /pods', resource: { serviceName: 'k8s-api' } };
+    const liftedTree = {
+      parentOf: () => null,
+      isLastChild: () => false,
+      depthOf: () => 1,
+      childCount: () => 0,
+      liftedPast: () => [filteredOutSpan],
+      filteredOutErrors: () => [errorSpan, errorSpan, errorSpan, errorSpan, errorSpan, errorSpan, errorSpan],
+      filteredOutErrorIDs: () => new Set(['err-1']),
+    };
+
+    it('draws the indent guides from the lifted tree', () => {
+      render(<SpanBarRow {...defaultProps} tree={liftedTree} />);
+      expect(SpanTreeOffset.mock.lastCall[0].tree).toBe(liftedTree);
+    });
+
+    it('marks a lifted row with the connector glyph and names the hidden spans on hover', async () => {
+      render(<SpanBarRow {...defaultProps} tree={liftedTree} />);
+      fireEvent.mouseEnter(screen.getByTestId('lifted-glyph'));
+      const tooltip = await screen.findByRole('tooltip');
+      expect(tooltip).toHaveTextContent('Lifted past 1 hidden span');
+      expect(tooltip.querySelectorAll('li')).toHaveLength(1);
+      expect(tooltip.querySelector('li')).toHaveTextContent('mcp-gateway::gateway');
+    });
+
+    it('shows a hidden-errors badge whose hover text names at most a few spans', () => {
+      render(<SpanBarRow {...defaultProps} tree={liftedTree} />);
+      expect(screen.getByTestId('hidden-errors')).toHaveTextContent('7 hidden errors');
+      const { container } = render(
+        <SpanListTooltip heading="Hidden" spans={liftedTree.filteredOutErrors()} />
+      );
+      const items = container.querySelectorAll('li');
+      expect(items).toHaveLength(TOOLTIP_SPAN_LIMIT + 1);
+      expect(items[0]).toHaveTextContent('k8s-api::GET /pods');
+      expect(items[TOOLTIP_SPAN_LIMIT]).toHaveTextContent('and 1 more');
+    });
+
+    it('reads whether the row has children from the tree, not from the span', () => {
+      render(<SpanBarRow {...defaultProps} tree={liftedTree} />);
+      expect(screen.queryByTestId('lifted-glyph')).toBeInTheDocument();
+      expect(screen.queryByTestId('hidden-errors')).toBeInTheDocument();
+      // The SpanTreeOffset mock toggles children through onClick; with no children the row passes none.
+      fireEvent.click(screen.getByTestId('span-tree-offset'));
+      expect(defaultProps.onChildrenToggled).not.toHaveBeenCalled();
+    });
+
+    it('renders neither the glyph nor the badge for a span of the plain tree', () => {
+      render(<SpanBarRow {...defaultProps} />);
+      expect(screen.queryByTestId('lifted-glyph')).toBeNull();
+      expect(screen.queryByTestId('hidden-errors')).toBeNull();
+    });
+  });
+
+  describe('showServiceName', () => {
+    it('renders the service name by default', () => {
+      render(<SpanBarRow {...defaultProps} rpc={null} />);
+      expect(screen.getByText('service-name')).not.toHaveClass('SpanBarRow--visuallyHidden');
+    });
+
+    it('renders the service name when showServiceName is true', () => {
+      render(<SpanBarRow {...defaultProps} rpc={null} showServiceName />);
+      expect(screen.getByText('service-name')).not.toHaveClass('SpanBarRow--visuallyHidden');
+    });
+
+    it('visually hides the service name when showServiceName is false', () => {
+      render(<SpanBarRow {...defaultProps} rpc={null} showServiceName={false} />);
+      expect(screen.getByText('service-name')).toHaveClass('SpanBarRow--visuallyHidden');
+      expect(screen.getByRole('switch', { name: /service-name\s*op-name/ })).toBeInTheDocument();
+    });
+
+    it('still shows the operation name when service name is hidden', () => {
+      render(<SpanBarRow {...defaultProps} rpc={null} showServiceName={false} />);
+      expect(screen.getByText('op-name')).toBeInTheDocument();
+    });
+
+    it('keeps service name visible when rpc is present even if showServiceName is false', () => {
+      const rpc = {
+        color: '#f00',
+        operationName: 'rpc-op',
+        serviceName: 'rpc-service',
+        viewEnd: 1,
+        viewStart: 0,
+      };
+      render(<SpanBarRow {...defaultProps} rpc={rpc} showServiceName={false} />);
+      expect(screen.getByText('service-name')).not.toHaveClass('SpanBarRow--visuallyHidden');
+      expect(screen.getByText('rpc-service')).toBeInTheDocument();
+    });
+
+    it('keeps service name visible when noInstrumentedServer is present even if showServiceName is false', () => {
+      const noInstrumentedServer = {
+        serviceName: 'peer-service',
+        color: '#0f0',
+      };
+      render(
+        <SpanBarRow
+          {...defaultProps}
+          rpc={null}
+          noInstrumentedServer={noInstrumentedServer}
+          showServiceName={false}
+        />
+      );
+      expect(screen.getByText('service-name')).not.toHaveClass('SpanBarRow--visuallyHidden');
+      expect(screen.getByText('peer-service')).toBeInTheDocument();
+    });
+
+    it('keeps service name visible when operationName is empty even if showServiceName is false', () => {
+      const span = { ...defaultProps.span, name: '' };
+      render(<SpanBarRow {...defaultProps} span={span} rpc={null} showServiceName={false} />);
+      expect(screen.getByText('service-name')).not.toHaveClass('SpanBarRow--visuallyHidden');
+    });
+
+    it('applies is-children-collapsed to endpoint-name when showServiceName is false and children are collapsed', () => {
+      render(<SpanBarRow {...defaultProps} rpc={null} showServiceName={false} isCollapsed />);
+      const endpoint = screen.getByText('op-name');
+      expect(endpoint).toHaveClass('endpoint-name', 'is-children-collapsed');
     });
   });
 });

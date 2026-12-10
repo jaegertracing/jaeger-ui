@@ -9,6 +9,10 @@ import '@testing-library/jest-dom';
 vi.mock('./tableValues', () => ({
   getServiceName: vi.fn(() => 'Service Name'),
   getOperationName: vi.fn(useOtelTerms => (useOtelTerms ? 'Span Name' : 'Operation Name')),
+  getSpanKindName: vi.fn(() => 'Span Kind'),
+  isSpanFieldGrouping: vi.fn((grouping, useOtelTerms) =>
+    ['Service Name', useOtelTerms ? 'Span Name' : 'Operation Name', 'Span Kind'].includes(grouping)
+  ),
   getColumnValues: vi.fn(() => []),
   getColumnValuesSecondDropdown: vi.fn(() => []),
 }));
@@ -21,7 +25,7 @@ vi.mock('./generateDropdownValue', () => ({
 import TraceStatistics, { searchInTable } from './index';
 import * as tableValues from './tableValues';
 import * as dropdownValues from './generateDropdownValue';
-import transformTraceData from '../../../model/transform-trace-data';
+import { specToTrace } from '../../../model/test/materializer-otlp';
 
 const { getColumnValues } = tableValues;
 
@@ -205,28 +209,26 @@ describe('<TraceStatistics>', () => {
 describe('<TraceStatistics> on same-ID reload', () => {
   function makeTrace(refreshed) {
     const root = {
-      traceID: '00000000000000000000000000004574',
       spanID: '0000000000000001',
-      processID: 'p1',
-      operationName: 'OrderVehicle',
+      name: 'OrderVehicle',
       startTime: 1700000000000000,
       duration: refreshed ? 20000 : 10000,
     };
-    const data = {
-      traceID: root.traceID,
-      processes: { p1: { serviceName: 'load-generator', tags: [] } },
-      spans: [root],
-    };
+    const spans = [root];
     if (refreshed) {
-      data.spans.push({
+      spans.push({
         ...root,
         spanID: '0000000000004574',
+        parentSpanID: root.spanID,
         startTime: root.startTime + 1000,
         duration: 2000,
-        references: [{ refType: 'CHILD_OF', traceID: root.traceID, spanID: root.spanID, span: null }],
       });
     }
-    return transformTraceData(data).asOtelTrace();
+    return specToTrace({
+      traceID: '00000000000000000000000000004574',
+      serviceName: 'load-generator',
+      spans,
+    });
   }
 
   // The module mocks above return empty tables; this test needs the real
