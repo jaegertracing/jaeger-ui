@@ -18,7 +18,10 @@ import StatusPill from './StatusPill';
 import { formatDuration, formatDurationCompact } from '../utils';
 import LabeledList from '../../../common/LabeledList';
 import CopyIcon from '../../../common/CopyIcon';
+import NewWindowIcon from '../../../common/NewWindowIcon';
 import { isGenAISpan } from '../../../../utils/genai';
+import { getSpanLinks } from '../../../../model/link-patterns';
+import { getTargetEmptyOrBlank } from '../../../../utils/config/get-target';
 
 import { TNil } from '../../../../types';
 import { Hyperlink } from '../../../../types/hyperlink';
@@ -102,6 +105,8 @@ export default function SpanDetail(props: SpanDetailProps) {
   const resourceLabel = useOtelTerms ? 'Resource' : 'Process';
 
   const deepLinkCopyText = `${window.location.origin}${window.location.pathname}?uiFind=${span.spanID}`;
+  const spanLinks = getSpanLinks(span);
+  const linkTarget = getTargetEmptyOrBlank();
 
   const showGenAITab =
     isGenAISpan(span) && extractGenAiSections(span.attributes).some(section => section.type !== 'other');
@@ -180,6 +185,18 @@ export default function SpanDetail(props: SpanDetailProps) {
           tooltipTitle="Copy deep link to this span"
           buttonText="Copy"
         />
+        {spanLinks.map(({ url, text }, index) => (
+          <a
+            key={`${url}-${index}`}
+            className="SpanDetail--externalLink ub-ml1"
+            href={url}
+            title={text}
+            target={linkTarget || undefined}
+            rel="noopener noreferrer"
+          >
+            {text} <NewWindowIcon />
+          </a>
+        ))}
       </small>
     </div>
   );

@@ -18,7 +18,7 @@ type ProcessedTemplate = {
 
 const ENABLE_LEGACY_LINK_PATTERNS = true;
 
-type LinkPatternType = 'attributes' | 'resource' | 'events' | 'traces';
+type LinkPatternType = 'attributes' | 'resource' | 'events' | 'traces' | 'spans';
 type LegacyLinkPatternType = 'tags' | 'process' | 'logs';
 
 const VALID_TRACE_KEYS = ['traceID', 'traceName', 'duration', 'startTime', 'endTime'];
@@ -94,28 +94,26 @@ function getParameterInAttributes(name: string, attributes: IAttributes | undefi
   return value === undefined ? undefined : { key: name, value };
 }
 
+function getSpanFieldValue(name: string, span: IOtelSpan): string | number | undefined {
+  switch (name) {
+    case 'spanID':
+      return span.spanID;
+    case 'operationName':
+      return span.name;
+    case 'duration':
+      return span.duration;
+    case 'startTime':
+      return span.startTime;
+    default:
+      return undefined;
+  }
+}
+
 export function getParameterInAncestor(name: string, span: IOtelSpan): IAttribute | undefined {
   let currentSpan: IOtelSpan | undefined = span;
   while (currentSpan) {
     if (VALID_SPAN_KEYS.includes(name)) {
-      let value: any;
-      switch (name) {
-        case 'spanID':
-          value = currentSpan.spanID;
-          break;
-        case 'operationName':
-          value = currentSpan.name;
-          break;
-        case 'duration':
-          value = currentSpan.duration;
-          break;
-        case 'startTime':
-          value = currentSpan.startTime;
-          break;
-        default:
-          // If it's a valid span key but no value found, continue to check attributes
-          break;
-      }
+      const value = getSpanFieldValue(name, currentSpan);
       if (value !== undefined) {
         return { key: name, value };
       }
@@ -194,6 +192,80 @@ export function computeTraceLink(linkPatterns: ProcessedLinkPattern[], trace: IO
           url: callTemplate(pattern.url, parameterValues),
           text: callTemplate(pattern.text, parameterValues),
         });
+      }
+    });
+
+  return result;
+}
+
+function isSafeLinkUrl(url: string): boolean {
+  const trimmed = url.trim();
+  if (!trimmed) {
+    return false;
+  }
+  // Remove ASCII control characters (0x00-0x1F, 0x7F) and whitespace before checking URL scheme.
+  let normalized = '';
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const code = trimmed.charCodeAt(i);
+    if (code > 32 && code !== 127) {
+      normalized += trimmed[i].toLowerCase();
+    }
+  }
+  return (
+    !normalized.startsWith('javascript:') &&
+    !normalized.startsWith('vbscript:') &&
+    !normalized.startsWith('data:')
+  );
+}
+
+/**
+ * Resolves a span-scoped link template parameter (`traceID`, `spanID`, `operationName`, `duration`, or `startTime`).
+ */
+export function getParameterInSpan(
+  name: string,
+  span: IOtelSpan
+): { key: string; value: string | number } | undefined {
+  const value = name === 'traceID' ? span.traceID : getSpanFieldValue(name, span);
+  if (value == null) {
+    return undefined;
+  }
+  if ((name === 'traceID' || name === 'spanID') && value === '') {
+    return undefined;
+  }
+  return { key: name, value };
+}
+
+/**
+ * Computes hyperlinks for `type: 'spans'` link patterns against a single span.
+ */
+export function computeSpanLink(linkPatterns: ProcessedLinkPattern[], span: IOtelSpan): Hyperlink[] {
+  const result: Hyperlink[] = [];
+
+  linkPatterns
+    .filter(pattern => pattern.object?.type != null && pattern.type('spans'))
+    .forEach(pattern => {
+      const parameterValues: Record<string, string | number> = {};
+      const allParameters = pattern.parameters.every(parameter => {
+        const { parameterName } = getParameterAndFormatter(parameter);
+        const spanKV = getParameterInSpan(parameterName, span);
+
+        if (!spanKV) {
+          return false;
+        }
+
+        // Store the raw value; encodedStringSupplant() applies formatters once per placeholder.
+        parameterValues[parameterName] = spanKV.value;
+        return true;
+      });
+
+      if (allParameters) {
+        const url = callTemplate(pattern.url, parameterValues);
+        if (isSafeLinkUrl(url)) {
+          result.push({
+            url,
+            text: callTemplate(pattern.text, parameterValues),
+          });
+        }
       }
     });
 
@@ -295,5 +367,16 @@ export const processedLinks: ProcessedLinkPattern[] = (getConfig().linkPatterns 
 export const getTraceLinks: (trace: IOtelTrace) => Hyperlink[] = memoize(10)((trace: IOtelTrace) => {
   return computeTraceLink(processedLinks, trace);
 });
+
+const memoizedGetSpanLinks = memoize(100)((span: IOtelSpan) => {
+  return computeSpanLink(processedLinks, span);
+});
+
+export const getSpanLinks = (span: IOtelSpan): Hyperlink[] => {
+  if (processedLinks.length === 0) {
+    return [];
+  }
+  return memoizedGetSpanLinks(span);
+};
 
 export default createGetLinks(processedLinks, new WeakMap());
