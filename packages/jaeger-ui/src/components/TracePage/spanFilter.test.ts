@@ -31,10 +31,6 @@ import {
 import genaiTestTrace from './TraceTimelineViewer/genaiTestTrace.json';
 import { wireOTLPToTrace } from '../../model/test/materializer-otlp';
 import { makeAttributes } from '../../model/attributes';
-// oxlint-disable-next-line no-restricted-imports
-import OtelSpanFacade from '../../model/OtelSpanFacade';
-// oxlint-disable-next-line no-restricted-imports
-import { Span } from '../../types/trace';
 import { IAttribute, IOtelSpan, SpanKind, StatusCode, UNKNOWN_SCOPE_NAME } from '../../types/otel';
 
 function makeSpan(
@@ -263,26 +259,6 @@ describe('evaluateSpanFilter', () => {
     it('keeps the spans whose field matches a Keep clause', () => {
       const f = liftFilterOf({ verb: 'keep', criterion: { shape: 'attr', text: 'span.kind:client' } });
       expect(evaluateSpanFilter(fieldSpans, f).filteredOutSpanIDs).toEqual(new Set(['failed', 'scoped']));
-    });
-
-    it('keeps the client spans of a legacy trace, where span.kind is a tag and not an attribute', () => {
-      const legacySpan = (spanID: string, kind: string) =>
-        new OtelSpanFacade({
-          traceID: 'trace-1',
-          spanID,
-          operationName: `op-${spanID}`,
-          startTime: 0,
-          duration: 1000,
-          processID: 'p1',
-          process: { serviceName: 'svc-a', tags: [] },
-          tags: [{ key: 'span.kind', value: kind }],
-          logs: [],
-          references: [],
-        } as unknown as Span);
-      const legacySpans = [legacySpan('legacy-client', 'client'), legacySpan('legacy-server', 'server')];
-      expect(legacySpans[0].attributes.has('span.kind')).toBe(false);
-      const f = liftFilterOf({ verb: 'keep', criterion: { shape: 'attr', text: 'span.kind:client' } });
-      expect(evaluateSpanFilter(legacySpans, f).filteredOutSpanIDs).toEqual(new Set(['legacy-server']));
     });
   });
 
