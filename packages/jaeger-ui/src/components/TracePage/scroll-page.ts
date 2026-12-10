@@ -42,6 +42,14 @@ function _onTweenUpdate(
   }
 }
 
+export function cancel() {
+  if (lastTween) {
+    lastTween.cancel();
+    lastTween = undefined;
+    lastTweenContainer = undefined;
+  }
+}
+
 function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
@@ -50,6 +58,8 @@ function prefersReducedMotion(): boolean {
 // the user asked not to see.
 function scrollContainerTo(container: Element | Window, to: number) {
   if (prefersReducedMotion()) {
+    // A tween that started before the preference changed would otherwise move the container back.
+    cancel();
     setScrollTop(container, to);
     return;
   }
@@ -78,12 +88,4 @@ export function scrollBy(yDelta: number, appendToLast = false, container: Elemen
 
 export function scrollTo(y: number, container: Element | Window = window) {
   scrollContainerTo(container, y);
-}
-
-export function cancel() {
-  if (lastTween) {
-    lastTween.cancel();
-    lastTween = undefined;
-    lastTweenContainer = undefined;
-  }
 }

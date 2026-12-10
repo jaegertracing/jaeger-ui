@@ -119,6 +119,15 @@ describe('scroll-by', () => {
       expect(window.scrollTo.mock.calls).toEqual([[window.scrollX, 10]]);
     });
 
+    it('cancels a tween that started before the user asked for reduced motion', () => {
+      window.matchMedia.mockReturnValueOnce({ matches: false });
+      scrollTo(10);
+      scrollTo(200);
+      expect(tweenInstances.length).toBe(1);
+      expect(tweenInstances[0].cancel.mock.calls).toEqual([[]]);
+      expect(window.scrollTo.mock.calls).toEqual([[window.scrollX, 200]]);
+    });
+
     it('scrollTo() sets `scrollTop` of an element without a tween', () => {
       const container = { scrollTop: 50 };
       scrollTo(200, container);
