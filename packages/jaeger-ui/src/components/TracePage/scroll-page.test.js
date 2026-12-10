@@ -1,233 +1,269 @@
 // Copyright (c) 2017 Uber Technologies, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+vi.mock('./Tween');
+
 import { scrollBy, scrollTo, cancel } from './scroll-page';
+import Tween from './Tween';
 
-describe('scroll-page', () => {
-  let oldScrollTo;
-  let oldMatchMedia;
+// keep track of instances, manually
+// https://github.com/facebook/jest/issues/5019
+const tweenInstances = [];
 
+describe('scroll-by', () => {
   beforeEach(() => {
-    vi.useFakeTimers();
     window.scrollY = 100;
-    oldScrollTo = window.scrollTo;
-    oldMatchMedia = window.matchMedia;
-    window.scrollTo = vi.fn();
-    window.matchMedia = undefined;
+    tweenInstances.length = 0;
+    Tween.mockClear();
+    Tween.mockImplementation(function (opts) {
+      const rv = { to: opts.to, onUpdate: opts.onUpdate };
+      Object.keys(Tween.prototype).forEach(name => {
+        if (name !== 'constructor') {
+          rv[name] = jest.fn();
+        }
+      });
+      tweenInstances.push(rv);
+      return rv;
+    });
   });
 
   afterEach(() => {
     cancel();
-    window.scrollTo = oldScrollTo;
-    window.matchMedia = oldMatchMedia;
-    vi.useRealTimers();
   });
 
   describe('scrollBy()', () => {
     describe('when `appendToLast` is `false`', () => {
-      it('scrolls smoothly from `window.scrollY` to `window.scrollY + yDelta`', () => {
-        scrollBy(10);
-        expect(window.scrollTo.mock.calls).toEqual([[{ top: 110, behavior: 'smooth' }]]);
+      it('scrolls from `window.scrollY` to `window.scrollY + yDelta`', () => {
+        const yDelta = 10;
+        scrollBy(yDelta);
+        const spec = expect.objectContaining({ to: window.scrollY + yDelta });
+        expect(Tween.mock.calls).toEqual([[spec]]);
       });
     });
 
     describe('when `appendToLast` is true', () => {
       it('is the same as `appendToLast === false` without an in-progress scroll', () => {
-        scrollBy(10, true);
-        scrollBy(10, false);
-        expect(window.scrollTo.mock.calls[0]).toEqual(window.scrollTo.mock.calls[1]);
+        const yDelta = 10;
+        scrollBy(yDelta, true);
+        expect(Tween.mock.calls.length).toBe(1);
+        scrollBy(yDelta, false);
+        expect(Tween.mock.calls[0][0].to).toBe(Tween.mock.calls[1][0].to);
+        expect(Tween.mock.calls[0][0].duration).toBe(Tween.mock.calls[1][0].duration);
+        expect(Tween.mock.calls[0][0].from).toBe(Tween.mock.calls[1][0].from);
       });
 
       it('is additive when an in-progress scroll is the same direction', () => {
-        scrollBy(10);
-        scrollBy(10, true);
-        expect(window.scrollTo.mock.calls[1]).toEqual([{ top: 120, behavior: 'smooth' }]);
+        const yDelta = 10;
+        const spec = expect.objectContaining({ to: window.scrollY + 2 * yDelta });
+        scrollBy(yDelta);
+        scrollBy(yDelta, true);
+        expect(Tween.mock.calls.length).toBe(2);
+        expect(Tween.mock.calls[1]).toEqual([spec]);
       });
 
       it('ignores the in-progress scroll is the other direction', () => {
-        scrollBy(10);
-        scrollBy(-10, true);
-        expect(window.scrollTo.mock.calls[1]).toEqual([{ top: 90, behavior: 'smooth' }]);
+        const yDelta = 10;
+        const spec = expect.objectContaining({ to: window.scrollY - yDelta });
+        scrollBy(yDelta);
+        scrollBy(-yDelta, true);
+        expect(Tween.mock.calls.length).toBe(2);
+        expect(Tween.mock.calls[1]).toEqual([spec]);
       });
-
-      it('ignores a scroll that was started long ago', () => {
-        scrollBy(10);
-        vi.advanceTimersByTime(1000);
-        scrollBy(10, true);
-        expect(window.scrollTo.mock.calls[1]).toEqual([{ top: 110, behavior: 'smooth' }]);
-      });
-    });
-
-    describe('when the last target may be stale', () => {
-      it('keeps adding while the page is still on the way to the target', () => {
-        scrollBy(100);
-        window.scrollY = 150;
-        scrollBy(100, true);
-        expect(window.scrollTo.mock.calls[1]).toEqual([{ top: 300, behavior: 'smooth' }]);
-      });
-
-      it('starts from the page once it has reached the target', () => {
-        scrollBy(100);
-        window.scrollY = 199.5;
-        scrollBy(100, true);
-        expect(window.scrollTo.mock.calls[1]).toEqual([{ top: 299.5, behavior: 'smooth' }]);
-      });
-
-      it('starts from the page when it has left the path to the target', () => {
-        scrollBy(100);
-        window.scrollY = 50;
-        scrollBy(100, true);
-        expect(window.scrollTo.mock.calls[1]).toEqual([{ top: 150, behavior: 'smooth' }]);
-      });
-
-      it('starts from the page when it has left the path in the other direction', () => {
-        scrollBy(-50);
-        window.scrollY = 300;
-        scrollBy(-50, true);
-        expect(window.scrollTo.mock.calls[1]).toEqual([{ top: 250, behavior: 'smooth' }]);
-      });
-
-      it('does not add to an instant scroll made for reduced motion', () => {
-        window.matchMedia = vi.fn(() => ({ matches: true }));
-        scrollBy(100);
-        scrollBy(100, true);
-        expect(window.scrollTo.mock.calls).toEqual([
-          [{ top: 200, behavior: 'instant' }],
-          [{ top: 200, behavior: 'instant' }],
-        ]);
-      });
-    });
-
-    it('does not animate when the user prefers reduced motion', () => {
-      window.matchMedia = vi.fn(() => ({ matches: true }));
-      scrollBy(10);
-      expect(window.scrollTo.mock.calls).toEqual([[{ top: 110, behavior: 'instant' }]]);
     });
   });
 
-  describe('scrollTo()', () => {
-    it('jumps to `y` without animating', () => {
-      scrollTo(10);
-      expect(window.scrollTo.mock.calls).toEqual([[{ top: 10, behavior: 'instant' }]]);
+  describe('scrollTo', () => {
+    it('scrolls to `y`', () => {
+      const to = 10;
+      const spec = expect.objectContaining({ to });
+      scrollTo(to);
+      expect(Tween.mock.calls).toEqual([[spec]]);
     });
 
     it('ignores the in-progress scroll', () => {
-      scrollTo(50);
-      scrollTo(10);
-      expect(window.scrollTo.mock.calls[1]).toEqual([{ top: 10, behavior: 'instant' }]);
-    });
-
-    it('does not let a later `scrollBy` add to the page it jumped from', () => {
-      scrollBy(10);
-      scrollTo(500);
-      scrollBy(10, true);
-      expect(window.scrollTo.mock.calls[2]).toEqual([{ top: 110, behavior: 'smooth' }]);
-    });
-
-    it('replaces a smooth scroll that is still running, so there is nothing left to cancel', () => {
-      scrollBy(10);
-      scrollTo(500);
-      window.scrollTo.mockClear();
-      cancel();
-      expect(window.scrollTo).not.toHaveBeenCalled();
+      const to = 10;
+      const spec = expect.objectContaining({ to });
+      scrollTo(Math.random());
+      scrollTo(to);
+      expect(Tween.mock.calls.length).toBe(2);
+      expect(Tween.mock.calls[1]).toEqual([spec]);
     });
   });
 
-  describe('cancel()', () => {
-    it('replaces the in-progress scroll with an instant scroll to the current position', () => {
+  describe('when the user prefers reduced motion', () => {
+    let oldMatchMedia;
+    let oldScrollTo;
+
+    beforeEach(() => {
+      oldMatchMedia = window.matchMedia;
+      window.matchMedia = vi.fn(() => ({ matches: true }));
+      oldScrollTo = window.scrollTo;
+      window.scrollTo = vi.fn();
+    });
+
+    afterEach(() => {
+      window.matchMedia = oldMatchMedia;
+      window.scrollTo = oldScrollTo;
+    });
+
+    it('scrollBy() sets the scroll position of the window without a tween', () => {
       scrollBy(10);
-      window.scrollTo.mockClear();
+      expect(window.matchMedia).toHaveBeenCalledWith('(prefers-reduced-motion: reduce)');
+      expect(Tween).not.toHaveBeenCalled();
+      expect(window.scrollTo.mock.calls).toEqual([[window.scrollX, 110]]);
+    });
+
+    it('scrollTo() sets the scroll position of the window without a tween', () => {
+      scrollTo(10);
+      expect(Tween).not.toHaveBeenCalled();
+      expect(window.scrollTo.mock.calls).toEqual([[window.scrollX, 10]]);
+    });
+
+    it('scrollTo() sets `scrollTop` of an element without a tween', () => {
+      const container = { scrollTop: 50 };
+      scrollTo(200, container);
+      expect(Tween).not.toHaveBeenCalled();
+      expect(container.scrollTop).toBe(200);
+    });
+  });
+
+  describe('cancel', () => {
+    it('cancels the in-progress scroll', () => {
+      scrollTo(10);
+      // there is now an in-progress tween
+      expect(tweenInstances.length).toBe(1);
+      const tw = tweenInstances[0];
       cancel();
-      expect(window.scrollTo.mock.calls).toEqual([[{ top: 100, behavior: 'instant' }]]);
+      expect(tw.cancel.mock.calls).toEqual([[]]);
     });
 
     it('is a noop if there is not an in-progress scroll', () => {
-      scrollBy(10);
+      scrollTo(10);
+      // there is now an in-progress tween
+      expect(tweenInstances.length).toBe(1);
+      const tw = tweenInstances[0];
       cancel();
-      window.scrollTo.mockClear();
+      expect(tw.cancel.mock.calls).toEqual([[]]);
+      tw.cancel.mockReset();
+      // now, we check to see if `cancel()` has an effect on the last created tween
       cancel();
-      expect(window.scrollTo).not.toHaveBeenCalled();
+      expect(tw.cancel.mock.calls.length).toBe(0);
+    });
+  });
+
+  describe('_onTweenUpdate', () => {
+    let oldScrollTo;
+
+    beforeEach(() => {
+      oldScrollTo = window.scrollTo;
+      window.scrollTo = jest.fn();
     });
 
-    it('stops a smooth scroll that is still running after the time appending is allowed for', () => {
-      scrollBy(15000);
-      vi.advanceTimersByTime(1000);
-      window.scrollTo.mockClear();
-      cancel();
-      expect(window.scrollTo.mock.calls).toEqual([[{ top: 100, behavior: 'instant' }]]);
+    afterEach(() => {
+      window.scrollTo = oldScrollTo;
     });
 
-    it('is a noop after the reduced-motion scroll, which is instant', () => {
-      window.matchMedia = vi.fn(() => ({ matches: true }));
-      scrollBy(10);
-      window.scrollTo.mockClear();
+    it('scrolls to `value`', () => {
+      const value = 123;
+      // cause a `Tween` to be created to get a reference to _onTweenUpdate
+      scrollTo(10);
+      const { onUpdate } = tweenInstances[0];
+      onUpdate({ value, done: false });
+      expect(window.scrollTo.mock.calls.length).toBe(1);
+      expect(window.scrollTo.mock.calls[0][1]).toBe(value);
+    });
+
+    it('discards the in-progress scroll if the scroll is done', () => {
+      // cause a `Tween` to be created to get a reference to _onTweenUpdate
+      scrollTo(10);
+      const { onUpdate, cancel: twCancel } = tweenInstances[0];
+      onUpdate({ value: 123, done: true });
+      // if the tween is not discarded, `cancel()` will cancel it
       cancel();
-      expect(window.scrollTo).not.toHaveBeenCalled();
+      expect(twCancel.mock.calls.length).toBe(0);
     });
   });
 
   describe('element scrolling', () => {
     let container;
-
     beforeEach(() => {
-      container = { scrollTop: 50, scrollTo: vi.fn() };
+      container = {
+        scrollTop: 50,
+        scrollLeft: 0,
+      };
+      Tween.mockClear();
+      cancel();
     });
 
-    it('reads `scrollTop` and scrolls the element instead of the window', () => {
+    it('reads and updates element scrollTop instead of window.scrollY', () => {
       scrollBy(100, false, container);
-      expect(container.scrollTo.mock.calls).toEqual([[{ top: 150, behavior: 'smooth' }]]);
-      expect(window.scrollTo).not.toHaveBeenCalled();
+      expect(Tween.mock.calls.length).toBe(1);
+
+      const tweenOptions = Tween.mock.calls[0][0];
+      expect(tweenOptions.from).toBe(50);
+      expect(tweenOptions.to).toBe(150);
+
+      // Simulate tween update
+      tweenOptions.onUpdate({ done: false, value: 75 });
+      expect(container.scrollTop).toBe(75);
     });
 
     it('scrollTo works with elements', () => {
       scrollTo(200, container);
-      expect(container.scrollTo.mock.calls).toEqual([[{ top: 200, behavior: 'instant' }]]);
+      expect(Tween.mock.calls.length).toBe(1);
+
+      const tweenOptions = Tween.mock.calls[0][0];
+      expect(tweenOptions.from).toBe(50);
+      expect(tweenOptions.to).toBe(200);
+
+      // Simulate tween update
+      tweenOptions.onUpdate({ done: true, value: 200 });
+      expect(container.scrollTop).toBe(200);
     });
 
-    it('stops a smooth scroll on the window when scrollTo jumps an element', () => {
-      scrollBy(100);
-      window.scrollTo.mockClear();
-      scrollTo(10, container);
-      expect(window.scrollTo.mock.calls).toEqual([[{ top: 100, behavior: 'instant' }]]);
-      expect(container.scrollTo.mock.calls).toEqual([[{ top: 10, behavior: 'instant' }]]);
-    });
+    it('does not append a window tween when scrolling an element', () => {
+      window.scrollY = 100;
 
-    it('does not append to a window scroll when scrolling an element', () => {
+      // Start a window scroll.
       scrollBy(100);
+
+      // Start an element scroll while the window tween is still active.
       scrollBy(10, true, container);
-      expect(container.scrollTo.mock.calls).toEqual([[{ top: 60, behavior: 'smooth' }]]);
+
+      expect(Tween.mock.calls.length).toBe(2);
+
+      const tweenOptions = Tween.mock.calls[1][0];
+
+      expect(tweenOptions.from).toBe(50);
+      expect(tweenOptions.to).toBe(60);
     });
 
-    it('stops the scroll on the window when an element starts scrolling', () => {
+    it('does not clear the active tween when an older cross-container tween completes', () => {
+      window.scrollY = 100;
+      const oldScrollTo = window.scrollTo;
+      window.scrollTo = jest.fn();
+
+      // Start tween A (window).
       scrollBy(100);
-      window.scrollTo.mockClear();
-      scrollBy(10, false, container);
-      expect(window.scrollTo.mock.calls).toEqual([[{ top: 100, behavior: 'instant' }]]);
-      expect(container.scrollTo.mock.calls).toEqual([[{ top: 60, behavior: 'smooth' }]]);
-    });
 
-    it('stops the scroll on an element when the window starts scrolling', () => {
+      // Start tween B (element) while A is still active.
       scrollBy(10, false, container);
-      container.scrollTo.mockClear();
-      scrollBy(100);
-      expect(container.scrollTo.mock.calls).toEqual([[{ top: 50, behavior: 'instant' }]]);
-      expect(window.scrollTo.mock.calls).toEqual([[{ top: 200, behavior: 'smooth' }]]);
-    });
 
-    it('does not stop anything when the same element scrolls again', () => {
-      scrollBy(10, false, container);
-      container.scrollTo.mockClear();
-      scrollBy(10, true, container);
-      expect(container.scrollTo.mock.calls).toEqual([[{ top: 70, behavior: 'smooth' }]]);
-    });
+      expect(tweenInstances.length).toBe(2);
+      const tweenA = tweenInstances[0];
+      const tweenB = tweenInstances[1];
 
-    it('cancels the scroll on the element that is scrolling', () => {
-      scrollBy(100);
-      scrollBy(10, false, container);
-      window.scrollTo.mockClear();
+      // A finishes first — invoke its onUpdate with done: true.
+      try {
+        tweenA.onUpdate({ value: 200, done: true });
+      } finally {
+        window.scrollTo = oldScrollTo;
+      }
+
+      // cancel() should still cancel B since B is the active tween.
       cancel();
-      expect(window.scrollTo).not.toHaveBeenCalled();
-      expect(container.scrollTo.mock.calls[1]).toEqual([{ top: 50, behavior: 'instant' }]);
+      expect(tweenB.cancel.mock.calls.length).toBe(1);
+      expect(tweenA.cancel.mock.calls.length).toBe(0);
     });
   });
 });
