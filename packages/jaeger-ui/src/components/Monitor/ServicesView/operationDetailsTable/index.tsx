@@ -40,7 +40,7 @@ const tableTitles = new Map([
 ]);
 
 function formatValue(value: number) {
-  if (value < 0.1) {
+  if (value > 0 && value < 0.1) {
     return `< 0.1`;
   }
 
