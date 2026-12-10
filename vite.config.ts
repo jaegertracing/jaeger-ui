@@ -25,6 +25,11 @@ export default defineConfig({
   },
   lint: {
     plugins: ['oxc', 'typescript', 'unicorn', 'react', 'jest', 'import'],
+    options: {
+      // A disable comment that suppresses nothing fails lint, so that it is deleted with the
+      // code it excused.
+      reportUnusedDisableDirectives: 'error',
+    },
     categories: {
       correctness: 'warn',
     },
@@ -138,6 +143,23 @@ export default defineConfig({
       // Disabled because dynamic computed namespace access (e.g. track[fn]())
       // in parameterised tests is a false positive this rule cannot validate.
       'import/namespace': 'off',
+      // The legacy Jaeger trace model is kept only for legacy JSON uploads, so no other code
+      // may start to depend on it. An override below exempts the files of the upload path. Each
+      // import still to be ported to OTLP carries `oxlint-disable-next-line no-restricted-imports`,
+      // so a search for that comment lists the remaining work.
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex:
+                '(^|/)(transform-trace-data|types/trace|OtelTraceFacade|OtelSpanFacade|materializer-legacy)(\\.[jt]sx?)?$',
+              message:
+                'This module belongs to the legacy Jaeger trace model, which is being removed. Use the types in types/otel, and build test traces with specToTrace(). See https://github.com/jaegertracing/jaeger-ui/issues/4761.',
+            },
+          ],
+        },
+      ],
     },
     overrides: [
       {
@@ -174,6 +196,28 @@ export default defineConfig({
           // inside the factory (factories cannot close over outer variables), which
           // unavoidably shadows the top-level React import.
           'no-shadow': 'off',
+        },
+      },
+      {
+        // These files implement and test the upload of legacy Jaeger JSON. That feature is
+        // removed in v2.29.0, and this exemption is removed with it.
+        files: [
+          'packages/jaeger-ui/src/components/SearchTracePage/FileLoader.tsx',
+          'packages/jaeger-ui/src/components/SearchTracePage/FileLoader.test.jsx',
+          'packages/jaeger-ui/src/model/OtelFacade.bench.test.ts',
+          'packages/jaeger-ui/src/model/OtelSpanFacade.ts',
+          'packages/jaeger-ui/src/model/OtelSpanFacade.test.ts',
+          'packages/jaeger-ui/src/model/OtelTraceFacade.ts',
+          'packages/jaeger-ui/src/model/OtelTraceFacade.test.ts',
+          'packages/jaeger-ui/src/model/span.ts',
+          'packages/jaeger-ui/src/model/test/materializer-legacy.ts',
+          'packages/jaeger-ui/src/model/test/materializer-legacy.test.ts',
+          'packages/jaeger-ui/src/model/trace-display-helpers.ts',
+          'packages/jaeger-ui/src/model/transform-trace-data.ts',
+          'packages/jaeger-ui/src/model/transform-trace-data.test.ts',
+        ],
+        rules: {
+          'no-restricted-imports': 'off',
         },
       },
     ],

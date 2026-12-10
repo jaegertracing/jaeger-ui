@@ -9,9 +9,30 @@ import { SpanDetailSidePanelImpl } from './index';
 import SpanDetail from '../SpanDetail';
 import DetailState from '../SpanDetail/DetailState';
 import * as track from '../store.track';
-import traceGenerator from '../../../../demo/trace-generators';
-import transformTraceData from '../../../../model/transform-trace-data';
+import { specToTrace } from '../../../../model/test/materializer-otlp';
 import { EMPTY_SPAN_FILTER } from '../../spanFilter';
+
+const traceSpec = {
+  traceID: 'abcdef0123456789abcdef0123456789',
+  serviceName: 'service-one',
+  spans: [
+    { spanID: '1111111111111111', name: 'op-root', startTime: 100, duration: 50 },
+    {
+      spanID: '2222222222222222',
+      name: 'op-child-a',
+      parentSpanID: '1111111111111111',
+      startTime: 110,
+      duration: 20,
+    },
+    {
+      spanID: '3333333333333333',
+      name: 'op-child-b',
+      parentSpanID: '1111111111111111',
+      startTime: 120,
+      duration: 30,
+    },
+  ],
+};
 
 vi.mock('../SpanDetail', () =>
   mockDefault(
@@ -57,7 +78,7 @@ describe('<SpanDetailSidePanelImpl>', () => {
   let baseProps;
 
   beforeEach(() => {
-    trace = transformTraceData(traceGenerator.trace({ numberOfSpans: 3 })).asOtelTrace();
+    trace = specToTrace(traceSpec);
     baseProps = {
       trace,
       currentViewRangeTime: [0, 1],
@@ -95,7 +116,7 @@ describe('<SpanDetailSidePanelImpl>', () => {
     const { container, unmount } = render(<SpanDetailSidePanelImpl {...baseProps} />);
     expect(screen.getByTestId('span-detail-mock').dataset.spanId).toBe(trace.spans[1].spanID);
     unmount();
-    // In remove mode a hidden root takes the whole trace with it.
+    // In remove mode a filtered-out root takes the whole trace with it.
     mockZustandState.spanFilter = { clauses: [hideRoot], treeMode: 'remove' };
     render(<SpanDetailSidePanelImpl {...baseProps} />);
     expect(container.firstChild).toBeNull();

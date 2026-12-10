@@ -13,13 +13,13 @@ export type CollapseTarget = { spanID: string; depth: number; hasChildren: boole
 
 export function shouldDisableCollapse(
   allSpans: ReadonlyArray<CollapseTarget>,
-  hiddenSpansIds: Set<string>
+  collapsedSpanIDs: ReadonlySet<string>
 ): boolean {
-  return allSpans.filter(s => s.hasChildren).every(p => hiddenSpansIds.has(p.spanID));
+  return allSpans.filter(s => s.hasChildren).every(p => collapsedSpanIDs.has(p.spanID));
 }
 
 type FocusedFindRowStates = {
-  childrenHiddenIDs: Set<string>;
+  collapsedSpanIDs: ReadonlySet<string>;
   detailStates: Map<string, DetailState>;
   shouldScrollToFirstUiFindMatch: boolean;
 };
@@ -47,17 +47,17 @@ export function trimFocusedDetailStatesForSidePanel(
 export function calculateFocusedFindRowStates(
   matches: string | ReadonlySet<string> | TNil,
   spans: ReadonlyArray<IOtelSpan>,
-  allowHide = true
+  allowCollapse = true
 ): FocusedFindRowStates {
   const spansMap = new Map<string, IOtelSpan>();
-  const childrenHiddenIDs: Set<string> = new Set();
+  const collapsedSpanIDs: Set<string> = new Set();
   const detailStates: Map<string, DetailState> = new Map();
   let shouldScrollToFirstUiFindMatch = false;
 
   spans.forEach(span => {
     spansMap.set(span.spanID, span);
-    if (allowHide && span.hasChildren) {
-      childrenHiddenIDs.add(span.spanID);
+    if (allowCollapse && span.hasChildren) {
+      collapsedSpanIDs.add(span.spanID);
     }
   });
 
@@ -69,14 +69,14 @@ export function calculateFocusedFindRowStates(
         return;
       }
       detailStates.set(spanID, new DetailState());
-      spanAncestorIds(span).forEach(ancestorID => childrenHiddenIDs.delete(ancestorID));
+      spanAncestorIds(span).forEach(ancestorID => collapsedSpanIDs.delete(ancestorID));
     });
     if (detailStates.size > 0) {
       shouldScrollToFirstUiFindMatch = true;
     }
   }
 
-  return { childrenHiddenIDs, detailStates, shouldScrollToFirstUiFindMatch };
+  return { collapsedSpanIDs, detailStates, shouldScrollToFirstUiFindMatch };
 }
 
 // Returns the currently selected span ID in side-panel mode (first key of detailStates), or null.
@@ -84,9 +84,9 @@ export function getSelectedSpanID(detailStates: Map<string, DetailState | TNil>)
   return detailStates.size > 0 ? (detailStates.keys().next().value as string) : null;
 }
 
-type SubSection = 'tags' | 'process' | 'logs' | 'warnings' | 'references';
+type SubSection = 'tags' | 'process' | 'spanFields' | 'scope' | 'logs' | 'warnings' | 'references';
 
-// Centralizes toggle behavior for span detail subsections (tags, process, logs, warnings, references).
+// Centralizes toggle behavior for span detail subsections.
 export function applyDetailSubsectionToggle(
   detailStates: Map<string, DetailState>,
   detailPanelMode: SpanDetailPanelMode,
@@ -99,6 +99,10 @@ export function applyDetailSubsectionToggle(
     detailState = old.toggleTags();
   } else if (subSection === 'process') {
     detailState = old.toggleProcess();
+  } else if (subSection === 'spanFields') {
+    detailState = old.toggleSpanFields();
+  } else if (subSection === 'scope') {
+    detailState = old.toggleScope();
   } else if (subSection === 'warnings') {
     detailState = old.toggleWarnings();
   } else if (subSection === 'references') {

@@ -1,7 +1,7 @@
 // Copyright (c) 2023 The Jaeger Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import transformTraceData from '../../../../model/transform-trace-data';
+import { spanIDForWire, specToTrace } from '../../../../model/test/materializer-otlp';
 
 /*
              ┌─────────────────┐                 |
@@ -13,43 +13,18 @@ import transformTraceData from '../../../../model/transform-trace-data';
           └──────────────────────┘               |              ((parent-child tree))      
 */
 
-const trace = {
-  traceID: 'trace-abc',
+const trace = specToTrace({
+  traceID: '00000000000000000000000000000008',
+  serviceName: 'service-one',
   spans: [
-    {
-      spanID: 'span-A',
-      operationName: 'op-A',
-      references: [],
-      startTime: 10,
-      duration: 20,
-      processID: 'p1',
-    },
-    {
-      spanID: 'span-B',
-      operationName: 'op-B',
-      references: [
-        {
-          refType: 'CHILD_OF',
-          spanID: 'span-A',
-        },
-      ],
-      startTime: 5,
-      duration: 30,
-      processID: 'p1',
-    },
+    { spanID: 'span-A', name: 'op-A', startTime: 10, duration: 20 },
+    { spanID: 'span-B', name: 'op-B', parentSpanID: 'span-A', startTime: 5, duration: 30 },
   ],
-  processes: {
-    p1: {
-      serviceName: 'service-one',
-    },
-  },
-};
-
-const transformedTrace = transformTraceData(trace);
+});
 
 const criticalPathSections = [
   {
-    spanID: 'span-B',
+    spanID: spanIDForWire('span-B'),
     sectionStart: 10,
     sectionEnd: 30,
   },
@@ -57,7 +32,7 @@ const criticalPathSections = [
 
 const test8 = {
   criticalPathSections,
-  trace: transformedTrace.asOtelTrace(),
+  trace,
 };
 
 export default test8;

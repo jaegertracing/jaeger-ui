@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { makeAttributes } from '../../../model/attributes';
+import { SpanKind } from '../../../types/otel';
 import type { AttributeValue, IOtelSpan } from '../../../types/otel';
 import { GEN_AI_KIND_META, getSpanDecorationIcon, getSpanPillsForSpan } from './spanDecorations';
 
@@ -24,11 +25,14 @@ function makeSpan(attributes: ReadonlyArray<{ key: string; value: AttributeValue
 }
 
 describe('getSpanDecorationIcon', () => {
-  it('returns a namespace icon when the span is not GenAI', () => {
-    const attributes = makeAttributes([{ key: 'http.method', value: 'GET' }]);
-    const decoration = getSpanDecorationIcon({ attributes });
-    expect(decoration).toEqual({ icon: expect.any(Function) });
-    expect(decoration?.label).toBeUndefined();
+  it.each([
+    ['db.system', 'Database span'],
+    ['http.method', 'HTTP span'],
+    ['messaging.system', 'Messaging span'],
+    ['rpc.system', 'RPC span'],
+  ])('returns a labeled namespace icon for a %s attribute when the span is not GenAI', (key, label) => {
+    const attributes = makeAttributes([{ key, value: 'value' }]);
+    expect(getSpanDecorationIcon({ attributes })).toEqual({ icon: expect.any(Function), label });
   });
 
   it('resolves db over http when both namespaces are present', () => {
@@ -54,6 +58,21 @@ describe('getSpanDecorationIcon', () => {
       icon: GEN_AI_KIND_META.LLM_CALL.icon,
       label: 'LLM call',
     });
+  });
+
+  it('returns the internal span icon for an INTERNAL span with no GenAI kind and no namespace match', () => {
+    const internalSpanIcon = getSpanDecorationIcon({
+      attributes: makeAttributes([]),
+      kind: SpanKind.INTERNAL,
+    });
+    expect(internalSpanIcon).toEqual({ icon: expect.any(Function), label: 'Internal span' });
+    expect(getSpanDecorationIcon({ attributes: makeAttributes([]), kind: SpanKind.SERVER })).toBeNull();
+  });
+
+  it('prefers a namespace icon and a GenAI kind over the internal span icon', () => {
+    const attributes = makeAttributes([{ key: 'db.system', value: 'mysql' }]);
+    expect(getSpanDecorationIcon({ attributes, kind: SpanKind.INTERNAL })?.label).toBe('Database span');
+    expect(getSpanDecorationIcon({ genAIKind: 'AGENT', kind: SpanKind.INTERNAL })?.label).toBe('AI Agent');
   });
 
   it('returns null when there is neither GenAI kind nor a namespace match', () => {

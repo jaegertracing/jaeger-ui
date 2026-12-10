@@ -6,33 +6,26 @@ SPDX-License-Identifier: Apache-2.0
 .GenAITab {
   display: flex;
   flex-direction: column;
-  gap: 16px;
 }
 
-.GenAITab--tokens {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  padding: 8px 12px;
-  background: var(--surface-secondary);
-  border: 1px solid var(--border-default);
-  border-radius: 4px;
+.GenAITab > * + * {
+  margin-top: 16px;
 }
 
-.GenAITab--tokenItem {
-  font-size: 13px;
+/* Accordions that follow one another are packed like the ones of the Details tab, so that
+   their collapsed summary lines read as one list. A section is an accordion when its first
+   level holds an accordion header. */
+.GenAITab > :has(> .AccordionAttributes--header) + :has(> .AccordionAttributes--header) {
+  margin-top: 0;
+}
+
+.GenAITab--operation {
+  font-size: 14px;
   color: var(--text-primary);
 }
 
-.GenAITab--tokenLabel {
-  color: var(--text-secondary);
-  margin-right: 4px;
-}
-
-.GenAITab--tokensPrefix {
-  font-size: 13px;
+.GenAITab--operationPrefix {
   font-weight: 600;
-  color: var(--text-primary);
 }
 
 /* Sits after the value it marks, in the muted color of a label: noticeable on a scan,
@@ -313,6 +306,9 @@ audio.GenAITab--media {
   gap: 8px;
   padding-left: 12px;
   margin-top: 8px;
+  /* The space that the attributes table leaves below itself in the other accordions, so that
+     the open list of tools does not touch the header of an accordion that follows. */
+  margin-bottom: 0.7em;
 }
 
 .GenAITab--toolsSummary {

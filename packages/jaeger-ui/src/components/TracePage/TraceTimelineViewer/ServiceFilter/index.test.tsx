@@ -8,7 +8,14 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 import SpanFilterButton from './index';
 import { makeAttributes } from '../../../../model/attributes';
-import { IAttribute, IOtelTrace, IOtelSpan, SpanKind, StatusCode } from '../../../../types/otel';
+import {
+  IAttribute,
+  IOtelTrace,
+  IOtelSpan,
+  SpanKind,
+  StatusCode,
+  UNKNOWN_SCOPE_NAME,
+} from '../../../../types/otel';
 import { Microseconds } from '../../../../types/units';
 import {
   EMPTY_SPAN_FILTER,
@@ -29,6 +36,7 @@ function makeSpan(spanID: string, serviceName: string, overrides: SpanOverrides 
     name: `op-${spanID}`,
     kind: SpanKind.INTERNAL,
     status: { code: StatusCode.UNSET },
+    instrumentationScope: { name: UNKNOWN_SCOPE_NAME },
     duration: 1000,
     attributes: makeAttributes(attrs),
     resource: { serviceName, attributes: makeAttributes([]) },
@@ -118,7 +126,7 @@ describe('SpanFilterButton', () => {
       <SpanFilterButton
         trace={trace}
         filter={filter}
-        hiddenCount={0}
+        filteredOutSpanCount={0}
         onChange={(...args) => {
           onChange(...args);
           setFilter(args[0]);
@@ -134,7 +142,7 @@ describe('SpanFilterButton', () => {
       <SpanFilterButton
         trace={trace}
         filter={filter}
-        hiddenCount={0}
+        filteredOutSpanCount={0}
         onChange={onChange}
         applyThreshold={applyThreshold}
       />
@@ -273,7 +281,7 @@ describe('SpanFilterButton', () => {
         <SpanFilterButton
           trace={trace}
           filter={hideServices('svc-c')}
-          hiddenCount={0}
+          filteredOutSpanCount={0}
           onChange={onChange}
           applyThreshold={0}
         />
@@ -686,7 +694,7 @@ describe('SpanFilterButton', () => {
         <SpanFilterButton
           trace={makeTrace(['svc-a', 'svc-b'])}
           filter={withHiddenServices(keepErrors, new Set(['svc-b']))}
-          hiddenCount={3}
+          filteredOutSpanCount={3}
           onChange={onChange}
           applyThreshold={1000}
         />
@@ -724,7 +732,7 @@ describe('SpanFilterButton', () => {
         <SpanFilterButton
           trace={withErrorSpan(makeTrace(['svc-a', 'svc-b']))}
           filter={hidden}
-          hiddenCount={0}
+          filteredOutSpanCount={0}
           onChange={onChange}
           applyThreshold={1000}
         />

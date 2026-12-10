@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { makeAttributes } from '../../../model/attributes';
 import { AttributeValue, IOtelSpan } from '../../../types/otel';
 import filterSpans from '../../../utils/filter-spans';
+import { makeOtelSpan } from '../../../utils/test/makeOtelSpan';
 import {
   attributeMatchIDs,
   decodeClause,
@@ -43,13 +44,12 @@ function makeSpan(
   spanID: string,
   attributes: ReadonlyArray<{ key: string; value: AttributeValue }>
 ): IOtelSpan {
-  return {
+  return makeOtelSpan({
     spanID,
     name: `op-${spanID}`,
     attributes: makeAttributes(attributes),
-    events: [],
     resource: { serviceName: `service-${spanID}`, attributes: makeAttributes() },
-  } as unknown as IOtelSpan;
+  });
 }
 
 describe('span pill texts', () => {
@@ -107,10 +107,10 @@ describe('makeSpanPillActions', () => {
   const spanWithoutStatus = makeSpan('plain', []);
   const trace = { spans: [okSpan, failedSpan, spanWithoutStatus], rootSpans: [spanWithoutStatus] };
 
-  function makeActions(spanFilter: ISpanFilter = EMPTY_SPAN_FILTER, hiddenIDs = NO_SPAN_IDS) {
+  function makeActions(spanFilter: ISpanFilter = EMPTY_SPAN_FILTER, filteredOutSpanIDs = NO_SPAN_IDS) {
     const applyFilter = vi.fn();
     const setUiFind = vi.fn();
-    const actions = makeSpanPillActions({ trace, spanFilter, hiddenIDs, applyFilter, setUiFind });
+    const actions = makeSpanPillActions({ trace, spanFilter, filteredOutSpanIDs, applyFilter, setUiFind });
     return { actions, applyFilter, setUiFind };
   }
 
@@ -145,11 +145,11 @@ describe('makeSpanPillActions', () => {
   });
 
   it('does not count a match that the filter already hides', () => {
-    const hiddenOkSpan = makeSpan('hidden-ok', [{ key: 'http.response.status_code', value: '200' }]);
+    const filteredOutOkSpan = makeSpan('hidden-ok', [{ key: 'http.response.status_code', value: '200' }]);
     const actions = makeSpanPillActions({
-      trace: { spans: [okSpan, hiddenOkSpan, spanWithoutStatus], rootSpans: [spanWithoutStatus] },
+      trace: { spans: [okSpan, filteredOutOkSpan, spanWithoutStatus], rootSpans: [spanWithoutStatus] },
       spanFilter: EMPTY_SPAN_FILTER,
-      hiddenIDs: new Set(['hidden-ok']),
+      filteredOutSpanIDs: new Set(['hidden-ok']),
       applyFilter: vi.fn(),
       setUiFind: vi.fn(),
     });

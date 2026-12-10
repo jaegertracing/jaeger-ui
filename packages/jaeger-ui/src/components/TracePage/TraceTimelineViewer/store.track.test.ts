@@ -18,23 +18,14 @@ import { setDetailPanelMode, useDisplayedLayoutStore, useTraceTimelineStore } fr
 import { useSavedLayoutPrefsStore } from './store.layout';
 import * as track from './store.track';
 import { IEvent, IOtelSpan, IOtelTrace } from '../../../types/otel';
+import { makeOtelSpan } from '../../../utils/test/makeOtelSpan';
 import { trackEvent } from '../../../utils/tracking';
 
 const noEntries = { entries: () => [] };
-const resource = { serviceName: 'svc', attributes: noEntries };
 const logItem = { name: 'log', attributes: noEntries } as unknown as IEvent;
 
-function makeSpan(spanID: string, depth: number, parentSpan?: object, extra: object = {}) {
-  return {
-    spanID,
-    name: spanID,
-    depth,
-    parentSpan,
-    hasChildren: false,
-    attributes: noEntries,
-    resource,
-    ...extra,
-  };
+function makeSpan(spanID: string, depth: number, parentSpan?: IOtelSpan, extra: Partial<IOtelSpan> = {}) {
+  return makeOtelSpan({ spanID, name: spanID, depth, parentSpan, ...extra });
 }
 
 const root = makeSpan('root', 0, undefined, { hasChildren: true });
@@ -163,6 +154,8 @@ const interactions: TInteraction[] = [
 ];
 
 // Exact category strings are "public API" and tests should fail if they are changed.
+// The Redux tracking middleware emitted these events for this session on main at 02beb5e4,
+// before #4742 deleted it.
 const expectedEvents = [
   ['jaeger/ux/trace/timeline/parent', 'close', 1],
   ['jaeger/ux/trace/timeline/parent', 'open', 1],
@@ -190,6 +183,8 @@ const expectedEvents = [
 function resetStores() {
   useTraceTimelineStore.setState(useTraceTimelineStore.getInitialState(), true);
   useDisplayedLayoutStore.setState(useDisplayedLayoutStore.getInitialState(), true);
+  // The scripted session was recorded starting from the inline detail mode.
+  useDisplayedLayoutStore.setState({ detailPanelMode: 'inline' });
   useSavedLayoutPrefsStore.setState({}, true);
   localStorage.clear();
   vi.mocked(trackEvent).mockClear();
@@ -293,12 +288,12 @@ describe('timeline analytics adapter', () => {
   it('reads the parent toggle from Zustand after a same-ID reload adds a uiFind match', () => {
     resetStores();
     timeline().setTrace(trace, 'late-match');
-    expect(timeline().childrenHiddenIDs.has('parent')).toBe(true);
+    expect(timeline().collapsedSpanIDs.has('parent')).toBe(true);
 
     const lateMatch = makeSpan('late', 2, parent, { name: 'late-match' });
     const reloaded = { ...trace, spans: [...trace.spans, lateMatch] } as unknown as IOtelTrace;
     timeline().setTrace(reloaded, 'late-match');
-    expect(timeline().childrenHiddenIDs.has('parent')).toBe(true);
+    expect(timeline().collapsedSpanIDs.has('parent')).toBe(true);
 
     vi.mocked(trackEvent).mockClear();
     track.trackChildrenToggle('parent');

@@ -10,7 +10,7 @@ import RangeFacet from './RangeFacet';
 import Section, { KeepControl, TOOLTIP_TRIGGERS } from './Section';
 
 export { TOOLTIP_TRIGGERS };
-import { formatTokenCount } from '../SpanDetail/GenAITab/genAiData';
+import { formatTokenCount } from '../../../../utils/genai/sections';
 import colorGenerator from '../../../../utils/color-generator';
 import { formatDuration } from '../../../../utils/date';
 import { IOtelTrace } from '../../../../types/otel';
@@ -21,7 +21,7 @@ import {
   hiddenServices,
   attributeMatchIDs,
   evaluateSpanFilter,
-  hidesEverySpan,
+  filtersOutEverySpan,
   IClause,
   ISpanFilter,
   keepRange,
@@ -73,8 +73,8 @@ const ATTRIBUTE_HELP = (
 type SpanFilterButtonProps = {
   trace: IOtelTrace;
   filter: ISpanFilter;
-  // The number of spans the filter hides, for the "N of M spans shown" count.
-  hiddenCount: number;
+  // The number of filtered-out spans, for the "N of M spans shown" count.
+  filteredOutSpanCount: number;
   // Applies the filter and writes it to the URL; with saveAsDefault it also saves the service
   // selection for future traces.
   onChange: (filter: ISpanFilter, options?: { saveAsDefault?: boolean }) => void;
@@ -132,7 +132,7 @@ function hasDistinctValues(values: ReadonlyArray<number>): boolean {
 export default function SpanFilterButton({
   trace,
   filter,
-  hiddenCount,
+  filteredOutSpanCount,
   onChange,
   applyThreshold,
 }: SpanFilterButtonProps) {
@@ -161,7 +161,7 @@ export default function SpanFilterButton({
   }, [trace.rootSpans]);
 
   // Remove mode needs at least one root service visible, because hiding every root empties the
-  // tree; lift mode does not, because a hidden root's children become roots.
+  // tree; lift mode does not, because a filtered-out root's children become roots.
   const keepAllowed = editing.treeMode === 'lift';
   const lockedService = !keepAllowed && rootServices.size === 1 ? [...rootServices][0] : null;
 
@@ -169,14 +169,14 @@ export default function SpanFilterButton({
   // and the warning says which. The hide set is matched by name, because a URL can name a service
   // the trace does not have. The whole filter is evaluated over the trace, because the clauses
   // together can hide every span while no one of them does: a keep clause and a hidden service in
-  // lift mode, or a hidden root in remove mode.
+  // lift mode, or a filtered-out root in remove mode.
   const warningFor = useCallback(
     (f: ISpanFilter): string => {
       const hidden = hiddenServices(f);
       if (serviceEntries.length > 0 && serviceEntries.every(s => hidden.has(s.name))) {
         return 'At least one service must be visible';
       }
-      return hidesEverySpan(trace.spans, f) ? LEAVES_NO_SPAN : '';
+      return filtersOutEverySpan(trace.spans, f) ? LEAVES_NO_SPAN : '';
     },
     [serviceEntries, trace.spans]
   );
@@ -291,14 +291,14 @@ export default function SpanFilterButton({
   // that would make the clause valid afterwards. A text that matches no span disables both eyes:
   // keeping it would empty the tree and hiding it would change nothing. A text that matches some
   // spans disables an eye only when its clause, with the draft's clauses, leaves no span shown. The
-  // text is matched once per keystroke, and the draft's hidden set is evaluated once per draft, so
+  // text is matched once per keystroke, and the draft's filtered-out set is evaluated once per draft, so
   // the two eyes cost a set walk each rather than a second and third pass over the attributes.
   const attributeMatches = useMemo(
     () => (attributeText ? attributeMatchIDs(trace.spans, attributeText) : NO_IDS),
     [attributeText, trace.spans]
   );
-  const draftHidden = useMemo(
-    () => (attributeText ? evaluateSpanFilter(trace.spans, editing).hiddenIDs : NO_IDS),
+  const draftFilteredOutSpanIDs = useMemo(
+    () => (attributeText ? evaluateSpanFilter(trace.spans, editing).filteredOutSpanIDs : NO_IDS),
     [attributeText, editing, trace.spans]
   );
   const attributeReason = useCallback(
@@ -308,19 +308,19 @@ export default function SpanFilterButton({
       if (attributeMatches.size === 0) return NO_SPAN_MATCHES;
       let visibleMatches = 0;
       attributeMatches.forEach(id => {
-        if (!draftHidden.has(id)) visibleMatches += 1;
+        if (!draftFilteredOutSpanIDs.has(id)) visibleMatches += 1;
       });
       if (verb === 'keep') return visibleMatches === 0 ? LEAVES_NO_SPAN : null;
       if (editing.treeMode === 'remove') {
-        // A hidden root has no subtree on screen, and a matching root takes its subtree with it.
+        // A filtered-out root has no subtree on screen, and a matching root takes its subtree with it.
         const everyRoot = trace.rootSpans.every(
-          span => draftHidden.has(span.spanID) || attributeMatches.has(span.spanID)
+          span => draftFilteredOutSpanIDs.has(span.spanID) || attributeMatches.has(span.spanID)
         );
         return everyRoot ? LEAVES_NO_SPAN : null;
       }
-      return visibleMatches === trace.spans.length - draftHidden.size ? LEAVES_NO_SPAN : null;
+      return visibleMatches === trace.spans.length - draftFilteredOutSpanIDs.size ? LEAVES_NO_SPAN : null;
     },
-    [attributeMatches, attributeText, draftHidden, editing.treeMode, keepAllowed, trace]
+    [attributeMatches, attributeText, draftFilteredOutSpanIDs, editing.treeMode, keepAllowed, trace]
   );
   const attributeKeepReason = attributeReason('keep');
   const attributeHideReason = attributeReason('hide');
@@ -402,7 +402,7 @@ export default function SpanFilterButton({
   }, [editing, onChange, serviceEntries]);
 
   const activeCount = filter.clauses.length;
-  const visibleCount = trace.spans.length - hiddenCount;
+  const visibleCount = trace.spans.length - filteredOutSpanCount;
 
   const facetList = (property: SetProperty, title: string, rows: FacetRow[]) => (
     <FacetList

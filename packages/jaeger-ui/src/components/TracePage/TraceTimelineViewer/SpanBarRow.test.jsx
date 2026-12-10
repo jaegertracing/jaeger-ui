@@ -9,14 +9,13 @@ import SpanBarRow, { SpanListTooltip, TOOLTIP_SPAN_LIMIT } from './SpanBarRow';
 import { SpanPillActionsContext } from './spanPillActions';
 import SpanTreeOffset from './SpanTreeOffset';
 import SpanBar from './SpanBar';
-import colorGenerator from '../../../utils/color-generator';
 import { makeAttributes } from '../../../model/attributes';
-import { GEN_AI_REQUEST_MODEL } from '../../../constants/span-attributes';
+import { GEN_AI_REQUEST_MODEL } from '../../../utils/genai/attributes';
 
 vi.mock('./SpanTreeOffset', () => ({
-  default: jest.fn(({ span, childrenVisible, onClick, color }) => (
-    <div data-testid="span-tree-offset" data-color={color} onClick={onClick}>
-      SpanTreeOffset: {span.spanID} - {childrenVisible ? 'expanded' : 'collapsed'}
+  default: jest.fn(({ span, isCollapsed, onClick }) => (
+    <div data-testid="span-tree-offset" onClick={onClick}>
+      SpanTreeOffset: {span.spanID} - {isCollapsed ? 'collapsed' : 'expanded'}
     </div>
   )),
 }));
@@ -62,9 +61,9 @@ describe('<SpanBarRow>', () => {
     color: 'color-a',
     criticalPath: [],
     nameColumnWidth: 0.5,
-    isChildrenExpanded: true,
+    isCollapsed: false,
     isDetailExpanded: false,
-    isMatchingFilter: false,
+    isSearchMatch: false,
     timelineBarsVisible: true,
     onDetailToggled: jest.fn(),
     onChildrenToggled: jest.fn(),
@@ -158,14 +157,6 @@ describe('<SpanBarRow>', () => {
     expect(defaultProps.onChildrenToggled).toHaveBeenCalledWith(spanID);
   });
 
-  it('keeps the tree markers on the service color when the bar takes another color', () => {
-    render(<SpanBarRow {...defaultProps} color="var(--heatmap-7)" />);
-    expect(screen.getByTestId('span-tree-offset')).toHaveAttribute(
-      'data-color',
-      colorGenerator.getColorByKey('service-name')
-    );
-  });
-
   it('shows ReferencesButton when span has multiple references', () => {
     const span = {
       ...defaultProps.span,
@@ -228,6 +219,23 @@ describe('<SpanBarRow>', () => {
     expect(document.querySelector('.SpanBarRow--errorIcon')).toBeInTheDocument();
   });
 
+  it('shows the status message of the span in the tooltip of the error icon', async () => {
+    const span = { ...defaultProps.span, status: { code: 'ERROR', message: 'connection refused' } };
+    render(<SpanBarRow {...defaultProps} span={span} hasOwnError />);
+    fireEvent.mouseEnter(document.querySelector('.SpanBarRow--errorIconWrap'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('connection refused');
+  });
+
+  it('loads the tooltip of the error icon on the first hover', () => {
+    const span = { ...defaultProps.span, status: { code: 'ERROR', message: 'connection refused' } };
+    render(<SpanBarRow {...defaultProps} span={span} hasOwnError />);
+    const errorIconWrap = document.querySelector('.SpanBarRow--errorIconWrap');
+    expect(errorIconWrap.querySelector('.LazyTooltip--anchor')).not.toBeInTheDocument();
+    fireEvent.mouseEnter(errorIconWrap);
+    expect(errorIconWrap.querySelector('.LazyTooltip--anchor')).toBeInTheDocument();
+    expect(screen.getByRole('tooltip')).toHaveTextContent('connection refused');
+  });
+
   it('applies is-detail-expanded class when isDetailExpanded is true', () => {
     const props = {
       ...defaultProps,
@@ -238,22 +246,149 @@ describe('<SpanBarRow>', () => {
     expect(link).toHaveClass('span-name', 'is-detail-expanded');
   });
 
-  it('applies is-matching-filter classes when isMatchingFilter is true', () => {
+  it('applies is-search-match classes when isSearchMatch is true', () => {
     const props = {
       ...defaultProps,
-      isMatchingFilter: true,
+      isSearchMatch: true,
     };
     render(<SpanBarRow {...props} />);
     const row = screen.getByTestId('span-bar').closest('.span-row');
-    expect(row).toHaveClass('is-matching-filter');
+    expect(row).toHaveClass('is-search-match');
     const wrapper = screen.getByTestId('span-tree-offset').parentElement;
-    expect(wrapper).toHaveClass('span-name-wrapper', 'is-matching-filter');
+    expect(wrapper).toHaveClass('span-name-wrapper', 'is-search-match');
   });
 
-  it('applies is-children-collapsed class when isParent is true and isChildrenExpanded is false', () => {
+  describe('search match badge', () => {
+    const queryBadge = () => screen.queryByRole('img', { name: /search/ });
+    const isRowHighlighted = () =>
+      screen.getByTestId('span-bar').closest('.span-row').classList.contains('is-search-match');
+
+    it.each([
+      {
+        rowDescription: 'is a search match and hides no search matches',
+        isSearchMatch: true,
+        collapsedSearchMatchCount: 0,
+        expectedName: 'Matches the search',
+        expectedText: '',
+      },
+      {
+        rowDescription: 'is a search match and hides 3',
+        isSearchMatch: true,
+        collapsedSearchMatchCount: 3,
+        expectedName: 'Matches the search; 3 search matches hidden in this collapsed span',
+        expectedText: '+3',
+      },
+      {
+        rowDescription: 'is not a search match and hides 3',
+        isSearchMatch: false,
+        collapsedSearchMatchCount: 3,
+        expectedName: '3 search matches hidden in this collapsed span',
+        expectedText: '3',
+      },
+      {
+        rowDescription: 'is not a search match and hides 1',
+        isSearchMatch: false,
+        collapsedSearchMatchCount: 1,
+        expectedName: '1 search match hidden in this collapsed span',
+        expectedText: '1',
+      },
+    ])(
+      'shows a badge on a row that $rowDescription',
+      ({ isSearchMatch, collapsedSearchMatchCount, expectedName, expectedText }) => {
+        render(
+          <SpanBarRow
+            {...defaultProps}
+            isSearchMatch={isSearchMatch}
+            collapsedSearchMatchCount={collapsedSearchMatchCount}
+          />
+        );
+        const badge = queryBadge();
+        expect(badge).toHaveAccessibleName(expectedName);
+        expect(badge.textContent).toBe(expectedText);
+        expect(badge.querySelector('svg')).toBeInTheDocument();
+        expect(isRowHighlighted()).toBe(isSearchMatch);
+      }
+    );
+
+    it('shows no badge on a row that is not a search match and hides none', () => {
+      render(<SpanBarRow {...defaultProps} isSearchMatch={false} collapsedSearchMatchCount={0} />);
+      expect(queryBadge()).not.toBeInTheDocument();
+      expect(isRowHighlighted()).toBe(false);
+    });
+
+    it('shows the name of the badge in a tooltip on hover', () => {
+      render(<SpanBarRow {...defaultProps} isSearchMatch collapsedSearchMatchCount={3} />);
+      fireEvent.mouseEnter(queryBadge());
+      expect(screen.getByRole('tooltip')).toHaveTextContent(
+        'Matches the search; 3 search matches hidden in this collapsed span'
+      );
+    });
+
+    it('places the badge in the name column, outside the wrapper that grows on hover', () => {
+      render(<SpanBarRow {...defaultProps} isSearchMatch collapsedSearchMatchCount={3} />);
+      const wrapper = screen.getByTestId('span-tree-offset').parentElement;
+      expect(wrapper).toHaveClass('span-name-wrapper');
+      expect(wrapper).not.toContainElement(queryBadge());
+      expect(queryBadge().parentElement).toBe(wrapper.parentElement);
+    });
+
+    it('reserves the width of the badge with a hidden spacer only on a row that has a badge', () => {
+      const { rerender } = render(
+        <SpanBarRow {...defaultProps} isSearchMatch collapsedSearchMatchCount={123} />
+      );
+      const wrapper = screen.getByTestId('span-tree-offset').parentElement;
+      const spacer = screen.getByTestId('search-match-badge-spacer');
+      expect(wrapper.lastElementChild).toBe(spacer);
+      expect(spacer.textContent).toBe('+123');
+      expect(spacer.textContent).toBe(queryBadge().textContent);
+      expect(spacer.querySelector('svg')).toBeInTheDocument();
+      expect(spacer).toHaveAttribute('aria-hidden', 'true');
+      // The row exposes one element with the name of the badge, which is the badge.
+      expect(screen.getAllByRole('img', { name: /search/ })).toEqual([queryBadge()]);
+      expect(queryBadge()).not.toBe(spacer);
+
+      rerender(<SpanBarRow {...defaultProps} isSearchMatch={false} collapsedSearchMatchCount={0} />);
+      expect(screen.queryByTestId('search-match-badge-spacer')).not.toBeInTheDocument();
+    });
+
+    describe('description of the child-count toggle', () => {
+      const getToggle = () => screen.getByRole('switch', { name: 'Expand or collapse child spans' });
+      let renderMockSpanTreeOffset;
+
+      // These tests read the toggle, so they render the SpanTreeOffset component in place of its mock.
+      beforeEach(async () => {
+        const { default: ActualSpanTreeOffset } = await vi.importActual('./SpanTreeOffset');
+        renderMockSpanTreeOffset = SpanTreeOffset.getMockImplementation();
+        SpanTreeOffset.mockImplementation(props => <ActualSpanTreeOffset {...props} />);
+      });
+
+      afterEach(() => {
+        SpanTreeOffset.mockImplementation(renderMockSpanTreeOffset);
+      });
+
+      it('describes the toggle of a collapsed row that hides search matches by the badge', () => {
+        render(
+          <SpanBarRow {...defaultProps} isCollapsed isSearchMatch={false} collapsedSearchMatchCount={3} />
+        );
+        // The test asserts the reference and the name of its target, because jest-dom computes
+        // an accessible description without the aria-label of the element that it points at.
+        const describingElement = document.getElementById(getToggle().getAttribute('aria-describedby'));
+        expect(describingElement).toBe(queryBadge());
+        expect(describingElement).toHaveAccessibleName('3 search matches hidden in this collapsed span');
+        expect(screen.getByTestId('search-match-badge-spacer')).not.toHaveAttribute('id');
+      });
+
+      it('gives the toggle of a row without a badge no description', () => {
+        render(<SpanBarRow {...defaultProps} isSearchMatch={false} collapsedSearchMatchCount={0} />);
+        expect(getToggle()).not.toHaveAttribute('aria-describedby');
+      });
+    });
+  });
+
+  it('applies is-children-collapsed class when isParent is true and isCollapsed is true', () => {
     const props = {
       ...defaultProps,
-      isChildrenExpanded: false,
+      isCollapsed: true,
     };
     render(<SpanBarRow {...props} />);
     const svcName = screen.getByText('service-name').closest('.span-svc-name');
@@ -517,7 +652,7 @@ describe('<SpanBarRow>', () => {
     });
   });
   describe('lift mode', () => {
-    const hiddenSpan = {
+    const filteredOutSpan = {
       spanID: 'hidden-1',
       name: 'gateway',
       resource: { serviceName: 'mcp-gateway' },
@@ -528,9 +663,9 @@ describe('<SpanBarRow>', () => {
       isLastChild: () => false,
       depthOf: () => 1,
       childCount: () => 0,
-      liftedPast: () => [hiddenSpan],
-      hiddenErrors: () => [errorSpan, errorSpan, errorSpan, errorSpan, errorSpan, errorSpan, errorSpan],
-      hiddenErrorIDs: () => new Set(['err-1']),
+      liftedPast: () => [filteredOutSpan],
+      filteredOutErrors: () => [errorSpan, errorSpan, errorSpan, errorSpan, errorSpan, errorSpan, errorSpan],
+      filteredOutErrorIDs: () => new Set(['err-1']),
     };
 
     it('draws the indent guides from the lifted tree', () => {
@@ -550,7 +685,9 @@ describe('<SpanBarRow>', () => {
     it('shows a hidden-errors badge whose hover text names at most a few spans', () => {
       render(<SpanBarRow {...defaultProps} tree={liftedTree} />);
       expect(screen.getByTestId('hidden-errors')).toHaveTextContent('7 hidden errors');
-      const { container } = render(<SpanListTooltip heading="Hidden" spans={liftedTree.hiddenErrors()} />);
+      const { container } = render(
+        <SpanListTooltip heading="Hidden" spans={liftedTree.filteredOutErrors()} />
+      );
       const items = container.querySelectorAll('li');
       expect(items).toHaveLength(TOOLTIP_SPAN_LIMIT + 1);
       expect(items[0]).toHaveTextContent('k8s-api::GET /pods');
@@ -632,7 +769,7 @@ describe('<SpanBarRow>', () => {
     });
 
     it('applies is-children-collapsed to endpoint-name when showServiceName is false and children are collapsed', () => {
-      render(<SpanBarRow {...defaultProps} rpc={null} showServiceName={false} isChildrenExpanded={false} />);
+      render(<SpanBarRow {...defaultProps} rpc={null} showServiceName={false} isCollapsed />);
       const endpoint = screen.getByText('op-name');
       expect(endpoint).toHaveClass('endpoint-name', 'is-children-collapsed');
     });

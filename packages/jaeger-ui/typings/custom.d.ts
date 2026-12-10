@@ -26,7 +26,7 @@ declare module 'combokeys' {
 }
 
 declare module 'json-markup';
-declare module 'chance';
+declare module 'tween-functions';
 declare module '*.png' {
   export default '' as string;
 }
