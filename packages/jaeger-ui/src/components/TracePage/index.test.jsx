@@ -1819,15 +1819,16 @@ describe('<TracePage>', () => {
 
   describe('canonical trace ID redirect', () => {
     it('preserves uiFind when canonicalizing uppercase hex or base64 trace IDs', () => {
-      const trace = specToTrace({
-        ...traceSpec,
-        traceID: 'b36de06c5972ab071ac119c504ca07dc',
-      });
-      useTraceMock.mockReturnValue({ data: trace, isPending: false, isError: false, error: null });
+      const canonicalId = 'b36de06c5972ab071ac119c504ca07dc';
+      const base64Id = 's23gbFlyqwcawRnFBMoH3A==';
 
-      for (const initialId of [trace.traceID.toUpperCase(), 's23gbclyqrBxrBGcUEygfA==']) {
+      for (const initialId of [canonicalId.toUpperCase(), base64Id]) {
+        const initialTrace = specToTrace({ ...traceSpec, traceID: canonicalId });
+        const canonicalTrace = specToTrace({ ...traceSpec, traceID: canonicalId });
+        useTraceMock.mockReturnValue({ data: initialTrace, isPending: false, isError: false, error: null });
         updateUiFindSpy.mockClear();
-        const { rerender } = render(
+
+        const { rerender, unmount } = render(
           <MemoryRouter>
             <TracePage
               {...defaultProps}
@@ -1839,18 +1840,20 @@ describe('<TracePage>', () => {
         );
         expect(updateUiFindSpy).not.toHaveBeenCalled();
 
+        useTraceMock.mockReturnValue({ data: canonicalTrace, isPending: false, isError: false, error: null });
         rerender(
           <MemoryRouter>
             <TracePage
               {...defaultProps}
-              params={{ id: trace.traceID }}
+              params={{ id: canonicalId }}
               uiFind="my-service"
-              location={{ pathname: `/trace/${trace.traceID}`, search: '?uiFind=my-service', state: null }}
+              location={{ pathname: `/trace/${canonicalId}`, search: '?uiFind=my-service', state: null }}
             />
           </MemoryRouter>
         );
         expect(updateUiFindSpy).not.toHaveBeenCalled();
         expect(capturedHeaderProps.textFilter).toBe('my-service');
+        unmount();
       }
     });
 
