@@ -146,7 +146,9 @@ export function transformOperationMetrics(payload: NamedOperationMetricResult[])
       const metric = promiseResult.value;
       if (metric.metrics && Array.isArray(metric.metrics)) {
         metric.metrics.forEach((metricDetails: MetricObject) => {
-          if (opsMetrics === null) opsMetrics = {};
+          // Prototype-less object so operation names like "constructor" or "__proto__" are not
+          // resolved to inherited Object.prototype members.
+          if (opsMetrics === null) opsMetrics = Object.create(null) as OpsMap;
 
           let opsName: string | null = null;
           const avg = {
