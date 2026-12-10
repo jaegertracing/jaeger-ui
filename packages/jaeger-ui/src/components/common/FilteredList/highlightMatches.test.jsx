@@ -89,4 +89,9 @@ describe('highlightMatches(query, text)', () => {
     expect(markElements.length).toBe(1);
     expect(markElements[0].textContent).toBe('foo(');
   });
+
+  it('matches a dot in the query literally, not as a wildcard', () => {
+    const { container } = render(<span>{highlightMatches('a.b', 'axb')}</span>);
+    expect(container.querySelectorAll('mark').length).toBe(0);
+  });
 });
