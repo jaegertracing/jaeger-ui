@@ -361,11 +361,16 @@ describe('<TraceTimelineViewer>', () => {
     const { rerender } = render(<TraceTimelineViewerImpl {...props} />);
     KeyboardShortcuts.merge.mockClear();
 
+    // Same span count with one leaf replaced, so the shortcuts must follow the spans themselves
+    // and not only their number.
     const newTrace = specToTrace({
       ...traceSpec,
       traceID: 'fedcba9876543210fedcba9876543210',
-      spans: [{ spanID: '6666666666666666', name: 'op-other' }],
+      spans: traceSpec.spans.map(s =>
+        s.spanID === '5555555555555555' ? { ...s, spanID: '6666666666666666', name: 'op-other' } : s
+      ),
     });
+    expect(newTrace.spans).toHaveLength(trace.spans.length);
     rerender(<TraceTimelineViewerImpl {...props} trace={newTrace} />);
 
     expect(KeyboardShortcuts.merge).toHaveBeenCalledWith({
