@@ -38,10 +38,10 @@ function track(...args: Parameters<typeof trackEvent>) {
 const getDetail = (spanID: string) => useTraceTimelineStore.getState().detailStates.get(spanID);
 
 export function trackChildrenToggle(spanID: string) {
-  const { childrenHiddenIDs, traceSpans } = useTraceTimelineStore.getState();
+  const { collapsedSpanIDs, traceSpans } = useTraceTimelineStore.getState();
   const span = traceSpans?.find(sp => sp.spanID === spanID);
   if (span) {
-    track(CATEGORY_PARENT, getToggleValue(!childrenHiddenIDs.has(spanID)), span.depth);
+    track(CATEGORY_PARENT, getToggleValue(!collapsedSpanIDs.has(spanID)), span.depth);
   }
 }
 

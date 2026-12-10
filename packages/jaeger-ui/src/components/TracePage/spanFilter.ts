@@ -3,7 +3,7 @@
 
 // This module is the criterion vocabulary of RFC 0009. A criterion is a predicate over one span,
 // a clause applies a verb (keep, hide) to a criterion, and a span filter is the clause
-// list plus the tree mode that decides what happens to the children of a hidden span. The
+// list plus the tree mode that decides what happens to the children of a filtered-out span. The
 // timeline consumes the evaluation result as sets of span IDs, so that the row generation, the
 // critical path and the search match count do not need to know which clause hid or found a span.
 // The result is derived from the trace at hand rather than stored, so a caller that holds a
@@ -16,7 +16,7 @@ import { Microseconds } from '../../types/units';
 import memoizeOne from 'memoize-one';
 import { formatDuration } from '../../utils/date';
 import filterSpans, { otlpFieldsAsLegacyTags, stringifyAttributeValue } from '../../utils/filter-spans';
-import { getGenAiTokenUsage } from '../../utils/genai/sections';
+import { getGenAiTokenTotals } from '../../utils/genai/sections';
 import { GEN_AI_KIND_META } from './TraceTimelineViewer/spanDecorations';
 import { isErrorSpan } from './TraceTimelineViewer/utils';
 
@@ -50,7 +50,7 @@ const NON_GENAI_SPAN_TYPE = 'none';
 
 /**
  * The default filter of the GenAI view: the spans that the GenAI detector does not classify are
- * hidden and their children are lifted to the nearest GenAI ancestor, which leaves the agent,
+ * filtered out and their children are lifted to the nearest GenAI ancestor, which leaves the agent,
  * model, tool and retrieval calls as the tree.
  */
 export const GENAI_VIEW_FILTER: ISpanFilter = {
@@ -90,9 +90,9 @@ function spanSetValue(span: IOtelSpan, property: SetProperty): string {
 // The total is rounded to a count, because the URL carries token bounds as integers, and a
 // total that is not a safe non-negative integer is no usage.
 function spanTokens(span: IOtelSpan): number | null {
-  const usage = getGenAiTokenUsage(span.attributes);
-  if (!usage || (usage.inputTokens == null && usage.outputTokens == null)) return null;
-  const sum = (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0);
+  const { inputTokens, outputTokens } = getGenAiTokenTotals(span.attributes);
+  if (inputTokens == null && outputTokens == null) return null;
+  const sum = (inputTokens ?? 0) + (outputTokens ?? 0);
   if (!Number.isFinite(sum)) return null;
   const total = Math.round(sum) || 0;
   return Number.isSafeInteger(total) && total >= 0 ? total : null;
@@ -197,12 +197,12 @@ function compileCriterion(criterion: Criterion, spans: ReadonlyArray<IOtelSpan>)
 }
 
 export interface ISpanFilterResult {
-  // Every span the filter hides. In remove mode this includes the descendants of a hidden span.
-  hiddenIDs: ReadonlySet<string>;
+  // Every span the filter removes from the timeline. In remove mode this includes the descendants of a filtered-out span.
+  filteredOutSpanIDs: ReadonlySet<string>;
 }
 
 // Returned whenever nothing is filtered, so that consumers memoized on the set do not re-render.
-const EMPTY_RESULT: ISpanFilterResult = { hiddenIDs: new Set() };
+const EMPTY_RESULT: ISpanFilterResult = { filteredOutSpanIDs: new Set() };
 
 function evaluate(spans: ReadonlyArray<IOtelSpan> | TNil, filter: ISpanFilter): ISpanFilterResult {
   if (!spans || filter.clauses.length === 0) return EMPTY_RESULT;
@@ -214,20 +214,21 @@ function evaluate(spans: ReadonlyArray<IOtelSpan> | TNil, filter: ISpanFilter): 
     else hides.push(predicate);
   }
   const removeMode = filter.treeMode === 'remove';
-  const hiddenIDs = new Set<string>();
+  const filteredOutSpanIDs = new Set<string>();
   for (const span of spans) {
-    const parentHidden = removeMode && span.parentSpan ? hiddenIDs.has(span.parentSpan.spanID) : false;
-    const visible = !parentHidden && keeps.every(p => p(span)) && !hides.some(p => p(span));
-    if (!visible) hiddenIDs.add(span.spanID);
+    const isParentFilteredOut =
+      removeMode && span.parentSpan ? filteredOutSpanIDs.has(span.parentSpan.spanID) : false;
+    const visible = !isParentFilteredOut && keeps.every(p => p(span)) && !hides.some(p => p(span));
+    if (!visible) filteredOutSpanIDs.add(span.spanID);
   }
   // A filter that hides nothing shares the empty set, so the row and critical-path memos keyed on
-  // the hidden IDs stay valid.
-  return hiddenIDs.size ? { hiddenIDs } : EMPTY_RESULT;
+  // the filtered-out IDs stay valid.
+  return filteredOutSpanIDs.size ? { filteredOutSpanIDs } : EMPTY_RESULT;
 }
 
 /**
  * Evaluates the filter over the spans. A span is visible when it matches every keep clause and no
- * hide clause; in remove mode a span is also hidden when its parent is. The spans must be in
+ * hide clause; in remove mode a span is also filtered out when its parent is. The spans must be in
  * pre-order, which transform-trace-data.ts guarantees, so that a parent is decided before its
  * children. The page and the timeline both evaluate the same spans and filter, so the last result
  * is memoized and the text clauses run once per change.
@@ -242,24 +243,24 @@ export const evaluateSpanFilter: (
  * it is about to apply, through the same memoized evaluation as the page, so the committed filter
  * costs nothing to ask about.
  */
-export function hidesEverySpan(spans: ReadonlyArray<IOtelSpan>, filter: ISpanFilter): boolean {
-  return spans.length > 0 && evaluateSpanFilter(spans, filter).hiddenIDs.size === spans.length;
+export function filtersOutEverySpan(spans: ReadonlyArray<IOtelSpan>, filter: ISpanFilter): boolean {
+  return spans.length > 0 && evaluateSpanFilter(spans, filter).filteredOutSpanIDs.size === spans.length;
 }
 
 /**
- * Removes the hidden spans from a set of span IDs, so that the search match count and the
- * highlighting never refer to a span that is not on screen. A search whose matches are all hidden
- * yields an empty set, not null, because the timeline recomputes its focus for an active search
- * and skips that for no search.
+ * Removes the filtered-out spans from a set of span IDs, so that the search match count and the
+ * next and previous buttons cover only spans that can have a row; a filtered-out span never has
+ * one. A search whose matches are all filtered out yields an empty set, not null, because the
+ * timeline recomputes its focus for an active search and skips that for no search.
  */
-export function withoutHiddenSpans(
+export function withoutFilteredOutSpans(
   spanIDs: ReadonlySet<string> | TNil,
-  hiddenIDs: ReadonlySet<string>
+  filteredOutSpanIDs: ReadonlySet<string>
 ): Set<string> | TNil {
-  if (!spanIDs || hiddenIDs.size === 0) return spanIDs as Set<string> | TNil;
+  if (!spanIDs || filteredOutSpanIDs.size === 0) return spanIDs as Set<string> | TNil;
   const visible = new Set<string>();
   for (const id of spanIDs) {
-    if (!hiddenIDs.has(id)) visible.add(id);
+    if (!filteredOutSpanIDs.has(id)) visible.add(id);
   }
   return visible;
 }
@@ -274,17 +275,17 @@ export function clauseDisabledReason(
   verb: Verb,
   visibleMatches: ReadonlySet<string>,
   trace: { spans: ReadonlyArray<IOtelSpan>; rootSpans: ReadonlyArray<IOtelSpan> },
-  hiddenIDs: ReadonlySet<string>,
+  filteredOutSpanIDs: ReadonlySet<string>,
   treeMode: TreeMode
 ): string | null {
   if (verb === 'keep') {
     if (treeMode !== 'lift') return KEEP_NEEDS_LIFT;
     return visibleMatches.size === 0 ? LEAVES_NO_SPAN : null;
   }
-  if (visibleMatches.size >= trace.spans.length - hiddenIDs.size) return LEAVES_NO_SPAN;
+  if (visibleMatches.size >= trace.spans.length - filteredOutSpanIDs.size) return LEAVES_NO_SPAN;
   // A root the filter already hides has no subtree on screen, so it counts as covered.
   const matchesEveryVisibleRoot = trace.rootSpans.every(
-    span => hiddenIDs.has(span.spanID) || visibleMatches.has(span.spanID)
+    span => filteredOutSpanIDs.has(span.spanID) || visibleMatches.has(span.spanID)
   );
   return treeMode === 'remove' && matchesEveryVisibleRoot ? LEAVES_NO_SPAN : null;
 }

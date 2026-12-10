@@ -138,35 +138,132 @@ export type GenAiAgent = {
   description?: string;
 };
 
+// The entries of TOKEN_FIELDS for the input and output counts are named constants, because
+// getGenAiTokenTotals() reads those two without walking the table.
+const INPUT_TOKENS_FIELD = {
+  field: 'inputTokens',
+  label: 'Input',
+  attribute: GEN_AI_USAGE_INPUT_TOKENS,
+  fallbacks: [GEN_AI_USAGE_PROMPT_TOKENS],
+} as const;
+
+const OUTPUT_TOKENS_FIELD = {
+  field: 'outputTokens',
+  label: 'Output',
+  attribute: GEN_AI_USAGE_OUTPUT_TOKENS,
+  fallbacks: [GEN_AI_USAGE_COMPLETION_TOKENS],
+} as const;
+
 /**
- * The token counts an inference span can report.
+ * The token counts an inference span can report, in the order in which the GenAI tab lists
+ * them.
  *
  * The first five are totals. The rest split those totals by modality, which the spec
  * says to report "when applicable" and asks to be counted in the total as well, so a
  * span that sends audio shows both the total and the audio share of it.
+ *
+ * The fallbacks are the names that the OTel semantic conventions used before v1.27.0
+ * renamed prompt_tokens and completion_tokens, and that the GenAI conventions used before
+ * cache_creation.input_tokens became cache_write.
  */
-export type GenAiTokenUsage = {
-  inputTokens?: number;
-  outputTokens?: number;
-  reasoningOutputTokens?: number;
-  cacheReadInputTokens?: number;
-  cacheWriteInputTokens?: number;
-  textInputTokens?: number;
-  imageInputTokens?: number;
-  audioInputTokens?: number;
-  textOutputTokens?: number;
-  imageOutputTokens?: number;
-  audioOutputTokens?: number;
-  textCacheReadInputTokens?: number;
-  imageCacheReadInputTokens?: number;
-  audioCacheReadInputTokens?: number;
-};
+const TOKEN_FIELDS = [
+  INPUT_TOKENS_FIELD,
+  OUTPUT_TOKENS_FIELD,
+  {
+    field: 'reasoningOutputTokens',
+    label: 'Reasoning',
+    attribute: GEN_AI_USAGE_REASONING_OUTPUT_TOKENS,
+    fallbacks: [],
+  },
+  {
+    field: 'cacheReadInputTokens',
+    label: 'Cached (read)',
+    attribute: GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS,
+    fallbacks: [],
+  },
+  {
+    field: 'cacheWriteInputTokens',
+    label: 'Cached (write)',
+    attribute: GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS,
+    fallbacks: [GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS],
+  },
+  {
+    field: 'textInputTokens',
+    label: 'Input (text)',
+    attribute: GEN_AI_USAGE_TEXT_INPUT_TOKENS,
+    fallbacks: [],
+  },
+  {
+    field: 'imageInputTokens',
+    label: 'Input (image)',
+    attribute: GEN_AI_USAGE_IMAGE_INPUT_TOKENS,
+    fallbacks: [],
+  },
+  {
+    field: 'audioInputTokens',
+    label: 'Input (audio)',
+    attribute: GEN_AI_USAGE_AUDIO_INPUT_TOKENS,
+    fallbacks: [],
+  },
+  {
+    field: 'textOutputTokens',
+    label: 'Output (text)',
+    attribute: GEN_AI_USAGE_TEXT_OUTPUT_TOKENS,
+    fallbacks: [],
+  },
+  {
+    field: 'imageOutputTokens',
+    label: 'Output (image)',
+    attribute: GEN_AI_USAGE_IMAGE_OUTPUT_TOKENS,
+    fallbacks: [],
+  },
+  {
+    field: 'audioOutputTokens',
+    label: 'Output (audio)',
+    attribute: GEN_AI_USAGE_AUDIO_OUTPUT_TOKENS,
+    fallbacks: [],
+  },
+  {
+    field: 'textCacheReadInputTokens',
+    label: 'Cached (read, text)',
+    attribute: GEN_AI_USAGE_TEXT_CACHE_READ_INPUT_TOKENS,
+    fallbacks: [],
+  },
+  {
+    field: 'imageCacheReadInputTokens',
+    label: 'Cached (read, image)',
+    attribute: GEN_AI_USAGE_IMAGE_CACHE_READ_INPUT_TOKENS,
+    fallbacks: [],
+  },
+  {
+    field: 'audioCacheReadInputTokens',
+    label: 'Cached (read, audio)',
+    attribute: GEN_AI_USAGE_AUDIO_CACHE_READ_INPUT_TOKENS,
+    fallbacks: [],
+  },
+] as const;
+
+type GenAiTokenField = (typeof TOKEN_FIELDS)[number]['field'];
+
+/** The input and output token totals of a span. A total that the span does not report is absent. */
+export type GenAiTokenTotals = { inputTokens?: number; outputTokens?: number };
 
 /**
  * The attribute a value was read from when that is not the name the OTel GenAI
  * conventions define.
  */
 export type GenAiAttributeSource = { key: string; spec: string };
+
+/**
+ * One token count of a span: the field and the label of its entry of TOKEN_FIELDS, and the
+ * attribute that the count was read from when that is a fallback name.
+ */
+export type GenAiTokenCount = {
+  field: GenAiTokenField;
+  label: string;
+  count: number;
+  source?: GenAiAttributeSource;
+};
 
 export type GenAiToolDefinition = {
   name?: string;
@@ -188,11 +285,14 @@ export type GenAiToolDefinition = {
 // conventions define, which attribute it came from, so the view can say so.
 export type GenAiSection =
   | { type: 'agent'; data: GenAiAgent }
-  | { type: 'meta'; data: { operation?: string; provider?: string; model?: string } }
+  // The operation that the span performed, such as "chat" or "execute_tool". It is a section of
+  // its own because it describes the span and not the agent, the model or the tool.
+  | { type: 'operation'; data: { name: string } }
+  | { type: 'meta'; data: { provider?: string; model?: string } }
   | {
       type: 'tokens';
-      data: GenAiTokenUsage;
-      sources: GenAiTokenSources;
+      // The counts that the span has, in the order of TOKEN_FIELDS. Never empty.
+      data: GenAiTokenCount[];
     }
   | {
       type: 'conversation';
@@ -381,9 +481,9 @@ const jsonObjectOrArrayStartRegex = /^\s*[[{]/;
 
 /**
  * Only attempts JSON.parse when the string looks like an object/array literal,
- * a similar guard to AttributesTable.tryParseJson - avoids relying on try/catch
- * exceptions for control flow on the common case of plain, non-JSON strings.
- * Unlike AttributesTable's guard, leading whitespace is tolerated here so
+ * a similar guard to tryParseJson in SpanDetail/valueRenderer.tsx - avoids relying on
+ * try/catch exceptions for control flow on the common case of plain, non-JSON strings.
+ * Unlike that guard, leading whitespace is tolerated here so
  * pretty-printed/indented JSON (e.g. "\n{...}") is still detected - JSON.parse
  * itself already ignores it.
  */
@@ -714,10 +814,6 @@ function hasContentEntries(value: AttributeValue): boolean {
   return parseContentEntries(value) !== undefined;
 }
 
-export function hasAnyTokenUsage(usage: GenAiTokenUsage): boolean {
-  return Object.values(usage).some(v => v != null);
-}
-
 type Read = { value: AttributeValue | undefined; source?: GenAiAttributeSource };
 
 /**
@@ -737,46 +833,27 @@ function readFirst(get: GetAttr, spec: string, ...fallbacks: string[]): Read {
   return { value: undefined };
 }
 
-export type GenAiTokenSources = Partial<Record<keyof GenAiTokenUsage, GenAiAttributeSource>>;
-
-function getGenAiTokenUsageFromGetter(
-  get: GetAttr
-): { usage: GenAiTokenUsage; sources: GenAiTokenSources } | undefined {
-  const usage: GenAiTokenUsage = {};
-  const sources: GenAiTokenSources = {};
-  const read = (field: keyof GenAiTokenUsage, spec: string, ...fallbacks: string[]) => {
-    const { value, source } = readFirst(get, spec, ...fallbacks);
-    usage[field] = asNumber(value);
-    if (source) sources[field] = source;
-  };
-  // The fallback names are the ones the OTel semantic conventions used before
-  // v1.27.0 renamed prompt_tokens/completion_tokens, and before the GenAI
-  // conventions renamed cache_creation.input_tokens to cache_write.
-  read('inputTokens', GEN_AI_USAGE_INPUT_TOKENS, GEN_AI_USAGE_PROMPT_TOKENS);
-  read('outputTokens', GEN_AI_USAGE_OUTPUT_TOKENS, GEN_AI_USAGE_COMPLETION_TOKENS);
-  read('reasoningOutputTokens', GEN_AI_USAGE_REASONING_OUTPUT_TOKENS);
-  read('cacheReadInputTokens', GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS);
-  read(
-    'cacheWriteInputTokens',
-    GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS,
-    GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS
-  );
-  read('textInputTokens', GEN_AI_USAGE_TEXT_INPUT_TOKENS);
-  read('imageInputTokens', GEN_AI_USAGE_IMAGE_INPUT_TOKENS);
-  read('audioInputTokens', GEN_AI_USAGE_AUDIO_INPUT_TOKENS);
-  read('textOutputTokens', GEN_AI_USAGE_TEXT_OUTPUT_TOKENS);
-  read('imageOutputTokens', GEN_AI_USAGE_IMAGE_OUTPUT_TOKENS);
-  read('audioOutputTokens', GEN_AI_USAGE_AUDIO_OUTPUT_TOKENS);
-  read('textCacheReadInputTokens', GEN_AI_USAGE_TEXT_CACHE_READ_INPUT_TOKENS);
-  read('imageCacheReadInputTokens', GEN_AI_USAGE_IMAGE_CACHE_READ_INPUT_TOKENS);
-  read('audioCacheReadInputTokens', GEN_AI_USAGE_AUDIO_CACHE_READ_INPUT_TOKENS);
-  if (!hasAnyTokenUsage(usage)) return undefined;
-  return { usage, sources };
+function readTokenCounts(get: GetAttr): GenAiTokenCount[] {
+  const counts: GenAiTokenCount[] = [];
+  for (const { field, label, attribute, fallbacks } of TOKEN_FIELDS) {
+    const { value, source } = readFirst(get, attribute, ...fallbacks);
+    const count = asNumber(value);
+    if (count !== undefined) counts.push({ field, label, count, source });
+  }
+  return counts;
 }
 
-/** Extracts the token-usage attributes shared by the GenAI tab and trace summary. */
-export function getGenAiTokenUsage(attributes: IAttributes): GenAiTokenUsage | undefined {
-  return getGenAiTokenUsageFromGetter(key => attributes.getValue(key))?.usage;
+/**
+ * Reads the input and output token totals of a span, for the span filter and the trace
+ * summary. It reads only those two counts, because it runs for every span of a trace.
+ */
+export function getGenAiTokenTotals(attributes: IAttributes): GenAiTokenTotals {
+  const readTotal = ({ attribute, fallbacks }: { attribute: string; fallbacks: readonly string[] }) =>
+    asNumber(readFirst(key => attributes.getValue(key), attribute, ...fallbacks).value);
+  return {
+    inputTokens: readTotal(INPUT_TOKENS_FIELD),
+    outputTokens: readTotal(OUTPUT_TOKENS_FIELD),
+  };
 }
 
 export function formatTokenCount(value: number | undefined): string | undefined {
@@ -798,6 +875,10 @@ type SectionBuilder = (get: GetAttr) => GenAiSection | undefined;
 // order), not the span's attributes (whose order is instrumentation-dependent).
 const REGISTRY: SectionBuilder[] = [
   get => {
+    const name = asString(get(GEN_AI_OPERATION_NAME));
+    return name !== undefined ? { type: 'operation', data: { name } } : undefined;
+  },
+  get => {
     const id = asString(get(GEN_AI_AGENT_ID));
     const name = asString(get(GEN_AI_AGENT_NAME));
     const version = asString(get(GEN_AI_AGENT_VERSION));
@@ -811,11 +892,6 @@ const REGISTRY: SectionBuilder[] = [
       : undefined;
   },
   get => {
-    // Every GenAI span carries gen_ai.operation.name ("chat", "execute_tool", ...), so
-    // leaving it unclaimed gave most spans an "Other GenAI Attributes" section holding
-    // nothing else. It says what the span did, which belongs beside the model that did it.
-    const operation = asString(get(GEN_AI_OPERATION_NAME));
-
     // gen_ai.provider.name/gen_ai.system is a genuine current/deprecated pair -
     // `||` short-circuits so gen_ai.system is only read (and claimed) when
     // gen_ai.provider.name is absent/empty, leaving a disagreeing legacy value
@@ -836,13 +912,11 @@ const REGISTRY: SectionBuilder[] = [
         ? `${responseModel} (requested: ${requestModel})`
         : responseModel || requestModel;
 
-    return operation || provider || model
-      ? { type: 'meta', data: { operation, provider, model } }
-      : undefined;
+    return provider || model ? { type: 'meta', data: { provider, model } } : undefined;
   },
   get => {
-    const usage = getGenAiTokenUsageFromGetter(get);
-    return usage ? { type: 'tokens', data: usage.usage, sources: usage.sources } : undefined;
+    const counts = readTokenCounts(get);
+    return counts.length > 0 ? { type: 'tokens', data: counts } : undefined;
   },
   get => {
     const queryText = asString(get(GEN_AI_RETRIEVAL_QUERY_TEXT));

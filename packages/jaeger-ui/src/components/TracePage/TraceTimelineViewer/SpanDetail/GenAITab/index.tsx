@@ -24,20 +24,24 @@ import {
   GenAiMessage,
   GenAiPart,
   GenAiRetrieval,
-  GenAiTokenSources,
-  GenAiTokenUsage,
+  GenAiTokenCount,
   GenAiToolCall,
   GenAiToolDefinition,
 } from '../../../../../utils/genai/sections';
 import { MessageFormat, useMessageFormatStore } from './message-format-store';
 import AccordionAttributes from '../AccordionAttributes';
 import AttributesTable from '../AttributesTable';
+import { defaultValueRenderer } from '../valueRenderer';
+import type { ValueRenderer } from '../valueRenderer';
 import { sharedMarkdownOptions } from '../../../../../utils/markdownOptions';
 import { isEmbeddedMedia, MediaType } from '../../../../../utils/media';
 import jsonViewStyles from '../../../../../utils/jsonViewStyles';
 import CopyIcon from '../../../../common/CopyIcon';
 import { makeAttributes } from '../../../../../model/attributes';
 import type { AttributeValue, IAttribute, IOtelSpan } from '../../../../../types/otel';
+import { SpanDecorationIcon } from '../../SpanDecorationIcon';
+import { getSpanDecorationIcon } from '../../spanDecorations';
+import type { ISpanDecorationIcon } from '../../spanDecorations';
 
 import './index.css';
 
@@ -94,6 +98,33 @@ function NonStandardNameMark({ source }: { source: GenAiAttributeSource }) {
     </Tooltip>
   );
 }
+
+/**
+ * Returns a renderer that shows what renderValue shows, followed by the mark of a value read
+ * from a non-standard attribute name. A click on the mark does not reach the header of the
+ * section, which holds the summary line and toggles on a click.
+ */
+function withNonStandardNameMark(renderValue: ValueRenderer, source: GenAiAttributeSource): ValueRenderer {
+  return (value, params) => {
+    const renderedValue = renderValue(value, params);
+    return {
+      ...renderedValue,
+      node: (
+        <>
+          {renderedValue.node}
+          <span onClick={event => event.stopPropagation()}>
+            <NonStandardNameMark source={source} />
+          </span>
+        </>
+      ),
+    };
+  };
+}
+
+// The attribute holds the count as a number, so that the copy buttons give 1840. Only the
+// text that is shown has its digits grouped.
+const renderTokenCount: ValueRenderer = (value, params) =>
+  defaultValueRenderer(formatTokenCount(value as number) as string, params);
 
 function JsonBlock({ value }: { value: unknown }) {
   // Tool call arguments/results may arrive already parsed or as a JSON-encoded
@@ -637,15 +668,23 @@ function MessageBlock({
   );
 }
 
+// The operation is a plain line and not an accordion, because it holds one value.
+function OperationDetails({ name, decoration }: { name: string; decoration: ISpanDecorationIcon | null }) {
+  return (
+    <div className="GenAITab--operation">
+      {decoration && <SpanDecorationIcon decoration={decoration} />}
+      <span className="GenAITab--operationPrefix">Operation:</span> {name}
+    </div>
+  );
+}
+
 function LLMDetails({
-  operation,
   provider,
   model,
   isLlmCall,
   isOpen,
   onToggle,
 }: {
-  operation?: string;
   provider?: string;
   model?: string;
   isLlmCall: boolean;
@@ -654,11 +693,10 @@ function LLMDetails({
 }) {
   const data = useMemo(() => {
     const entries: IAttribute[] = [];
-    if (operation) entries.push({ key: 'Operation', value: operation });
     if (provider) entries.push({ key: 'Provider', value: provider });
     if (model) entries.push({ key: 'Model', value: model });
     return makeAttributes(entries);
-  }, [operation, provider, model]);
+  }, [provider, model]);
   return (
     <AccordionAttributes
       className="GenAITab--section"
@@ -718,42 +756,34 @@ function AgentDetails({
   );
 }
 
-// Cosmetic only - a key missing from here still renders, just under its raw
-// field name instead of a friendly label, so a future token-usage field
-// shows up automatically without needing a matching entry added here.
-const TOKEN_LABELS: Partial<Record<keyof GenAiTokenUsage, string>> = {
-  inputTokens: 'Input',
-  outputTokens: 'Output',
-  reasoningOutputTokens: 'Reasoning',
-  cacheReadInputTokens: 'Cached (read)',
-  cacheWriteInputTokens: 'Cached (write)',
-  textInputTokens: 'Input (text)',
-  imageInputTokens: 'Input (image)',
-  audioInputTokens: 'Input (audio)',
-  textOutputTokens: 'Output (text)',
-  imageOutputTokens: 'Output (image)',
-  audioOutputTokens: 'Output (audio)',
-  textCacheReadInputTokens: 'Cached (read, text)',
-  imageCacheReadInputTokens: 'Cached (read, image)',
-  audioCacheReadInputTokens: 'Cached (read, audio)',
-};
-
-function TokenDetails({ usage, sources }: { usage: GenAiTokenUsage; sources: GenAiTokenSources }) {
+function TokenDetails({
+  counts,
+  isOpen,
+  onToggle,
+}: {
+  counts: GenAiTokenCount[];
+  isOpen: boolean;
+  onToggle: () => void;
+}) {
+  const { data, valueRenderers } = useMemo(() => {
+    const entries: IAttribute[] = [];
+    const renderers = new Map<string, ValueRenderer>();
+    for (const { label, count, source } of counts) {
+      entries.push({ key: label, value: count });
+      renderers.set(label, source ? withNonStandardNameMark(renderTokenCount, source) : renderTokenCount);
+    }
+    return { data: makeAttributes(entries), valueRenderers: renderers };
+  }, [counts]);
   return (
-    <div className="GenAITab--tokens">
-      <span className="GenAITab--tokensPrefix">Tokens:</span>
-      {(Object.keys(usage) as Array<keyof GenAiTokenUsage>).map(key => {
-        const value = usage[key];
-        if (value == null) return null;
-        const source = sources[key];
-        return (
-          <span key={key} className="GenAITab--tokenItem">
-            <span className="GenAITab--tokenLabel">{TOKEN_LABELS[key] ?? key}</span> {formatTokenCount(value)}
-            {source && <NonStandardNameMark source={source} />}
-          </span>
-        );
-      })}
-    </div>
+    <AccordionAttributes
+      className="GenAITab--section"
+      label="Tokens"
+      data={data}
+      valueRenderers={valueRenderers}
+      linksGetter={null}
+      isOpen={isOpen}
+      onToggle={onToggle}
+    />
   );
 }
 
@@ -1184,10 +1214,11 @@ export default function GenAITab({ span }: Props): React.ReactElement {
   const sections = useMemo(() => extractGenAiSections(span.attributes), [span.attributes]);
   const hasOnlyOtherSection = sections.length === 1 && sections[0].type === 'other';
   // Tools, Tool Call and Unknown open by default because they are the primary content of the
-  // span. LLM and Agent start collapsed because their values usually fit on the summary line; a
-  // long agent description is cut there and needs the section opened.
+  // span. LLM, Agent and Tokens start collapsed because their values usually fit on the summary
+  // line; a long agent description is cut there and needs the section opened.
   const [isLlmOpen, setIsLlmOpen] = useState(false);
   const [isAgentOpen, setIsAgentOpen] = useState(false);
+  const [isTokensOpen, setIsTokensOpen] = useState(false);
   const [isToolsOpen, setIsToolsOpen] = useState(true);
   const [isToolCallOpen, setIsToolCallOpen] = useState(true);
   const [isUnknownOpen, setIsUnknownOpen] = useState(true);
@@ -1201,6 +1232,14 @@ export default function GenAITab({ span }: Props): React.ReactElement {
     <div className="GenAITab">
       {sections.map(section => {
         switch (section.type) {
+          case 'operation':
+            return (
+              <OperationDetails
+                key="operation"
+                name={section.data.name}
+                decoration={getSpanDecorationIcon(span)}
+              />
+            );
           case 'agent':
             return (
               <AgentDetails
@@ -1221,7 +1260,14 @@ export default function GenAITab({ span }: Props): React.ReactElement {
               />
             );
           case 'tokens':
-            return <TokenDetails key="tokens" usage={section.data} sources={section.sources} />;
+            return (
+              <TokenDetails
+                key="tokens"
+                counts={section.data}
+                isOpen={isTokensOpen}
+                onToggle={() => setIsTokensOpen(o => !o)}
+              />
+            );
           case 'conversation':
             return <ConversationDetails key="conversation" {...section.data} sources={section.sources} />;
           case 'retrieval':

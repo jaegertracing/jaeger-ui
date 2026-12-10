@@ -130,7 +130,7 @@ function hasSavedDefault(): boolean {
  * service, in place of one that `f` carries, and brings remove mode, the mode it was written under,
  * unless the URL names one; a stale one, whose checksum is for another service list, hides nothing.
  * Root protection then sanitizes the hide clause on service in remove mode only, where hiding every
- * root empties the tree; in lift mode a hidden root's children become roots. Returns the filter
+ * root empties the tree; in lift mode a filtered-out root's children become roots. Returns the filter
  * and, when the URL carried a legacy svcFilter or a hide set that sanitization changed, the
  * rewritten search to navigate to, which states the filter so that no default replaces it.
  */
@@ -275,8 +275,8 @@ export function useSpanFilter(
   const spanFilter = useTraceTimelineStore(s => s.spanFilter);
   const setSpanFilter = useTraceTimelineStore(s => s.setSpanFilter);
   const [filterTrace, setFilterTrace] = useState<IOtelTrace | TNil>(null);
-  const hiddenIDs = useMemo(
-    () => evaluateSpanFilter(trace?.spans, spanFilter).hiddenIDs,
+  const filteredOutSpanIDs = useMemo(
+    () => evaluateSpanFilter(trace?.spans, spanFilter).filteredOutSpanIDs,
     [trace?.spans, spanFilter]
   );
 
@@ -287,17 +287,20 @@ export function useSpanFilter(
   const writtenSearch = useRef<string | null>(null);
 
   // The side panel shows one selected span, and a filter that hides it deselects it, whether the
-  // filter came from a control, the URL or a view default. The hidden set is evaluated here for
+  // filter came from a control, the URL or a view default. The filtered-out set is evaluated here for
   // that filter, once per change, in one pass over the spans; the memoized set that TracePage holds
   // is for the committed filter and is not yet updated. The trace and the panel mode are read
   // through a ref so that a change to either does not re-run the resolve effect below.
   const latestProps = useRef({ trace, detailPanelMode });
   latestProps.current = { trace, detailPanelMode };
-  const deselectHidden = useCallback((filter: ISpanFilter) => {
+  const deselectFilteredOutSpan = useCallback((filter: ISpanFilter) => {
     const { trace: current, detailPanelMode: mode } = latestProps.current;
     if (!current || mode !== 'sidepanel') return;
     const currentSelectedID = getSelectedSpanID(useTraceTimelineStore.getState().detailStates);
-    if (currentSelectedID && evaluateSpanFilter(current.spans, filter).hiddenIDs.has(currentSelectedID)) {
+    if (
+      currentSelectedID &&
+      evaluateSpanFilter(current.spans, filter).filteredOutSpanIDs.has(currentSelectedID)
+    ) {
       // In sidepanel mode detailStates holds at most one entry (the selected span).
       // The Map shape is a leftover from inline mode where multiple spans can be
       // expanded simultaneously. Clearing the whole map is correct here.
@@ -331,7 +334,7 @@ export function useSpanFilter(
       resolveInitialFilter(location.search, sortedServiceNames, rootServiceNames, view);
     const spans = latestProps.current.trace?.spans;
     const leavesNothing = (f: ISpanFilter) =>
-      Boolean(spans?.length) && evaluateSpanFilter(spans!, f).hiddenIDs.size >= spans!.length;
+      Boolean(spans?.length) && evaluateSpanFilter(spans!, f).filteredOutSpanIDs.size >= spans!.length;
     let { filter, cleanSearch } = resolve(viewDefault);
     // A default that would leave no span is not applied: first the view default goes, then the
     // saved service default. The check walks the trace, so it runs only when a default applied,
@@ -348,7 +351,7 @@ export function useSpanFilter(
     // selection is checked either way, because a trace that arrives after the filter can select a
     // span the filter hides.
     if (!spanFiltersEqual(current, filter)) setSpanFilter(filter);
-    deselectHidden(filter);
+    deselectFilteredOutSpan(filter);
     setFilterTrace(latestProps.current.trace);
     if (cleanSearch != null && cleanSearch !== location.search) {
       writtenSearch.current = cleanSearch;
@@ -358,7 +361,7 @@ export function useSpanFilter(
       );
     }
   }, [
-    deselectHidden,
+    deselectFilteredOutSpan,
     location.key,
     location.pathname,
     location.search,
@@ -387,7 +390,7 @@ export function useSpanFilter(
         storage.set(SVC_FILTER_DEFAULTS_KEY, defaults);
       }
 
-      deselectHidden(nextFilter);
+      deselectFilteredOutSpan(nextFilter);
 
       let search = buildFilterSearch(location.search, nextFilter, viewDefault);
       if (options.clearUiFind) {
@@ -403,7 +406,7 @@ export function useSpanFilter(
     },
     [
       setSpanFilter,
-      deselectHidden,
+      deselectFilteredOutSpan,
       rootServiceNames,
       trace,
       location.pathname,
@@ -421,12 +424,12 @@ export function useSpanFilter(
           key={trace.traceID}
           trace={trace}
           filter={spanFilter}
-          hiddenCount={hiddenIDs.size}
+          filteredOutSpanCount={filteredOutSpanIDs.size}
           onChange={applyFilter}
           applyThreshold={applyThreshold}
         />
       ) : null,
-    [trace, spanFilter, hiddenIDs.size, applyFilter, applyThreshold]
+    [trace, spanFilter, filteredOutSpanIDs.size, applyFilter, applyThreshold]
   );
 
   return { spanFilter, filterTrace, applyFilter, spanFilterNode };

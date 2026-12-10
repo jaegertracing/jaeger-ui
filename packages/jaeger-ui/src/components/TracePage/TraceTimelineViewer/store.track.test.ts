@@ -183,6 +183,8 @@ const expectedEvents = [
 function resetStores() {
   useTraceTimelineStore.setState(useTraceTimelineStore.getInitialState(), true);
   useDisplayedLayoutStore.setState(useDisplayedLayoutStore.getInitialState(), true);
+  // The scripted session was recorded starting from the inline detail mode.
+  useDisplayedLayoutStore.setState({ detailPanelMode: 'inline' });
   useSavedLayoutPrefsStore.setState({}, true);
   localStorage.clear();
   vi.mocked(trackEvent).mockClear();
@@ -286,12 +288,12 @@ describe('timeline analytics adapter', () => {
   it('reads the parent toggle from Zustand after a same-ID reload adds a uiFind match', () => {
     resetStores();
     timeline().setTrace(trace, 'late-match');
-    expect(timeline().childrenHiddenIDs.has('parent')).toBe(true);
+    expect(timeline().collapsedSpanIDs.has('parent')).toBe(true);
 
     const lateMatch = makeSpan('late', 2, parent, { name: 'late-match' });
     const reloaded = { ...trace, spans: [...trace.spans, lateMatch] } as unknown as IOtelTrace;
     timeline().setTrace(reloaded, 'late-match');
-    expect(timeline().childrenHiddenIDs.has('parent')).toBe(true);
+    expect(timeline().collapsedSpanIDs.has('parent')).toBe(true);
 
     vi.mocked(trackEvent).mockClear();
     track.trackChildrenToggle('parent');

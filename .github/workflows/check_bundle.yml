@@ -10,6 +10,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ (github.event.pull_request && github.event.pull_request.number) || github.ref || github.run_id }}
   cancel-in-progress: true
 
+# Checkout is the only step that uses the token. The cache steps authenticate
+# with the runner's own cache token, not with these permissions.
+permissions:
+  contents: read
+
 jobs:
   build-and-check:
     runs-on: ubuntu-latest

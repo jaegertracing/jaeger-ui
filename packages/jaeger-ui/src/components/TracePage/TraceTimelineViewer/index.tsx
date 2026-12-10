@@ -12,7 +12,6 @@ import {
   useDisplayedLayoutStore,
   useTraceTimelineStore,
 } from './store';
-import HeatmapLegend from './HeatmapLegend';
 import {
   trackCollapseAll,
   trackCollapseOne,
@@ -25,20 +24,24 @@ import TimelineHeaderRow from './TimelineHeaderRow';
 import { collapseTargets } from './generateRowStates';
 import { evaluateSpanFilter } from '../spanFilter';
 import { useSpanPillsEnabled } from './spanPills';
+import useTimelineSearch from './useTimelineSearch';
 import VirtualizedTraceView from './VirtualizedTraceView';
 import { merge as mergeShortcuts } from '../keyboard-shortcuts';
 import { Accessors } from '../ScrollManager';
-import { TUpdateViewRangeTimeFunction, IViewRange, ViewRangeTimeUpdate } from '../types';
+import { TOnSearchResults, TUpdateViewRangeTimeFunction, IViewRange, ViewRangeTimeUpdate } from '../types';
 import { TNil } from '../../../types';
 import { IOtelTrace } from '../../../types/otel';
 import { CriticalPathSection } from '../../../types/critical_path';
-import { computeLatencyScores } from '../../../utils/span-latency-stats';
 
 import './index.css';
 
 type TProps = {
   registerAccessors: (accessors: Accessors) => void;
-  findMatchesIDs: Set<string> | TNil;
+  // The search text. The view finds its own matches and reports them through `onSearchResults`.
+  uiFind: string | TNil;
+  // The spans the page's span filter removes from the timeline, which the search leaves out of the matches.
+  filteredOutSpanIDs: ReadonlySet<string>;
+  onSearchResults: TOnSearchResults;
   scrollToFirstVisibleSpan: () => void;
   // Height of the TracePage header, which pads this view down by that much. The side panel measures
   // its own document offset, so it has to know when that padding changes.
@@ -57,9 +60,6 @@ type TProps = {
 
 const NUM_TICKS = 5;
 
-// Stable reference so the heatmap-disabled case doesn't force a new Map identity on every render.
-const EMPTY_SCORES: Map<string, number> = new Map();
-
 /**
  * `TraceTimelineViewer` now renders the header row because it is sensitive to
  * `props.viewRange.time.cursor`. If `VirtualizedTraceView` renders it, it will
@@ -76,25 +76,21 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
     trace,
     spanFilterNode,
     useOtelTerms,
+    uiFind,
+    filteredOutSpanIDs,
+    onSearchResults,
     ...rest
   } = props;
+
+  const searchMatchIDs = useTimelineSearch(uiFind, trace.spans, filteredOutSpanIDs, onSearchResults);
 
   // Layout preferences are owned by Zustand. Each handler tracks before it updates the store.
   const detailPanelMode = useDisplayedLayoutStore(s => s.detailPanelMode);
   const sidePanelWidth = useDisplayedLayoutStore(s => s.sidePanelWidth);
   const spanNameColumnWidth = useDisplayedLayoutStore(s => s.spanNameColumnWidth);
   const timelineBarsVisible = useDisplayedLayoutStore(s => s.timelineBarsVisible);
-  const heatmapEnabled = useDisplayedLayoutStore(s => s.heatmapEnabled);
   const zustandSetSpanNameColumnWidth = useDisplayedLayoutStore(s => s.setSpanNameColumnWidth);
   const zustandSetSidePanelWidth = useDisplayedLayoutStore(s => s.setSidePanelWidth);
-
-  // The legend's rendered height, once known; it grows past the CSS minimum when its hint wraps.
-  const [legendHeight, setLegendHeight] = useState<number | null>(null);
-
-  const heatmapScores = useMemo(
-    () => (heatmapEnabled ? computeLatencyScores(trace.spans) : EMPTY_SCORES),
-    [heatmapEnabled, trace.spans]
-  );
 
   const detailStates = useTraceTimelineStore(s => s.detailStates);
   const selectedSpanID = detailPanelMode === 'sidepanel' ? getSelectedSpanID(detailStates) : null;
@@ -104,11 +100,11 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
   const zustandExpandOne = useTraceTimelineStore(s => s.expandOne);
   const spanFilter = useTraceTimelineStore(s => s.spanFilter);
   // The bulk collapse actions walk the spans that have rows, at their depth in the drawn tree, so
-  // that a hidden span cannot absorb a level of "collapse one" or "expand one" that the user never
+  // that a filtered-out span cannot absorb a level of "collapse one" or "expand one" that the user never
   // sees.
   const collapseSpans = useMemo(() => {
-    const { hiddenIDs } = evaluateSpanFilter(trace.spans, spanFilter);
-    return collapseTargets(trace.spans, hiddenIDs, spanFilter.treeMode);
+    const { filteredOutSpanIDs } = evaluateSpanFilter(trace.spans, spanFilter);
+    return collapseTargets(trace.spans, filteredOutSpanIDs, spanFilter.treeMode);
   }, [trace.spans, spanFilter]);
 
   const setSpanNameColumnWidth = useCallback(
@@ -242,41 +238,24 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
     />
   );
 
-  // ListView measures its offset from the top of the page only when this key changes. TracePage
-  // pads this view down by the page header, and the legend sits above the rows, so both heights
-  // move the list.
-  const listTopOffsetKey = `${pageHeaderHeight}:${heatmapEnabled ? legendHeight : 'off'}`;
-
   const virtualizedView = (
     <VirtualizedTraceView
       {...rest}
+      searchMatchIDs={searchMatchIDs}
       trace={trace}
       useOtelTerms={useOtelTerms}
       currentViewRangeTime={viewRange.time.current}
       nameColumnWidth={nameColumnWidth}
-      heatmapEnabled={heatmapEnabled}
-      heatmapScores={heatmapScores}
-      listTopOffsetKey={listTopOffsetKey}
+      // TracePage pads this view down by the page header, so a change of its height moves the list.
+      listTopOffsetKey={pageHeaderHeight}
       spanPillsEnabled={spanPillsEnabled}
     />
   );
 
-  const rootClassName = heatmapEnabled ? 'TraceTimelineViewer is-heatmapEnabled' : 'TraceTimelineViewer';
-  // Overrides the vars.css default, so the span list padding and the side panel offset, which both
-  // read this variable, follow the legend's real height.
-  const rootStyle =
-    heatmapEnabled && legendHeight !== null
-      ? ({ '--heatmap-legend-height': `${legendHeight}px` } as React.CSSProperties)
-      : undefined;
-  const legend = heatmapEnabled && <HeatmapLegend onHeightChange={setLegendHeight} />;
-
   if (sidePanelActive) {
     const mainWidth = (1 - effectiveSidePanelWidth) * 100;
-    // The header row height stays in CSS so that vars.css remains its only definition. The
-    // heatmap legend is a second fixed band below the header, so the panel starts below both.
-    const headerRowHeight = heatmapEnabled
-      ? '(var(--timeline-header-row-height) + var(--heatmap-legend-height))'
-      : 'var(--timeline-header-row-height)';
+    // The header row height stays in CSS so that vars.css remains its only definition.
+    const headerRowHeight = 'var(--timeline-header-row-height)';
     const sidePanelStyle: React.CSSProperties = {
       width: `${effectiveSidePanelWidth * 100}%`,
       ...(layoutTop !== null && {
@@ -285,9 +264,8 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
       }),
     };
     return (
-      <div className={rootClassName} style={rootStyle}>
+      <div className="TraceTimelineViewer">
         {headerRow}
-        {legend}
         <div className="TraceTimelineViewer--sidePanelLayout" ref={layoutRef}>
           <div className="TraceTimelineViewer--main" style={{ width: `${mainWidth}%` }}>
             {virtualizedView}
@@ -305,9 +283,8 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
   }
 
   return (
-    <div className={rootClassName} style={rootStyle}>
+    <div className="TraceTimelineViewer">
       {headerRow}
-      {legend}
       {virtualizedView}
     </div>
   );
