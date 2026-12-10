@@ -341,9 +341,6 @@ importers:
       antd:
         specifier: 6.6.1
         version: 6.6.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      chance:
-        specifier: 1.1.13
-        version: 1.1.13
       classnames:
         specifier: 2.5.1
         version: 2.5.1
@@ -3656,9 +3653,6 @@ packages:
   chai@6.3.0:
     resolution: {integrity: sha512-XWAtwJ6OHO+tj0EKCs0Y2UamnyOxseZWltU4x2U2wh8g4AigdjwvtUjvLP2tqkA/avxHEtzxNaqGq/YGNwckKg==}
     engines: {node: '>=18'}
-
-  chance@1.1.13:
-    resolution: {integrity: sha512-V6lQCljcLznE7tUYUM9EOAnnKXbctE6j/rdQkYOHIWbfGQbrzTsAXNW9CdU5XCo4ArXQCj/rb6HgxPlmGJcaUg==}
 
   chownr@1.1.4:
     resolution: {integrity: sha512-jJ0bqzaylmJtVnNgzTeSOs8DPavpbYgEr/b0YL8/2GO3xJEhInFmhKMUnEJQjZumK7KXGFhUy89PrsJWlakBVg==}
@@ -8362,8 +8356,6 @@ snapshots:
   caniuse-lite@1.0.30001810: {}
 
   chai@6.3.0: {}
-
-  chance@1.1.13: {}
 
   chownr@1.1.4: {}
 
