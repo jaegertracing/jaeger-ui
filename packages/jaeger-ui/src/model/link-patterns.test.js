@@ -6,11 +6,15 @@ import {
   createTestFunction,
   getParameterInAncestor,
   getParameterInTrace,
+  getParameterInSpan,
   processLinkPattern,
   computeLinks,
   createGetLinks,
   computeTraceLink,
+  computeSpanLink,
   getTraceLinks,
+  getSpanLinks,
+  processedLinks,
 } from './link-patterns';
 import { makeAttributes } from './attributes';
 
@@ -352,6 +356,199 @@ describe('computeTraceLink()', () => {
       },
     ]);
   });
+
+  it('applies formatters once per placeholder without double-formatting zero results', () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const patterns = [
+      {
+        type: 'traces',
+        url: 'http://example.com/?dur=#{duration | add -100}&from=#{startTime | add -500}&to=#{startTime | add 500}',
+        text: 'dur #{duration | add -100}',
+      },
+    ].map(processLinkPattern);
+
+    expect(computeTraceLink(patterns, { ...trace, duration: 100, startTime: 1000 })).toEqual([
+      {
+        url: 'http://example.com/?dur=0&from=500&to=1500',
+        text: 'dur 0',
+      },
+    ]);
+    expect(errorSpy).not.toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+});
+
+describe('getParameterInSpan()', () => {
+  const span = {
+    traceID: 'trc1',
+    spanID: 'spn1',
+    name: 'GET /api/orders',
+    duration: 2500,
+    startTime: 3000000000000,
+  };
+
+  it('returns span-scoped values', () => {
+    expect(getParameterInSpan('traceID', span)).toEqual({ key: 'traceID', value: 'trc1' });
+    expect(getParameterInSpan('spanID', span)).toEqual({ key: 'spanID', value: 'spn1' });
+    expect(getParameterInSpan('operationName', span)).toEqual({
+      key: 'operationName',
+      value: 'GET /api/orders',
+    });
+    expect(getParameterInSpan('duration', span)).toEqual({ key: 'duration', value: 2500 });
+    expect(getParameterInSpan('startTime', span)).toEqual({ key: 'startTime', value: 3000000000000 });
+  });
+
+  it('preserves numeric zero values for duration and startTime', () => {
+    const zeroSpan = { ...span, duration: 0, startTime: 0 };
+    expect(getParameterInSpan('duration', zeroSpan)).toEqual({ key: 'duration', value: 0 });
+    expect(getParameterInSpan('startTime', zeroSpan)).toEqual({ key: 'startTime', value: 0 });
+  });
+
+  it('returns undefined when parameter is missing, null, empty ID, or unsupported', () => {
+    expect(getParameterInSpan('unknown', span)).toBeUndefined();
+    expect(getParameterInSpan('traceName', span)).toBeUndefined();
+    expect(getParameterInSpan('operationName', { ...span, name: undefined })).toBeUndefined();
+    expect(getParameterInSpan('duration', { ...span, duration: null })).toBeUndefined();
+    expect(getParameterInSpan('traceID', { ...span, traceID: '' })).toBeUndefined();
+    expect(getParameterInSpan('spanID', { ...span, spanID: '' })).toBeUndefined();
+  });
+});
+
+describe('computeSpanLink()', () => {
+  const span = {
+    traceID: 'trc1',
+    spanID: 'spn1',
+    name: 'GET /api/orders',
+    duration: 2500,
+    startTime: 3000000000000,
+  };
+
+  it('correctly computes span-scoped links with all supported parameters', () => {
+    const linkPatterns = [
+      {
+        type: 'spans',
+        url: 'http://example.com/?traceID=#{traceID}&spanID=#{spanID}&op=#{operationName}&dur=#{duration}&start=#{startTime}',
+        text: 'span link (#{operationName})',
+      },
+      {
+        type: 'spans',
+        url: 'http://example.com/?missing=#{missing}',
+        text: 'missing parameter should not render',
+      },
+      {
+        type: 'traces',
+        url: 'http://example.com/?traceID=#{traceID}',
+        text: 'trace link should not render at span level',
+      },
+      {
+        key: 'http.status_code',
+        url: 'http://example.com/?span=#{spanID}',
+        text: 'untyped tag link should not render at span level',
+      },
+    ].map(processLinkPattern);
+
+    expect(computeSpanLink(linkPatterns, span)).toEqual([
+      {
+        url: 'http://example.com/?traceID=trc1&spanID=spn1&op=GET%20%2Fapi%2Forders&dur=2500&start=3000000000000',
+        text: 'span link (GET /api/orders)',
+      },
+    ]);
+  });
+
+  it('applies formatters once per placeholder without console errors', () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const linkPatterns = [
+      {
+        type: 'spans',
+        url: 'http://example.com/?startTime=#{startTime | epoch_micros_to_date_iso}',
+        text: 'formatted span start',
+      },
+      {
+        type: 'spans',
+        url: 'http://example.com/?from=#{startTime | add -1000}&to=#{startTime | add 1000}&span=#{spanID | pad_start 8 0}',
+        text: 'window #{duration | add 500}',
+      },
+    ].map(processLinkPattern);
+
+    expect(computeSpanLink(linkPatterns, span)).toEqual([
+      {
+        url: 'http://example.com/?startTime=1970-02-04T17%3A20%3A00.000Z',
+        text: 'formatted span start',
+      },
+      {
+        url: 'http://example.com/?from=2999999999000&to=3000000001000&span=0000spn1',
+        text: 'window 3000',
+      },
+    ]);
+    expect(errorSpy).not.toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+
+  it('formats numeric zero duration and startTime correctly', () => {
+    const linkPatterns = [
+      {
+        type: 'spans',
+        url: 'http://example.com/?start=#{startTime | epoch_micros_to_date_iso}&dur=#{duration | add 100}',
+        text: 'zero span',
+      },
+    ].map(processLinkPattern);
+
+    expect(computeSpanLink(linkPatterns, { ...span, startTime: 0, duration: 0 })).toEqual([
+      {
+        url: 'http://example.com/?start=1970-01-01T00%3A00%3A00.000Z&dur=100',
+        text: 'zero span',
+      },
+    ]);
+  });
+
+  it('skips links when a required span parameter is missing or the URL is empty or unsafe', () => {
+    const linkPatterns = [
+      {
+        type: 'spans',
+        url: 'http://example.com/?op=#{operationName}',
+        text: 'missing op',
+      },
+      {
+        type: 'spans',
+        url: '',
+        text: 'empty url',
+      },
+      {
+        type: 'spans',
+        url: 'javascript:alert(#{spanID})',
+        text: 'unsafe javascript url',
+      },
+      {
+        type: 'spans',
+        url: 'data:text/html,#{spanID}',
+        text: 'unsafe data url',
+      },
+    ].map(processLinkPattern);
+
+    expect(computeSpanLink(linkPatterns, { ...span, name: undefined })).toEqual([]);
+  });
+
+  it('skips patterns whose template evaluation throws URIError on lone surrogates while keeping valid links', () => {
+    const linkPatterns = [
+      {
+        type: 'spans',
+        url: 'http://example.com/?op=#{operationName}',
+        text: 'broken op link',
+      },
+      {
+        type: 'spans',
+        url: 'http://example.com/?traceID=#{traceID}&spanID=#{spanID}',
+        text: 'valid span link',
+      },
+    ].map(processLinkPattern);
+
+    expect(computeSpanLink(linkPatterns, { ...span, name: '\ud800' })).toEqual([
+      {
+        url: 'http://example.com/?traceID=trc1&spanID=spn1',
+        text: 'valid span link',
+      },
+    ]);
+  });
 });
 
 describe('computeLinks()', () => {
@@ -538,5 +735,36 @@ describe('getLinks()', () => {
       services: [],
     };
     expect(getTraceLinks(trace)).toBeInstanceOf(Array);
+  });
+
+  it('returns span links when valid span is passed', () => {
+    const origLinkPatterns = [...processedLinks];
+    processedLinks.splice(0, processedLinks.length);
+    try {
+      const span = {
+        traceID: 'trc1',
+        spanID: 'spn1',
+        name: 'GET /orders',
+        duration: 1000,
+        startTime: 1000,
+      };
+      expect(getSpanLinks(span)).toEqual([]);
+
+      processedLinks.push(
+        processLinkPattern({
+          type: 'spans',
+          url: 'https://logs.example.com/?traceID=#{traceID}&spanID=#{spanID}',
+          text: 'Span logs',
+        })
+      );
+      expect(getSpanLinks(span)).toEqual([
+        {
+          url: 'https://logs.example.com/?traceID=trc1&spanID=spn1',
+          text: 'Span logs',
+        },
+      ]);
+    } finally {
+      processedLinks.splice(0, processedLinks.length, ...origLinkPatterns);
+    }
   });
 });

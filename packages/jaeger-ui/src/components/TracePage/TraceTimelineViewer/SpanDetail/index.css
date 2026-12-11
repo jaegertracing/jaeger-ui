@@ -70,6 +70,10 @@ The transparent border reserves the space of the border that antd draws on hover
   color: var(--interactive-primary);
 }
 
+.SpanDetail--externalLink {
+  white-space: nowrap;
+}
+
 .AccordianWarnings {
   background: var(--surface-tertiary);
   border: 1px solid var(--border-default);
