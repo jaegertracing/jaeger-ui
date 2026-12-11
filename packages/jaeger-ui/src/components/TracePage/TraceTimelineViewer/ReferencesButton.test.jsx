@@ -4,6 +4,7 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
+import path from 'path';
 
 import ReferencesButton from './ReferencesButton';
 import { specToTrace } from '../../../model/test/materializer-otlp';
@@ -124,12 +125,20 @@ describe('<ReferencesButton>', () => {
     expect(externalLinkText).toBeInTheDocument();
   });
 
-  it('does not hard-code a text color that is invisible in dark mode', () => {
-    // The multi-parent trigger must use a theme token, not a fixed black.
-    // Vitest runs from packages/jaeger-ui, so the path is relative to that package root.
-    const css = readFileSync('src/components/TracePage/TraceTimelineViewer/ReferencesButton.css', 'utf8');
+  it('uses the theme token as the effective multi-parent text color', () => {
+    const css = readFileSync(path.resolve(import.meta.dirname, 'ReferencesButton.css'), 'utf8');
     const rule = css.match(/\.ReferencesButton-MultiParent\s*\{([^}]*)\}/);
     expect(rule).not.toBeNull();
-    expect(rule[1]).toMatch(/color:\s*var\(--text-primary\)/);
+    const colorDeclarations = rule[1]
+      .split(';')
+      .map(declaration => declaration.trim())
+      .filter(declaration => /^color\s*:/i.test(declaration));
+    const importantDeclarations = colorDeclarations.filter(declaration =>
+      /!important\s*$/i.test(declaration)
+    );
+    const effectiveColor = (importantDeclarations.length ? importantDeclarations : colorDeclarations)
+      .at(-1)
+      ?.replace(/\s*!important\s*$/i, '');
+    expect(effectiveColor).toBe('color: var(--text-primary)');
   });
 });
