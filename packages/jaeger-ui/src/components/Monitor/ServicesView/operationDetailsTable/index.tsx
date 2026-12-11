@@ -40,7 +40,10 @@ const tableTitles = new Map([
 ]);
 
 function formatValue(value: number) {
-  if (value < 0.1) {
+  // A zero error rate is a real value: the backend reports 0 for a service with
+  // calls but no errors, and "< 0.1" reads as a few errors. Only values above
+  // zero are rounded down.
+  if (value > 0 && value < 0.1) {
     return `< 0.1`;
   }
 
