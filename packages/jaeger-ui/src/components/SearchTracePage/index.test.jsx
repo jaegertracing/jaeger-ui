@@ -222,9 +222,7 @@ describe('<SearchTracePage>', () => {
       }
 
       render(
-        <AllProvider
-          initialEntries={[`/search?service=${ALL_SERVICES}&lookback=1h&view=trace`]}
-        >
+        <AllProvider initialEntries={[`/search?service=${ALL_SERVICES}&lookback=1h&view=trace`]}>
           <SearchTracePage />
           <LocationCapture />
         </AllProvider>
