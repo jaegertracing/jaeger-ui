@@ -122,6 +122,17 @@ describe('<OperationTableDetails> with data', () => {
     expect(screen.queryByText('< 0.1%')).not.toBeInTheDocument();
   });
 
+  it('renders < 0.1μs for positive sub-0.1μs latencies even when rounding to zero', () => {
+    const tinyLatencies = [0.000001, 0.00005];
+    tinyLatencies.forEach(latency => {
+      const { unmount } = render(
+        <OperationTableDetails {...props} data={[{ ...serviceOpsMetrics[0], latency }]} loading={false} />
+      );
+      expect(screen.getByText('< 0.1μs')).toBeInTheDocument();
+      unmount();
+    });
+  });
+
   it('render request rate number with more than 2 decimal places value', () => {
     const cloneServiceOpsMetrics = { ...serviceOpsMetrics[0] };
     cloneServiceOpsMetrics.requests = 0.2888;
