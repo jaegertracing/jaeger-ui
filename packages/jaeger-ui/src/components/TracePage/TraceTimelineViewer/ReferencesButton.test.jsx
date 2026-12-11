@@ -128,6 +128,8 @@ describe('<ReferencesButton>', () => {
     // The multi-parent trigger must use a theme token, not a fixed black.
     // Vitest runs from packages/jaeger-ui, so the path is relative to that package root.
     const css = readFileSync('src/components/TracePage/TraceTimelineViewer/ReferencesButton.css', 'utf8');
-    expect(css).not.toMatch(/color:\s*#000\b/);
+    const rule = css.match(/\.ReferencesButton-MultiParent\s*\{([^}]*)\}/);
+    expect(rule).not.toBeNull();
+    expect(rule[1]).toMatch(/color:\s*var\(--text-primary\)/);
   });
 });
