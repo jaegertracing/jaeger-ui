@@ -10,7 +10,7 @@
 
 We propose a **GenAI Conversation** view of Search results. It groups traces that share a conversation identifier, presents their user and assistant messages as a chronological chat, and keeps Jaeger's existing trace timeline beside the chat so that any turn can be investigated without leaving Search.
 
-Conversation is one option in the Search results view selector alongside List, Table and Deep Dependency Graph. It is available only when span search can validate the requested conversation identifier; trace summaries alone cannot establish that. The Search form collapses while the view is open. The chat is a resizable, collapsible, independently scrollable sidebar, and the trace area occupies the full available viewport height and scrolls independently.
+Conversation is one option in the Search results view selector alongside List, Table and Deep Dependency Graph. It is available only when span search can validate the requested conversation identifier and trace-summary search can provide an exhaustible paged result set; trace summaries alone cannot establish the identifier. The Search form collapses while the view is open. The chat is a resizable, collapsible, independently scrollable sidebar, and the trace area occupies the full available viewport height and scrolls independently.
 
 ## Context
 
@@ -21,7 +21,7 @@ The Search page currently reads `/api/v3/trace-summaries` through
 span attributes, so `SearchResults` cannot tell whether a result contains a conversation identifier or supply
 message content. `/api/v3/spans` can return matching spans and their attributes on storage backends that
 support span search. That endpoint is not assumed to be available to this UI. Implementation must first
-confirm the server capability and response contract.
+confirm the span-search and trace-summary pagination capabilities and response contracts.
 
 Issue [#4936](https://github.com/jaegertracing/jaeger-ui/issues/4936) established the interaction through prototype reviews:
 
@@ -69,9 +69,9 @@ The current code involved in this design is concentrated in:
 | --- | --- |
 | Entry points | Search results view selector after an exact conversation-identifier span search. No action appears on individual trace-summary rows. |
 | Dedicated page or Search view | Search results view. The query remains in place and the Search form collapses. |
-| Transcript source and fallback | Span search validates the exact identifier and backend capability. Trace summaries page the matching trace IDs and provide their start times. Full traces supply transcript text and the existing trace view. If span search is unavailable, Conversation is unavailable. A failed trace request shows a retryable load error, never the missing-content state. |
-| Representative message spans | Within each full trace, prefer the shallowest eligible GenAI span containing both input and output. Otherwise use the earliest eligible input and latest eligible output. The transcript shows one representative user/assistant exchange and retains the source span IDs. |
-| One-trace conversations | Keep one trace and apply the same representative-span rule. Once paging and candidate validation prove that the selected window contains one trace, show an ordered history recorded by its representative combined-message source; all entries select the same trace. |
+| Transcript source and fallback | Span search validates the exact identifier and backend capability. Trace summaries page the matching trace IDs and provide their start times. Full traces supply transcript text and the existing trace view. If span search or exhaustible trace-summary pagination is unavailable, Conversation is unavailable. A failed trace request shows a retryable load error, never the missing-content state. |
+| Representative message spans | Within each full trace, prefer the shallowest eligible GenAI span containing both input and output. Otherwise use the earliest eligible input and latest eligible output. Show the final readable user input and assistant output. Additional message-bearing spans or user/assistant messages make the turn a **Partial transcript**. |
+| One-trace conversations | Keep one trace as one turn and apply the same representative-span and partial-transcript rules. Do not expand recorded history into inferred turns. |
 | Missing, redacted or external content | Keep the turn selectable, show an explicit missing-content state, preserve redaction and never fetch external content. |
 | Long conversations | Page trace summaries newest first, display loaded traces by summary start time and load older pages from the top without changing the original upper time bound. |
 | Identifier fallback | Prefer `gen_ai.conversation.id`; accept an exact `session.id` query only when a matching span-search result is itself classified as GenAI. Never union the namespaces. |
@@ -86,7 +86,8 @@ The Search results toolbar uses one **View** selector with these options:
 - GenAI Conversation
 
 Conversation is available only when the query contains an exact filter for `gen_ai.conversation.id` or
-`session.id`, the backend executes it as a span search, and a returned span confirms that key and value. A
+`session.id`, the backend executes it as a span search, trace-summary search advertises an exhaustible paging
+contract, and a returned span confirms that key and value. A
 `gen_ai.conversation.id` match is sufficient. For the `session.id` fallback, at least one matching span-search
 result must itself pass Jaeger UI's GenAI span classifier; message content is not required. The client
 inspects one Conversation span-search page of at most 20 matches for that evidence, but it does not scan further
@@ -101,9 +102,10 @@ An arbitrary trace search or tag search that returns summaries does not enable t
 Conversation button is not shown because trace-summary rows do not contain the attributes needed to decide
 whether that action is valid.
 
-On a backend without span search, the existing Search views remain available and Conversation is omitted.
-Summary-only results remain in List or Table view because the UI cannot establish their grouping or choose
-their messages.
+On a backend without span search or exhaustible trace-summary pagination, the existing Search views remain
+available and Conversation is omitted. A capped first summary response without a continuation token is not
+treated as exhaustive. Summary-only results remain in List or Table view because the UI cannot establish
+their grouping or choose their messages.
 
 The Search form retains its query and can be expanded again, but collapses by default when Conversation is selected. Switching back to another results view restores the normal Search layout without running a different search.
 
@@ -137,6 +139,8 @@ The left pane is a chronological chat. It is independently scrollable, resizable
 
 - its ordinal position;
 - user and assistant messages, rendered as untrusted text;
+- a red status icon when the exchange is a **Partial transcript**, with an accessible label and a tooltip
+  explaining that additional messages remain in the trace;
 - a loading state while its trace is being retrieved;
 - a missing-content state when a successfully loaded trace has no message text; or
 - a retryable load-error state when a qualifying trace cannot be retrieved.
@@ -181,19 +185,17 @@ Message selection is deterministic for each trace:
    output items.
 
 The requirement is one representative user/assistant exchange per turn trace, not a reconstruction of every
-nested model call. Intermediate messages remain visible in the existing trace details. The view does not merge
-all eligible spans or deduplicate by content: repeated text may be intentional, while message arrays may repeat
-prior history.
+nested model call. If the representative sources contain additional readable user or assistant messages, or
+an eligible span outside the selected representative sources contains readable user or assistant messages,
+the turn shows a red status icon beside its ordinal. Its tooltip reads: **Partial transcript: this trace
+contains additional messages that Jaeger cannot reliably assign to turns. Inspect its spans for full
+context.** Nested exchanges and ambiguous input-only or output-only spans remain visible in the existing trace
+details.
 
-The same base projection applies when the selected query window contains one trace. Once trace-summary paging
-is exhausted, all candidate loads are resolved, and exactly one qualifying trace remains, an ordered
-user/assistant history explicitly recorded on the representative combined-message span is shown as several
-chat exchanges within that one trace group. The history is the readable user and assistant entries from that
-span's input array in recorded order, followed by its readable output entries; it does not merge sibling or
-descendant spans or deduplicate message text. Every exchange selects the same trace; Jaeger does not
-manufacture one trace per message pair. If the representative source records only one exchange, the normal
-projection is shown. This expansion happens only after exhaustion and validation, so loading an older page
-never removes transcript content already shown.
+The view does not merge all eligible spans, infer additional turns from recorded history or deduplicate by
+content. Repeated text may be intentional, message arrays may repeat prior history, and sibling or descendant
+spans may represent nested model calls or retries. The same projection and partial-transcript rule apply when
+the conversation contains only one trace.
 
 ### Data flow
 
@@ -204,7 +206,9 @@ Conversation view uses three data sources with separate responsibilities:
    matching spans. These results decide availability; they are not the paged turn list.
 2. **Trace-summary search** runs the same exact identifier filter and is the authoritative, paged list of
    candidate traces. Each usable summary supplies a trace ID, `minStartTimeUnixNano` and summary metadata. The
-   client must expose the response's `nextPageToken` rather than applying a one-request hard cap. A summary
+   client must expose the response's `nextPageToken` rather than applying a one-request hard cap. The backend
+   capability and response contract must distinguish an exhausted result set from a capped response that
+   cannot continue; otherwise Conversation is unavailable. A summary
    without a valid start time is not used in Conversation because it cannot be placed chronologically; the UI
    reports the result set as incomplete and never substitutes the matching span's start time.
 3. **Trace retrieval** loads traces from the current summary page with bounded concurrency. The full trace
@@ -242,6 +246,10 @@ An external content reference may be displayed as an unpreviewed reference when 
 
 Trace-summary search requests the most recent page first. The UI then sorts loaded turns into chronological display order and places **Load older turns** at the top of the chat.
 
+Conversation is offered only when the backend can distinguish an exhausted result set from a capped response
+and can return a continuation token when older summaries exist. If that paging contract is unavailable, the
+view is hidden rather than presenting the first capped page as a complete conversation.
+
 Paging follows these rules:
 
 - hold the original upper time bound fixed while loading older pages so new traces do not shift the window;
@@ -269,7 +277,7 @@ Selecting or clearing a turn does not add a browser-history entry.
 
 Browser Back, Forward and reload restore the Search query and results view, then show the newest loaded page
 with no selected turn. A URL that requests Conversation on an unsupported backend falls back to the default
-results view and explains that span search is required.
+results view and explains that span search and trace-summary pagination are required.
 
 ### Accessibility and privacy
 
@@ -277,6 +285,7 @@ results view and explains that span search is required.
 - Pane resizing has keyboard support and an accessible label.
 - Collapsing the chat leaves a labelled control to restore it.
 - Message roles are conveyed as text, not color alone.
+- Partial transcripts use a status icon, tooltip text and an accessible label rather than color alone.
 - Message text is rendered as text and bounded to prevent unbounded layout or memory use.
 - The UI does not imply that missing message content is an error; OpenTelemetry instrumentation may omit it by design.
 
@@ -323,8 +332,8 @@ Rejected. Equal values under different keys do not prove the same grouping and c
 
 ## Limitations
 
-- Conversation cannot be offered from trace summaries alone. Deployments without span search continue to use
-  the existing result views.
+- Conversation cannot be offered from trace summaries alone. Deployments without span search or exhaustible
+  trace-summary pagination continue to use the existing result views.
 - `session.id` can represent a scope broader than one conversation. The span-search availability gate requires
   the identifier on a returned GenAI span, and loaded traces are validated before display. The bounded
   availability check can hide Conversation when qualifying evidence exists only on a later span-search page.
@@ -339,20 +348,22 @@ Rejected. Equal values under different keys do not prove the same grouping and c
 - The unselected overview may require several full traces. It needs lazy loading and bounded concurrency, and
   is not intended to load an entire unbounded conversation eagerly.
 - A trace with many recorded message pairs does not reveal a framework-independent causal pairing. The
-  representative-span rule intentionally omits nested model exchanges rather than present them as turns.
+  representative-span rule intentionally omits nested model exchanges rather than present them as turns and
+  labels the result as a partial transcript.
 
 ## Validation Plan
 
 The implementation should cover these cases with focused unit and component tests:
 
 - a qualifying span-search result enables Conversation while summary-only results do not;
+- Conversation remains unavailable when the backend cannot distinguish exhausted trace summaries from a
+  capped response without a continuation token;
 - the primary and fallback identifiers remain separate namespaces, and `session.id` without GenAI evidence is
   rejected after inspecting no more than 20 matching spans;
 - message selection is deterministic for combined, split, repeated, missing and malformed content;
 - a child GenAI span inherits the nearest matching identifier, while a conflicting subtree is excluded;
-- one trace with several message exchanges stays one trace and keeps the same projection when another trace is
-  loaded;
-- expanded one-trace history appears only after summary exhaustion and resolution of every candidate load;
+- one trace with several message exchanges stays one turn, shows its representative exchange and is labelled
+  as a partial transcript;
 - summary pages follow `nextPageToken`, require a valid summary start time, deduplicate by trace ID and are
   inserted chronologically without losing the selected turn;
 - each paging action processes one bounded summary page, and a `session.id` page may produce no turns without
@@ -374,7 +385,7 @@ Each milestone is an independently reviewable PR and updates its status here aft
 
 | Status | Milestone | Scope | User-visible result |
 | --- | --- | --- | --- |
-| Planned | 1. Search and projection foundation | Confirm and model span-search capability; add the validated span-search client and hook; expose trace-summary pagination tokens; add pure identifier, ancestry, grouping, representative-message and fixed-window paging helpers. | None. The data contracts and projection are testable before UI work. |
+| Planned | 1. Search and projection foundation | Confirm and model span-search and trace-summary pagination capabilities; add the validated span-search client and hook; expose trace-summary pagination tokens; add pure identifier, ancestry, grouping, representative-message and fixed-window paging helpers. | None. The data contracts and projection are testable before UI work. |
 | Planned | 2. Results view selector | Replace the separate List, Table and Deep Dependency Graph controls with one view selector; expose Conversation only for qualifying span-search data; preserve the query and collapse the Search form. | Conversation becomes a valid Search results view. |
 | Planned | 3. Conversation layout | Add the resizable, collapsible and independently scrollable chat; place the existing trace view in a full-height independent pane; add exclusive local turn selection and Search-view URL restoration. | A user can read the chat and inspect any turn without leaving Search. |
 | Planned | 4. Overview, paging and states | Add the loaded-trace overview, bounded lazy trace loading, one-summary-page-per-action paging, load-error retry, missing-content states, narrow-screen behavior and accessibility work. | Long, incomplete and uneven conversations have defined behavior. |
