@@ -42,6 +42,37 @@ function _onTweenUpdate(
   }
 }
 
+export function cancel() {
+  if (lastTween) {
+    lastTween.cancel();
+    lastTween = undefined;
+    lastTweenContainer = undefined;
+  }
+}
+
+function prefersReducedMotion(): boolean {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+// A user who asks for reduced motion gets the new scroll position at once, because the tween is motion that
+// the user asked not to see.
+function scrollContainerTo(container: Element | Window, to: number) {
+  if (prefersReducedMotion()) {
+    // A tween that started before the preference changed would otherwise move the container back.
+    cancel();
+    setScrollTop(container, to);
+    return;
+  }
+  const gen = ++tweenGeneration;
+  lastTween = new Tween({
+    to,
+    duration: DURATION_MS,
+    from: getScrollTop(container),
+    onUpdate: state => _onTweenUpdate(container, state, gen),
+  });
+  lastTweenContainer = container;
+}
+
 export function scrollBy(yDelta: number, appendToLast = false, container: Element | Window = window) {
   const scrollY = getScrollTop(container);
   let targetFrom = scrollY;
@@ -52,33 +83,9 @@ export function scrollBy(yDelta: number, appendToLast = false, container: Elemen
       targetFrom = lastTween.to;
     }
   }
-  const to = targetFrom + yDelta;
-  const gen = ++tweenGeneration;
-  lastTween = new Tween({
-    to,
-    duration: DURATION_MS,
-    from: scrollY,
-    onUpdate: state => _onTweenUpdate(container, state, gen),
-  });
-  lastTweenContainer = container;
+  scrollContainerTo(container, targetFrom + yDelta);
 }
 
 export function scrollTo(y: number, container: Element | Window = window) {
-  const scrollY = getScrollTop(container);
-  const gen = ++tweenGeneration;
-  lastTween = new Tween({
-    duration: DURATION_MS,
-    from: scrollY,
-    to: y,
-    onUpdate: state => _onTweenUpdate(container, state, gen),
-  });
-  lastTweenContainer = container;
-}
-
-export function cancel() {
-  if (lastTween) {
-    lastTween.cancel();
-    lastTween = undefined;
-    lastTweenContainer = undefined;
-  }
+  scrollContainerTo(container, y);
 }
