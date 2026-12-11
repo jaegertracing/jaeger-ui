@@ -2,43 +2,28 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import React from 'react';
-import { Divider, Tabs } from 'antd';
+import { Tabs, Tooltip } from 'antd';
 
-import { IoLinkOutline } from 'react-icons/io5';
 import AccordionAttributes from './AccordionAttributes';
 import AccordionEvents from './AccordionEvents';
 import AccordionLinks from './AccordionLinks';
 import AccordionText from './AccordionText';
 import DetailState from './DetailState';
-import GenAITab from './GenAITab';
+import GenAITab, { GenAITabLabel } from './GenAITab';
 import { extractGenAiSections } from '../../../../utils/genai/sections';
-import type { ValueRenderer } from './valueRenderer';
-import { getScopeFields, getSpanFields, STATUS_CODE_FIELD } from './spanFields';
+import { getScopeFields, getSpanFields } from './spanFields';
 import StatusPill from './StatusPill';
 import { formatDuration, formatDurationCompact } from '../utils';
 import LabeledList from '../../../common/LabeledList';
-import CopyIcon from '../../../common/CopyIcon';
+import ClickToCopy from '../../../common/ClickToCopy';
+import { formatDisplayTime, STANDARD_DATETIME_FORMAT } from '../../../../utils/date';
 import { isGenAISpan } from '../../../../utils/genai';
 
 import { TNil } from '../../../../types';
 import { Hyperlink } from '../../../../types/hyperlink';
-import { IOtelSpan, IAttributes, IEvent, StatusCode } from '../../../../types/otel';
+import { IOtelSpan, IAttributes, IEvent, SpanKind, StatusCode } from '../../../../types/otel';
 
 import './index.css';
-
-// The status code row holds "ok" or "error"; getSpanFields() adds no row for an unset status.
-const SPAN_FIELD_RENDERERS: ReadonlyMap<string, ValueRenderer> = new Map([
-  [
-    STATUS_CODE_FIELD,
-    value => ({
-      node: (
-        <StatusPill status={value === StatusCode.ERROR.toLowerCase() ? StatusCode.ERROR : StatusCode.OK}>
-          {String(value)}
-        </StatusPill>
-      ),
-    }),
-  ],
-]);
 
 type SpanDetailProps = {
   detailState: DetailState;
@@ -101,10 +86,11 @@ export default function SpanDetail(props: SpanDetailProps) {
   const attributesLabel = useOtelTerms ? 'Attributes' : 'Tags';
   const resourceLabel = useOtelTerms ? 'Resource' : 'Process';
 
-  const deepLinkCopyText = `${window.location.origin}${window.location.pathname}?uiFind=${span.spanID}`;
-
-  const showGenAITab =
-    isGenAISpan(span) && extractGenAiSections(span.attributes).some(section => section.type !== 'other');
+  const genAiSections = React.useMemo(
+    () => (isGenAISpan(span) ? extractGenAiSections(span.attributes) : []),
+    [span]
+  );
+  const showGenAITab = genAiSections.some(section => section.type !== 'other');
 
   const detailsContent = (
     <div>
@@ -132,6 +118,15 @@ export default function SpanDetail(props: SpanDetailProps) {
             linksGetter={null}
             isOpen={isScopeOpen}
             onToggle={() => scopeToggle(span.spanID)}
+          />
+        )}
+        {spanFields.size > 0 && (
+          <AccordionAttributes
+            data={spanFields}
+            label="Span"
+            linksGetter={null}
+            isOpen={isSpanFieldsOpen}
+            onToggle={() => spanFieldsToggle(span.spanID)}
           />
         )}
       </div>
@@ -170,83 +165,88 @@ export default function SpanDetail(props: SpanDetailProps) {
           useOtelTerms={useOtelTerms}
         />
       )}
-      <small className="SpanDetail--debugInfo">
-        <span className="SpanDetail--debugLabel" data-label="SpanID:" /> {span.spanID}
-        <CopyIcon
-          className="SpanDetail--copyDeepLink CopyIcon--compact"
-          copyText={deepLinkCopyText}
-          icon={<IoLinkOutline />}
-          placement="topRight"
-          tooltipTitle="Copy deep link to this span"
-          buttonText="Copy"
-        />
-      </small>
     </div>
   );
 
+  // Each ID control is keyed by its ID, because a side panel that shows another span keeps the
+  // control mounted, and its "Copied" feedback would then stand beside an ID that was not copied.
+  const idsLine = (
+    <small className="SpanDetail--debugInfo">
+      <span className="SpanDetail--debugItem">
+        <span className="SpanDetail--debugLabel" data-label="SpanID:" />{' '}
+        <ClickToCopy key={span.spanID} text={span.spanID}>
+          {span.spanID}
+        </ClickToCopy>
+      </span>
+      {span.parentSpanID && (
+        <span className="SpanDetail--debugItem">
+          <span className="SpanDetail--debugLabel" data-label="ParentID:" />{' '}
+          <ClickToCopy key={span.parentSpanID} text={span.parentSpanID}>
+            {span.parentSpanID}
+          </ClickToCopy>
+        </span>
+      )}
+    </small>
+  );
+
+  // The overview holds the fields of the span that are short and bounded. A field without a value
+  // has no item.
   const overviewItems = [
     {
-      key: 'duration',
-      label: 'Duration:',
-      value: formatDurationCompact(span.duration),
-    },
-    {
       key: 'start',
-      label: 'Start Time:',
-      value: formatDuration(span.relativeStartTime),
+      label: 'Start',
+      value: (
+        <Tooltip title={formatDisplayTime(span.startTime, STANDARD_DATETIME_FORMAT)}>
+          <span>+{formatDuration(span.relativeStartTime)}</span>
+        </Tooltip>
+      ),
     },
+    { key: 'duration', label: 'Duration', value: formatDurationCompact(span.duration) },
+    ...(span.kind === SpanKind.UNSPECIFIED
+      ? []
+      : [{ key: 'kind', label: 'Kind', value: span.kind.toLowerCase() }]),
+    ...(span.status.code === StatusCode.UNSET
+      ? []
+      : [{ key: 'status', label: 'Status', value: <StatusPill status={span.status.code} /> }]),
   ];
 
-  const header = (
-    <div>
-      <div className="SpanDetail--header">
-        <h2 className="ub-m0 SpanDetail--headerTitle" title={`${span.resource.serviceName}::${span.name}`}>
-          {span.resource.serviceName} <small className="SpanDetail--headerEndpointName">{span.name}</small>
-        </h2>
-        <div className="SpanDetail--overview" role="group" aria-label="Span overview">
-          <LabeledList dividerClassName="SpanDetail--divider" items={overviewItems} />
-        </div>
-      </div>
-      <Divider className="SpanDetail--divider ub-my1" />
-      <AccordionAttributes
-        data={spanFields}
-        valueRenderers={SPAN_FIELD_RENDERERS}
-        label="Span"
-        linksGetter={null}
-        isOpen={isSpanFieldsOpen}
-        onToggle={() => spanFieldsToggle(span.spanID)}
-      />
+  const overview = (
+    <div className="SpanDetail--overview" role="group" aria-label="Span overview">
+      <LabeledList dividerClassName="SpanDetail--divider" items={overviewItems} />
+      {span.status.message && <div className="SpanDetail--statusMessage">{span.status.message}</div>}
     </div>
   );
 
-  if (showGenAITab) {
-    return (
-      <div>
-        {header}
-        <Tabs
-          key={span.spanID}
-          defaultActiveKey="genai"
-          items={[
-            {
-              key: 'details',
-              label: 'Details',
-              children: detailsContent,
-            },
-            {
-              key: 'genai',
-              label: 'GenAI',
-              children: <GenAITab span={span} />,
-            },
-          ]}
-        />
-      </div>
-    );
-  }
+  const tabs = [
+    ...(showGenAITab
+      ? [
+          {
+            key: 'genai',
+            label: <GenAITabLabel span={span} sections={genAiSections} />,
+            children: <GenAITab span={span} />,
+          },
+        ]
+      : []),
+    { key: 'details', label: 'Details', children: detailsContent },
+  ].map(tab => ({
+    ...tab,
+    children: (
+      <>
+        {overview}
+        {tab.children}
+        {idsLine}
+      </>
+    ),
+  }));
 
+  if (tabs.length === 1) return tabs[0].children;
   return (
-    <div>
-      {header}
-      {detailsContent}
-    </div>
+    <Tabs
+      key={span.spanID}
+      className="SpanDetail--tabs"
+      size="small"
+      defaultActiveKey={tabs[0].key}
+      items={tabs}
+    />
   );
 }

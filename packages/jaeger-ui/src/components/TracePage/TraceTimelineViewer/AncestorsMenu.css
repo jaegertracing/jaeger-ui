@@ -1,0 +1,44 @@
+/*
+Copyright (c) 2026 The Jaeger Authors.
+SPDX-License-Identifier: Apache-2.0
+*/
+
+.AncestorsMenu.ant-btn {
+  color: var(--text-secondary);
+  flex: none;
+  gap: 0.25rem;
+}
+
+.AncestorsMenu--caret {
+  font-size: 0.75em;
+}
+
+/* A deep trace has more ancestors than the window has room for, so the menu scrolls. */
+.AncestorsMenu--menu .ant-dropdown-menu {
+  max-height: 60vh;
+  max-width: min(36rem, 90vw);
+  overflow-y: auto;
+}
+
+.AncestorsMenu--row {
+  align-items: baseline;
+  display: flex;
+  gap: 0.75rem;
+}
+
+.AncestorsMenu--names {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.AncestorsMenu--names .span-svc-name {
+  padding-left: 0;
+}
+
+.AncestorsMenu--mark,
+.AncestorsMenu--duration {
+  color: var(--text-muted);
+  flex: none;
+}
