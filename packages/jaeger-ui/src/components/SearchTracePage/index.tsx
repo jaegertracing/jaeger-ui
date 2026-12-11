@@ -104,7 +104,7 @@ export function SearchTracePageImpl() {
         { replace: true }
       );
     }
-  }, [searchQuery, rawUrlState, navigate]);
+  }, [searchQuery, rawUrlState, navigate, allServicesUnsupported]);
 
   const { uploadedSummaries, uploadedRawTraces, handleTracesLoaded } = useUploadedTraces();
 
