@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import React from 'react';
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -50,6 +50,18 @@ const renderWithPath = pathname =>
     </MemoryRouter>
   );
 
+// React 19 waits until 300ms after a Suspense fallback was shown before it
+// reveals the resolved content, unless an act() scope is still open. Rendering
+// inside an async act() keeps that scope open while the lazy route's import
+// resolves, so React commits the route at once instead of waiting out the delay.
+const renderLazyPath = async pathname => {
+  let result;
+  await act(async () => {
+    result = renderWithPath(pathname);
+  });
+  return result;
+};
+
 describe('JaegerUIApp', () => {
   // Vitest clears mock call history before each test, so the calls made when
   // this file first imported ./index are no longer visible. Reset the module
@@ -96,8 +108,8 @@ describe('JaegerUIApp', () => {
 
   lazyRoutes.forEach(([path, testId]) => {
     it(`should render correct component for ${path}`, async () => {
-      const { findByTestId } = renderWithPath(path);
-      expect(await findByTestId(testId)).toBeInTheDocument();
+      const { getByTestId } = await renderLazyPath(path);
+      expect(getByTestId(testId)).toBeInTheDocument();
     });
   });
 
@@ -134,7 +146,7 @@ describe('JaegerUIApp', () => {
   it('should render PlexusDemo for /plexus-demo (DEV mode is always true in Vitest)', async () => {
     // In Vitest, import.meta.env.DEV is always true, so PlexusDemoPage is registered.
     // The Suspense boundary wraps the lazy component; wait for it to resolve.
-    const { findByTestId } = renderWithPath('/plexus-demo');
-    expect(await findByTestId('plexus-demo')).toBeInTheDocument();
+    const { getByTestId } = await renderLazyPath('/plexus-demo');
+    expect(getByTestId('plexus-demo')).toBeInTheDocument();
   });
 });
