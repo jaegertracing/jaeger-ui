@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import * as React from 'react';
-import './AccordionLinks.css';
+import './LinkList.css';
 import { ILink } from '../../../../types/otel';
 import ReferenceLink from '../../url/ReferenceLink';
 

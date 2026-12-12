@@ -4,7 +4,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import LinkList from './AccordionLinks';
+import LinkList from './LinkList';
 
 vi.mock('../../url/ReferenceLink', () => {
   return mockDefault(function MockReferenceLink({ children, link }) {
