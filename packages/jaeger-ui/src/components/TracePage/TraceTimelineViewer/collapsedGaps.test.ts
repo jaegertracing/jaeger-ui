@@ -104,6 +104,23 @@ describe('getCollapsedGapLayout', () => {
     expect(gap.width).toBeGreaterThan(0);
     expect(getCollapsedGapLayout(scale, 0, 0.01)).toEqual([]);
   });
+
+  it('reports only the part of a gap that a zoomed view shows', () => {
+    // 20ms, 15ms and 5ms spans an hour apart, zoomed to the middle third of the first gap as drawn.
+    const ms = 1000;
+    const spans = [span(0, 20 * ms), span(HOUR, HOUR + 15 * ms), span(2 * HOUR, 2 * HOUR + 5 * ms)];
+    const trace = { spans, startTime: 0, endTime: 2 * HOUR + 5 * ms };
+    const scale = createTimelineScaleForTrace(trace)!;
+    const gap = scale.gaps[0];
+    const gapStart = scale.toDisplay(gap.start);
+    const gapWidth = scale.toDisplay(gap.end) - gapStart;
+    const viewStart = scale.fromDisplay(gapStart + gapWidth / 3);
+    const viewEnd = scale.fromDisplay(gapStart + (2 * gapWidth) / 3);
+    const [marker] = getCollapsedGapLayout(scale, viewStart, viewEnd);
+    expect(marker.left).toBe(0);
+    expect(marker.width).toBe(1);
+    expect(marker.duration).toBeCloseTo(gap.duration / 3, 0);
+  });
 });
 
 describe('getCollapsedGapLayout with many gaps', () => {
@@ -158,7 +175,7 @@ describe('getCollapsedTickLabels', () => {
   it('labels a view that starts after a gap relative to that gap', () => {
     const viewStart = scale.gaps[0].end;
     const labels = getCollapsedTickLabels(scale, viewStart, scale.gaps[1].start, duration, 3)!;
-    expect(labels[0]).toBe('+0μs');
+    expect(labels[0]).toBe('+0');
     expect(labels[2]).toBe('+25ms');
   });
 
