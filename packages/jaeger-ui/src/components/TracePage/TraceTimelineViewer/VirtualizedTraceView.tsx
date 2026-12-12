@@ -360,6 +360,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
         trace,
         useOtelTerms,
         spanPillsEnabled,
+        treeMode,
       } = propsRef.current;
       // to avert flow error
       if (!trace) {
@@ -378,10 +379,10 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       const collapsedSearchMatchCount = getCollapsedSearchMatchCounts().get(spanID) ?? 0;
       const isSelected = selectedSpanID === spanID;
       const hasOwnError = isErrorSpan(span);
-      // The filtered-out errors that this row's badge already reports are not reported a second time as a
-      // child error; the badges of collapsed descendants have no row, so their errors still count.
+      // Only errors that expanding can show are listed, because a click on the icon focuses the first
+      // one. A filtered-out error has no row, and in remove mode neither has anything below it.
       const childErrors = isCollapsed
-        ? getErredDescendants(spans, spanIndex, tree.filteredOutErrorIDs(span))
+        ? getErredDescendants(spans, spanIndex, filteredOutSpanIDs, treeMode === 'remove')
         : NO_CHILD_ERRORS;
       const hasFilteredOutChildren =
         filteredOutSpanIDs.size > 0 && span.childSpans.some(child => filteredOutSpanIDs.has(child.spanID));

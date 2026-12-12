@@ -61,22 +61,29 @@ export function isErrorSpan(span: IOtelSpan): boolean {
  * @param      {number}       parentSpanIndex  The index of the parent span - only
  *                                             subsequent spans with depth less than
  *                                             the parent span will be checked.
- * @param      {Set<string>}  [skipIDs]        Descendants to leave out, such as the spans the
- *                                             filter hides in lift mode, whose errors the
- *                                             row reports as hidden errors.
+ * @param      {Set<string>}  [filteredOutIDs] The spans the filter hides. They have no row, so
+ *                                             expanding cannot show them, and they are left out.
+ * @param      {boolean}      [withSubtrees]   Whether the filter hides the descendants of a
+ *                                             filtered-out span too, as remove mode does.
  * @return     {IOtelSpan[]}  The descendants with an error status.
  */
 export function getErredDescendants(
   spans: ReadonlyArray<IOtelSpan>,
   parentSpanIndex: number,
-  skipIDs?: ReadonlySet<string>
+  filteredOutIDs?: ReadonlySet<string>,
+  withSubtrees = false
 ): IOtelSpan[] {
   const { depth } = spans[parentSpanIndex];
   const erred: IOtelSpan[] = [];
   for (let i = parentSpanIndex + 1; i < spans.length && spans[i].depth > depth; i++) {
-    if (isErrorSpan(spans[i]) && !skipIDs?.has(spans[i].spanID)) {
-      erred.push(spans[i]);
+    const span = spans[i];
+    if (filteredOutIDs?.has(span.spanID)) {
+      if (withSubtrees) {
+        while (i + 1 < spans.length && spans[i + 1].depth > span.depth) i++;
+      }
+      continue;
     }
+    if (isErrorSpan(span)) erred.push(span);
   }
   return erred;
 }

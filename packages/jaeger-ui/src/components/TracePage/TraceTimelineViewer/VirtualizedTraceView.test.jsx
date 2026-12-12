@@ -1279,10 +1279,15 @@ describe('<VirtualizedTraceViewImpl>', () => {
         return listViewProps.itemRenderer('key', {}, 0, {}).props.children.props;
       };
 
-      it('shows the error that the badge of a collapsed visible descendant reports', () => {
-        // span-2 is credited to span-1, whose row is collapsed away, so span-0 is the only row.
+      it('leaves out a filtered-out error, which expanding cannot show', () => {
+        // span-2 is credited to span-1, whose badge reports it once span-0 is expanded.
         const row = rootRowProps(collapsedRootProps(new Set(['span-2'])));
         expect(row.tree.filteredOutErrors(row.span)).toEqual([]);
+        expect(row.childErrors).toEqual([]);
+      });
+
+      it('lists an error that is lifted past a filtered-out parent', () => {
+        const row = rootRowProps(collapsedRootProps(new Set(['span-1'])));
         expect(row.childErrors.map(s => s.spanID)).toEqual(['span-2']);
       });
 
@@ -1311,9 +1316,9 @@ describe('<VirtualizedTraceViewImpl>', () => {
         expect(span1Row('remove').isCollapsed).toBe(true);
       });
 
-      it('counts every filtered-out error in remove mode', () => {
-        const row = rootRowProps(collapsedRootProps(new Set(['span-2']), 'remove'));
-        expect(row.childErrors.map(s => s.spanID)).toEqual(['span-2']);
+      it('leaves out an error below a filtered-out span in remove mode', () => {
+        const row = rootRowProps(collapsedRootProps(new Set(['span-1']), 'remove'));
+        expect(row.childErrors).toEqual([]);
       });
     });
 
