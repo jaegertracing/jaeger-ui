@@ -4,6 +4,7 @@
 import { TDenseSpan } from './types';
 import { SpanKind } from '../../types/otel';
 import * as tagKeys from '../../constants/tag-keys';
+import regexpEscape from '../../utils/regexp-escape';
 
 // -	if span
 //     -	is client span
@@ -63,7 +64,7 @@ function fixHttpOperation(denseSpan: TDenseSpan, map: Map<string, TDenseSpan>) {
   }
   const parentPeerSvc = parent.attributes[tagKeys.PEER_SERVICE] || '';
   if (parent.operation.indexOf(service) === 0 || parentPeerSvc.indexOf(service) === 0) {
-    const rx = new RegExp(`^${service}(::)?`);
+    const rx = new RegExp(`^${regexpEscape(service)}(::)?`);
     const endpoint = parent.operation.replace(rx, '');
 
     denseSpan.operation = `${httpMethod} ${endpoint}`;
