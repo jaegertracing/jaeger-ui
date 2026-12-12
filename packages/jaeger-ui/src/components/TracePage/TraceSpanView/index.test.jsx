@@ -158,6 +158,20 @@ describe('<TraceSpanView>', () => {
     expect(renderedSpanIDs).toEqual(expectedSpanIDs.split(' ').map(id => id.padStart(16, '0')));
   });
 
+  it('highlights the rows that match the search', () => {
+    const matches = new Set(['0000000000000020', '0000000000000040']);
+    const { container } = render(<TraceSpanView {...defaultProps} uiFind="op" uiFindVertexKeys={matches} />);
+    const highlighted = Array.from(container.querySelectorAll('.ant-table-row.is-search-match')).map(
+      row => row.querySelector('.span-id-cell').textContent
+    );
+    expect(highlighted).toEqual([...matches]);
+  });
+
+  it('does not highlight any row without a search', () => {
+    const { container } = render(<TraceSpanView {...defaultProps} />);
+    expect(container.querySelector('.is-search-match')).toBeNull();
+  });
+
   it('check handler', () => {
     render(<TraceSpanView {...defaultProps} />);
 
