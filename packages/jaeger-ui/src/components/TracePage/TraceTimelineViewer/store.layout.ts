@@ -54,6 +54,9 @@ type DisplayedLayoutStore = LayoutSettings & {
 const STORAGE_KEY = 'jaeger.layout';
 const STORAGE_VERSION = 1;
 
+// The unprefixed keys that held each preference before `jaeger.layout`.
+const LEGACY_STORAGE_KEYS = ['spanNameColumnWidth', 'sidePanelWidth', 'detailPanelMode', 'timelineVisible'];
+
 // Reads the legacy unprefixed keys into a partial LayoutSettings, or returns null when none are present.
 // Used as a one-time fallback on first load before the namespaced key exists.
 function readLegacyLayoutPrefs(): Partial<LayoutSettings> | null {
@@ -169,9 +172,13 @@ function readLayoutPrefs(value: unknown): Partial<LayoutSettings> {
   return prefs;
 }
 
+function removeLegacyLayoutPrefs() {
+  LEGACY_STORAGE_KEYS.forEach(key => storage.removeItem(key));
+}
+
 // Keep the stored version intact so persist can run migrations before resolving the layout.
-// This store migrates from the old keys when `jaeger.layout` is missing or invalid, so they stay
-// in localStorage.
+// This store migrates from the old keys when `jaeger.layout` is missing or invalid, and removes
+// them only once `jaeger.layout` holds a valid value, so a failed write keeps them for the next load.
 const layoutPrefsStorage: PersistStorage<Partial<LayoutSettings>> = {
   getItem: name => {
     const raw = storage.getItem(name);
@@ -179,17 +186,30 @@ const layoutPrefsStorage: PersistStorage<Partial<LayoutSettings>> = {
       try {
         const parsed = JSON.parse(raw) as StorageValue<Partial<LayoutSettings>>;
         if (parsed && parsed.state && typeof parsed.state === 'object' && !Array.isArray(parsed.state)) {
+          removeLegacyLayoutPrefs();
           return parsed;
         }
       } catch {
         // Invalid JSON: try the old keys instead.
+      }
+      // Only discard the record that was inspected. Another tab may have replaced it since the read
+      // (migrating the old keys and then deleting them), and removing that copy would lose both.
+      if (storage.getItem(name) !== raw) {
+        return layoutPrefsStorage.getItem(name);
       }
       storage.removeItem(name);
     }
     const legacy = readLegacyLayoutPrefs();
     return legacy ? { state: legacy, version: 0 } : null;
   },
-  setItem: (name, value) => storage.setItem(name, JSON.stringify(value)),
+  setItem: (name, value) => {
+    const serialized = JSON.stringify(value);
+    storage.setItem(name, serialized);
+    // The storage wrapper swallows write errors, so read the value back before dropping the old keys.
+    if (storage.getItem(name) === serialized) {
+      removeLegacyLayoutPrefs();
+    }
+  },
   removeItem: name => storage.removeItem(name),
 };
 

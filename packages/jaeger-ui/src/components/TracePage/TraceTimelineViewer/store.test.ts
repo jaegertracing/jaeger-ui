@@ -312,18 +312,48 @@ describe('useSavedLayoutPrefsStore persistence (legacy migration + corrupted val
     expect(localStorage.getItem('jaeger.layout')).toBeNull();
   });
 
-  it('writes migrated preferences once and leaves the old keys in place', async () => {
+  it('writes migrated preferences once and then removes the old keys', async () => {
     localStorage.setItem('spanNameColumnWidth', '0.4');
     await useSavedLayoutPrefsStore.persist.rehydrate();
     expect(JSON.parse(localStorage.getItem('jaeger.layout')!)).toEqual({
       state: { spanNameColumnWidth: 0.4 },
       version: 1,
     });
-    expect(localStorage.getItem('spanNameColumnWidth')).toBe('0.4');
+    expect(localStorage.getItem('spanNameColumnWidth')).toBeNull();
 
     localStorage.setItem('spanNameColumnWidth', '0.6');
     await useSavedLayoutPrefsStore.persist.rehydrate();
     expect(useDisplayedLayoutStore.getState().spanNameColumnWidth).toBeCloseTo(0.4);
+  });
+
+  it('removes all four old keys once their preferences are saved under jaeger.layout', async () => {
+    localStorage.setItem('spanNameColumnWidth', '0.4');
+    localStorage.setItem('sidePanelWidth', '0.3');
+    localStorage.setItem('detailPanelMode', 'inline');
+    localStorage.setItem('timelineVisible', 'false');
+    await useSavedLayoutPrefsStore.persist.rehydrate();
+    expect(JSON.parse(localStorage.getItem('jaeger.layout')!).state).toEqual({
+      spanNameColumnWidth: 0.4,
+      sidePanelWidth: 0.3,
+      detailPanelMode: 'inline',
+      timelineBarsVisible: false,
+    });
+    ['spanNameColumnWidth', 'sidePanelWidth', 'detailPanelMode', 'timelineVisible'].forEach(key =>
+      expect(localStorage.getItem(key)).toBeNull()
+    );
+  });
+
+  it('removes old keys left beside an already saved jaeger.layout value', async () => {
+    localStorage.setItem('spanNameColumnWidth', '0.4');
+    localStorage.setItem('timelineVisible', 'false');
+    localStorage.setItem(
+      'jaeger.layout',
+      JSON.stringify({ state: { spanNameColumnWidth: 0.5 }, version: 1 })
+    );
+    await useSavedLayoutPrefsStore.persist.rehydrate();
+    expect(useDisplayedLayoutStore.getState().spanNameColumnWidth).toBeCloseTo(0.5);
+    expect(localStorage.getItem('spanNameColumnWidth')).toBeNull();
+    expect(localStorage.getItem('timelineVisible')).toBeNull();
   });
 
   it.each([0.8, 0.85])('preserves a name-column choice of %s across repeated rehydration', async width => {
@@ -1663,6 +1693,40 @@ describe('layout preference hydration with storage blocked', () => {
     expect(state.timelineBarsVisible).toBe(true);
     expect(state.detailPanelMode).toBe('inline');
     expect(state.sidePanelWidth).toBeCloseTo(0.375);
+  });
+
+  it('keeps the old keys until the migrated preferences are saved', async () => {
+    localStorage.setItem('spanNameColumnWidth', '0.4');
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('QuotaExceededError');
+    });
+    const state = await rehydrateLayoutPrefs();
+    expect(state.spanNameColumnWidth).toBeCloseTo(0.4);
+    expect(localStorage.getItem('jaeger.layout')).toBeNull();
+    expect(localStorage.getItem('spanNameColumnWidth')).toBe('0.4');
+
+    setItem.mockRestore();
+    await rehydrateLayoutPrefs();
+    expect(JSON.parse(localStorage.getItem('jaeger.layout')!).state).toEqual({ spanNameColumnWidth: 0.4 });
+    expect(localStorage.getItem('spanNameColumnWidth')).toBeNull();
+  });
+
+  it('keeps a record that another tab saved while an invalid one was being discarded', async () => {
+    const replacement = JSON.stringify({ state: { spanNameColumnWidth: 0.4 }, version: 1 });
+    localStorage.setItem('jaeger.layout', '{broken');
+    // The other tab finishes its migration after our first read: it saves a valid record and
+    // deletes the old keys, so there is nothing left to fall back to.
+    const realGetItem = Storage.prototype.getItem;
+    let layoutReads = 0;
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key: string) {
+      if (key === 'jaeger.layout' && ++layoutReads === 2) {
+        Storage.prototype.setItem.call(this, 'jaeger.layout', replacement);
+      }
+      return realGetItem.call(this, key);
+    });
+    const state = await rehydrateLayoutPrefs();
+    expect(state.spanNameColumnWidth).toBeCloseTo(0.4);
+    expect(localStorage.getItem('jaeger.layout')).toBe(replacement);
   });
 
   it('keeps the width setters working when writing is blocked', () => {
