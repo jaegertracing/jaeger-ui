@@ -108,6 +108,31 @@ describe('<OperationTableDetails> with data', () => {
     expect(screen.getByText('< 0.1 req/s')).toBeInTheDocument();
   });
 
+  it('renders 0% error rate, 0 req/s, and 0μs instead of < 0.1 when metrics are zero', () => {
+    const zeroMetrics = {
+      ...serviceOpsMetrics[0],
+      latency: 0,
+      requests: 0,
+      errRates: 0,
+    };
+    render(<OperationTableDetails {...props} data={[zeroMetrics]} loading={false} />);
+    expect(screen.getByText('0%')).toBeInTheDocument();
+    expect(screen.getByText('0 req/s')).toBeInTheDocument();
+    expect(screen.getByText('0μs')).toBeInTheDocument();
+    expect(screen.queryByText('< 0.1%')).not.toBeInTheDocument();
+  });
+
+  it('renders < 0.1μs for positive sub-0.1μs latencies even when rounding to zero', () => {
+    const tinyLatencies = [0.000001, 0.00005];
+    tinyLatencies.forEach(latency => {
+      const { unmount } = render(
+        <OperationTableDetails {...props} data={[{ ...serviceOpsMetrics[0], latency }]} loading={false} />
+      );
+      expect(screen.getByText('< 0.1μs')).toBeInTheDocument();
+      unmount();
+    });
+  });
+
   it('render request rate number with more than 2 decimal places value', () => {
     const cloneServiceOpsMetrics = { ...serviceOpsMetrics[0] };
     cloneServiceOpsMetrics.requests = 0.2888;

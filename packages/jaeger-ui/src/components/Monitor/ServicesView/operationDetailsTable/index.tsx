@@ -40,7 +40,7 @@ const tableTitles = new Map([
 ]);
 
 function formatValue(value: number) {
-  if (value < 0.1) {
+  if (value > 0 && value < 0.1) {
     return `< 0.1`;
   }
 
@@ -50,7 +50,12 @@ function formatValue(value: number) {
 
 function formatTimeValue(value: number) {
   const timeUnit = getSuitableTimeUnit(value);
-  const rounded = Number(convertToTimeUnit(value, timeUnit).toFixed(2));
+  const converted = convertToTimeUnit(value, timeUnit);
+  if (value > 0 && timeUnit === 'microseconds' && converted < 0.1) {
+    return `< 0.1${convertTimeUnitToShortTerm(timeUnit)}`;
+  }
+
+  const rounded = Number(converted.toFixed(2));
   // Rounding can reach the next unit: 999.996μs rounds to 1000μs and 999.996ms to 1000ms.
   // Pick the unit again for the rounded value, so those read 1ms and 1s.
   const roundedMicroseconds =
