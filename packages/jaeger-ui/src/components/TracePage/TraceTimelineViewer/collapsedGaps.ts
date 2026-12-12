@@ -166,15 +166,19 @@ export function getCollapsedGapLayout(
   const displayWindow = scale.toDisplay(viewEnd) - displayStart;
   const layout: ICollapsedGapLayout[] = [];
   scale.gaps.forEach(gap => {
-    const left = Math.max((scale.toDisplay(gap.start) - displayStart) / displayWindow, 0);
-    const right = Math.min((scale.toDisplay(gap.end) - displayStart) / displayWindow, 1);
+    const gapLeft = (scale.toDisplay(gap.start) - displayStart) / displayWindow;
+    const gapRight = (scale.toDisplay(gap.end) - displayStart) / displayWindow;
+    const left = Math.max(gapLeft, 0);
+    const right = Math.min(gapRight, 1);
     if (right <= left) return;
+    // A gap is drawn at an even rate, so a view that shows part of it reports only that part.
+    const duration = gap.duration * ((right - left) / (gapRight - gapLeft));
     const last = layout[layout.length - 1];
     if (last && left - (last.left + last.width) < MIN_MARKER_SPACING) {
       last.width = right - last.left;
-      last.duration += gap.duration;
+      last.duration += duration;
     } else {
-      layout.push({ left, width: right - left, duration: gap.duration });
+      layout.push({ left, width: right - left, duration });
     }
   });
   return layout;
@@ -185,7 +189,7 @@ export function getCollapsedGapLayout(
  * labelled with its offset from the trace start, as on the linear timeline. A tick after a gap is
  * labelled with its offset from the end of that gap, e.g. "+20.8ms", because the time since the
  * trace start, e.g. "2h45m0.015s", is mostly the skipped time. A tick inside a gap has no label;
- * the gap's own label says what it skipped.
+ * the gap's own label says what it skipped. A tick on the end of a gap is labelled "+0".
  *
  * @param duration - The trace duration, in microseconds.
  * @returns One label per tick, or null when there is no scale and the ticks are linear.
@@ -222,6 +226,8 @@ export function getCollapsedTickLabels(
   return ticks.map(({ inGap, afterGap, offset }) => {
     if (inGap) return '';
     const label = formatDurationTickLabel(Math.max(offset, 0) as Microseconds, tickDistance);
-    return afterGap ? `+${label}` : label;
+    if (!afterGap) return label;
+    // A tick on the end of a gap reads "+0" rather than "+0μs".
+    return /^0\D*$/.test(label) ? '+0' : `+${label}`;
   });
 }
