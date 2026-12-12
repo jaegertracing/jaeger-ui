@@ -112,6 +112,16 @@ describe('<DependencyGraphPage>', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('refetch boom')).toBeInTheDocument();
 
+    const pageRoot = document.querySelector('.DependencyGraph--page');
+    const alertEl = pageRoot.querySelector('.ant-alert');
+    const optionsEl = screen.getByTestId('dag-options').parentElement;
+    const graphWrapperEl = pageRoot.querySelector('.DependencyGraph--graphWrapper');
+    expect(pageRoot).toBeInTheDocument();
+    expect(alertEl).toBeInTheDocument();
+    expect(graphWrapperEl).toBeInTheDocument();
+    expect(alertEl.compareDocumentPosition(optionsEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(optionsEl.compareDocumentPosition(graphWrapperEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
     mockHook({ data: defaultDeps, error: null });
     rerender(
       <MemoryRouter initialEntries={['/']}>
