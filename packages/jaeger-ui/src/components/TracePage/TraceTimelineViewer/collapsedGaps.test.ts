@@ -123,6 +123,20 @@ describe('getCollapsedGapLayout', () => {
   });
 });
 
+describe('getCollapsedGapLayout with an empty view', () => {
+  it('lays out no gaps when the view has no width', () => {
+    const scale = createTimelineScaleForTrace({
+      spans: [span(0, 20_000), span(70_000, 80_000)],
+      startTime: 0,
+      endTime: 80_000,
+    })!;
+    const gap = scale.gaps[0];
+    // On the edge of the gap and inside it.
+    expect(getCollapsedGapLayout(scale, gap.start, gap.start)).toEqual([]);
+    expect(getCollapsedGapLayout(scale, 0.5, 0.5)).toEqual([]);
+  });
+});
+
 describe('getCollapsedGapLayout with many gaps', () => {
   it('merges gaps that would be drawn almost touching into a bounded number of markers', () => {
     // 10,000 one-microsecond spans a second apart: 9,999 gaps qualify.

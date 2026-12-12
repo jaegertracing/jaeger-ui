@@ -164,6 +164,8 @@ export function getCollapsedGapLayout(
   if (!scale) return [];
   const displayStart = scale.toDisplay(viewStart);
   const displayWindow = scale.toDisplay(viewEnd) - displayStart;
+  // A click without a drag can leave a view with no width, which has no room for a marker.
+  if (!(displayWindow > 0)) return [];
   const layout: ICollapsedGapLayout[] = [];
   scale.gaps.forEach(gap => {
     const gapLeft = (scale.toDisplay(gap.start) - displayStart) / displayWindow;
