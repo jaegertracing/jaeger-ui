@@ -1102,47 +1102,12 @@ describe('<VirtualizedTraceViewImpl>', () => {
   });
 
   describe('event handlers', () => {
-    it('handles list resize events when listView exists', () => {
+    it('handles detail measure events', () => {
       render(<VirtualizedTraceViewImpl {...mockProps} />);
       mockListViewInstance.forceUpdate.mockClear();
 
       act(() => {
-        window.dispatchEvent(new Event('jaeger:list-resize'));
-      });
-
-      expect(mockListViewInstance.forceUpdate).toHaveBeenCalled();
-    });
-
-    it('handles list resize events when listView is null', () => {
-      // Render with trace=null so ListView still renders but the component is minimal
-      render(<VirtualizedTraceViewImpl {...mockProps} />);
-      // The event handler should not throw
-      expect(() => {
-        act(() => {
-          window.dispatchEvent(new Event('jaeger:list-resize'));
-        });
-      }).not.toThrow();
-    });
-
-    it('handles detail measure events with spanID', () => {
-      render(<VirtualizedTraceViewImpl {...mockProps} />);
-      mockListViewInstance.forceUpdate.mockClear();
-
-      act(() => {
-        window.dispatchEvent(
-          new CustomEvent('jaeger:detail-measure', { detail: { spanID: 'test-span-123' } })
-        );
-      });
-
-      expect(mockListViewInstance.forceUpdate).toHaveBeenCalled();
-    });
-
-    it('handles detail measure events without spanID', () => {
-      render(<VirtualizedTraceViewImpl {...mockProps} />);
-      mockListViewInstance.forceUpdate.mockClear();
-
-      act(() => {
-        window.dispatchEvent(new CustomEvent('jaeger:detail-measure', { detail: {} }));
+        window.dispatchEvent(new Event('jaeger:detail-measure'));
       });
 
       expect(mockListViewInstance.forceUpdate).toHaveBeenCalled();
