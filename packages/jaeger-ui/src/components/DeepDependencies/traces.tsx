@@ -7,7 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import type { Location } from 'react-router-dom';
 import memoizeOne from 'memoize-one';
 import queryString from 'query-string';
-import { DeepDependencyGraphPageImpl, TReduxProps, useDdgViewModifierBridgeProps } from '.';
+import { DeepDependencyGraphPageImpl, TDdgStateProps, useDdgViewModifierBridgeProps } from '.';
 import { getUrlState, sanitizeUrlState } from './url';
 import { ROUTE_PATH } from '../SearchTracePage/url';
 import { makeGraph } from '../../model/ddg/GraphModel';
@@ -73,7 +73,7 @@ const TracesDdgImpl: React.FC<TOwnProps> = React.memo(props => {
   const viewModifierProps = useDdgViewModifierBridgeProps({ modelHash });
   const sanitizedUrlState = useMemo(() => sanitizeUrlState(urlState, modelHash), [urlState, modelHash]);
 
-  const ddgProps: TReduxProps = {
+  const ddgProps: TDdgStateProps = {
     graph,
     graphState,
     showOp,

@@ -1,8 +1,8 @@
 // Copyright (c) 2026 The Jaeger Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-// A Zustand store that holds viewModifiers per graph key (same key Redux uses for
-// state.ddg[...]: service + operation + start + end).
+// A Zustand store that holds viewModifiers per graph key (service + operation + start + end,
+// as built by getStateEntryKey).
 import { create } from 'zustand';
 import getStateEntryKey from '../../model/ddg/getStateEntryKey';
 import {
@@ -13,7 +13,7 @@ import {
 import { applyAddViewModifier, applyViewModifierRemoval, EMPTY_VIEW_MODIFIERS } from './view-modifiers-logic';
 
 type IDdgViewModifiersStore = {
-  // Visibility-index view modifiers keyed like Redux `state.ddg` entries.
+  // Visibility-index view modifiers keyed by the graph key from getStateEntryKey.
   byKey: Record<string, Map<number, number>>;
   getViewModifiersForKey: (graphKey: string | null) => ReadonlyMap<number, number>;
   addViewModifier: (payload: TDdgAddViewModifierPayload) => void;
