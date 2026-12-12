@@ -2,17 +2,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import React from 'react';
-import { Tabs, Tooltip } from 'antd';
+import { Tabs, TabsRef, Tooltip } from 'antd';
 
 import AccordionAttributes from './AccordionAttributes';
-import AccordionEvents from './AccordionEvents';
-import AccordionLinks from './AccordionLinks';
+import EventList from './AccordionEvents';
+import LinkList from './AccordionLinks';
 import AccordionText from './AccordionText';
-import DetailState from './DetailState';
+import DetailState, { SpanDetailTabKey } from './DetailState';
 import GenAITab, { GenAITabLabel } from './GenAITab';
 import { extractGenAiSections } from '../../../../utils/genai/sections';
 import { getScopeFields, getSpanFields } from './spanFields';
 import StatusPill from './StatusPill';
+import { trackDetailLogsOpen, trackDetailReferencesOpen } from '../store.track';
 import { formatDuration, formatDurationCompact } from '../utils';
 import LabeledList from '../../../common/LabeledList';
 import ClickToCopy from '../../../common/ClickToCopy';
@@ -29,7 +30,6 @@ type SpanDetailProps = {
   detailState: DetailState;
   linksGetter: ((links: IAttributes, index: number) => Hyperlink[]) | TNil;
   eventItemToggle: (spanID: string, event: IEvent) => void;
-  eventsToggle: (spanID: string) => void;
   resourceToggle: (spanID: string) => void;
   span: IOtelSpan;
   attributesToggle: (spanID: string) => void;
@@ -37,7 +37,7 @@ type SpanDetailProps = {
   warningsToggle: (spanID: string) => void;
   spanFieldsToggle: (spanID: string) => void;
   scopeToggle: (spanID: string) => void;
-  linksToggle: (spanID: string) => void;
+  tabSelect: (spanID: string, tabKey: SpanDetailTabKey) => void;
   focusSpan: (uiFind: string) => void;
   currentViewRangeTime: [number, number];
   traceDuration: number;
@@ -45,12 +45,19 @@ type SpanDetailProps = {
   eventsInitialVisibleCount?: number;
 };
 
+type SpanDetailTab = {
+  key: SpanDetailTabKey;
+  label: React.ReactNode;
+  children: React.ReactNode;
+  // Reports to analytics that the user chose the tab.
+  trackOpen?: () => void;
+};
+
 export default function SpanDetail(props: SpanDetailProps) {
   const {
     detailState,
     linksGetter,
     eventItemToggle,
-    eventsToggle,
     resourceToggle,
     span,
     attributesToggle,
@@ -58,7 +65,7 @@ export default function SpanDetail(props: SpanDetailProps) {
     warningsToggle,
     spanFieldsToggle,
     scopeToggle,
-    linksToggle,
+    tabSelect,
     focusSpan,
     currentViewRangeTime,
     traceDuration,
@@ -73,18 +80,19 @@ export default function SpanDetail(props: SpanDetailProps) {
     isScopeOpen,
     events: eventsState,
     isWarningsOpen,
-    isLinksOpen,
+    selectedTabKey,
   } = detailState;
   const spanFields = React.useMemo(() => getSpanFields(span), [span]);
   const scopeFields = React.useMemo(() => getScopeFields(span), [span]);
   const warnings = span.warnings;
-
-  // Get links for display in AccordionLinks
+  const events = span.events || [];
   const links = span.links || [];
 
   // Display labels based on terminology flag
   const attributesLabel = useOtelTerms ? 'Attributes' : 'Tags';
   const resourceLabel = useOtelTerms ? 'Resource' : 'Process';
+  const eventsLabel = useOtelTerms ? 'Events' : 'Logs';
+  const linksLabel = useOtelTerms ? 'Links' : 'References';
 
   const genAiSections = React.useMemo(
     () => (isGenAISpan(span) ? extractGenAiSections(span.attributes) : []),
@@ -130,22 +138,6 @@ export default function SpanDetail(props: SpanDetailProps) {
           />
         )}
       </div>
-      {span.events && span.events.length > 0 && (
-        <AccordionEvents
-          linksGetter={linksGetter}
-          events={span.events}
-          isOpen={eventsState.isOpen}
-          openedItems={eventsState.openedItems}
-          onToggle={() => eventsToggle(span.spanID)}
-          onItemToggle={eventItem => eventItemToggle(span.spanID, eventItem)}
-          timestamp={traceStartTime}
-          currentViewRangeTime={currentViewRangeTime}
-          traceDuration={traceDuration}
-          spanID={span.spanID}
-          useOtelTerms={useOtelTerms}
-          initialVisibleCount={eventsInitialVisibleCount}
-        />
-      )}
       {warnings && warnings.length > 0 && (
         <AccordionText
           className="AccordianWarnings"
@@ -154,15 +146,6 @@ export default function SpanDetail(props: SpanDetailProps) {
           data={warnings}
           isOpen={isWarningsOpen}
           onToggle={() => warningsToggle(span.spanID)}
-        />
-      )}
-      {links && links.length > 0 && (
-        <AccordionLinks
-          data={links}
-          isOpen={isLinksOpen}
-          onToggle={() => linksToggle(span.spanID)}
-          focusSpan={focusSpan}
-          useOtelTerms={useOtelTerms}
         />
       )}
     </div>
@@ -217,17 +200,19 @@ export default function SpanDetail(props: SpanDetailProps) {
     </div>
   );
 
-  const tabs = [
+  // The overview and the IDs line distract from a list of events or links, so only these tabs start
+  // with the overview and end with the IDs line.
+  const tabsWithOverviewAndIDs = [
     ...(showGenAITab
       ? [
           {
-            key: 'genai',
+            key: 'genai' as const,
             label: <GenAITabLabel span={span} sections={genAiSections} />,
             children: <GenAITab span={span} />,
           },
         ]
       : []),
-    { key: 'details', label: 'Details', children: detailsContent },
+    { key: 'details' as const, label: 'Details', children: detailsContent },
   ].map(tab => ({
     ...tab,
     children: (
@@ -239,14 +224,79 @@ export default function SpanDetail(props: SpanDetailProps) {
     ),
   }));
 
-  if (tabs.length === 1) return tabs[0].children;
+  const tabs: SpanDetailTab[] = [
+    ...tabsWithOverviewAndIDs,
+    ...(events.length > 0
+      ? [
+          {
+            key: 'events' as const,
+            label: `${eventsLabel} (${events.length})`,
+            trackOpen: trackDetailLogsOpen,
+            children: (
+              <EventList
+                linksGetter={linksGetter}
+                events={events}
+                openedItems={eventsState.openedItems}
+                onItemToggle={eventItem => eventItemToggle(span.spanID, eventItem)}
+                timestamp={traceStartTime}
+                currentViewRangeTime={currentViewRangeTime}
+                traceDuration={traceDuration}
+                spanID={span.spanID}
+                useOtelTerms={useOtelTerms}
+                initialVisibleCount={eventsInitialVisibleCount}
+              />
+            ),
+          },
+        ]
+      : []),
+    ...(links.length > 0
+      ? [
+          {
+            key: 'links' as const,
+            label: `${linksLabel} (${links.length})`,
+            trackOpen: trackDetailReferencesOpen,
+            children: <LinkList links={links} focusSpan={focusSpan} />,
+          },
+        ]
+      : []),
+  ];
+
+  // The timeline measures the row when the store records the chosen tab, which is one render before
+  // antd shows that tab. The height of the tabs is therefore observed, so that the timeline measures
+  // the row again when the tab is shown.
+  const tabsRef = React.useRef<TabsRef>(null);
+  const { spanID } = span;
+  const hasTabBar = tabs.length > 1;
+  React.useEffect(() => {
+    const tabsElement = tabsRef.current?.nativeElement;
+    if (!tabsElement) return undefined;
+    const observer = new ResizeObserver(() =>
+      window.dispatchEvent(new CustomEvent('jaeger:detail-measure', { detail: { spanID } }))
+    );
+    observer.observe(tabsElement);
+    return () => observer.disconnect();
+    // The effect runs again for another span and when the tab bar appears, because each of them
+    // gives the tabs a new element.
+  }, [spanID, hasTabBar]);
+
+  if (!hasTabBar) return tabs[0].children;
   return (
     <Tabs
+      ref={tabsRef}
+      // The key gives each span new tabs, because the content of a tab holds local state, such as the
+      // "show all" choice of the event list, that the side panel would carry over to the next span.
       key={span.spanID}
       className="SpanDetail--tabs"
       size="small"
-      defaultActiveKey={tabs[0].key}
+      // The span can lose the tab that the detail state holds, when the trace is loaded again.
+      activeKey={tabs.some(tab => tab.key === selectedTabKey) ? selectedTabKey : tabs[0].key}
       items={tabs}
+      onChange={tabKey => {
+        const selectedTab = tabs.find(tab => tab.key === tabKey);
+        if (!selectedTab) return;
+        selectedTab.trackOpen?.();
+        tabSelect(span.spanID, selectedTab.key);
+      }}
     />
   );
 }

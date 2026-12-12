@@ -54,9 +54,8 @@ vi.mock('../store.track');
 const mockZustandState = vi.hoisted(() => ({
   detailStates: new Map(),
   detailLogItemToggle: jest.fn(),
-  detailLogsToggle: jest.fn(),
   detailProcessToggle: jest.fn(),
-  detailReferencesToggle: jest.fn(),
+  detailTabSelect: jest.fn(),
   detailTagsToggle: jest.fn(),
   detailWarningsToggle: jest.fn(),
   focusUiFindMatches: jest.fn(),
@@ -116,7 +115,6 @@ describe('<SpanDetailSidePanel>', () => {
     const cases = [
       [props.attributesToggle, track.trackDetailTagsToggle, mockZustandState.detailTagsToggle],
       [props.resourceToggle, track.trackDetailProcessToggle, mockZustandState.detailProcessToggle],
-      [props.eventsToggle, track.trackDetailLogsToggle, mockZustandState.detailLogsToggle],
     ];
     cases.forEach(([toggle, tracker, storeAction]) => {
       toggle(spanID);
@@ -131,6 +129,12 @@ describe('<SpanDetailSidePanel>', () => {
     expect(track.trackDetailLogItemToggle.mock.invocationCallOrder[0]).toBeLessThan(
       mockZustandState.detailLogItemToggle.mock.invocationCallOrder[0]
     );
+  });
+
+  it('gives SpanDetail the store action that records the chosen tab', () => {
+    render(<SpanDetailSidePanel {...baseProps} />, { wrapper: MemoryRouter });
+    SpanDetail.mock.lastCall[0].tabSelect(trace.spans[0].spanID, 'links');
+    expect(mockZustandState.detailTabSelect).toHaveBeenCalledWith(trace.spans[0].spanID, 'links');
   });
 
   it('passes eventsInitialVisibleCount={10} to SpanDetail', () => {

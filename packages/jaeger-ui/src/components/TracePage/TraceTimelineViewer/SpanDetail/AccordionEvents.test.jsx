@@ -5,7 +5,7 @@ import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
-import AccordionEvents from './AccordionEvents';
+import EventList from './AccordionEvents';
 
 const mockAccordionAttributes = jest.fn();
 vi.mock('./AccordionAttributes', () =>
@@ -19,7 +19,7 @@ vi.mock('./AccordionAttributes', () =>
   })
 );
 
-describe('<AccordionEvents>', () => {
+describe('<EventList>', () => {
   const events = [
     {
       timestamp: 10,
@@ -42,16 +42,14 @@ describe('<AccordionEvents>', () => {
   const defaultInRangeLogs = [events[0]];
   const defaultInRangeLogsCount = defaultInRangeLogs.length;
   const defaultTotalCount = events.length;
+  const inRangeCountText = `${defaultInRangeLogsCount} of ${defaultTotalCount}`;
   const defaultProps = {
     events,
-    isOpen: false,
     onItemToggle: jest.fn(),
-    onToggle: jest.fn(),
     openedItems: new Set([events[1]]),
     timestamp: 5,
     traceDuration: 100,
     currentViewRangeTime: [0.0, 0.12],
-    interactive: true,
   };
 
   beforeEach(() => {
@@ -59,25 +57,33 @@ describe('<AccordionEvents>', () => {
   });
 
   it('renders without crashing', () => {
-    render(<AccordionEvents {...defaultProps} />);
-    const header = screen.getByRole('switch');
-    expect(header).toHaveTextContent(`Logs (${defaultInRangeLogsCount} of ${defaultTotalCount})`);
+    render(<EventList {...defaultProps} />);
+    expect(screen.getByText(inRangeCountText)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /show all/i })).toBeInTheDocument();
   });
 
-  it('hides event items when not expanded', () => {
-    render(<AccordionEvents {...defaultProps} />);
-    expect(screen.queryByTestId('event-item')).not.toBeInTheDocument();
+  it('shows neither a count nor a range control when every event is in the view range', () => {
+    render(<EventList {...defaultProps} currentViewRangeTime={[0.0, 1.0]} />);
+    expect(screen.getAllByTestId('event-item')).toHaveLength(defaultTotalCount);
+    expect(screen.queryByText(/\d+ of \d+/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /show all|show in range/i })).toBeNull();
   });
 
-  it('shows event items when expanded', () => {
-    render(<AccordionEvents {...defaultProps} isOpen />);
+  it('shows every event when it is static, also an event outside the view range, and has no range control', () => {
+    render(<EventList {...defaultProps} onItemToggle={undefined} />);
+    expect(screen.getAllByTestId('event-item')).toHaveLength(defaultTotalCount);
+    expect(screen.queryByText(/\d+ of \d+/)).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('shows event items', () => {
+    render(<EventList {...defaultProps} />);
     const items = screen.getAllByTestId('event-item');
     expect(items.length).toBe(defaultInRangeLogsCount);
   });
 
   it('calls onItemToggle when a event item is toggled', () => {
-    render(<AccordionEvents {...defaultProps} isOpen />);
+    render(<EventList {...defaultProps} />);
     const items = screen.getAllByTestId('event-item');
 
     items.forEach((item, index) => {
@@ -87,88 +93,123 @@ describe('<AccordionEvents>', () => {
   });
 
   it('propagates isOpen to event items correctly', () => {
-    render(<AccordionEvents {...defaultProps} isOpen />);
+    render(<EventList {...defaultProps} />);
     expect(mockAccordionAttributes).toHaveBeenCalledTimes(defaultInRangeLogsCount);
     expect(mockAccordionAttributes.mock.calls[0][0].isOpen).toBe(
       defaultProps.openedItems.has(defaultInRangeLogs[0])
     );
   });
 
-  it('calls onToggle when the header is clicked', () => {
-    render(<AccordionEvents {...defaultProps} />);
-    fireEvent.click(screen.getByRole('switch'));
-    expect(defaultProps.onToggle).toHaveBeenCalled();
-  });
-
   it('shows all events when "show all" is clicked', () => {
-    render(<AccordionEvents {...defaultProps} isOpen />);
+    render(<EventList {...defaultProps} />);
     fireEvent.click(screen.getByRole('button', { name: /show all/i }));
-    expect(screen.getByRole('switch')).toHaveTextContent(`Logs (${defaultTotalCount})`);
+    expect(screen.queryByText(inRangeCountText)).toBeNull();
     const items = screen.getAllByTestId('event-item');
     expect(items.length).toBe(defaultTotalCount);
     expect(screen.getByRole('button', { name: /show in range/i })).toBeInTheDocument();
   });
 
   it('displays in-range events again when "show in range" is clicked', () => {
-    render(<AccordionEvents {...defaultProps} isOpen />);
+    render(<EventList {...defaultProps} />);
     fireEvent.click(screen.getByRole('button', { name: /show all/i }));
     fireEvent.click(screen.getByRole('button', { name: /show in range/i }));
-    expect(screen.getByRole('switch')).toHaveTextContent(
-      `Logs (${defaultInRangeLogsCount} of ${defaultTotalCount})`
-    );
+    expect(screen.getByText(inRangeCountText)).toBeInTheDocument();
     const items = screen.getAllByTestId('event-item');
     expect(items.length).toBe(defaultInRangeLogsCount);
     expect(screen.getByRole('button', { name: /show all/i })).toBeInTheDocument();
   });
 
-  it('does not toggle the accordion when the event range controls are clicked', () => {
-    render(<AccordionEvents {...defaultProps} isOpen />);
-
-    fireEvent.click(screen.getByRole('button', { name: /show all/i }));
-    expect(defaultProps.onToggle).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole('button', { name: /show in range/i }));
-    expect(defaultProps.onToggle).not.toHaveBeenCalled();
-  });
-
-  it('shows more events on "show more" and fewer again on "show less"', () => {
+  it('shows more events on "show N more" and fewer again on "show fewer"', () => {
     const manyLogs = Array.from({ length: 5 }, (_, i) => ({
       timestamp: 10 + i,
       name: 'event',
       attributes: [{ key: 'message', value: `event ${i}` }],
     }));
     render(
-      <AccordionEvents
+      <EventList
         {...defaultProps}
         events={manyLogs}
         currentViewRangeTime={[0.0, 1.0]}
         initialVisibleCount={3}
-        isOpen
       />
     );
     expect(screen.getAllByTestId('event-item')).toHaveLength(3);
 
-    fireEvent.click(screen.getByRole('button', { name: /show more/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'show 2 more' }));
     expect(screen.getAllByTestId('event-item')).toHaveLength(5);
 
-    fireEvent.click(screen.getByRole('button', { name: /show less/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'show fewer' }));
     expect(screen.getAllByTestId('event-item')).toHaveLength(3);
   });
 
-  it('is interactive by default', () => {
-    const { interactive: _unused, ...propsWithoutInteractive } = defaultProps;
-    render(<AccordionEvents {...propsWithoutInteractive} isOpen />);
+  it('counts only the events inside the view range in "show N more"', () => {
+    const manyLogs = Array.from({ length: 5 }, (_, i) => ({
+      timestamp: 10 + i,
+      name: 'event',
+      attributes: [{ key: 'message', value: `event ${i}` }],
+    }));
+    // The view range ends at 5 + 0.085 * 100 = 13.5, so the event at 14 is outside it.
+    render(
+      <EventList
+        {...defaultProps}
+        events={manyLogs}
+        currentViewRangeTime={[0.0, 0.085]}
+        initialVisibleCount={3}
+      />
+    );
+    expect(screen.getByText('4 of 5')).toBeInTheDocument();
+    expect(screen.getAllByTestId('event-item')).toHaveLength(3);
 
-    const header = screen.getByRole('switch');
-    expect(header).toBeInTheDocument();
-    fireEvent.click(header);
-    expect(propsWithoutInteractive.onToggle).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'show 1 more' }));
+    expect(screen.getAllByTestId('event-item')).toHaveLength(4);
+  });
+
+  it('states what the timestamps are relative to above the range line and the first event', () => {
+    render(<EventList {...defaultProps} />);
+    const timestampNote = screen.getByText(
+      'Log timestamps are relative to the start time of the full trace.'
+    );
+    const precedes = other =>
+      Boolean(timestampNote.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+    expect(precedes(screen.getByText(inRangeCountText))).toBe(true);
+    expect(precedes(screen.getAllByTestId('event-item')[0])).toBe(true);
+  });
+
+  it('is interactive when it has a handler for its items', () => {
+    render(<EventList {...defaultProps} />);
+
     expect(mockAccordionAttributes).toHaveBeenCalledTimes(defaultInRangeLogsCount);
 
     mockAccordionAttributes.mock.calls.forEach(callArgs => {
       const childProps = callArgs[0];
       expect(childProps.interactive).toBe(true);
       expect(childProps.onToggle).toBeInstanceOf(Function);
+    });
+  });
+
+  it('is static without a handler for its items: it has no "show N more" button and no event can be opened', () => {
+    const manyLogs = Array.from({ length: 5 }, (_, i) => ({
+      timestamp: 10 + i,
+      name: 'event',
+      attributes: [{ key: 'message', value: `event ${i}` }],
+    }));
+    const { onItemToggle: _unused, ...staticProps } = defaultProps;
+    render(
+      <EventList
+        {...staticProps}
+        events={manyLogs}
+        currentViewRangeTime={[0.0, 1.0]}
+        initialVisibleCount={3}
+      />
+    );
+
+    expect(screen.getAllByTestId('event-item')).toHaveLength(5);
+    expect(screen.queryByRole('button', { name: /show \d+ more/i })).toBeNull();
+    mockAccordionAttributes.mock.calls.forEach(callArgs => {
+      const childProps = callArgs[0];
+      expect(childProps.interactive).toBe(false);
+      expect(childProps.onToggle).toBeNull();
     });
   });
 
@@ -199,7 +240,7 @@ describe('<AccordionEvents>', () => {
       initialVisibleCount: 3,
       spanID: 'test-span-123',
     };
-    const { unmount } = render(<AccordionEvents {...propsWithSpanID} isOpen />);
+    const { unmount } = render(<EventList {...propsWithSpanID} />);
 
     expect(mockObserve).toHaveBeenCalled();
 
@@ -246,7 +287,7 @@ describe('<AccordionEvents>', () => {
       initialVisibleCount: 3,
       spanID: undefined,
     };
-    render(<AccordionEvents {...propsWithoutSpanID} isOpen />);
+    render(<EventList {...propsWithoutSpanID} />);
 
     act(() => {
       observerCallback();
@@ -258,7 +299,7 @@ describe('<AccordionEvents>', () => {
     vi.unstubAllGlobals();
   });
 
-  it('does not observe when accordion is closed', () => {
+  it('does not observe a static list', () => {
     const mockObserve = vi.fn();
     const mockResizeObserver = vi.fn().mockImplementation(function () {
       this.observe = mockObserve;
@@ -266,14 +307,14 @@ describe('<AccordionEvents>', () => {
     });
     vi.stubGlobal('ResizeObserver', mockResizeObserver);
 
-    render(<AccordionEvents {...defaultProps} isOpen={false} />);
+    render(<EventList {...defaultProps} onItemToggle={undefined} />);
     expect(mockObserve).not.toHaveBeenCalled();
 
     vi.unstubAllGlobals();
   });
 });
 
-describe('<AccordionEvents> OTEL specifics', () => {
+describe('<EventList> OTEL specifics', () => {
   const events = [
     {
       timestamp: 10,
@@ -284,13 +325,10 @@ describe('<AccordionEvents> OTEL specifics', () => {
 
   const defaultProps = {
     events,
-    isOpen: true,
     onItemToggle: jest.fn(),
-    onToggle: jest.fn(),
     timestamp: 0,
     traceDuration: 100,
     currentViewRangeTime: [0.0, 1.0],
-    interactive: true,
     useOtelTerms: true,
   };
 
@@ -299,7 +337,7 @@ describe('<AccordionEvents> OTEL specifics', () => {
   });
 
   it('includes event name in label when useOtelTerms is true', () => {
-    render(<AccordionEvents {...defaultProps} />);
+    render(<EventList {...defaultProps} />);
     expect(mockAccordionAttributes).toHaveBeenCalledWith(
       expect.objectContaining({
         label: expect.stringContaining('otel-event-name'),
@@ -308,7 +346,7 @@ describe('<AccordionEvents> OTEL specifics', () => {
   });
 
   it('passes correct props for events with no attributes', () => {
-    render(<AccordionEvents {...defaultProps} />);
+    render(<EventList {...defaultProps} />);
     expect(mockAccordionAttributes).toHaveBeenCalledWith(
       expect.objectContaining({
         data: [],

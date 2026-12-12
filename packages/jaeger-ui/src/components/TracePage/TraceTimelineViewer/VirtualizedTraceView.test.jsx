@@ -147,13 +147,12 @@ describe('<VirtualizedTraceViewImpl>', () => {
       clearShouldScrollToFirstUiFindMatch: jest.fn(),
       currentViewRangeTime: [0.25, 0.75],
       detailLogItemToggle: jest.fn(),
-      detailLogsToggle: jest.fn(),
       detailProcessToggle: jest.fn(),
       detailStates: new Map(),
+      detailTabSelect: jest.fn(),
       detailTagsToggle: jest.fn(),
       detailToggle: jest.fn(),
       detailWarningsToggle: jest.fn(),
-      detailReferencesToggle: jest.fn(),
       searchMatchIDs: null,
       registerAccessors: jest.fn(),
       scrollToFirstVisibleSpan: jest.fn(),
@@ -511,31 +510,6 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const { listViewProps } = renderAndCapture(props);
       expect(listViewProps.itemHeightGetter(1)).toBe(DEFAULT_HEIGHTS.detail);
     });
-
-    it('returns the expected height for detail rows that do have logs', () => {
-      const altTrace = specToTrace({
-        ...baseTraceSpec,
-        spans: baseTraceSpec.spans.map((s, index) =>
-          index === 0
-            ? {
-                ...s,
-                events: [
-                  {
-                    name: 'log-event',
-                    timestamp: 1100,
-                    attributes: [{ key: 'event', value: 'log-entry' }],
-                  },
-                ],
-              }
-            : s
-        ),
-      });
-
-      const { props } = expandRow(0);
-      props.trace = altTrace;
-      const { listViewProps } = renderAndCapture(props);
-      expect(listViewProps.itemHeightGetter(1)).toBe(DEFAULT_HEIGHTS.detailWithLogs);
-    });
   });
 
   describe('renderRow()', () => {
@@ -566,6 +540,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
       expect(spanDetailRow.type).toBe(SpanDetailRow);
       expect(spanDetailRow.props.span.spanID).toBe(trace.spans[1].spanID);
       expect(spanDetailRow.props.detailState).toBe(detailState);
+      expect(spanDetailRow.props.tabSelect).toBe(props.detailTabSelect);
     });
 
     it('hands the detail row the spans that the span filter hides', () => {
@@ -1480,7 +1455,6 @@ describe('<VirtualizedTraceView> wrapper', () => {
     'detailToggle',
     'detailTagsToggle',
     'detailProcessToggle',
-    'detailLogsToggle',
     'detailLogItemToggle',
   ];
 
@@ -1521,7 +1495,6 @@ describe('<VirtualizedTraceView> wrapper', () => {
     const detail = rowProps(1);
     act(() => detail.attributesToggle(spanID));
     act(() => detail.resourceToggle(spanID));
-    act(() => detail.eventsToggle(spanID));
     act(() => detail.eventItemToggle(spanID, logItem));
 
     const trackers = {
@@ -1529,7 +1502,6 @@ describe('<VirtualizedTraceView> wrapper', () => {
       detailToggle: track.trackDetailToggle,
       detailTagsToggle: track.trackDetailTagsToggle,
       detailProcessToggle: track.trackDetailProcessToggle,
-      detailLogsToggle: track.trackDetailLogsToggle,
       detailLogItemToggle: track.trackDetailLogItemToggle,
     };
     actionNames.forEach(name => {
@@ -1539,6 +1511,9 @@ describe('<VirtualizedTraceView> wrapper', () => {
       );
     });
     expect(track.trackDetailLogItemToggle).toHaveBeenCalledWith(spanID, logItem);
+
+    act(() => rowProps(1).tabSelect(spanID, 'events'));
+    expect(useTraceTimelineStore.getState().detailStates.get(spanID).selectedTabKey).toBe('events');
   });
 });
 
