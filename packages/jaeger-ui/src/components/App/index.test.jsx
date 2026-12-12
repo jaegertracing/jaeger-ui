@@ -54,13 +54,8 @@ const renderWithPath = pathname =>
 // reveals the resolved content, unless an act() scope is still open. Rendering
 // inside an async act() keeps that scope open while the lazy route's import
 // resolves, so React commits the route at once instead of waiting out the delay.
-const renderLazyPath = async pathname => {
-  let result;
-  await act(async () => {
-    result = renderWithPath(pathname);
-  });
-  return result;
-};
+// act() resolves to the callback's return value, so this yields render's result.
+const renderLazyPath = pathname => act(async () => renderWithPath(pathname));
 
 describe('JaegerUIApp', () => {
   // Vitest clears mock call history before each test, so the calls made when
