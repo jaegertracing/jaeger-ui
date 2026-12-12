@@ -7,4 +7,4 @@ This number was used for a proposal to resolve trace-view layout settings throug
 
 RFC 0007 tracks which of the five PRs it planned have landed, so there is no implementation to record here. The file is kept because `ADR-0010` is cited from PRs outside this repo. See the [historical note](./README.md#historical-note) for the other five documents split the same way.
 
-The problem the proposal describes is not solved yet: the setters on `useDisplayedLayoutStore` can change the layout without saving it, but nothing applies the layout settings of a URL.
+The trace page now applies the layout settings of a URL through `useLayoutSettings` ([#4805](https://github.com/jaegertracing/jaeger-ui/pull/4805)), and the setters on `useDisplayedLayoutStore` can change the layout without saving it. RFC 0007 tracks the remaining PRs.
