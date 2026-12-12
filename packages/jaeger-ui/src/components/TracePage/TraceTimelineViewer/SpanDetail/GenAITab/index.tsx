@@ -1156,11 +1156,13 @@ function ToolCallDetails({
 }: GenAiToolCall & { isOpen: boolean; onToggle: () => void }) {
   const data = useMemo(() => {
     const entries: IAttribute[] = [];
-    if (id) entries.push({ key: 'ID', value: id });
+    if (id !== undefined) entries.push({ key: 'ID', value: id });
+    // An empty name can't be shown in the label, so show it as a row.
+    if (name === '') entries.push({ key: 'Name', value: name });
     if (args !== undefined) entries.push({ key: 'Arguments', value: asDisplayAttributeValue(args) });
     if (result !== undefined) entries.push({ key: 'Result', value: asDisplayAttributeValue(result) });
     return makeAttributes(entries);
-  }, [id, args, result]);
+  }, [id, name, args, result]);
   return (
     <AccordionAttributes
       className="GenAITab--section"
