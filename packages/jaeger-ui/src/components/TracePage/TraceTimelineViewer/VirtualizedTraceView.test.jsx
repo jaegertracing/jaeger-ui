@@ -15,16 +15,95 @@ import { EMPTY_SPAN_FILTER, evaluateSpanFilter, withHiddenServices } from '../sp
 import { useDisplayedLayoutStore, useTraceTimelineStore } from './store';
 import * as track from './store.track';
 import VirtualizedTraceView, { DEFAULT_HEIGHTS, VirtualizedTraceViewImpl } from './VirtualizedTraceView';
-// oxlint-disable-next-line no-restricted-imports
-import traceGenerator from '../../../demo/trace-generators';
-// oxlint-disable-next-line no-restricted-imports
-import transformTraceData from '../../../model/transform-trace-data';
 import updateUiFindSpy from '../../../utils/update-ui-find';
 import * as linkPatterns from '../../../model/link-patterns';
 import memoizedTraceCriticalPath from '../CriticalPath/index';
 import { specToTrace } from '../../../model/test/materializer-otlp';
 
 import criticalPathTest from '../CriticalPath/testCases/test2';
+
+const baseTraceSpec = {
+  traceID: '0123456789abcdef0123456789abcdef',
+  serviceName: 'service-alpha',
+  spans: [
+    {
+      spanID: '1000000000000001',
+      name: 'op-root',
+      startTime: 1000,
+      duration: 1000,
+      attributes: [{ key: 'component', value: 'net/http' }],
+    },
+    {
+      spanID: '1000000000000002',
+      name: 'op-child-1',
+      parentSpanID: '1000000000000001',
+      serviceName: 'service-beta',
+      startTime: 1050,
+      duration: 800,
+      attributes: [{ key: 'http.method', value: 'GET' }],
+    },
+    {
+      spanID: '1000000000000003',
+      name: 'op-grandchild-1',
+      parentSpanID: '1000000000000002',
+      startTime: 1100,
+      duration: 300,
+    },
+    {
+      spanID: '1000000000000004',
+      name: 'op-grandchild-2',
+      parentSpanID: '1000000000000002',
+      serviceName: 'service-beta',
+      startTime: 1450,
+      duration: 250,
+    },
+    {
+      spanID: '1000000000000005',
+      name: 'op-child-2',
+      parentSpanID: '1000000000000001',
+      startTime: 1150,
+      duration: 600,
+    },
+    {
+      spanID: '1000000000000006',
+      name: 'op-leaf-1',
+      parentSpanID: '1000000000000005',
+      serviceName: 'service-gamma',
+      startTime: 1200,
+      duration: 200,
+    },
+    {
+      spanID: '1000000000000007',
+      name: 'op-leaf-2',
+      parentSpanID: '1000000000000005',
+      startTime: 1450,
+      duration: 200,
+    },
+    {
+      spanID: '1000000000000008',
+      name: 'op-child-3',
+      parentSpanID: '1000000000000001',
+      serviceName: 'service-beta',
+      startTime: 1250,
+      duration: 500,
+    },
+    {
+      spanID: '1000000000000009',
+      name: 'op-leaf-3',
+      parentSpanID: '1000000000000008',
+      startTime: 1300,
+      duration: 150,
+    },
+    {
+      spanID: '100000000000000a',
+      name: 'op-leaf-4',
+      parentSpanID: '1000000000000008',
+      serviceName: 'service-gamma',
+      startTime: 1500,
+      duration: 150,
+    },
+  ],
+};
 
 const filteredOutIDsFor = (spans, ...services) =>
   evaluateSpanFilter(spans, withHiddenServices(EMPTY_SPAN_FILTER, new Set(services))).filteredOutSpanIDs;
@@ -57,14 +136,12 @@ vi.mock('./ListView', () => {
 describe('<VirtualizedTraceViewImpl>', () => {
   let focusUiFindMatchesMock;
   let mockProps;
-  let legacyTrace;
   let trace;
   let criticalPath;
 
   beforeEach(() => {
-    legacyTrace = transformTraceData(traceGenerator.trace({ numberOfSpans: 10 }));
-    criticalPath = memoizedTraceCriticalPath(legacyTrace).sections;
-    trace = legacyTrace.asOtelTrace();
+    trace = specToTrace(baseTraceSpec);
+    criticalPath = memoizedTraceCriticalPath(trace).sections;
     focusUiFindMatchesMock = jest.fn();
 
     mockProps = {
@@ -121,9 +198,6 @@ describe('<VirtualizedTraceViewImpl>', () => {
         spanID: newSpanID,
         depth: 1,
         childSpans: [],
-        tags: [],
-        process: trace.spans[0].process,
-        references: [],
       },
       // these two "spans" are children and should have no rows
       {
@@ -131,18 +205,12 @@ describe('<VirtualizedTraceViewImpl>', () => {
         spanID: 'child-1',
         depth: 2,
         childSpans: [],
-        tags: [],
-        process: trace.spans[0].process,
-        references: [],
       },
       {
         ...trace.spans[0],
         spanID: 'child-2',
         depth: 3,
         childSpans: [],
-        tags: [],
-        process: trace.spans[0].process,
-        references: [],
       },
       ...trace.spans.slice(1),
     ];
@@ -453,17 +521,23 @@ describe('<VirtualizedTraceViewImpl>', () => {
     });
 
     it('returns the expected height for detail rows that do have logs', () => {
-      const logs = [
-        {
-          timestamp: Date.now(),
-          fields: traceGenerator.tags(),
-        },
-      ];
-
-      const newLegacySpans = [...legacyTrace.spans];
-      newLegacySpans[0] = { ...newLegacySpans[0], logs };
-      const newLegacyTrace = { ...legacyTrace, spans: newLegacySpans };
-      const altTrace = transformTraceData(newLegacyTrace).asOtelTrace();
+      const altTrace = specToTrace({
+        ...baseTraceSpec,
+        spans: baseTraceSpec.spans.map((s, index) =>
+          index === 0
+            ? {
+                ...s,
+                events: [
+                  {
+                    name: 'log-event',
+                    timestamp: 1100,
+                    attributes: [{ key: 'event', value: 'log-entry' }],
+                  },
+                ],
+              }
+            : s
+        ),
+      });
 
       const { props } = expandRow(0);
       props.trace = altTrace;
@@ -482,7 +556,6 @@ describe('<VirtualizedTraceViewImpl>', () => {
 
       const spanBarRow = rowResult.props.children;
       expect(spanBarRow.type).toBe(SpanBarRow);
-      // span is now an IOtelSpan from trace.asOtelTrace()
       expect(spanBarRow.props.span.spanID).toBe(trace.spans[1].spanID);
       expect(spanBarRow.props.isCollapsed).toBe(false);
       expect(spanBarRow.props.isDetailExpanded).toBe(false);
@@ -499,7 +572,6 @@ describe('<VirtualizedTraceViewImpl>', () => {
 
       const spanDetailRow = rowResult.props.children;
       expect(spanDetailRow.type).toBe(SpanDetailRow);
-      // span is now an IOtelSpan from trace.asOtelTrace()
       expect(spanDetailRow.props.span.spanID).toBe(trace.spans[1].spanID);
       expect(spanDetailRow.props.detailState).toBe(detailState);
     });
@@ -519,16 +591,14 @@ describe('<VirtualizedTraceViewImpl>', () => {
     });
 
     it('renders a SpanBarRow with a RPC span if the row is collapsed and a client span', () => {
-      const clientTags = [{ key: 'span.kind', value: 'client' }, ...legacyTrace.spans[0].tags];
-      const serverTags = [{ key: 'span.kind', value: 'server' }, ...legacyTrace.spans[1].tags];
-
-      // Update legacy trace spans
-      const newLegacySpans = [...legacyTrace.spans];
-      newLegacySpans[0] = { ...newLegacySpans[0], tags: clientTags };
-      newLegacySpans[1] = { ...newLegacySpans[1], tags: serverTags };
-
-      const newLegacyTrace = { ...legacyTrace, spans: newLegacySpans };
-      const altTrace = transformTraceData(newLegacyTrace).asOtelTrace();
+      const altTrace = specToTrace({
+        ...baseTraceSpec,
+        spans: baseTraceSpec.spans.map((s, index) => {
+          if (index === 0) return { ...s, kind: 'client' };
+          if (index === 1) return { ...s, kind: 'server' };
+          return s;
+        }),
+      });
 
       const collapsedSpanIDs = new Set([altTrace.spans[0].spanID]);
 
@@ -717,29 +787,20 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const externServiceName = 'externalServiceTest';
       const leafSpan = trace.spans.find(span => !span.hasChildren);
       const leafSpanIndex = trace.spans.indexOf(leafSpan);
-      const tagsVariants = [
-        [
-          // client span
-          { key: 'span.kind', value: 'client' },
-          { key: 'peer.service', value: externServiceName },
-        ],
-        [
-          // producer span
-          { key: 'span.kind', value: 'producer' },
-          { key: 'peer.service', value: externServiceName },
-        ],
-      ];
 
-      tagsVariants.forEach(tagsToAdd => {
-        // Construct a new legacy trace with modified tags for the leaf span
-        const newLegacySpans = legacyTrace.spans.map((s, index) => {
-          if (index === leafSpanIndex) {
-            return { ...s, tags: [...s.tags, ...tagsToAdd] };
-          }
-          return s;
+      ['client', 'producer'].forEach(kind => {
+        const altTrace = specToTrace({
+          ...baseTraceSpec,
+          spans: baseTraceSpec.spans.map(s =>
+            s.spanID === leafSpan.spanID
+              ? {
+                  ...s,
+                  kind,
+                  attributes: [...(s.attributes ?? []), { key: 'peer.service', value: externServiceName }],
+                }
+              : s
+          ),
         });
-        const newLegacyTrace = { ...legacyTrace, spans: newLegacySpans };
-        const altTrace = transformTraceData(newLegacyTrace).asOtelTrace();
 
         const { listViewProps } = renderAndCapture({
           ...mockProps,
@@ -769,31 +830,23 @@ describe('<VirtualizedTraceViewImpl>', () => {
       });
 
       it('passes showServiceName=false when child span has the same serviceName as its parent', () => {
-        const newProcesses = {};
-        Object.entries(legacyTrace.processes).forEach(([id, proc]) => {
-          newProcesses[id] = { ...proc, serviceName: 'service-alpha' };
+        const altTrace = specToTrace({
+          ...baseTraceSpec,
+          spans: baseTraceSpec.spans.map(s => ({ ...s, serviceName: 'service-alpha' })),
         });
-        const altTrace = transformTraceData({ ...legacyTrace, processes: newProcesses }).asOtelTrace();
         const { listViewProps } = renderAndCapture({ ...mockProps, trace: altTrace });
         const rowResult = listViewProps.itemRenderer('key-1', {}, 1, {});
         expect(rowResult.props.children.props.showServiceName).toBe(false);
       });
 
       it('passes showServiceName=true when child span has a different serviceName from its parent', () => {
-        const newProcesses = {
-          ...legacyTrace.processes,
-          p_root: { serviceName: 'service-alpha' },
-          p_child: { serviceName: 'service-beta' },
-        };
-        const newLegacySpans = legacyTrace.spans.map((s, index) => ({
-          ...s,
-          processID: index === 0 ? 'p_root' : 'p_child',
-        }));
-        const altTrace = transformTraceData({
-          ...legacyTrace,
-          spans: newLegacySpans,
-          processes: newProcesses,
-        }).asOtelTrace();
+        const altTrace = specToTrace({
+          ...baseTraceSpec,
+          spans: baseTraceSpec.spans.map((s, index) => ({
+            ...s,
+            serviceName: index === 0 ? 'service-alpha' : 'service-beta',
+          })),
+        });
         const { listViewProps } = renderAndCapture({ ...mockProps, trace: altTrace });
         const rowResult = listViewProps.itemRenderer('key-1', {}, 1, {});
         expect(rowResult.props.children.props.showServiceName).toBe(true);
@@ -1428,7 +1481,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
 });
 
 describe('<VirtualizedTraceView> wrapper', () => {
-  const trace = transformTraceData(traceGenerator.trace({ numberOfSpans: 10 })).asOtelTrace();
+  const trace = specToTrace(baseTraceSpec);
   const { spanID } = trace.spans[0];
   const actionNames = [
     'childrenToggle',

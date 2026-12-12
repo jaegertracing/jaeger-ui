@@ -144,16 +144,14 @@ export default defineConfig({
       // in parameterised tests is a false positive this rule cannot validate.
       'import/namespace': 'off',
       // The legacy Jaeger trace model is kept only for legacy JSON uploads, so no other code
-      // may start to depend on it. An override below exempts the files of the upload path. Each
-      // import still to be ported to OTLP carries `oxlint-disable-next-line no-restricted-imports`,
-      // so a search for that comment lists the remaining work.
+      // may start to depend on it. An override below exempts the files of the upload path.
       'no-restricted-imports': [
         'error',
         {
           patterns: [
             {
               regex:
-                '(^|/)(trace-generators|transform-trace-data|types/trace|OtelTraceFacade|OtelSpanFacade|materializer-legacy)(\\.[jt]sx?)?$',
+                '(^|/)(transform-trace-data|types/trace|OtelTraceFacade|OtelSpanFacade|materializer-legacy)(\\.[jt]sx?)?$',
               message:
                 'This module belongs to the legacy Jaeger trace model, which is being removed. Use the types in types/otel, and build test traces with specToTrace(). See https://github.com/jaegertracing/jaeger-ui/issues/4761.',
             },
