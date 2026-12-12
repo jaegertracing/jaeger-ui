@@ -1283,7 +1283,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
         // span-2 is credited to span-1, whose row is collapsed away, so span-0 is the only row.
         const row = rootRowProps(collapsedRootProps(new Set(['span-2'])));
         expect(row.tree.filteredOutErrors(row.span)).toEqual([]);
-        expect(row.hasChildError).toBe(true);
+        expect(row.childErrors.map(s => s.spanID)).toEqual(['span-2']);
       });
 
       it('does not repeat the error that its own badge reports', () => {
@@ -1291,7 +1291,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
           collapsedRootProps(filteredOutIDsFor(makeSpansWithServices().spans, 'svc-b'))
         );
         expect(row.tree.filteredOutErrors(row.span).map(s => s.spanID)).toEqual(['span-2']);
-        expect(row.hasChildError).toBe(false);
+        expect(row.childErrors).toEqual([]);
       });
 
       it('draws a collapsed span whose children are all filtered out as expanded in lift mode', () => {
@@ -1313,7 +1313,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
 
       it('counts every filtered-out error in remove mode', () => {
         const row = rootRowProps(collapsedRootProps(new Set(['span-2']), 'remove'));
-        expect(row.hasChildError).toBe(true);
+        expect(row.childErrors.map(s => s.spanID)).toEqual(['span-2']);
       });
     });
 

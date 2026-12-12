@@ -53,8 +53,8 @@ export function isErrorSpan(span: IOtelSpan): boolean {
 }
 
 /**
- * Returns `true` if at least one of the descendants of the `parentSpanIndex`
- * span contains an error status.
+ * Returns the descendants of the `parentSpanIndex` span that have an error status, in the
+ * order of `spans`, so the first one is the first that the timeline shows once expanded.
  *
  * @param      {IOtelSpan[]}  spans            The OTEL spans for a trace - should be
  *                                             sorted with children following parents.
@@ -64,21 +64,21 @@ export function isErrorSpan(span: IOtelSpan): boolean {
  * @param      {Set<string>}  [skipIDs]        Descendants to leave out, such as the spans the
  *                                             filter hides in lift mode, whose errors the
  *                                             row reports as hidden errors.
- * @return     {boolean}      Returns `true` if a descendant contains an error status.
+ * @return     {IOtelSpan[]}  The descendants with an error status.
  */
-export function spanContainsErredSpan(
+export function getErredDescendants(
   spans: ReadonlyArray<IOtelSpan>,
   parentSpanIndex: number,
   skipIDs?: ReadonlySet<string>
-): boolean {
+): IOtelSpan[] {
   const { depth } = spans[parentSpanIndex];
-  let i = parentSpanIndex + 1;
-  for (; i < spans.length && spans[i].depth > depth; i++) {
+  const erred: IOtelSpan[] = [];
+  for (let i = parentSpanIndex + 1; i < spans.length && spans[i].depth > depth; i++) {
     if (isErrorSpan(spans[i]) && !skipIDs?.has(spans[i].spanID)) {
-      return true;
+      erred.push(spans[i]);
     }
   }
-  return false;
+  return erred;
 }
 
 /**

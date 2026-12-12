@@ -76,7 +76,6 @@ describe('<SpanBarRow>', () => {
       serviceName: 'rpc-service-name',
     },
     hasOwnError: false,
-    hasChildError: false,
     getViewedBounds: jest.fn().mockReturnValue({ start: 0.5, end: 0.6 }),
     span: {
       traceId: 'trace-id',
@@ -213,10 +212,69 @@ describe('<SpanBarRow>', () => {
     const props = {
       ...defaultProps,
       hasOwnError: true,
-      hasChildError: false,
     };
     render(<SpanBarRow {...props} />);
     expect(document.querySelector('.SpanBarRow--errorIcon')).toBeInTheDocument();
+  });
+
+  describe('errors in collapsed children', () => {
+    const childError = (spanID, serviceName, name) => ({
+      spanID,
+      name,
+      resource: { serviceName },
+      status: { code: 'ERROR' },
+    });
+    const childErrors = [
+      childError('err-1', 'db', 'SELECT orders'),
+      childError('err-2', 'cache', 'GET order:42'),
+    ];
+
+    it('shows no hollow icon when no collapsed child has an error', () => {
+      render(<SpanBarRow {...defaultProps} />);
+      expect(screen.queryByTestId('child-errors')).toBeNull();
+    });
+
+    it('shows the solid icon and no hollow icon when the span itself has an error', () => {
+      render(<SpanBarRow {...defaultProps} hasOwnError childErrors={childErrors} />);
+      expect(screen.queryByTestId('child-errors')).toBeNull();
+      expect(document.querySelector('.SpanBarRow--errorIcon--hollow')).toBeNull();
+    });
+
+    it('names the spans with errors in the tooltip of the hollow icon', async () => {
+      render(<SpanBarRow {...defaultProps} childErrors={childErrors} />);
+      const icon = screen.getByRole('button', {
+        name: '2 collapsed spans with errors, click to show the first',
+      });
+      expect(icon.querySelector('.SpanBarRow--errorIcon--hollow')).toBeInTheDocument();
+      fireEvent.mouseEnter(icon);
+      const tooltip = await screen.findByRole('tooltip');
+      expect(tooltip).toHaveTextContent('db::SELECT orders');
+      expect(tooltip).toHaveTextContent('cache::GET order:42');
+    });
+
+    it('focuses the first span with an error on a click, without toggling the span detail', () => {
+      render(<SpanBarRow {...defaultProps} childErrors={childErrors} />);
+      fireEvent.click(screen.getByTestId('child-errors'));
+      expect(defaultProps.focusSpan).toHaveBeenCalledTimes(1);
+      expect(defaultProps.focusSpan).toHaveBeenCalledWith('err-1');
+      expect(defaultProps.onDetailToggled).not.toHaveBeenCalled();
+    });
+
+    it.each(['Enter', ' '])('focuses the first span with an error on the %j key', key => {
+      render(<SpanBarRow {...defaultProps} childErrors={childErrors.slice(1)} />);
+      const icon = screen.getByRole('button', {
+        name: '1 collapsed span with errors, click to show the first',
+      });
+      fireEvent.keyDown(icon, { key });
+      expect(defaultProps.focusSpan).toHaveBeenCalledWith('err-2');
+      expect(defaultProps.onDetailToggled).not.toHaveBeenCalled();
+    });
+
+    it('ignores other keys', () => {
+      render(<SpanBarRow {...defaultProps} childErrors={childErrors} />);
+      fireEvent.keyDown(screen.getByTestId('child-errors'), { key: 'a' });
+      expect(defaultProps.focusSpan).not.toHaveBeenCalled();
+    });
   });
 
   it('shows the status message of the span in the tooltip of the error icon', async () => {
