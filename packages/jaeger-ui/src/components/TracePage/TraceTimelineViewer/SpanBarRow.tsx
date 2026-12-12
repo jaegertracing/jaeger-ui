@@ -52,7 +52,8 @@ type SpanBarRowProps = {
       }
     | TNil;
   hasOwnError: boolean;
-  hasChildError: boolean;
+  // The spans with an error that the collapsed row hides, in tree order; empty for an expanded row.
+  childErrors?: ReadonlyArray<IOtelSpan>;
   getViewedBounds: ViewedBoundsFunctionType;
   traceStartTime: number;
   span: IOtelSpan;
@@ -85,6 +86,12 @@ export function SpanListTooltip({ heading, spans }: { heading: string; spans: Re
       </ul>
     </div>
   );
+}
+
+const NO_CHILD_ERRORS: ReadonlyArray<IOtelSpan> = [];
+
+function getChildErrorsLabel(count: number): string {
+  return `${count} collapsed ${count === 1 ? 'span' : 'spans'} with errors, click to show the first`;
 }
 
 /**
@@ -143,7 +150,7 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
   rpc = null,
   noInstrumentedServer,
   hasOwnError,
-  hasChildError,
+  childErrors = NO_CHILD_ERRORS,
   getViewedBounds,
   traceStartTime,
   span,
@@ -163,6 +170,28 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
   const _childrenToggle = useCallback(() => {
     onChildrenToggled(span.spanID);
   }, [onChildrenToggled, span.spanID]);
+
+  // Focusing the first hidden error expands its ancestors, opens its detail and scrolls to it, as a
+  // link to another span does.
+  const firstChildErrorID = childErrors[0]?.spanID;
+  const _revealChildError = useCallback(
+    (e: React.SyntheticEvent) => {
+      // The icon sits inside the link that toggles the span detail, so the event stops here.
+      e.stopPropagation();
+      if (firstChildErrorID) focusSpan(firstChildErrorID);
+    },
+    [focusSpan, firstChildErrorID]
+  );
+
+  const _revealChildErrorKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        _revealChildError(e);
+      }
+    },
+    [_revealChildError]
+  );
 
   const _detailToggleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -262,8 +291,26 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
                   <IoAlert className="SpanBarRow--errorIcon" />
                 </LazyTooltip>
               )}
-              {!hasOwnError && hasChildError && (
-                <IoAlert className="SpanBarRow--errorIcon SpanBarRow--errorIcon--hollow" />
+              {!hasOwnError && childErrors.length > 0 && (
+                <Tooltip
+                  mouseEnterDelay={0}
+                  rootClassName="SpanBarRow--spanListTip"
+                  title={
+                    <SpanListTooltip heading={getChildErrorsLabel(childErrors.length)} spans={childErrors} />
+                  }
+                >
+                  <span
+                    aria-label={getChildErrorsLabel(childErrors.length)}
+                    className="SpanBarRow--errorIconWrap SpanBarRow--childErrors"
+                    data-testid="child-errors"
+                    onClick={_revealChildError}
+                    onKeyDown={_revealChildErrorKeyDown}
+                    role="button"
+                    tabIndex={0}
+                  >
+                    <IoAlert className="SpanBarRow--errorIcon SpanBarRow--errorIcon--hollow" />
+                  </span>
+                </Tooltip>
               )}
               {shouldShowServiceName ? (
                 <>{serviceName} </>

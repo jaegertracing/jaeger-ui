@@ -5,7 +5,7 @@ import {
   findServerChildSpan,
   createViewedBoundsFunc,
   isErrorSpan,
-  spanContainsErredSpan,
+  getErredDescendants,
   isKindClient,
   isKindProducer,
 } from './utils';
@@ -67,8 +67,8 @@ describe('TraceTimelineViewer/utils', () => {
     });
   });
 
-  describe('spanContainsErredSpan()', () => {
-    it('returns true only when a descendant has an error status', () => {
+  describe('getErredDescendants()', () => {
+    it('finds errors only among the descendants', () => {
       // Using a string to generate the test spans. Each line results in a span. The
       // left number indicates whether or not the generated span has a descendant
       // with an error status (the expectation). The length of the line indicates the
@@ -100,20 +100,51 @@ describe('TraceTimelineViewer/utils', () => {
       expectations.forEach((target, i) => {
         // include the index in the expect condition to know which span failed
         // (if there is a failure, that is)
-        const result = [i, spanContainsErredSpan(spans, i)];
+        const result = [i, getErredDescendants(spans, i).length > 0];
         expect(result).toEqual([i, target]);
       });
     });
 
-    it('leaves out the descendants in skipIDs', () => {
+    it('leaves out the filtered-out descendants', () => {
       const error = { code: StatusCode.ERROR };
       const spans = [
         { spanID: 'a', depth: 0, status: { code: StatusCode.OK } },
         { spanID: 'b', depth: 1, status: error },
         { spanID: 'c', depth: 2, status: error },
       ];
-      expect(spanContainsErredSpan(spans, 0, new Set(['b']))).toBe(true);
-      expect(spanContainsErredSpan(spans, 0, new Set(['b', 'c']))).toBe(false);
+      expect(getErredDescendants(spans, 0, new Set(['b'])).map(s => s.spanID)).toEqual(['c']);
+      expect(getErredDescendants(spans, 0, new Set(['b', 'c']))).toEqual([]);
+    });
+
+    it('leaves out the subtrees of filtered-out descendants when asked to', () => {
+      const error = { code: StatusCode.ERROR };
+      const ok = { code: StatusCode.OK };
+      const spans = [
+        { spanID: 'root', depth: 0, status: ok },
+        { spanID: 'hidden', depth: 1, status: ok },
+        { spanID: 'below-hidden', depth: 2, status: error },
+        { spanID: 'shown', depth: 1, status: error },
+      ];
+      expect(getErredDescendants(spans, 0, new Set(['hidden']), true).map(s => s.spanID)).toEqual(['shown']);
+      expect(getErredDescendants(spans, 0, new Set(['hidden'])).map(s => s.spanID)).toEqual([
+        'below-hidden',
+        'shown',
+      ]);
+    });
+
+    it('returns the erred descendants in tree order and stops at the end of the subtree', () => {
+      const error = { code: StatusCode.ERROR };
+      const ok = { code: StatusCode.OK };
+      const spans = [
+        { spanID: 'root', depth: 0, status: ok },
+        { spanID: 'a', depth: 1, status: ok },
+        { spanID: 'a1', depth: 2, status: error },
+        { spanID: 'b', depth: 1, status: error },
+        { spanID: 'b1', depth: 2, status: error },
+        { spanID: 'sibling', depth: 0, status: error },
+      ];
+      expect(getErredDescendants(spans, 0).map(s => s.spanID)).toEqual(['a1', 'b', 'b1']);
+      expect(getErredDescendants(spans, 1).map(s => s.spanID)).toEqual(['a1']);
     });
   });
 
