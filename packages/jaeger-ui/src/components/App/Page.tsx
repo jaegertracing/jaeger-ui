@@ -25,6 +25,7 @@ const { Header, Content } = Layout;
 // chunk and only for deployments where the backend advertises the assistant. A chunk
 // that fails to load, for example from a stale index.html after a deploy, must not
 // take the page down with it, so the failure degrades to a page without the dock.
+// Errors thrown while the loaded dock renders are contained by JaegerAssistantErrorBoundary.
 // The importer is a parameter so that tests can exercise the failure path.
 export function loadJaegerAssistantDock(importer = () => import('./JaegerAssistantPanel')) {
   return importer().then(
@@ -37,6 +38,26 @@ export function loadJaegerAssistantDock(importer = () => import('./JaegerAssista
 }
 
 const JaegerAssistantDock = React.lazy(() => loadJaegerAssistantDock());
+
+class JaegerAssistantErrorBoundary extends React.Component<React.PropsWithChildren> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error) {
+    console.error('[jaeger-assistant] failed to render the assistant panel', error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return null;
+    }
+
+    return this.props.children;
+  }
+}
 
 // export for tests
 export const PageImpl: React.FC<TProps> = props => {
@@ -71,9 +92,11 @@ export const PageImpl: React.FC<TProps> = props => {
           {assistantEnvOn ? (
             <div className={cx('Page--assistantShell', assistantDockOpen && 'Page--assistantShell--open')}>
               <div className="Page--assistantMain">{children}</div>
-              <React.Suspense fallback={null}>
-                <JaegerAssistantDock />
-              </React.Suspense>
+              <JaegerAssistantErrorBoundary>
+                <React.Suspense fallback={null}>
+                  <JaegerAssistantDock />
+                </React.Suspense>
+              </JaegerAssistantErrorBoundary>
             </div>
           ) : (
             children
