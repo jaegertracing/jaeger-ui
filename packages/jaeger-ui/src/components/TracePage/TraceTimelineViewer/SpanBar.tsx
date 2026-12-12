@@ -5,8 +5,8 @@ import React, { useState } from 'react';
 import { Popover } from 'antd';
 import _groupBy from 'lodash/groupBy';
 
+import EventMarkerPopover from './EventMarkerPopover';
 import LazyTooltip from './LazyTooltip';
-import AccordionEvents from './SpanDetail/AccordionEvents';
 
 import { ViewedBoundsFunctionType } from './utils';
 import { TNil } from '../../../types';
@@ -35,7 +35,6 @@ type TSpanBarProps = {
   span: IOtelSpan;
   longLabel: string;
   shortLabel: string;
-  traceDuration: number;
   useOtelTerms: boolean;
 };
 
@@ -80,7 +79,6 @@ function SpanBar(props: TSpanBarProps) {
     span,
     shortLabel,
     longLabel,
-    traceDuration,
     useOtelTerms,
   } = props;
 
@@ -128,13 +126,9 @@ function SpanBar(props: TSpanBarProps) {
             classNames={{ root: 'SpanBar--logHint' }}
             placement="topLeft"
             content={
-              <AccordionEvents
-                interactive={false}
-                isOpen
+              <EventMarkerPopover
                 events={eventGroups[positionKey]}
                 timestamp={traceStartTime}
-                currentViewRangeTime={[0, 1]}
-                traceDuration={traceDuration}
                 useOtelTerms={useOtelTerms}
               />
             }

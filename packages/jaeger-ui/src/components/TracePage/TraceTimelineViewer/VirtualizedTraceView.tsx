@@ -9,10 +9,16 @@ import _isEqual from 'lodash/isEqual';
 import memoizeOne from 'memoize-one';
 import type { Location, NavigateFunction } from 'react-router-dom';
 import { makeCriticalPathContext } from './criticalPath';
-import generateRowStates, { buildCollapsedSearchMatchCounts, RowState, RowStates } from './generateRowStates';
+import {
+  buildCollapsedSearchMatchCounts,
+  memoizedGenerateRowStates,
+  RowState,
+  RowStates,
+} from './generateRowStates';
 import ListView, { ListViewRef } from './ListView';
 import PrunedSpanRow from './PrunedSpanRow';
 import SpanBarRow from './SpanBarRow';
+import { SpanDetailTabKey } from './SpanDetail/DetailState';
 import SpanDetailRow from './SpanDetailRow';
 import {
   createViewedBoundsFunc,
@@ -35,7 +41,6 @@ import { getSelectedSpanID, useDisplayedLayoutStore, useTraceTimelineStore } fro
 import {
   trackChildrenToggle,
   trackDetailLogItemToggle,
-  trackDetailLogsToggle,
   trackDetailProcessToggle,
   trackDetailTagsToggle,
   trackDetailToggle,
@@ -67,11 +72,10 @@ type TDispatchProps = {
   childrenToggle: (spanID: string) => void;
   clearShouldScrollToFirstUiFindMatch: () => void;
   detailLogItemToggle: (spanID: string, log: IEvent) => void;
-  detailLogsToggle: (spanID: string) => void;
   detailWarningsToggle: (spanID: string) => void;
-  detailReferencesToggle: (spanID: string) => void;
   detailSpanFieldsToggle: (spanID: string) => void;
   detailScopeToggle: (spanID: string) => void;
+  detailTabSelect: (spanID: string, tabKey: SpanDetailTabKey) => void;
   detailProcessToggle: (spanID: string) => void;
   detailTagsToggle: (spanID: string) => void;
   detailToggle: (spanID: string) => void;
@@ -95,7 +99,6 @@ type VirtualizedTraceViewProps = TVirtualizedTraceViewOwnProps &
 export const DEFAULT_HEIGHTS = {
   bar: 28,
   detail: 161,
-  detailWithLogs: 197,
 };
 
 const NUM_TICKS = 5;
@@ -108,7 +111,6 @@ function getCssClasses(currentViewRange: [number, number]) {
   });
 }
 
-const memoizedGenerateRowStates = memoizeOne(generateRowStates);
 const memoizedCollapsedSearchMatchCounts = memoizeOne(buildCollapsedSearchMatchCounts);
 const memoizedViewBoundsFunc = memoizeOne(createViewedBoundsFunc, _isEqual);
 const memoizedGetCssClasses = memoizeOne(getCssClasses, _isEqual);
@@ -271,9 +273,6 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       if (!row.isDetail) {
         return DEFAULT_HEIGHTS.bar;
       }
-      if (Array.isArray(row.span.events) && row.span.events.length) {
-        return DEFAULT_HEIGHTS.detailWithLogs;
-      }
       return DEFAULT_HEIGHTS.detail;
     },
     [getRows]
@@ -424,7 +423,6 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
             traceStartTime={trace.startTime}
             span={span}
             focusSpan={focusSpan}
-            traceDuration={trace.duration}
             spanPillsEnabled={spanPillsEnabled}
             showServiceName={showServiceName}
             useOtelTerms={useOtelTerms}
@@ -449,12 +447,11 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       const { serviceName } = span.resource;
       const {
         detailLogItemToggle,
-        detailLogsToggle,
         detailProcessToggle,
-        detailReferencesToggle,
         detailWarningsToggle,
         detailSpanFieldsToggle,
         detailScopeToggle,
+        detailTabSelect,
         detailStates,
         detailTagsToggle,
         detailToggle,
@@ -481,12 +478,11 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
             detailState={detailState}
             linksGetter={linksGetterFromAttributes(span)}
             eventItemToggle={eventItemToggleAdapter(detailLogItemToggle)}
-            eventsToggle={detailLogsToggle}
             resourceToggle={detailProcessToggle}
-            linksToggle={detailReferencesToggle}
             warningsToggle={detailWarningsToggle}
             spanFieldsToggle={detailSpanFieldsToggle}
             scopeToggle={detailScopeToggle}
+            tabSelect={detailTabSelect}
             span={span}
             attributesToggle={detailTagsToggle}
             traceStartTime={trace.startTime}
@@ -620,12 +616,11 @@ function VirtualizedTraceViewWrapper(
   const zustandDetailToggle = useTraceTimelineStore(s => s.detailToggle);
   const zustandDetailTagsToggle = useTraceTimelineStore(s => s.detailTagsToggle);
   const zustandDetailProcessToggle = useTraceTimelineStore(s => s.detailProcessToggle);
-  const zustandDetailLogsToggle = useTraceTimelineStore(s => s.detailLogsToggle);
   const zustandDetailLogItemToggle = useTraceTimelineStore(s => s.detailLogItemToggle);
   const detailWarningsToggle = useTraceTimelineStore(s => s.detailWarningsToggle);
-  const detailReferencesToggle = useTraceTimelineStore(s => s.detailReferencesToggle);
   const detailSpanFieldsToggle = useTraceTimelineStore(s => s.detailSpanFieldsToggle);
   const detailScopeToggle = useTraceTimelineStore(s => s.detailScopeToggle);
+  const detailTabSelect = useTraceTimelineStore(s => s.detailTabSelect);
   const clearShouldScrollToFirstUiFindMatch = useTraceTimelineStore(
     s => s.clearShouldScrollToFirstUiFindMatch
   );
@@ -670,14 +665,6 @@ function VirtualizedTraceViewWrapper(
     [zustandDetailProcessToggle]
   );
 
-  const detailLogsToggle = useCallback(
-    (spanID: string) => {
-      trackDetailLogsToggle(spanID);
-      zustandDetailLogsToggle(spanID);
-    },
-    [zustandDetailLogsToggle]
-  );
-
   const detailLogItemToggle = useCallback(
     (spanID: string, logItem: IEvent) => {
       trackDetailLogItemToggle(spanID, logItem);
@@ -705,12 +692,11 @@ function VirtualizedTraceViewWrapper(
     detailToggle,
     detailTagsToggle,
     detailProcessToggle,
-    detailLogsToggle,
     detailLogItemToggle,
     detailWarningsToggle,
-    detailReferencesToggle,
     detailSpanFieldsToggle,
     detailScopeToggle,
+    detailTabSelect,
     clearShouldScrollToFirstUiFindMatch,
     focusSpan,
   };

@@ -1426,19 +1426,6 @@ describe('trace timeline zustand stores', () => {
         expect(useTraceTimelineStore.getState().detailStates.get('span-a')!.isScopeOpen).toBe(true);
       });
 
-      it('detailReferencesToggle creates and toggles links', () => {
-        useTraceTimelineStore.getState().detailReferencesToggle('span-a');
-        expect(useTraceTimelineStore.getState().detailStates.get('span-a')!.isLinksOpen).toBe(true);
-      });
-
-      it('detailLogsToggle creates and toggles events open state', () => {
-        useTraceTimelineStore.setState({
-          detailStates: new Map([['span-a', new DetailState()]]),
-        });
-        useTraceTimelineStore.getState().detailLogsToggle('span-a');
-        expect(useTraceTimelineStore.getState().detailStates.get('span-a')!.events.isOpen).toBe(false);
-      });
-
       it('starts an unknown span from side-panel defaults in sidepanel mode', () => {
         useDisplayedLayoutStore.setState({ detailPanelMode: 'sidepanel' });
         useTraceTimelineStore.getState().detailTagsToggle('span-a');
@@ -1451,11 +1438,9 @@ describe('trace timeline zustand stores', () => {
       it.each([
         ['detailTagsToggle', 'toggleTags'],
         ['detailProcessToggle', 'toggleProcess'],
-        ['detailLogsToggle', 'toggleLogs'],
         ['detailWarningsToggle', 'toggleWarnings'],
         ['detailSpanFieldsToggle', 'toggleSpanFields'],
         ['detailScopeToggle', 'toggleScope'],
-        ['detailReferencesToggle', 'toggleReferences'],
       ] as const)('%s toggles an open detail both ways without changing earlier states', (action, toggle) => {
         useTraceTimelineStore.getState().detailToggle('span-a');
         const initial = useTraceTimelineStore.getState().detailStates;
@@ -1487,6 +1472,36 @@ describe('trace timeline zustand stores', () => {
           new DetailState().toggleLogItem(logItem)
         );
         expect(useTraceTimelineStore.getState().detailStates.get('span-b')).toBe(otherDetail);
+      });
+    });
+
+    describe('detailTabSelect', () => {
+      it('records the chosen tab of an open detail and leaves the earlier map unchanged', () => {
+        useTraceTimelineStore.getState().detailToggle('span-a');
+        const initialDetailStates = useTraceTimelineStore.getState().detailStates;
+        useTraceTimelineStore.getState().detailTabSelect('span-a', 'events');
+        expect(initialDetailStates.get('span-a')).toEqual(new DetailState());
+        expect(useTraceTimelineStore.getState().detailStates.get('span-a')).toEqual(
+          new DetailState().selectTab('events')
+        );
+      });
+
+      it('creates the detail state of a span that has none, from the defaults of the panel mode', () => {
+        useDisplayedLayoutStore.setState({ detailPanelMode: 'sidepanel' });
+        useTraceTimelineStore.getState().detailTabSelect('span-a', 'links');
+        expect(useTraceTimelineStore.getState().detailStates).toEqual(
+          new Map([['span-a', DetailState.forDetailPanelMode('sidepanel').selectTab('links')]])
+        );
+      });
+
+      it("keeps another span's detail entry when a tab is chosen", () => {
+        useTraceTimelineStore.getState().detailToggle('span-a');
+        useTraceTimelineStore.getState().detailToggle('span-b');
+        useTraceTimelineStore.getState().detailTabSelect('span-b', 'links');
+        const otherDetail = useTraceTimelineStore.getState().detailStates.get('span-b');
+        useTraceTimelineStore.getState().detailTabSelect('span-a', 'events');
+        expect(useTraceTimelineStore.getState().detailStates.get('span-b')).toBe(otherDetail);
+        expect(otherDetail!.selectedTabKey).toBe('links');
       });
     });
 

@@ -43,10 +43,9 @@ describe('<SpanDetailRow>', () => {
     onDetailToggled: jest.fn(),
     linksGetter: jest.fn(),
     eventItemToggle: jest.fn(),
-    eventsToggle: jest.fn(),
     resourceToggle: jest.fn(),
-    linksToggle: jest.fn(),
     warningsToggle: jest.fn(),
+    tabSelect: jest.fn(),
     span,
     attributesToggle: jest.fn(),
     traceStartTime: 1000,
@@ -61,9 +60,7 @@ describe('<SpanDetailRow>', () => {
     props.onDetailToggled.mockReset();
     props.linksGetter.mockReset();
     props.eventItemToggle.mockReset();
-    props.eventsToggle.mockReset();
     props.resourceToggle.mockReset();
-    props.linksToggle.mockReset();
     props.warningsToggle.mockReset();
     props.attributesToggle.mockReset();
     props.focusSpan.mockReset();
@@ -120,8 +117,8 @@ describe('<SpanDetailRow>', () => {
     expect(receivedProps.detailState).toBe(props.detailState);
     expect(receivedProps.linksGetter).toEqual(expect.any(Function));
     expect(receivedProps.eventItemToggle).toEqual(expect.any(Function));
-    expect(receivedProps.eventsToggle).toBe(props.eventsToggle);
     expect(receivedProps.resourceToggle).toBe(props.resourceToggle);
+    expect(receivedProps.tabSelect).toBe(props.tabSelect);
     // span is now converted to IOtelSpan via OtelSpanFacade
     expect(receivedProps.span).toHaveProperty('spanID', props.span.spanID);
     expect(receivedProps.span).toHaveProperty('name', props.span.name);
