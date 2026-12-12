@@ -386,6 +386,21 @@ describe('JaegerClient', () => {
         'Failed to fetch decoration: 502 Bad Gateway'
       );
     });
+
+    it('forwards an AbortSignal to fetch and rejects when aborted', async () => {
+      const controller = new AbortController();
+      mockFetch.mockImplementation(
+        (_url: string, options: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            options.signal?.addEventListener('abort', () => reject(options.signal?.reason), { once: true });
+          })
+      );
+
+      const promise = client.fetchDecoration('/details', controller.signal);
+      controller.abort(new DOMException('Aborted', 'AbortError'));
+
+      await expect(promise).rejects.toMatchObject({ name: 'AbortError' });
+    });
   });
 
   describe.each(['archiveTrace', 'fetchDecoration'] as const)('%s transport failures', method => {

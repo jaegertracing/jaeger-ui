@@ -205,8 +205,8 @@ export class JaegerClient {
     return this.fetchLegacy(`archive/${id}`, `Failed to archive trace ${id}`, { method: 'POST' });
   }
 
-  async fetchDecoration(url: string): Promise<unknown> {
-    return this.fetchJson(url, 'Failed to fetch decoration');
+  async fetchDecoration(url: string, signal?: AbortSignal): Promise<unknown> {
+    return this.fetchJson(url, 'Failed to fetch decoration', { signal });
   }
 
   async fetchQualityMetrics(service: string, hours: number, signal?: AbortSignal): Promise<unknown> {

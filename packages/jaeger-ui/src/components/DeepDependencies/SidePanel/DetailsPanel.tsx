@@ -43,82 +43,91 @@ function UnconnectedDetailsPanelImpl(props: TProps) {
   const { detailUrl, detailPath, detailColumnDefPath, opDetailUrl, opDetailPath, opDetailColumnDefPath } =
     decorationSchema;
 
-  const fetchDetails = React.useCallback(() => {
-    const operation = _op && !Array.isArray(_op) ? _op : undefined;
+  const fetchDetails = React.useCallback(
+    (signal: AbortSignal) => {
+      const operation = _op && !Array.isArray(_op) ? _op : undefined;
 
-    let fetchUrl: string | undefined;
-    let getDetailPath: string | undefined;
-    let getDefPath: string | undefined;
+      let fetchUrl: string | undefined;
+      let getDetailPath: string | undefined;
+      let getDefPath: string | undefined;
 
-    if (opDetailUrl && opDetailPath && operation) {
-      fetchUrl = stringSupplant(opDetailUrl, { service, operation });
-      getDetailPath = stringSupplant(opDetailPath, { service, operation });
-      getDefPath = opDetailColumnDefPath && stringSupplant(opDetailColumnDefPath, { service, operation });
-    } else if (detailUrl && detailPath) {
-      fetchUrl = stringSupplant(detailUrl, { service });
-      getDetailPath = stringSupplant(detailPath, { service });
-      getDefPath = detailColumnDefPath && stringSupplant(detailColumnDefPath, { service });
-    }
+      if (opDetailUrl && opDetailPath && operation) {
+        fetchUrl = stringSupplant(opDetailUrl, { service, operation });
+        getDetailPath = stringSupplant(opDetailPath, { service, operation });
+        getDefPath = opDetailColumnDefPath && stringSupplant(opDetailColumnDefPath, { service, operation });
+      } else if (detailUrl && detailPath) {
+        fetchUrl = stringSupplant(detailUrl, { service });
+        getDetailPath = stringSupplant(detailPath, { service });
+        getDefPath = detailColumnDefPath && stringSupplant(detailColumnDefPath, { service });
+      }
 
-    if (!fetchUrl || !getDetailPath) return;
+      if (!fetchUrl || !getDetailPath) return;
 
-    setState(prev => ({ ...prev, detailsLoading: true }));
+      setState(prev => ({ ...prev, detailsLoading: true }));
 
-    jaegerClient
-      .fetchDecoration(fetchUrl)
-      .then((res: unknown) => {
-        let detailsErred = false;
-        let details = _get(res, getDetailPath as string);
+      jaegerClient
+        .fetchDecoration(fetchUrl, signal)
+        .then((res: unknown) => {
+          if (signal.aborted) return;
 
-        if (details === undefined) {
-          details = `\`${getDetailPath}\` not found in response`;
-          detailsErred = true;
-        }
+          let detailsErred = false;
+          let details = _get(res, getDetailPath as string);
 
-        const columnDefs: TColumnDefs = getDefPath ? _get(res, getDefPath, []) : [];
+          if (details === undefined) {
+            details = `\`${getDetailPath}\` not found in response`;
+            detailsErred = true;
+          }
 
-        setState(prev => ({
-          ...prev,
-          columnDefs,
-          details,
-          detailsErred,
-          detailsLoading: false,
-        }));
-      })
-      .catch((err: Error) => {
-        setState(prev => ({
-          ...prev,
-          details: `Unable to fetch decoration: ${err.message || err}`,
-          detailsErred: true,
-          detailsLoading: false,
-        }));
-      });
-  }, [
-    _op,
-    service,
-    detailUrl,
-    detailPath,
-    detailColumnDefPath,
-    opDetailUrl,
-    opDetailPath,
-    opDetailColumnDefPath,
-  ]);
+          const columnDefs: TColumnDefs = getDefPath ? _get(res, getDefPath, []) : [];
+
+          setState(prev => ({
+            ...prev,
+            columnDefs,
+            details,
+            detailsErred,
+            detailsLoading: false,
+          }));
+        })
+        .catch((err: Error) => {
+          if (signal.aborted) return;
+
+          setState(prev => ({
+            ...prev,
+            details: `Unable to fetch decoration: ${err.message || err}`,
+            detailsErred: true,
+            detailsLoading: false,
+          }));
+        });
+    },
+    [
+      _op,
+      service,
+      detailUrl,
+      detailPath,
+      detailColumnDefPath,
+      opDetailUrl,
+      opDetailPath,
+      opDetailColumnDefPath,
+    ]
+  );
 
   React.useEffect(() => {
     if (isFirstRender.current) {
       isFirstRender.current = false;
-      fetchDetails();
-      return;
+    } else {
+      setState(prev => ({
+        ...prev,
+        details: undefined,
+        detailsErred: false,
+        detailsLoading: false,
+      }));
     }
 
-    setState(prev => ({
-      ...prev,
-      details: undefined,
-      detailsErred: false,
-      detailsLoading: false,
-    }));
-
-    fetchDetails();
+    const controller = new AbortController();
+    fetchDetails(controller.signal);
+    return () => {
+      controller.abort();
+    };
   }, [_op, service, fetchDetails]);
 
   const onResize = React.useCallback((width: number) => {
