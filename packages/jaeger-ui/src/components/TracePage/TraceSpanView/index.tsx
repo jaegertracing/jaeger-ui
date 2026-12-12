@@ -287,6 +287,7 @@ export default function TraceSpanView(props: Props) {
           showQuickJumper: true,
         }}
         rowKey="spanID"
+        rowClassName={span => (props.uiFindVertexKeys?.has(span.spanID) ? 'is-search-match' : '')}
       />
     </div>
   );
