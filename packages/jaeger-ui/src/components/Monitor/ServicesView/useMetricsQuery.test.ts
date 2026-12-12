@@ -309,6 +309,8 @@ describe('transformOperationMetrics', () => {
           metrics: [
             ...opsNamed('constructor').metrics,
             ...opsNamed('toString').metrics,
+            ...opsNamed('__proto__').metrics,
+            ...opsNamed('hasOwnProperty').metrics,
             ...opsNamed('op1').metrics,
           ],
         },
@@ -317,7 +319,13 @@ describe('transformOperationMetrics', () => {
       opsErrors,
     ] as PromiseSettledResult<MetricsAPIResponse<true>>[];
     const result = transformOperationMetrics(nameOperationResults(payload));
-    expect(result.serviceOpsMetrics!.map(m => m.name)).toEqual(['constructor', 'toString', 'op1']);
+    expect(result.serviceOpsMetrics!.map(m => m.name)).toEqual([
+      'constructor',
+      'toString',
+      '__proto__',
+      'hasOwnProperty',
+      'op1',
+    ]);
   });
 
   it('sets impact to 1 when there is exactly one operation', () => {
