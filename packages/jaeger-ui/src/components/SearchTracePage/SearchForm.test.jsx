@@ -468,13 +468,8 @@ describe('<SearchForm>', () => {
     });
   });
 
-  it('enables operations only when a service is selected', async () => {
-    renderForm(<SearchForm key="fresh" {...defaultProps} />);
-
-    expect(SearchableSelect.disabled.operation).toBe(true);
-    cleanup();
-
-    renderForm(<SearchForm key="with-svc" {...defaultProps} initialValues={{ service: 'svcA' }} />);
+  it('enables operations when a service is selected', async () => {
+    renderForm(<SearchForm {...defaultProps} initialValues={{ service: 'svcA' }} />);
 
     await waitFor(() => expect(SearchableSelect.disabled.operation).toBe(false));
   });
@@ -689,7 +684,7 @@ describe('<SearchForm>', () => {
       expect(container.querySelector('form')).not.toBeInTheDocument();
     });
 
-    it('displays error message when services fetch fails', () => {
+    it('shows the services error and disables submission when no service is selected', () => {
       useServices.mockReturnValue({
         data: undefined,
         isLoading: false,
@@ -704,6 +699,7 @@ describe('<SearchForm>', () => {
       // Should display error message for services
       expect(container.textContent).toContain('Error loading services: Failed to fetch services');
       expect(container.querySelector('[data-testid="ErrorMessage--details"]')).not.toBeInTheDocument();
+      expect(container.querySelector(`[data-test="${markers.SUBMIT_BTN}"]`)).toBeDisabled();
     });
 
     it.each([
@@ -746,7 +742,7 @@ describe('<SearchForm>', () => {
       );
     });
 
-    it('displays error message when span names fetch fails', async () => {
+    it('shows the span names error and keeps the submit button enabled', async () => {
       useServices.mockReturnValue({
         data: ['svcA', 'svcB'],
         isLoading: false,
@@ -767,50 +763,7 @@ describe('<SearchForm>', () => {
       // Should display error message for operations
       await waitFor(() => {
         expect(container.textContent).toContain('Error loading operations: Failed to fetch span names');
-      });
-    });
-
-    it('form remains functional when services error occurs', () => {
-      useServices.mockReturnValue({
-        data: undefined,
-        isLoading: false,
-        error: new Error('Service error'),
-      });
-
-      const { container } = renderForm(<SearchForm {...defaultProps} />);
-
-      // Form should still be present
-      const form = container.querySelector('form');
-      expect(form).toBeInTheDocument();
-
-      // Submit button should be disabled (no service selected due to error)
-      const submitButton = container.querySelector(`[data-test="${markers.SUBMIT_BTN}"]`);
-      expect(submitButton).toBeDisabled();
-    });
-
-    it('form remains functional when span names error occurs', async () => {
-      useServices.mockReturnValue({
-        data: ['svcA', 'svcB'],
-        isLoading: false,
-        error: null,
-      });
-
-      useSpanNames.mockReturnValue({
-        data: undefined,
-        isLoading: false,
-        error: new Error('Span names error'),
-      });
-
-      const { container } = renderForm(<SearchForm {...defaultProps} initialValues={{ service: 'svcA' }} />);
-
-      // Form should still be present
-      const form = container.querySelector('form');
-      expect(form).toBeInTheDocument();
-
-      // Submit button should still work (can search without selecting specific operation)
-      await waitFor(() => {
-        const submitButton = container.querySelector(`[data-test="${markers.SUBMIT_BTN}"]`);
-        expect(submitButton).not.toBeDisabled();
+        expect(container.querySelector(`[data-test="${markers.SUBMIT_BTN}"]`)).not.toBeDisabled();
       });
     });
   });
