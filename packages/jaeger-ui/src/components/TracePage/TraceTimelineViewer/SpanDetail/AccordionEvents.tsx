@@ -24,6 +24,7 @@ type AccordionEventsProps = {
   onToggle?: () => void;
   openedItems?: Set<IEvent>;
   timestamp: number;
+  spanStartTime?: number;
   currentViewRangeTime: [number, number];
   traceDuration: number;
   initialVisibleCount?: number;
@@ -40,6 +41,7 @@ export default function AccordionEvents({
   onItemToggle,
   onToggle,
   timestamp,
+  spanStartTime,
   currentViewRangeTime,
   traceDuration,
   initialVisibleCount = 3,
@@ -48,6 +50,7 @@ export default function AccordionEvents({
 }: AccordionEventsProps) {
   const [showOutOfRangeEvents, setShowOutOfRangeEvents] = React.useState(false);
   const [showAllEvents, setShowAllEvents] = React.useState(false);
+  const [relativeToSpan, setRelativeToSpan] = React.useState(false);
   const contentRef = React.useRef<HTMLDivElement | null>(null);
 
   const notifyListReflow = React.useCallback(() => {
@@ -115,6 +118,23 @@ export default function AccordionEvents({
     );
   }
 
+  const useSpanRelative = relativeToSpan && spanStartTime !== undefined;
+  const referenceTimestamp = useSpanRelative ? spanStartTime : timestamp;
+
+  const relativeToggle =
+    interactive && spanStartTime !== undefined ? (
+      <button
+        type="button"
+        className="AccordionEvents--toggle"
+        onClick={event => {
+          event.stopPropagation();
+          setRelativeToSpan(prev => !prev);
+        }}
+      >
+        {useSpanRelative ? 'relative to trace' : 'relative to span'}
+      </button>
+    ) : null;
+
   return (
     <div className="AccordionEvents">
       <AccordionHeader
@@ -124,7 +144,7 @@ export default function AccordionEvents({
         onToggle={onToggle}
       >
         {' '}
-        <strong>{title}</strong> {toggleLink}
+        <strong>{title}</strong> {toggleLink} {relativeToggle}
       </AccordionHeader>
       {isOpen && (
         <div className="AccordionEvents--content" ref={contentRef}>
@@ -135,7 +155,11 @@ export default function AccordionEvents({
                 ? sortedEvents.slice(0, initialVisibleCount)
                 : sortedEvents;
             return visibleLogs.map((event, i) => {
-              const durationLabel = formatDuration((event.timestamp - timestamp) as IEvent['timestamp']);
+              const offset = event.timestamp - referenceTimestamp;
+              const durationLabel =
+                offset < 0
+                  ? `-${formatDuration(Math.abs(offset) as IEvent['timestamp'])}`
+                  : formatDuration(offset as IEvent['timestamp']);
               const labelContent = useOtelTerms ? `${event.name} (${durationLabel})` : durationLabel;
               return (
                 <AccordionAttributes
@@ -180,7 +204,8 @@ export default function AccordionEvents({
             </div>
           )}
           <small className="AccordionEvents--footer">
-            {useOtelTerms ? 'Event' : 'Log'} timestamps are relative to the start time of the full trace.
+            {useOtelTerms ? 'Event' : 'Log'} timestamps are relative to the start time of{' '}
+            {useSpanRelative ? 'this span' : 'the full trace'}.
           </small>
         </div>
       )}
