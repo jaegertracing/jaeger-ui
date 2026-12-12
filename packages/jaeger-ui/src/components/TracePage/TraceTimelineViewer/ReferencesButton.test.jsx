@@ -4,9 +4,11 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
+import path from 'path';
 
 import ReferencesButton from './ReferencesButton';
 import { specToTrace } from '../../../model/test/materializer-otlp';
+import { readFileSync } from 'fs';
 
 vi.mock('../url/ReferenceLink', () => {
   const MockReferenceLink = ({ children, className, link, focusSpan }) => (
@@ -121,5 +123,22 @@ describe('<ReferencesButton>', () => {
     // Check that the external span has the new window icon
     const externalLinkText = linkItems.find(item => item.textContent.includes(externalSpanID));
     expect(externalLinkText).toBeInTheDocument();
+  });
+
+  it('uses the theme token as the effective multi-parent text color', () => {
+    const css = readFileSync(path.resolve(import.meta.dirname, 'ReferencesButton.css'), 'utf8');
+    const rule = css.match(/\.ReferencesButton-MultiParent\s*\{([^}]*)\}/);
+    expect(rule).not.toBeNull();
+    const colorDeclarations = rule[1]
+      .split(';')
+      .map(declaration => declaration.trim())
+      .filter(declaration => /^color\s*:/i.test(declaration));
+    const importantDeclarations = colorDeclarations.filter(declaration =>
+      /!important\s*$/i.test(declaration)
+    );
+    const effectiveColor = (importantDeclarations.length ? importantDeclarations : colorDeclarations)
+      .at(-1)
+      ?.replace(/\s*!important\s*$/i, '');
+    expect(effectiveColor).toBe('color: var(--text-primary)');
   });
 });
