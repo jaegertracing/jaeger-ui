@@ -229,7 +229,7 @@ export default function DependencyGraphPage() {
   const matchCount = getMemoizedMatchCount(graphData.nodes, uiFind);
 
   return (
-    <div>
+    <div className="DependencyGraph--page">
       {reloadWarning}
       <div className="ub-m3">
         <DAGOptions
