@@ -79,6 +79,8 @@ import SearchFormWithLocation, {
   traceIDsToQuery,
   SearchFormImpl as SearchForm,
   validateDurationFields,
+  validateDurationRange,
+  validateTimeRange,
 } from './SearchForm';
 import * as markers from './SearchForm.markers';
 import { ALL_SERVICES, ALL_OPERATIONS } from '../../constants/search-form';
@@ -637,6 +639,63 @@ describe('<SearchForm>', () => {
     }
   });
 
+  describe('range validation', () => {
+    const submitButtonOf = container => container.querySelector(`[data-test="${markers.SUBMIT_BTN}"]`);
+    const customRange = {
+      service: 'svcA',
+      lookback: 'custom',
+      startDate: '2026-12-11',
+      startDateTime: '18:00',
+      endDate: '2026-12-10',
+      endDateTime: '09:00',
+    };
+
+    it('disables the submit button and explains why when the end time is before the start time', async () => {
+      const { container } = renderForm(
+        <SearchForm key="range-time" {...defaultProps} initialValues={customRange} />
+      );
+      expect(screen.getByText('End time must not be before start time')).toBeInTheDocument();
+      expect(submitButtonOf(container)).toBeDisabled();
+
+      fireEvent.change(container.querySelector('input[name="endDate"]'), { target: { value: '2026-12-12' } });
+      await waitFor(() =>
+        expect(screen.queryByText('End time must not be before start time')).not.toBeInTheDocument()
+      );
+      expect(submitButtonOf(container)).not.toBeDisabled();
+    });
+
+    it('ignores the dates when the lookback is not custom', () => {
+      const { container } = renderForm(
+        <SearchForm
+          key="range-time-lookback"
+          {...defaultProps}
+          initialValues={{ ...customRange, lookback: '1h' }}
+        />
+      );
+      expect(screen.queryByText('End time must not be before start time')).not.toBeInTheDocument();
+      expect(submitButtonOf(container)).not.toBeDisabled();
+    });
+
+    it('disables the submit button and explains why when min duration exceeds max duration', async () => {
+      const { container } = renderForm(
+        <SearchForm key="range-duration" {...defaultProps} initialValues={{ service: 'svcA' }} />
+      );
+      const minInput = container.querySelector('input[name="minDuration"]');
+      const maxInput = container.querySelector('input[name="maxDuration"]');
+
+      fireEvent.change(minInput, { target: { value: '5s' } });
+      fireEvent.change(maxInput, { target: { value: '100ms' } });
+      expect(screen.getByText('Min Duration must not exceed Max Duration')).toBeInTheDocument();
+      expect(submitButtonOf(container)).toBeDisabled();
+
+      fireEvent.change(maxInput, { target: { value: '5s' } });
+      await waitFor(() =>
+        expect(screen.queryByText('Min Duration must not exceed Max Duration')).not.toBeInTheDocument()
+      );
+      expect(submitButtonOf(container)).not.toBeDisabled();
+    });
+  });
+
   it('uses config.search.maxLimit', () => {
     const { container } = renderForm(<SearchForm {...defaultProps} />);
     const limitInput = container.querySelector('input[name="resultsLimit"]');
@@ -1032,6 +1091,50 @@ describe('validation', () => {
     expect(validateDurationFields('1h')).toBeUndefined();
     expect(validateDurationFields('1h30m')).toBeUndefined();
     expect(validateDurationFields('2m500ms')).toBeUndefined();
+  });
+});
+
+describe('range validation helpers', () => {
+  it('validateTimeRange flags only an end time that is before the start time', () => {
+    const fields = {
+      startDate: '2026-12-11',
+      startDateTime: '18:00',
+      endDate: '2026-12-10',
+      endDateTime: '09:00',
+    };
+    expect(validateTimeRange(fields)).toBe('End time must not be before start time');
+    expect(validateTimeRange({ ...fields, endDate: '2026-12-11', endDateTime: '17:59' })).toBeDefined();
+    expect(validateTimeRange({ ...fields, endDate: '2026-12-11', endDateTime: '18:00' })).toBeUndefined();
+    expect(validateTimeRange({ ...fields, endDate: '2026-12-12' })).toBeUndefined();
+  });
+
+  it('validateTimeRange does not flag a blank date', () => {
+    const fields = {
+      startDate: '2026-12-11',
+      startDateTime: '18:00',
+      endDate: '2026-12-10',
+      endDateTime: '09:00',
+    };
+    expect(validateTimeRange({ ...fields, endDate: '' })).toBeUndefined();
+    expect(validateTimeRange({ ...fields, startDateTime: '' })).toBeUndefined();
+  });
+
+  it('validateDurationRange flags only a min duration greater than the max duration', () => {
+    const message = 'Min Duration must not exceed Max Duration';
+    expect(validateDurationRange('5s', '100ms')).toBe(message);
+    expect(validateDurationRange('1m', '59s')).toBe(message);
+    expect(validateDurationRange('1h30m', '90m')).toBeUndefined();
+    expect(validateDurationRange('1.5s', '1500ms')).toBeUndefined();
+    expect(validateDurationRange('100ms', '5s')).toBeUndefined();
+    expect(validateDurationRange('1ms', '999us')).toBe(message);
+  });
+
+  it('validateDurationRange leaves empty and badly formatted values to the format check', () => {
+    expect(validateDurationRange('', '100ms')).toBeUndefined();
+    expect(validateDurationRange('5s', '')).toBeUndefined();
+    expect(validateDurationRange(undefined, undefined)).toBeUndefined();
+    expect(validateDurationRange('5s', 'abc')).toBeUndefined();
+    expect(validateDurationRange('abc', '1ms')).toBeUndefined();
   });
 });
 
