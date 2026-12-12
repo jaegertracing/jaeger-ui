@@ -6,23 +6,25 @@ import { cleanup, render, screen, fireEvent, waitFor, within } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 
-vi.mock('./tableValues', () => ({
-  getServiceName: vi.fn(() => 'Service Name'),
-  getOperationName: vi.fn(useOtelTerms => (useOtelTerms ? 'Span Name' : 'Operation Name')),
-  getSpanKindName: vi.fn(() => 'Span Kind'),
-  isSpanFieldGrouping: vi.fn((grouping, useOtelTerms) =>
-    ['Service Name', useOtelTerms ? 'Span Name' : 'Operation Name', 'Span Kind'].includes(grouping)
-  ),
-  getColumnValues: vi.fn(() => []),
-  getColumnValuesSecondDropdown: vi.fn(() => []),
-}));
+vi.mock('./tableValues', async () => {
+  const actual = await vi.importActual('./tableValues');
+  return {
+    getServiceName: vi.fn(actual.getServiceName),
+    getOperationName: vi.fn(actual.getOperationName),
+    getSpanKindName: vi.fn(actual.getSpanKindName),
+    isSpanFieldGrouping: vi.fn(actual.isSpanFieldGrouping),
+    getAttributeValueFromSpan: vi.fn(actual.getAttributeValueFromSpan),
+    getColumnValues: vi.fn(() => []),
+    getColumnValuesSecondDropdown: vi.fn(() => []),
+  };
+});
 
 vi.mock('./generateDropdownValue', () => ({
   generateDropdownValue: vi.fn(() => ['Service Name', 'Operation Name', 'sql.query']),
   generateSecondDropdownValue: vi.fn(() => []),
 }));
 
-import TraceStatistics, { searchInTable } from './index';
+import TraceStatistics, { deriveMatchedGroups, searchInTable } from './index';
 import * as tableValues from './tableValues';
 import * as dropdownValues from './generateDropdownValue';
 import { specToTrace } from '../../../model/test/materializer-otlp';
@@ -56,7 +58,7 @@ describe('<TraceStatistics>', () => {
   const defaultProps = {
     trace: { traceID: 't', spans: [] },
     uiFind: undefined,
-    uiFindVertexKeys: undefined,
+    findMatchesIDs: undefined,
     useOtelTerms: false,
   };
 
@@ -83,21 +85,30 @@ describe('<TraceStatistics>', () => {
     expect(screen.queryByText(/Tag: "SQL"/)).not.toBeInTheDocument();
   });
 
-  it('highlights rows matching uiFind / uiFindVertexKeys', async () => {
+  it('highlights rows matching uiFind / findMatchesIDs', async () => {
+    const trace = specToTrace({
+      traceID: '00000000000000000000000000000001',
+      serviceName: 'service1',
+      spans: [{ spanID: '0000000000000001', name: 'op1', startTime: 1000, duration: 100 }],
+    });
     getColumnValues.mockImplementation(() => [makeRow('service1', false, 'none')]);
-    const searchSet = new Set(['service1\top1\t__LEAF__']);
+    const searchSet = new Set(['0000000000000001']);
 
-    const { rerender } = render(<TraceStatistics {...defaultProps} />);
+    const { rerender } = render(<TraceStatistics {...defaultProps} trace={trace} />);
     await screen.findByText('service1');
 
-    rerender(<TraceStatistics {...defaultProps} uiFind="service1" uiFindVertexKeys={searchSet} />);
+    rerender(
+      <TraceStatistics {...defaultProps} trace={trace} uiFind="service1" findMatchesIDs={searchSet} />
+    );
 
     await waitFor(() => {
       const cell = screen.getByText('service1').closest('td');
       expect(cell).toHaveStyle({ background: 'rgb(255,243,215)' });
     });
 
-    rerender(<TraceStatistics {...defaultProps} uiFind={undefined} uiFindVertexKeys={undefined} />);
+    rerender(
+      <TraceStatistics {...defaultProps} trace={trace} uiFind={undefined} findMatchesIDs={undefined} />
+    );
 
     await waitFor(() => {
       const cell = screen.getByText('service1').closest('td');
@@ -247,7 +258,7 @@ describe('<TraceStatistics> on same-ID reload', () => {
 
   it('refreshes statistics while preserving grouping and coloring', async () => {
     const user = userEvent.setup();
-    const props = { uiFind: undefined, uiFindVertexKeys: undefined, useOtelTerms: false };
+    const props = { uiFind: undefined, findMatchesIDs: undefined, useOtelTerms: false };
     const { rerender } = render(<TraceStatistics {...props} trace={makeTrace(false)} />);
     const selectOption = async (index, name) => {
       await user.click(screen.getAllByRole('combobox')[index]);
@@ -284,112 +295,108 @@ describe('<TraceStatistics> on same-ID reload', () => {
 });
 
 describe('searchInTable', () => {
-  it('returns the input rows unchanged in length', () => {
+  it('returns the input rows unchanged in length and highlights matched parent and child rows', () => {
+    const trace = specToTrace({
+      traceID: '00000000000000000000000000000001',
+      serviceName: 'parent1',
+      spans: [
+        { spanID: '0000000000000001', name: 'detail1', startTime: 1000, duration: 100 },
+        {
+          spanID: '0000000000000002',
+          serviceName: 'parent2',
+          name: 'detail2',
+          startTime: 1010,
+          duration: 50,
+        },
+      ],
+    });
     const rows = [
-      {
-        name: 'parent1',
-        isDetail: false,
-        hasSubgroupValue: true,
-        parentElement: 'none',
-        searchColor: 'rgb(248,248,248)',
-        key: '0',
-      },
-      {
-        name: 'detail1',
-        isDetail: true,
+      makeRow('parent1', false, 'none', { searchColor: 'rgb(248,248,248)', key: '0' }),
+      makeRow('detail1', true, 'parent1', {
         hasSubgroupValue: false,
-        parentElement: 'parent1',
         searchColor: 'rgb(248,248,248)',
         key: '1',
-      },
-      {
-        name: 'detail2',
-        isDetail: true,
+      }),
+      makeRow('detail2', true, 'parent2', {
         hasSubgroupValue: false,
-        parentElement: 'parent2',
         searchColor: 'rgb(248,248,248)',
         key: '2',
-      },
+      }),
     ];
-    const searchSet = new Set(['parent1detail1']);
-
-    const result = searchInTable(searchSet, rows, null);
-    expect(result).toBeDefined();
-    expect(result.length).toBe(3);
-  });
-
-  it('highlights rows whose name matches uiFind, including their children', () => {
-    const rows = [
-      {
-        name: 'searchterm',
-        isDetail: true,
-        hasSubgroupValue: false,
-        parentElement: 'parentitem',
-        searchColor: 'rgb(248,248,248)',
-        key: '0',
-      },
-      {
-        name: 'parentitem',
-        isDetail: false,
+    const matched = deriveMatchedGroups(
+      trace,
+      new Set(['0000000000000001']),
+      'Service Name',
+      'Operation Name',
+      false
+    );
+    // detail1 in rows has hasSubgroupValue: false for testing; match a standard subgroup row too
+    const rowsWithSubgroup = [
+      rows[0],
+      makeRow('detail1', true, 'parent1', {
         hasSubgroupValue: true,
-        parentElement: 'none',
         searchColor: 'rgb(248,248,248)',
         key: '1',
-      },
-      {
-        name: 'childitem',
-        isDetail: true,
-        hasSubgroupValue: false,
-        parentElement: 'searchterm',
+      }),
+      makeRow('detail2', true, 'parent2', {
+        hasSubgroupValue: true,
         searchColor: 'rgb(248,248,248)',
         key: '2',
-      },
+      }),
     ];
 
-    const result = searchInTable(undefined, rows, 'searchterm');
-    const highlighted = result.filter(item => item.searchColor === 'rgb(255,243,215)');
-    expect(highlighted.length).toBeGreaterThan(0);
+    const result = searchInTable(rowsWithSubgroup, matched);
+    expect(result).toHaveLength(3);
+    expect(result[0].searchColor).toBe('rgb(255,243,215)');
+    expect(result[1].searchColor).toBe('rgb(255,243,215)');
+    expect(result[2].searchColor).toBe('rgb(248,248,248)');
   });
 
-  it('defaults searchColor to gray when there is no search and no uiFindVertexKeys', () => {
+  it('does not cascade highlight to unrelated top-level rows when a service is named "none"', () => {
+    const trace = specToTrace({
+      traceID: '00000000000000000000000000000001',
+      serviceName: 'none',
+      spans: [
+        { spanID: '0000000000000001', name: 'op1', startTime: 1000, duration: 100 },
+        { spanID: '0000000000000002', serviceName: 'unrelated', name: 'op2', startTime: 1010, duration: 50 },
+      ],
+    });
     const rows = [
-      {
-        name: 'item1',
-        isDetail: true,
-        hasSubgroupValue: true,
-        parentElement: 'none',
-        searchColor: undefined,
-        key: '0',
-      },
-      {
-        name: 'item2',
-        isDetail: false,
-        hasSubgroupValue: false,
-        parentElement: 'none',
-        searchColor: undefined,
-        key: '1',
-      },
+      makeRow('none', false, 'none', { searchColor: 'transparent', key: '0' }),
+      makeRow('unrelated', false, 'none', { searchColor: 'transparent', key: '1' }),
+    ];
+    const matched = deriveMatchedGroups(trace, new Set(['0000000000000001']), 'Service Name', null, false);
+
+    const result = searchInTable(rows, matched);
+    expect(result[0].searchColor).toBe('rgb(255,243,215)');
+    expect(result[1].searchColor).toBe('transparent');
+  });
+
+  it('defaults searchColor to gray when there are no matched spans', () => {
+    const emptyTrace = { traceID: 't', spans: [] };
+    const rows = [
+      makeRow('item1', true, 'none', { hasSubgroupValue: true, searchColor: undefined, key: '0' }),
+      makeRow('item2', false, 'none', { hasSubgroupValue: false, searchColor: undefined, key: '1' }),
     ];
 
-    const result = searchInTable(undefined, rows, null);
+    const result = searchInTable(
+      rows,
+      deriveMatchedGroups(emptyTrace, undefined, 'Service Name', null, false)
+    );
     expect(result[0].searchColor).toBe('rgb(248,248,248)');
     expect(result[1].searchColor).toBe('rgb(248,248,248)');
   });
 
-  it('treats a null uiFindVertexKeys the same as undefined, not as a Set to iterate', () => {
+  it('treats a null findMatchesIDs the same as undefined, not as a Set to iterate', () => {
+    const emptyTrace = { traceID: 't', spans: [] };
     const rows = [
-      {
-        name: 'item1',
-        isDetail: false,
-        hasSubgroupValue: true,
-        parentElement: 'none',
-        searchColor: undefined,
-        key: '0',
-      },
+      makeRow('item1', false, 'none', { hasSubgroupValue: true, searchColor: undefined, key: '0' }),
     ];
 
-    expect(() => searchInTable(null, rows, null)).not.toThrow();
-    const result = searchInTable(null, rows, null);
+    expect(() =>
+      searchInTable(rows, deriveMatchedGroups(emptyTrace, null, 'Service Name', null, false))
+    ).not.toThrow();
+    const result = searchInTable(rows, deriveMatchedGroups(emptyTrace, null, 'Service Name', null, false));
     expect(result[0].searchColor).toBe('transparent');
   });
 });

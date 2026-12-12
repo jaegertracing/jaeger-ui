@@ -1,23 +1,30 @@
 // Copyright (c) 2020 The Jaeger Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import './index.css';
 import { Table } from 'antd';
 import { ColumnProps } from 'antd/es/table';
-import { IOtelTrace } from '../../../types/otel';
+import { IOtelSpan, IOtelTrace } from '../../../types/otel';
 import TraceStatisticsHeader from './TraceStatisticsHeader';
 import { ITableSpan } from './types';
 import { TNil } from '../../../types';
 import PopupSQL from './PopupSql';
-import { getServiceName } from './tableValues';
+import { getAttributeValueFromSpan, getServiceName, isSpanFieldGrouping } from './tableValues';
 
 type Props = {
   trace: IOtelTrace;
-  uiFindVertexKeys: Set<string> | TNil;
+  findMatchesIDs: Set<string> | TNil;
   uiFind: string | null | undefined;
   useOtelTerms: boolean;
 };
+
+export interface IMatchedStatisticsGroups {
+  matchedGroups: Set<string>;
+  matchedWithoutGroup: boolean;
+  matchedSubgroups: Map<string, Set<string>>;
+  matchedWithoutSubgroups: Set<string>;
+}
 
 const columnsArray: {
   title: string;
@@ -92,70 +99,142 @@ const columnsArray: {
   },
 ];
 
+const YELLOW_SEARCH_COLOR = 'rgb(255,243,215)';
+const DEFAULT_GRAY_COLOR = 'rgb(248,248,248)';
+
+const EMPTY_MATCHED_GROUPS: IMatchedStatisticsGroups = {
+  matchedGroups: new Set(),
+  matchedWithoutGroup: false,
+  matchedSubgroups: new Map(),
+  matchedWithoutSubgroups: new Set(),
+};
+
+function addMatchedSpan(
+  span: IOtelSpan,
+  groupBy: string,
+  subGroupBy: string | null,
+  useOtelTerms: boolean,
+  matchedGroups: Set<string>,
+  matchedSubgroups: Map<string, Set<string>>,
+  matchedWithoutSubgroups: Set<string>
+): boolean {
+  const groupValue = getAttributeValueFromSpan(groupBy, span, useOtelTerms);
+  if (!groupValue) {
+    return !isSpanFieldGrouping(groupBy, useOtelTerms);
+  }
+
+  matchedGroups.add(groupValue);
+
+  if (subGroupBy && subGroupBy !== 'Reset') {
+    const subGroupValue = getAttributeValueFromSpan(subGroupBy, span, useOtelTerms);
+    if (subGroupValue) {
+      let children = matchedSubgroups.get(groupValue);
+      if (!children) {
+        children = new Set<string>();
+        matchedSubgroups.set(groupValue, children);
+      }
+      children.add(subGroupValue);
+    } else if (!isSpanFieldGrouping(subGroupBy, useOtelTerms) && !span.attributes.has(subGroupBy)) {
+      matchedWithoutSubgroups.add(groupValue);
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Derives the exact top-level and sub-group identities touched by `matchedSpanIDs`
+ * using the same grouping extraction as `tableValues.ts`.
+ */
+export function deriveMatchedGroups(
+  trace: IOtelTrace,
+  matchedSpanIDs: ReadonlySet<string> | TNil,
+  groupBy: string,
+  subGroupBy: string | null,
+  useOtelTerms: boolean
+): IMatchedStatisticsGroups {
+  if (!matchedSpanIDs || matchedSpanIDs.size === 0 || trace.spans.length === 0) {
+    return EMPTY_MATCHED_GROUPS;
+  }
+
+  const matchedGroups = new Set<string>();
+  let matchedWithoutGroup = false;
+  const matchedSubgroups = new Map<string, Set<string>>();
+  const matchedWithoutSubgroups = new Set<string>();
+
+  if (trace.spanMap && matchedSpanIDs.size < trace.spans.length) {
+    for (const spanID of matchedSpanIDs) {
+      const span = trace.spanMap.get(spanID);
+      if (
+        span &&
+        addMatchedSpan(
+          span,
+          groupBy,
+          subGroupBy,
+          useOtelTerms,
+          matchedGroups,
+          matchedSubgroups,
+          matchedWithoutSubgroups
+        )
+      ) {
+        matchedWithoutGroup = true;
+      }
+    }
+  } else {
+    for (let i = 0; i < trace.spans.length; i++) {
+      const span = trace.spans[i];
+      if (
+        matchedSpanIDs.has(span.spanID) &&
+        addMatchedSpan(
+          span,
+          groupBy,
+          subGroupBy,
+          useOtelTerms,
+          matchedGroups,
+          matchedSubgroups,
+          matchedWithoutSubgroups
+        )
+      ) {
+        matchedWithoutGroup = true;
+      }
+    }
+  }
+
+  return {
+    matchedGroups,
+    matchedWithoutGroup,
+    matchedSubgroups,
+    matchedWithoutSubgroups,
+  };
+}
+
+function isRowMatched(row: ITableSpan, matched: IMatchedStatisticsGroups): boolean {
+  if (!row.isDetail) {
+    return row.hasSubgroupValue ? matched.matchedGroups.has(row.name) : matched.matchedWithoutGroup;
+  }
+  return row.hasSubgroupValue
+    ? (matched.matchedSubgroups.get(row.parentElement)?.has(row.name) ?? false)
+    : matched.matchedWithoutSubgroups.has(row.parentElement);
+}
+
 /**
  * Colors found entries in the table.
- * @param uiFindVertexKeys Set of found spans
- * @param allTableSpans entries that are shown
  */
 export const searchInTable = (
-  uiFindVertexKeys: Set<string> | TNil,
   allTableSpans: ITableSpan[],
-  uiFind: string | null | undefined
+  matched: IMatchedStatisticsGroups
 ): ITableSpan[] => {
-  const allTableSpansChange = allTableSpans;
-  const yellowSearchCollor = 'rgb(255,243,215)';
-  const defaultGrayCollor = 'rgb(248,248,248)';
-  for (let i = 0; i < allTableSpansChange.length; i++) {
-    if (!allTableSpansChange[i].isDetail && allTableSpansChange[i].hasSubgroupValue) {
-      allTableSpansChange[i].searchColor = 'transparent';
-    } else if (allTableSpansChange[i].hasSubgroupValue) {
-      allTableSpansChange[i].searchColor = defaultGrayCollor;
+  return allTableSpans.map(row => {
+    let searchColor: string;
+    if (isRowMatched(row, matched)) {
+      searchColor = YELLOW_SEARCH_COLOR;
+    } else if (!row.isDetail && row.hasSubgroupValue) {
+      searchColor = 'transparent';
     } else {
-      allTableSpansChange[i].searchColor = defaultGrayCollor;
+      searchColor = DEFAULT_GRAY_COLOR;
     }
-  }
-  if (uiFindVertexKeys) {
-    uiFindVertexKeys.forEach(function calc(value) {
-      const uiFindVertexKeysSplit = value.split('\u000b');
-
-      for (let i = 0; i < allTableSpansChange.length; i++) {
-        if (
-          uiFindVertexKeysSplit[uiFindVertexKeysSplit.length - 1].indexOf(allTableSpansChange[i].name) !== -1
-        ) {
-          if (allTableSpansChange[i].parentElement === 'none') {
-            allTableSpansChange[i].searchColor = yellowSearchCollor;
-          } else if (
-            uiFindVertexKeysSplit[uiFindVertexKeysSplit.length - 1].indexOf(
-              allTableSpansChange[i].parentElement
-            ) !== -1
-          ) {
-            allTableSpansChange[i].searchColor = yellowSearchCollor;
-          }
-        }
-      }
-    });
-  }
-  if (uiFind) {
-    for (let i = 0; i < allTableSpansChange.length; i++) {
-      if (allTableSpansChange[i].name.indexOf(uiFind!) !== -1) {
-        allTableSpansChange[i].searchColor = yellowSearchCollor;
-
-        for (let j = 0; j < allTableSpansChange.length; j++) {
-          if (allTableSpansChange[j].parentElement === allTableSpansChange[i].name) {
-            allTableSpansChange[j].searchColor = yellowSearchCollor;
-          }
-        }
-        if (allTableSpansChange[i].isDetail) {
-          for (let j = 0; j < allTableSpansChange.length; j++) {
-            if (allTableSpansChange[i].parentElement === allTableSpansChange[j].name) {
-              allTableSpansChange[j].searchColor = yellowSearchCollor;
-            }
-          }
-        }
-      }
-    }
-  }
-  return allTableSpansChange;
+    return row.searchColor === searchColor ? row : { ...row, searchColor };
+  });
 };
 
 /**
@@ -223,29 +302,27 @@ const sorterFunction =
  * Trace Statistics Component
  */
 export default function TraceStatistics(props: Props) {
-  const { trace, uiFindVertexKeys, uiFind, useOtelTerms } = props;
+  const { trace, findMatchesIDs, uiFind, useOtelTerms } = props;
 
   const [tableValue, setTableValue] = useState<ITableSpan[]>([]);
   const [wholeTable, setWholeTable] = useState<ITableSpan[]>([]);
   const [valueNameSelector1, setValueNameSelector1] = useState<string>(getServiceName);
+  const [valueNameSelector2, setValueNameSelector2] = useState<string | null>(null);
   const [showPopup, setShowPopup] = useState(false);
   const [popupContent, setPopupContent] = useState('');
 
-  /**
-   * If the search props change the search function is re-applied. Mirrors the
-   * previous componentDidUpdate, which never ran on the initial mount.
-   */
-  const isFirstRender = useRef(true);
-  useEffect(() => {
-    if (isFirstRender.current) {
-      isFirstRender.current = false;
-      return;
-    }
-    // searchInTable mutates and returns its input array; spread it into a new
-    // array so the identity change is visible to useState's bail-out check.
-    setTableValue(current => [...searchInTable(uiFindVertexKeys, current, uiFind)]);
-    // eslint-disable-next-line react-x/exhaustive-deps
-  }, [uiFindVertexKeys]);
+  const matchedGroups = useMemo(
+    () =>
+      uiFind
+        ? deriveMatchedGroups(trace, findMatchesIDs, valueNameSelector1, valueNameSelector2, useOtelTerms)
+        : EMPTY_MATCHED_GROUPS,
+    [trace, findMatchesIDs, uiFind, valueNameSelector1, valueNameSelector2, useOtelTerms]
+  );
+
+  const highlightedTableValue = useMemo(
+    () => searchInTable(tableValue, matchedGroups),
+    [tableValue, matchedGroups]
+  );
 
   /**
    * Is called from the child to change the state of the parent.
@@ -254,13 +331,12 @@ export default function TraceStatistics(props: Props) {
     newTableValue: ITableSpan[],
     newWholeTable: ITableSpan[],
     newValueNameSelector1: string,
-    // TraceStatisticsHeader's contract always passes the sub-group selection; unused here,
-    // same as in the class component this replaces.
-    _newValueNameSelector2: string | null
+    newValueNameSelector2: string | null
   ) => {
-    setTableValue([...searchInTable(uiFindVertexKeys, newTableValue, uiFind)]);
+    setTableValue(newTableValue);
     setWholeTable(newWholeTable);
     setValueNameSelector1(newValueNameSelector1);
+    setValueNameSelector2(newValueNameSelector2);
   };
 
   /**
@@ -312,7 +388,10 @@ export default function TraceStatistics(props: Props) {
     return val.attribute === 'count' ? { ...ele, defaultSortOrder: 'ascend' } : ele;
   });
 
-  const groupedAndSubgroupedSpanData: ITableSpan[] = groupAndSubgroupSpanData(tableValue);
+  const groupedAndSubgroupedSpanData = useMemo(
+    () => groupAndSubgroupSpanData(highlightedTableValue),
+    [highlightedTableValue]
+  );
 
   return (
     <div>
