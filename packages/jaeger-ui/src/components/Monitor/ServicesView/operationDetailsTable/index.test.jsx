@@ -131,6 +131,46 @@ describe('<OperationTableDetails> with data', () => {
     expect(container.querySelector('table')).toBeInTheDocument();
   });
 
+  it('render a small non-zero error rate as lower than 0.1', () => {
+    const cloneServiceOpsMetrics = { ...serviceOpsMetrics[0] };
+    cloneServiceOpsMetrics.errRates = 0.00001;
+    render(<OperationTableDetails {...props} data={[cloneServiceOpsMetrics]} loading={false} />);
+    expect(screen.getByText('< 0.1%')).toBeInTheDocument();
+  });
+
+  it('render a zero error rate as 0% instead of lower than 0.1', () => {
+    const cloneServiceOpsMetrics = {
+      ...serviceOpsMetrics[0],
+      errRates: 0,
+      dataPoints: {
+        ...serviceOpsMetrics[0].dataPoints,
+        service_operation_error_rate: [{ x: 1631534436235, y: 0 }],
+      },
+    };
+    render(<OperationTableDetails {...props} data={[cloneServiceOpsMetrics]} loading={false} />);
+    expect(screen.getByText('0%')).toBeInTheDocument();
+    expect(screen.queryByText('< 0.1%')).not.toBeInTheDocument();
+  });
+
+  it('render a zero request rate as 0 req/s instead of lower than 0.1', () => {
+    const cloneServiceOpsMetrics = {
+      ...serviceOpsMetrics[0],
+      requests: 0,
+      dataPoints: {
+        ...serviceOpsMetrics[0].dataPoints,
+        service_operation_call_rate: [{ x: 1631534436235, y: 0 }],
+      },
+    };
+    render(<OperationTableDetails {...props} data={[cloneServiceOpsMetrics]} loading={false} />);
+    expect(screen.getByText('0 req/s')).toBeInTheDocument();
+  });
+
+  it('render a zero latency as 0μs instead of lower than 0.1', () => {
+    const cloneServiceOpsMetrics = { ...serviceOpsMetrics[0], latency: 0 };
+    render(<OperationTableDetails {...props} data={[cloneServiceOpsMetrics]} loading={false} />);
+    expect(screen.getByText('0μs')).toBeInTheDocument();
+  });
+
   it('render error rate with more than 2 decimal places value', () => {
     const cloneServiceOpsMetrics = { ...serviceOpsMetrics[0] };
     cloneServiceOpsMetrics.latency = 33.333333;
