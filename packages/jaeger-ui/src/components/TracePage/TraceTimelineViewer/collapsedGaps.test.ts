@@ -1,0 +1,209 @@
+// Copyright (c) 2026 The Jaeger Authors.
+// SPDX-License-Identifier: Apache-2.0
+
+import {
+  createTimelineScale,
+  createTimelineScaleForTrace,
+  findCollapsibleGaps,
+  getCollapsedGapLayout,
+  getCollapsedTickLabels,
+} from './collapsedGaps';
+
+const span = (startTime: number, endTime: number) => ({ startTime, endTime });
+
+// Two bursts of work, 20µs and 10µs long, separated by 980µs in which nothing runs.
+const SPARSE_SPANS = [span(0, 10), span(1000, 1010), span(5, 20)];
+const SPARSE_TRACE = { spans: SPARSE_SPANS, startTime: 0, endTime: 1010 };
+
+const HOUR = 3_600_000_000;
+
+describe('findCollapsibleGaps', () => {
+  it('finds a gap that is longer than the time covered by all spans', () => {
+    expect(findCollapsibleGaps(SPARSE_SPANS)).toEqual([{ start: 20, end: 1000 }]);
+  });
+
+  it('merges overlapping and nested spans before it looks for gaps', () => {
+    const spans = [span(0, 100), span(10, 20), span(50, 120), span(1000, 1010)];
+    expect(findCollapsibleGaps(spans)).toEqual([{ start: 120, end: 1000 }]);
+  });
+
+  it('keeps gaps that are not longer than the covered time', () => {
+    // Covered time is 20µs and the gap is 20µs.
+    expect(findCollapsibleGaps([span(0, 10), span(30, 40)])).toEqual([]);
+  });
+
+  it('finds nothing in a trace with fewer than two spans or no covered time', () => {
+    expect(findCollapsibleGaps([span(0, 10)])).toEqual([]);
+    expect(findCollapsibleGaps([span(0, 0), span(100, 100)])).toEqual([]);
+  });
+});
+
+describe('createTimelineScale', () => {
+  it('returns null when there is nothing to collapse, so the timeline stays linear', () => {
+    expect(createTimelineScale(0, 100, [])).toBeNull();
+    expect(
+      createTimelineScaleForTrace({ spans: [span(0, 10), span(5, 100)], startTime: 0, endTime: 100 })
+    ).toBeNull();
+  });
+
+  it('draws the gap at 2% of the width and shares the rest by covered time', () => {
+    const scale = createTimelineScaleForTrace(SPARSE_TRACE)!;
+    const gapStart = scale.toDisplay(20 / 1010);
+    const gapEnd = scale.toDisplay(1000 / 1010);
+    expect(scale.toDisplay(0)).toBeCloseTo(0);
+    expect(scale.toDisplay(1)).toBeCloseTo(1);
+    expect(gapEnd - gapStart).toBeCloseTo(0.02);
+    // 20 of the 30 covered microseconds come before the gap.
+    expect(gapStart).toBeCloseTo((0.98 * 20) / 30);
+    expect(scale.gaps).toEqual([{ start: 20 / 1010, end: 1000 / 1010, duration: 980 }]);
+  });
+
+  it('maps back from the timeline width to the trace duration', () => {
+    const scale = createTimelineScaleForTrace(SPARSE_TRACE)!;
+    [0, 0.005, 0.0198, 0.5, 0.99, 0.995, 1].forEach(fraction => {
+      expect(scale.fromDisplay(scale.toDisplay(fraction))).toBeCloseTo(fraction, 10);
+    });
+  });
+
+  it('continues the edge segments outside the trace', () => {
+    const scale = createTimelineScaleForTrace(SPARSE_TRACE)!;
+    const slope = scale.toDisplay(0.01) / 0.01;
+    expect(scale.toDisplay(-0.01)).toBeCloseTo(-0.01 * slope);
+    expect(scale.toDisplay(1.01)).toBeGreaterThan(1);
+  });
+
+  it('keeps the collapsed gaps within half of the width when there are many', () => {
+    const spans = Array.from({ length: 40 }, (_, i) => span(i * 1000, i * 1000 + 1));
+    const scale = createTimelineScaleForTrace({ spans, startTime: 0, endTime: 39001 })!;
+    expect(scale.gaps).toHaveLength(39);
+    const collapsed = scale.gaps.reduce(
+      (sum, gap) => sum + scale.toDisplay(gap.end) - scale.toDisplay(gap.start),
+      0
+    );
+    expect(collapsed).toBeCloseTo(0.5);
+  });
+});
+
+describe('getCollapsedGapLayout', () => {
+  it('returns no gaps without a scale', () => {
+    expect(getCollapsedGapLayout(null, 0, 1)).toEqual([]);
+  });
+
+  it('lays out the gap in the full view', () => {
+    const scale = createTimelineScaleForTrace(SPARSE_TRACE)!;
+    const [gap] = getCollapsedGapLayout(scale, 0, 1);
+    expect(gap.left).toBeCloseTo(scale.toDisplay(20 / 1010));
+    expect(gap.width).toBeCloseTo(0.02);
+    expect(gap.duration).toBe(980);
+  });
+
+  it('clips the gap to a zoomed view and drops gaps outside it', () => {
+    const scale = createTimelineScaleForTrace(SPARSE_TRACE)!;
+    const [gap] = getCollapsedGapLayout(scale, 0.5, 1);
+    expect(gap.left).toBe(0);
+    expect(gap.width).toBeGreaterThan(0);
+    expect(getCollapsedGapLayout(scale, 0, 0.01)).toEqual([]);
+  });
+
+  it('reports only the part of a gap that a zoomed view shows', () => {
+    // 20ms, 15ms and 5ms spans an hour apart, zoomed to the middle third of the first gap as drawn.
+    const ms = 1000;
+    const spans = [span(0, 20 * ms), span(HOUR, HOUR + 15 * ms), span(2 * HOUR, 2 * HOUR + 5 * ms)];
+    const trace = { spans, startTime: 0, endTime: 2 * HOUR + 5 * ms };
+    const scale = createTimelineScaleForTrace(trace)!;
+    const gap = scale.gaps[0];
+    const gapStart = scale.toDisplay(gap.start);
+    const gapWidth = scale.toDisplay(gap.end) - gapStart;
+    const viewStart = scale.fromDisplay(gapStart + gapWidth / 3);
+    const viewEnd = scale.fromDisplay(gapStart + (2 * gapWidth) / 3);
+    const [marker] = getCollapsedGapLayout(scale, viewStart, viewEnd);
+    expect(marker.left).toBe(0);
+    expect(marker.width).toBe(1);
+    expect(marker.duration).toBeCloseTo(gap.duration / 3, 0);
+  });
+});
+
+describe('getCollapsedGapLayout with an empty view', () => {
+  it('lays out no gaps when the view has no width', () => {
+    const scale = createTimelineScaleForTrace({
+      spans: [span(0, 20_000), span(70_000, 80_000)],
+      startTime: 0,
+      endTime: 80_000,
+    })!;
+    const gap = scale.gaps[0];
+    // On the edge of the gap and inside it.
+    expect(getCollapsedGapLayout(scale, gap.start, gap.start)).toEqual([]);
+    expect(getCollapsedGapLayout(scale, 0.5, 0.5)).toEqual([]);
+  });
+});
+
+describe('getCollapsedGapLayout with many gaps', () => {
+  it('merges gaps that would be drawn almost touching into a bounded number of markers', () => {
+    // 10,000 one-microsecond spans a second apart: 9,999 gaps qualify.
+    const spans = Array.from({ length: 10_000 }, (_, i) => span(i * 1e6, i * 1e6 + 1));
+    const trace = { spans, startTime: 0, endTime: 9_999 * 1e6 + 1 };
+    const scale = createTimelineScaleForTrace(trace)!;
+    expect(scale.gaps).toHaveLength(9_999);
+    const layout = getCollapsedGapLayout(scale, 0, 1);
+    expect(layout.length).toBeLessThanOrEqual(200);
+    const total = layout.reduce((sum, gap) => sum + gap.duration, 0);
+    expect(total).toBe(9_999 * (1e6 - 1));
+  });
+});
+
+describe('getCollapsedTickLabels', () => {
+  // A 40ms request, a callback 2h later and an email 45m after that, as in the screenshots of the PR.
+  const ms = 1000;
+  const hour = 3600 * 1000 * ms;
+  const trace = {
+    spans: [span(0, 40 * ms), span(2 * hour, 2 * hour + 25 * ms), span(2.75 * hour, 2.75 * hour + 15 * ms)],
+    startTime: 0,
+    endTime: 2.75 * hour + 15 * ms,
+  };
+  const scale = createTimelineScaleForTrace(trace)!;
+  const duration = trace.endTime;
+
+  it('returns null without a scale, so the linear labels are used', () => {
+    expect(getCollapsedTickLabels(null, 0, 1, duration, 5)).toBeNull();
+  });
+
+  it('labels ticks after a gap with their offset from the end of the gap', () => {
+    const labels = getCollapsedTickLabels(scale, 0, 1, duration, 5)!;
+    expect(labels).toHaveLength(5);
+    expect(labels[0]).toBe('0μs');
+    expect(labels.slice(2).every(label => label === '' || label.startsWith('+'))).toBe(true);
+    // No label repeats the skipped hours.
+    expect(labels.some(label => label.includes('h'))).toBe(false);
+    expect(labels[4]).toBe('+15ms');
+  });
+
+  it('leaves a tick that falls inside a gap unlabelled', () => {
+    // Zoomed so that the middle tick falls inside the first gap.
+    const gap = scale.gaps[0];
+    const mid = scale.fromDisplay((scale.toDisplay(gap.start) + scale.toDisplay(gap.end)) / 2);
+    const viewStart = scale.fromDisplay(2 * scale.toDisplay(mid) - scale.toDisplay(1));
+    const labels = getCollapsedTickLabels(scale, Math.max(viewStart, 0), 1, duration, 3)!;
+    expect(labels[1]).toBe('');
+  });
+
+  it('labels a view that starts after a gap relative to that gap', () => {
+    const viewStart = scale.gaps[0].end;
+    const labels = getCollapsedTickLabels(scale, viewStart, scale.gaps[1].start, duration, 3)!;
+    expect(labels[0]).toBe('+0');
+    expect(labels[2]).toBe('+25ms');
+  });
+
+  it('rounds to the spacing of the ticks even when no two of them share a segment', () => {
+    // Five 10ms spans an hour apart: every tick lands in its own segment.
+    const spans = [0, 1, 2, 3, 4].map(i => ({ startTime: i * HOUR, endTime: i * HOUR + 10_000 }));
+    const trace = { spans, startTime: 0, endTime: 4 * HOUR + 10_000 };
+    const scale = createTimelineScaleForTrace(trace);
+    expect(getCollapsedTickLabels(scale, 0, 1, trace.endTime, 5)).toEqual([
+      '0μs',
+      '+2.5ms',
+      '+5ms',
+      '+7.5ms',
+      '+10ms',
+    ]);
+  });
+});

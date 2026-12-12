@@ -1,0 +1,37 @@
+/*
+Copyright (c) 2026 The Jaeger Authors.
+SPDX-License-Identifier: Apache-2.0
+*/
+
+.CollapsedGapMarker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 4px;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    135deg,
+    var(--surface-tertiary),
+    var(--surface-tertiary) 3px,
+    var(--surface-primary) 3px,
+    var(--surface-primary) 6px
+  );
+  border-left: 1px dashed var(--border-strongest);
+  border-right: 1px dashed var(--border-strongest);
+}
+
+/* The label sits in the top strip of the header, above the vertically centered tick labels, so
+   that it never covers one. */
+.CollapsedGapMarker--label {
+  position: absolute;
+  top: 1px;
+  line-height: 1.2;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 0.25rem;
+  white-space: nowrap;
+  font-size: 0.7em;
+  color: var(--text-secondary);
+  background: var(--surface-primary);
+  border-radius: 2px;
+}

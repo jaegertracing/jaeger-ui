@@ -18,9 +18,18 @@ type TicksProps = {
   showLabels?: boolean | TNil;
   startTime?: IOtelSpan['startTime'] | TNil;
   endTime?: IOtelSpan['endTime'] | TNil;
+  // Labels that replace the ones computed from startTime and endTime, e.g. on a timeline with
+  // collapsed gaps. An empty label leaves its tick unlabelled.
+  tickLabels?: ReadonlyArray<string> | TNil;
 };
 
-export default function Ticks({ endTime = null, numTicks, showLabels = null, startTime = null }: TicksProps) {
+export default function Ticks({
+  endTime = null,
+  numTicks,
+  showLabels = null,
+  startTime = null,
+  tickLabels = null,
+}: TicksProps) {
   const containerRef = React.useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = React.useState(0);
 
@@ -36,9 +45,16 @@ export default function Ticks({ endTime = null, numTicks, showLabels = null, sta
     return () => observer.disconnect();
   }, [showLabels]);
 
-  const labels = showLabels
-    ? formatDurationTickLabels((startTime || 0) as Microseconds, (endTime || 0) as Microseconds, numTicks)
-    : undefined;
+  let labels: ReadonlyArray<string> | undefined;
+  if (showLabels && tickLabels) {
+    labels = tickLabels;
+  } else if (showLabels) {
+    labels = formatDurationTickLabels(
+      (startTime || 0) as Microseconds,
+      (endTime || 0) as Microseconds,
+      numTicks
+    );
+  }
 
   let labelStep = 1;
   if (labels && containerWidth > 0 && numTicks > 1) {
@@ -62,7 +78,7 @@ export default function Ticks({ endTime = null, numTicks, showLabels = null, sta
           left: `${portion * 100}%`,
         }}
       >
-        {showLabel && (
+        {showLabel && labels![i] && (
           <span className={`Ticks--tickLabel ${portion >= 1 ? 'isEndAnchor' : ''}`}>{labels![i]}</span>
         )}
       </div>

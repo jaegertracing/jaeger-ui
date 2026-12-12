@@ -1,0 +1,235 @@
+// Copyright (c) 2026 The Jaeger Authors.
+// SPDX-License-Identifier: Apache-2.0
+
+import { formatDurationTickLabel } from '../../../utils/date';
+import { Microseconds } from '../../../types/units';
+
+// The share of the timeline width that one collapsed gap takes.
+const COLLAPSED_GAP_WIDTH = 0.02;
+// Collapsed gaps together never take more than this share of the timeline width.
+const MAX_TOTAL_COLLAPSED_WIDTH = 0.5;
+// Gaps closer together than this share of the visible width are drawn as one marker, so a trace
+// with thousands of gaps still draws at most a few hundred markers in each row.
+const MIN_MARKER_SPACING = 0.005;
+
+/** The part of a span that the gap search reads. */
+interface ITimeRange {
+  startTime: number;
+  endTime: number;
+}
+
+/** A stretch of the trace, in absolute microseconds, during which no span was running. */
+export interface ICollapsedGap {
+  start: number;
+  end: number;
+}
+
+/**
+ * Maps between a fraction of the trace duration, as the view range uses, and a fraction of the
+ * timeline width, when collapsed gaps are drawn narrower than their duration.
+ */
+export interface ITimelineScale {
+  // The collapsed gaps as fractions of the trace duration, with their duration in microseconds.
+  gaps: ReadonlyArray<{ start: number; end: number; duration: number }>;
+  toDisplay: (fraction: number) => number;
+  fromDisplay: (position: number) => number;
+  // Outside the gaps the scale is linear with this one slope: the trace fraction that one unit of
+  // the timeline width covers.
+  spanFractionPerWidth: number;
+}
+
+/**
+ * Finds the gaps in which no span is running and that are longer than the time covered by all
+ * spans together, so that collapsing them leaves most of the width to the spans.
+ */
+export function findCollapsibleGaps(spans: ReadonlyArray<ITimeRange>): ICollapsedGap[] {
+  if (spans.length < 2) return [];
+  const intervals = spans.map(span => [span.startTime, span.endTime]).sort((a, b) => a[0] - b[0]);
+
+  const covered: number[][] = [];
+  let [curStart, curEnd] = intervals[0];
+  for (let i = 1; i < intervals.length; i++) {
+    const [start, end] = intervals[i];
+    if (start > curEnd) {
+      covered.push([curStart, curEnd]);
+      curStart = start;
+      curEnd = end;
+    } else if (end > curEnd) {
+      curEnd = end;
+    }
+  }
+  covered.push([curStart, curEnd]);
+
+  const coveredTime = covered.reduce((sum, [start, end]) => sum + (end - start), 0);
+  if (coveredTime <= 0) return [];
+
+  const gaps: ICollapsedGap[] = [];
+  for (let i = 1; i < covered.length; i++) {
+    const start = covered[i - 1][1];
+    const end = covered[i][0];
+    if (end - start > coveredTime) {
+      gaps.push({ start, end });
+    }
+  }
+  return gaps;
+}
+
+// Piecewise-linear interpolation through the knots (xs[i], ys[i]); xs is ascending. Values outside
+// the knots continue the first or last segment.
+function interpolate(xs: number[], ys: number[], x: number): number {
+  let lo = 0;
+  let hi = xs.length - 1;
+  if (x <= xs[0]) {
+    hi = 1;
+  } else if (x >= xs[hi]) {
+    lo = hi - 1;
+  } else {
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (xs[mid] <= x) lo = mid;
+      else hi = mid;
+    }
+  }
+  const dx = xs[hi] - xs[lo];
+  return dx === 0 ? ys[lo] : ys[lo] + ((x - xs[lo]) * (ys[hi] - ys[lo])) / dx;
+}
+
+/**
+ * Creates the scale that draws each gap at a small fixed width, or returns null when the trace has
+ * no gap to collapse, in which case the timeline stays linear.
+ */
+export function createTimelineScale(
+  traceStart: number,
+  traceEnd: number,
+  gaps: ReadonlyArray<ICollapsedGap>
+): ITimelineScale | null {
+  const duration = traceEnd - traceStart;
+  if (!gaps.length || duration <= 0) return null;
+
+  const gapWidth = Math.min(COLLAPSED_GAP_WIDTH, MAX_TOTAL_COLLAPSED_WIDTH / gaps.length);
+  const hiddenFraction = gaps.reduce((sum, gap) => sum + (gap.end - gap.start), 0) / duration;
+  // The width, in trace fractions, of the timeline once the gaps are collapsed; each gap takes
+  // `gapWidth` of it.
+  const total = (1 - hiddenFraction) / (1 - gaps.length * gapWidth);
+  const collapsed = gapWidth * total;
+
+  const xs = [0];
+  const ys = [0];
+  const gapFractions: ITimelineScale['gaps'][number][] = [];
+  let shift = 0;
+  gaps.forEach(gap => {
+    const start = (gap.start - traceStart) / duration;
+    const end = (gap.end - traceStart) / duration;
+    gapFractions.push({ start, end, duration: gap.end - gap.start });
+    xs.push(start, end);
+    ys.push(start - shift, start - shift + collapsed);
+    shift += end - start - collapsed;
+  });
+  xs.push(1);
+  ys.push(1 - shift);
+  const positions = ys.map(y => y / total);
+
+  return {
+    gaps: gapFractions,
+    toDisplay: fraction => interpolate(xs, positions, fraction),
+    fromDisplay: position => interpolate(positions, xs, position),
+    spanFractionPerWidth: total,
+  };
+}
+
+export function createTimelineScaleForTrace(trace: {
+  spans: ReadonlyArray<ITimeRange>;
+  startTime: number;
+  endTime: number;
+}): ITimelineScale | null {
+  return createTimelineScale(trace.startTime, trace.endTime, findCollapsibleGaps(trace.spans));
+}
+
+/** Where a collapsed gap is drawn, as fractions of the visible timeline width. */
+export interface ICollapsedGapLayout {
+  left: number;
+  width: number;
+  duration: number;
+}
+
+/**
+ * Lays out the collapsed gaps that are visible in the zoomed view range. Gaps that would be drawn
+ * almost touching are merged into one marker that reports their total duration.
+ */
+export function getCollapsedGapLayout(
+  scale: ITimelineScale | null | undefined,
+  viewStart: number,
+  viewEnd: number
+): ICollapsedGapLayout[] {
+  if (!scale) return [];
+  const displayStart = scale.toDisplay(viewStart);
+  const displayWindow = scale.toDisplay(viewEnd) - displayStart;
+  // A click without a drag can leave a view with no width, which has no room for a marker.
+  if (!(displayWindow > 0)) return [];
+  const layout: ICollapsedGapLayout[] = [];
+  scale.gaps.forEach(gap => {
+    const gapLeft = (scale.toDisplay(gap.start) - displayStart) / displayWindow;
+    const gapRight = (scale.toDisplay(gap.end) - displayStart) / displayWindow;
+    const left = Math.max(gapLeft, 0);
+    const right = Math.min(gapRight, 1);
+    if (right <= left) return;
+    // A gap is drawn at an even rate, so a view that shows part of it reports only that part.
+    const duration = gap.duration * ((right - left) / (gapRight - gapLeft));
+    const last = layout[layout.length - 1];
+    if (last && left - (last.left + last.width) < MIN_MARKER_SPACING) {
+      last.width = right - last.left;
+      last.duration += duration;
+    } else {
+      layout.push({ left, width: right - left, duration });
+    }
+  });
+  return layout;
+}
+
+/**
+ * Labels evenly spaced ticks on the collapsed timeline. A tick before the first collapsed gap is
+ * labelled with its offset from the trace start, as on the linear timeline. A tick after a gap is
+ * labelled with its offset from the end of that gap, e.g. "+20.8ms", because the time since the
+ * trace start, e.g. "2h45m0.015s", is mostly the skipped time. A tick inside a gap has no label;
+ * the gap's own label says what it skipped. A tick on the end of a gap is labelled "+0".
+ *
+ * @param duration - The trace duration, in microseconds.
+ * @returns One label per tick, or null when there is no scale and the ticks are linear.
+ */
+export function getCollapsedTickLabels(
+  scale: ITimelineScale | null | undefined,
+  viewStart: number,
+  viewEnd: number,
+  duration: number,
+  numTicks: number
+): string[] | null {
+  if (!scale || numTicks < 2) return null;
+  const displayStart = scale.toDisplay(viewStart);
+  const displayWindow = scale.toDisplay(viewEnd) - displayStart;
+  const ticks = Array.from({ length: numTicks }, (_, i) => {
+    const fraction = scale.fromDisplay(displayStart + (i / (numTicks - 1)) * displayWindow);
+    const inGap = scale.gaps.some(gap => fraction > gap.start && fraction < gap.end);
+    // The gaps are sorted, so the last one that ends at or before the tick is the one it follows.
+    let segmentStart = 0;
+    let afterGap = false;
+    scale.gaps.forEach(gap => {
+      if (gap.end <= fraction) {
+        segmentStart = gap.end;
+        afterGap = true;
+      }
+    });
+    return { inGap, afterGap, offset: (fraction - segmentStart) * duration };
+  });
+
+  // Outside the gaps neighboring ticks are always this far apart in time, even when they fall in
+  // different segments, so every label is rounded to the resolution that this spacing needs.
+  const tickDistance = (displayWindow / (numTicks - 1)) * scale.spanFractionPerWidth * duration;
+
+  return ticks.map(({ inGap, afterGap, offset }) => {
+    if (inGap) return '';
+    const label = formatDurationTickLabel(Math.max(offset, 0) as Microseconds, tickDistance);
+    if (!afterGap) return label;
+    // A tick on the end of a gap reads "+0" rather than "+0μs".
+    return /^0\D*$/.test(label) ? '+0' : `+${label}`;
+  });
+}

@@ -6,6 +6,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
 import TimelineHeaderRow from './TimelineHeaderRow';
+import { createTimelineScaleForTrace, getCollapsedTickLabels } from '../collapsedGaps';
 
 vi.mock('../TimelineRow', () => {
   const TimelineRowMock = ({ children, className }) => (
@@ -32,8 +33,9 @@ vi.mock('./TimelineViewingLayer', () => ({
 }));
 
 vi.mock('../Ticks', () => ({
-  default: ({ numTicks, startTime, endTime, showLabels }) => (
+  default: ({ numTicks, startTime, endTime, showLabels, tickLabels }) => (
     <div
+      data-tick-labels={tickLabels ? JSON.stringify(tickLabels) : undefined}
       data-testid="ticks"
       data-num-ticks={numTicks}
       data-start-time={startTime}
@@ -296,6 +298,55 @@ describe('<TimelineHeaderRow>', () => {
         expect(resizers).toHaveLength(1);
         expect(resizers[0]).not.toHaveClass('is-flipped');
       });
+    });
+  });
+
+  describe('with collapsed gaps', () => {
+    // Spans cover 0-20µs and 1000-1010µs of a 1010µs trace; the gap between them is collapsed.
+    const scale = createTimelineScaleForTrace({
+      spans: [
+        { startTime: 0, endTime: 20 },
+        { startTime: 1000, endTime: 1010 },
+      ],
+      startTime: 0,
+      endTime: 1010,
+    });
+
+    it('labels the page tear with the skipped duration', () => {
+      render(
+        <TimelineHeaderRow
+          {...props}
+          duration={1010}
+          viewRangeTime={{ current: [0, 1] }}
+          timelineScale={scale}
+        />
+      );
+      expect(screen.getByTestId('collapsed-gap')).toHaveTextContent('980μs skipped');
+    });
+
+    it('draws no page tear without a scale', () => {
+      render(<TimelineHeaderRow {...props} />);
+      expect(screen.queryByTestId('collapsed-gap')).not.toBeInTheDocument();
+    });
+
+    it('passes the collapsed tick labels to the Ticks', () => {
+      render(
+        <TimelineHeaderRow
+          {...props}
+          duration={1010}
+          viewRangeTime={{ current: [0, 1] }}
+          timelineScale={scale}
+        />
+      );
+      expect(screen.getByTestId('ticks')).toHaveAttribute(
+        'data-tick-labels',
+        JSON.stringify(getCollapsedTickLabels(scale, 0, 1, 1010, props.numTicks))
+      );
+    });
+
+    it('passes no tick labels without a scale', () => {
+      render(<TimelineHeaderRow {...props} />);
+      expect(screen.getByTestId('ticks')).not.toHaveAttribute('data-tick-labels');
     });
   });
 });
