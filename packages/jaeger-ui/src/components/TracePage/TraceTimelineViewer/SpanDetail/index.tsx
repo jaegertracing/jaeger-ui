@@ -5,8 +5,8 @@ import React from 'react';
 import { Tabs, TabsRef, Tooltip } from 'antd';
 
 import AccordionAttributes from './AccordionAttributes';
-import EventList from './AccordionEvents';
-import LinkList from './AccordionLinks';
+import EventList from './EventList';
+import LinkList from './LinkList';
 import AccordionText from './AccordionText';
 import DetailState, { SpanDetailTabKey } from './DetailState';
 import GenAITab, { GenAITabLabel } from './GenAITab';

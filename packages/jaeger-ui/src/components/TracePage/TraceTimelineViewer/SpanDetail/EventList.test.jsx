@@ -5,7 +5,7 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
-import EventList from './AccordionEvents';
+import EventList from './EventList';
 
 const mockAccordionAttributes = jest.fn();
 vi.mock('./AccordionAttributes', () =>

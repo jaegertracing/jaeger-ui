@@ -11,7 +11,7 @@ import { TNil } from '../../../../types';
 import { Hyperlink } from '../../../../types/hyperlink';
 import { IEvent, IAttributes } from '../../../../types/otel';
 
-import './AccordionEvents.css';
+import './EventList.css';
 
 type EventListProps = {
   linksGetter?: ((pairs: IAttributes, index: number) => Hyperlink[]) | TNil;
