@@ -1,6 +1,6 @@
 # RFC 0004: State Management Strategy for Jaeger UI
 
-* **Status**: Partially Implemented — the decision has graduated into [ADR-0004](../adr/0004-state-management-strategy.md); Phases 0–2g, 3a and 4 delivered, see [Migration Path](#migration-path)
+* **Status**: Partially Implemented — the decision has graduated into [ADR-0004](../adr/0004-state-management-strategy.md); Phases 0–4 delivered, see [Migration Path](#migration-path)
 * **Created**: 2026-01-06
 * **Last Updated**: 2026-11-20
 
@@ -1194,9 +1194,9 @@ Met by a different design than the one proposed: no trace data is read from Redu
 
 Retiring the facade classes themselves belongs to [RFC 0002](./0002-otel-native-jaeger-ui.md) Phase 4, once the native OTLP parser makes them redundant.
 
-#### ⬜ 3b. Heavy computations
+#### ✅ 3b. Heavy computations
 
-Move critical-path and statistics out of Redux selectors into **`useMemo`** next to the trace reference:
+Met by a different design than the one proposed: no Redux selectors remain. `TracePage/index.tsx` computes the critical path from the loaded trace with `memoizedTraceCriticalPath` (a `memoize-one` wrapper in `TracePage/CriticalPath/index.ts`), and `TraceStatistics` computes its table from the trace prop in an effect into local state. The proposal was to move both into **`useMemo`** next to the trace reference:
 
 ```typescript
 function TracePage({ traceId }) {
@@ -1206,7 +1206,7 @@ function TracePage({ traceId }) {
 }
 ```
 
-Only promote to a Zustand store if profiling proves the `useMemo` pattern causes measurable re-render overhead.
+Only promote to a Zustand store if profiling proves the current pattern causes measurable re-render overhead. No profiling has shown that.
 
 ---
 
@@ -1434,7 +1434,7 @@ const trace = {
 ---
 
 **Status**: Partially Implemented  
-**Next Steps**: Phase 3b, if profiling shows a need
+**Next Steps**: None required; promote the heavy computations to a Zustand store only if profiling shows a need
 
 ---
 
