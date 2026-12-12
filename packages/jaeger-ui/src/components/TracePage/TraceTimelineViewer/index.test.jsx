@@ -7,9 +7,51 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import TraceTimelineViewer, { TraceTimelineViewerImpl } from './index';
 import * as track from './store.track';
 import * as KeyboardShortcuts from '../keyboard-shortcuts';
-import traceGenerator from '../../../demo/trace-generators';
-import transformTraceData from '../../../model/transform-trace-data';
+import { specToTrace } from '../../../model/test/materializer-otlp';
 import { EMPTY_SPAN_FILTER, withHiddenServices } from '../spanFilter';
+import filterSpans from '../../../utils/filter-spans';
+
+// Five spans across three services: the root's service owns no other span, so hiding it lifts
+// every remaining span one level.
+const traceSpec = {
+  traceID: 'abcdef0123456789abcdef0123456789',
+  serviceName: 'svc-frontend',
+  spans: [
+    { spanID: '1111111111111111', name: 'op-root', startTime: 100, duration: 100 },
+    {
+      spanID: '2222222222222222',
+      name: 'op-child-a',
+      parentSpanID: '1111111111111111',
+      serviceName: 'svc-backend',
+      startTime: 110,
+      duration: 40,
+    },
+    {
+      spanID: '3333333333333333',
+      name: 'op-grandchild',
+      parentSpanID: '2222222222222222',
+      serviceName: 'svc-db',
+      startTime: 120,
+      duration: 20,
+    },
+    {
+      spanID: '4444444444444444',
+      name: 'op-child-b',
+      parentSpanID: '1111111111111111',
+      serviceName: 'svc-backend',
+      startTime: 160,
+      duration: 20,
+    },
+    {
+      spanID: '5555555555555555',
+      name: 'op-child-c',
+      parentSpanID: '1111111111111111',
+      serviceName: 'svc-db',
+      startTime: 185,
+      duration: 10,
+    },
+  ],
+};
 
 const { mockDisplayedLayoutStore, mockTraceTimelineStore, mockUseTraceTimelineStore } = vi.hoisted(() => {
   const mockTraceTimelineStore = {
@@ -34,7 +76,6 @@ const { mockDisplayedLayoutStore, mockTraceTimelineStore, mockUseTraceTimelineSt
       sidePanelWidth: 0.375,
       detailPanelMode: 'inline',
       timelineBarsVisible: true,
-      heatmapEnabled: false,
       setSpanNameColumnWidth: vi.fn(),
       setSidePanelWidth: vi.fn(),
       setTimelineBarsVisible: vi.fn(),
@@ -64,7 +105,11 @@ vi.mock('./spanPills', () => ({
 }));
 vi.mock('./VirtualizedTraceView', () =>
   mockDefault(props => (
-    <div data-testid="virtualized-trace-view-mock" data-list-top-offset-key={props.listTopOffsetKey} />
+    <div
+      data-testid="virtualized-trace-view-mock"
+      data-list-top-offset-key={props.listTopOffsetKey}
+      data-search-match-ids={props.searchMatchIDs ? [...props.searchMatchIDs].sort().join(',') : 'none'}
+    />
   ))
 );
 vi.mock('./SpanDetailSidePanel', () => mockDefault(() => <div data-testid="span-detail-side-panel-mock" />));
@@ -99,10 +144,11 @@ vi.mock('./TimelineHeaderRow', () =>
 );
 
 describe('<TraceTimelineViewer>', () => {
-  const legacyTrace = transformTraceData(traceGenerator.trace({ numberOfSpans: 5 }));
-  const trace = legacyTrace.asOtelTrace();
+  const trace = specToTrace(traceSpec);
   const props = {
     trace,
+    filteredOutSpanIDs: new Set(),
+    onSearchResults: jest.fn(),
     textFilter: null,
     viewRange: {
       time: {
@@ -127,7 +173,6 @@ describe('<TraceTimelineViewer>', () => {
     mockDisplayedLayoutStore.sidePanelWidth = 0.375;
     mockDisplayedLayoutStore.detailPanelMode = 'inline';
     mockDisplayedLayoutStore.timelineBarsVisible = true;
-    mockDisplayedLayoutStore.heatmapEnabled = false;
     mockTraceTimelineStore.detailStates = new Map();
     mockUseTraceTimelineStore.setState.mockClear();
     mockUseSpanPillsEnabled.mockClear();
@@ -145,6 +190,38 @@ describe('<TraceTimelineViewer>', () => {
     const initialCount = screen.getAllByTestId('virtualized-trace-view-mock').length;
     render(<TraceTimelineViewer {...props} />);
     expect(screen.getAllByTestId('virtualized-trace-view-mock')).toHaveLength(initialCount + 1);
+  });
+
+  it('highlights and reports the search matches the filter leaves visible', () => {
+    const [root, filteredOutSpan] = trace.spans;
+    const uiFind = `${root.spanID} ${filteredOutSpan.spanID}`;
+    const onSearchResults = jest.fn();
+    render(
+      <TraceTimelineViewerImpl
+        {...props}
+        uiFind={uiFind}
+        filteredOutSpanIDs={new Set([filteredOutSpan.spanID])}
+        onSearchResults={onSearchResults}
+      />
+    );
+    const textMatches = filterSpans(uiFind, trace.spans);
+    expect(textMatches.has(filteredOutSpan.spanID)).toBe(true);
+    const visible = [...textMatches].filter(id => id !== filteredOutSpan.spanID);
+    expect(screen.getByTestId('virtualized-trace-view-mock')).toHaveAttribute(
+      'data-search-match-ids',
+      visible.sort().join(',')
+    );
+    expect(onSearchResults).toHaveBeenLastCalledWith(new Set(visible), textMatches.size - visible.length);
+  });
+
+  it('highlights nothing and reports no matches without search text', () => {
+    const onSearchResults = jest.fn();
+    render(<TraceTimelineViewerImpl {...props} onSearchResults={onSearchResults} />);
+    expect(screen.getByTestId('virtualized-trace-view-mock')).toHaveAttribute(
+      'data-search-match-ids',
+      'none'
+    );
+    expect(onSearchResults).toHaveBeenLastCalledWith(null, 0);
   });
 
   it('derives selectedSpanID from Zustand detailStates', () => {
@@ -196,74 +273,6 @@ describe('<TraceTimelineViewer>', () => {
 
     rerender(<TraceTimelineViewerImpl {...props} pageHeaderHeight={165} />);
     expect(offsetKey()).not.toBe(before);
-
-    // The legend's height is part of the key too, and the header still counts with it.
-    mockDisplayedLayoutStore.heatmapEnabled = true;
-    rerender(<TraceTimelineViewerImpl {...props} pageHeaderHeight={165} />);
-    const withLegend = offsetKey();
-    rerender(<TraceTimelineViewerImpl {...props} pageHeaderHeight={80} />);
-    expect(offsetKey()).not.toBe(withLegend);
-  });
-
-  describe('latency heatmap', () => {
-    it('shows the legend only while the heatmap is on', () => {
-      const { container, rerender } = render(<TraceTimelineViewerImpl {...props} />);
-      expect(screen.queryByRole('group', { name: /latency heatmap legend/i })).not.toBeInTheDocument();
-      expect(container.firstChild).not.toHaveClass('is-heatmapEnabled');
-
-      mockDisplayedLayoutStore.heatmapEnabled = true;
-      rerender(<TraceTimelineViewerImpl {...props} />);
-      expect(screen.getByRole('group', { name: /latency heatmap legend/i })).toBeInTheDocument();
-      expect(container.firstChild).toHaveClass('is-heatmapEnabled');
-    });
-
-    it('sizes the space below the legend from its rendered height', () => {
-      mockDisplayedLayoutStore.heatmapEnabled = true;
-      const heightSpy = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(86);
-      try {
-        const { container } = render(<TraceTimelineViewerImpl {...props} />);
-        expect(container.firstChild.style.getPropertyValue('--heatmap-legend-height')).toBe('86px');
-      } finally {
-        heightSpy.mockRestore();
-      }
-    });
-
-    it('shows the legend in side panel mode too', () => {
-      mockDisplayedLayoutStore.detailPanelMode = 'sidepanel';
-      mockDisplayedLayoutStore.heatmapEnabled = true;
-      render(<TraceTimelineViewerImpl {...props} />);
-      expect(screen.getByRole('group', { name: /latency heatmap legend/i })).toBeInTheDocument();
-    });
-
-    it('starts the side panel below both the header and the legend', () => {
-      mockDisplayedLayoutStore.detailPanelMode = 'sidepanel';
-
-      // The legend is a fixed band like the header, so it doesn't move the layout container.
-      const rectSpy = jest
-        .spyOn(Element.prototype, 'getBoundingClientRect')
-        .mockImplementation(() => ({ top: 80, bottom: 0, left: 0, right: 0, height: 0, width: 0 }));
-
-      try {
-        const { container, rerender } = render(<TraceTimelineViewerImpl {...props} />);
-        const panel = container.querySelector('.TraceTimelineViewer--sidePanel');
-        expect(panel.style.top).toBe('calc(80px + var(--timeline-header-row-height))');
-
-        mockDisplayedLayoutStore.heatmapEnabled = true;
-        rerender(<TraceTimelineViewerImpl {...props} />);
-        expect(panel.style.top).toBe(
-          'calc(80px + (var(--timeline-header-row-height) + var(--heatmap-legend-height)))'
-        );
-        expect(panel.style.height).toBe(
-          'calc(100vh - 80px - (var(--timeline-header-row-height) + var(--heatmap-legend-height)))'
-        );
-
-        mockDisplayedLayoutStore.heatmapEnabled = false;
-        rerender(<TraceTimelineViewerImpl {...props} />);
-        expect(panel.style.top).toBe('calc(80px + var(--timeline-header-row-height))');
-      } finally {
-        rectSpy.mockRestore();
-      }
-    });
   });
 
   it('sets up actions', () => {
@@ -301,12 +310,12 @@ describe('<TraceTimelineViewer>', () => {
       const targets = mockTraceTimelineStore.collapseAll.mock.calls[0][0];
       expect(mockTraceTimelineStore.collapseOne.mock.calls[0][0]).toBe(targets);
       expect(mockTraceTimelineStore.expandOne.mock.calls[0][0]).toBe(targets);
-      const hiddenIDs = new Set(
+      const filteredOutSpanIDs = new Set(
         props.trace.spans.filter(s => s.resource.serviceName === hiddenService).map(s => s.spanID)
       );
-      expect(targets.length).toBe(props.trace.spans.length - hiddenIDs.size);
-      expect(targets.every(t => !hiddenIDs.has(t.spanID))).toBe(true);
-      // The root is hidden, so every remaining span is lifted at least one level.
+      expect(targets.length).toBe(props.trace.spans.length - filteredOutSpanIDs.size);
+      expect(targets.every(t => !filteredOutSpanIDs.has(t.spanID))).toBe(true);
+      // The root is filtered out, so every remaining span is lifted at least one level.
       const depthOf = new Map(props.trace.spans.map(s => [s.spanID, s.depth]));
       expect(targets.every(t => t.depth < depthOf.get(t.spanID))).toBe(true);
     } finally {
@@ -352,7 +361,16 @@ describe('<TraceTimelineViewer>', () => {
     const { rerender } = render(<TraceTimelineViewerImpl {...props} />);
     KeyboardShortcuts.merge.mockClear();
 
-    const newTrace = transformTraceData(traceGenerator.trace({ numberOfSpans: 5 })).asOtelTrace();
+    // Same span count with one leaf replaced, so the shortcuts must follow the spans themselves
+    // and not only their number.
+    const newTrace = specToTrace({
+      ...traceSpec,
+      traceID: 'fedcba9876543210fedcba9876543210',
+      spans: traceSpec.spans.map(s =>
+        s.spanID === '5555555555555555' ? { ...s, spanID: '6666666666666666', name: 'op-other' } : s
+      ),
+    });
+    expect(newTrace.spans).toHaveLength(trace.spans.length);
     rerender(<TraceTimelineViewerImpl {...props} trace={newTrace} />);
 
     expect(KeyboardShortcuts.merge).toHaveBeenCalledWith({

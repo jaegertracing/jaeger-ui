@@ -81,7 +81,6 @@ export function useTraces(ids: string[]): Map<string, FetchedTrace> {
   // signals for each result: the data object reference (stable when unchanged), the
   // error reference, and the status string. This avoids rebuilding the Map on renders
   // where no query result actually changed.
-  // oxlint-disable-next-line react/exhaustive-deps
   return useMemo(
     () =>
       new Map(

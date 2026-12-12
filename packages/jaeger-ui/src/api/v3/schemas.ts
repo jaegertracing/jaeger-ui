@@ -153,7 +153,6 @@ const doubleValue = z
   .transform(Number);
 
 // Circular AnyValue: lazy defers evaluation so forward refs are safe.
-// oxlint-disable-next-line no-use-before-define
 export const refinedAnyValue: z.ZodType<AnyValueWire> = z.lazy(() =>
   z
     .object({

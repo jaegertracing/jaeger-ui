@@ -9,8 +9,8 @@ import '@testing-library/jest-dom';
 import TraceDiffGraphDefault from './TraceDiffGraph';
 import { UnconnectedTraceDiffGraph as TraceDiffGraph } from './TraceDiffGraph';
 import { fetchedState } from '../../../constants';
+import { specToTrace } from '../../../model/test/materializer-otlp';
 import * as getConfig from '../../../utils/config/get-config';
-import transformTraceData from '../../../model/transform-trace-data';
 
 vi.mock('../../common/UiFindInput', async () => ({
   ...(await vi.importActual('../../common/UiFindInput')),
@@ -34,40 +34,34 @@ const renderWithRouter = component => {
 };
 
 describe('TraceDiffGraph', () => {
-  // Create proper legacy trace fixtures
-  const traceFixtureA = {
-    traceID: 'trace-id-a',
-    spans: [],
-    processes: {
-      p1: {
-        serviceName: 'service-a',
-        tags: [],
-      },
-    },
-  };
+  const baseTraceAId = '0000000000000000000000000000000a';
+  const baseTraceBId = '0000000000000000000000000000000b';
 
-  const traceFixtureB = {
-    traceID: 'trace-id-b',
-    spans: [],
-    processes: {
-      p1: {
-        serviceName: 'service-b',
-        tags: [],
-      },
-    },
-  };
+  const makeOneSpanTrace = (traceID, serviceName, spanID) =>
+    specToTrace({
+      traceID,
+      serviceName,
+      spans: [
+        {
+          spanID,
+          name: 'op',
+          startTime: 1542666452979000,
+          duration: 10000,
+        },
+      ],
+    });
 
   const baseProps = {
     a: {
-      data: transformTraceData(traceFixtureA).asOtelTrace(),
+      data: makeOneSpanTrace(baseTraceAId, 'service-a', '0000000000000001'),
       error: null,
-      id: 'trace-id-a',
+      id: baseTraceAId,
       state: fetchedState.DONE,
     },
     b: {
-      data: transformTraceData(traceFixtureB).asOtelTrace(),
+      data: makeOneSpanTrace(baseTraceBId, 'service-b', '0000000000000002'),
       error: null,
-      id: 'trace-id-b',
+      id: baseTraceBId,
       state: fetchedState.DONE,
     },
     uiFind: '',
@@ -184,35 +178,22 @@ describe('TraceDiffGraph', () => {
   });
 
   it('shows match count when uiFind matches span data', () => {
-    const traceWithSpan = {
-      traceID: 't-id',
-      spans: [
-        {
-          traceID: 't-id',
-          spanID: 'abc123',
-          flags: 1,
-          operationName: 'GET /api',
-          startTime: 1542666452979000,
-          duration: 10000,
-          references: [],
-          tags: [],
-          logs: [],
-          processID: 'p1',
-          warnings: null,
-        },
-      ],
-      processes: {
-        p1: {
-          serviceName: 'svc',
-          tags: [],
-        },
-      },
-    };
-
+    const traceID = '0123456789abcdef0123456789abcdef';
     const matchedTrace = {
-      data: transformTraceData(traceWithSpan).asOtelTrace(),
+      data: specToTrace({
+        traceID,
+        serviceName: 'svc',
+        spans: [
+          {
+            spanID: '1111111111111111',
+            name: 'GET /api',
+            startTime: 1542666452979000,
+            duration: 10000,
+          },
+        ],
+      }),
       error: null,
-      id: 't-id',
+      id: traceID,
       state: fetchedState.DONE,
     };
 
@@ -223,11 +204,11 @@ describe('TraceDiffGraph', () => {
   describe('default export (TraceDiffGraph wrapper)', () => {
     it('derives uiFind from the URL search params and passes it to the graph', () => {
       render(
-        <MemoryRouter initialEntries={['/?uiFind=service-a']}>
+        <MemoryRouter initialEntries={['/?uiFind=no-matching-span']}>
           <TraceDiffGraphDefault a={baseProps.a} b={baseProps.b} />
         </MemoryRouter>
       );
-      // suffix is '0' (match count string) because uiFind is non-empty but fixture has no spans to match
+      // suffix is '0' (match count string) because uiFind is non-empty and matches no spans in the fixture
       expect(screen.getByTestId('ui-find-input')).toHaveAttribute('suffix', '0');
     });
 

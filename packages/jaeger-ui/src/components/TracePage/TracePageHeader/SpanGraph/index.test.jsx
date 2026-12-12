@@ -8,8 +8,7 @@ import SpanGraph from './index';
 import CanvasSpanGraph from './CanvasSpanGraph';
 import TickLabels from './TickLabels';
 import ViewingLayer from './ViewingLayer';
-import traceGenerator from '../../../../demo/trace-generators';
-import transformTraceData from '../../../../model/transform-trace-data';
+import { specToTrace } from '../../../../model/test/materializer-otlp';
 import * as canvasSpanGraphModule from './CanvasSpanGraph';
 
 vi.mock('./CanvasSpanGraph', () => mockDefault(jest.fn(() => <div data-testid="CanvasSpanGraph" />)));
@@ -17,7 +16,28 @@ vi.mock('./TickLabels', () => mockDefault(jest.fn(() => <div data-testid="TickLa
 vi.mock('./ViewingLayer', () => mockDefault(jest.fn(() => <div data-testid="ViewingLayer" />)));
 
 describe('<SpanGraph>', () => {
-  const trace = transformTraceData(traceGenerator.trace({})).asOtelTrace();
+  const trace = specToTrace({
+    traceID: '00000000000000000000000000000001',
+    serviceName: 'service-one',
+    spans: [
+      { spanID: '0000000000000001', name: 'op-A', startTime: 100, duration: 50 },
+      {
+        spanID: '0000000000000002',
+        name: 'op-B',
+        parentSpanID: '0000000000000001',
+        startTime: 110,
+        duration: 20,
+      },
+      {
+        spanID: '0000000000000003',
+        name: 'op-C',
+        parentSpanID: '0000000000000001',
+        serviceName: 'service-two',
+        startTime: 120,
+        duration: 30,
+      },
+    ],
+  });
   const defaultProps = {
     trace,
     updateViewRangeTime: jest.fn(),

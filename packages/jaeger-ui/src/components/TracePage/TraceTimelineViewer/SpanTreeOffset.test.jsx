@@ -185,20 +185,20 @@ describe('SpanTreeOffset', () => {
       expect(container.querySelector('.SpanTreeOffset--iconWrapper')).toBeNull();
     });
 
-    it('renders icon wrapper with child count if props.span.hasChildren is true and props.childrenVisible is false', () => {
+    it('renders icon wrapper with child count if props.span.hasChildren is true and props.isCollapsed is false', () => {
       const { container } = renderResult;
       const iconWrapper = container.querySelector('.SpanTreeOffset--iconWrapper');
       expect(iconWrapper).not.toBeNull();
       expect(iconWrapper.textContent).toBe('1'); // One child
     });
 
-    it('renders icon wrapper if props.span.hasChildren is true and props.childrenVisible is true', () => {
-      const propsWithVisibleChildren = {
+    it('renders icon wrapper if props.span.hasChildren is true and props.isCollapsed is true', () => {
+      const propsWithCollapsedChildren = {
         ...props,
         span: spanWithChildren,
-        childrenVisible: true,
+        isCollapsed: true,
       };
-      const { container } = render(<SpanTreeOffset {...propsWithVisibleChildren} />);
+      const { container } = render(<SpanTreeOffset {...propsWithCollapsedChildren} />);
       expect(container.querySelector('.SpanTreeOffset--iconWrapper')).not.toBeNull();
     });
 
@@ -235,15 +235,15 @@ describe('SpanTreeOffset', () => {
   });
   describe('with a lifted tree', () => {
     it('draws the indent guides of the visible ancestors and the last-child state the tree reports', () => {
-      // parentSpan is hidden: ownSpan is drawn directly under rootSpan, as its last child.
+      // parentSpan is filtered out: ownSpan is drawn directly under rootSpan, as its last child.
       const tree = {
         parentOf: span => (span === ownSpan ? rootSpan : null),
         isLastChild: span => span === ownSpan,
         depthOf: span => (span === ownSpan ? 1 : 0),
         childCount: span => (span === rootSpan ? 1 : 0),
         liftedPast: () => [],
-        hiddenErrors: () => [],
-        hiddenErrorIDs: () => new Set(),
+        filteredOutErrors: () => [],
+        filteredOutErrorIDs: () => new Set(),
       };
       const { container } = render(<SpanTreeOffset {...props} tree={tree} />);
       const indentGuides = container.querySelectorAll('.SpanTreeOffset--indentGuide');
@@ -261,8 +261,8 @@ describe('SpanTreeOffset', () => {
         depthOf: span => (span === ownSpan ? 2 : span === parentSpan ? 1 : 0),
         childCount: span => (span === ownSpan ? 0 : 1),
         liftedPast: () => [],
-        hiddenErrors: () => [],
-        hiddenErrorIDs: () => new Set(),
+        filteredOutErrors: () => [],
+        filteredOutErrorIDs: () => new Set(),
       };
       const { container } = render(<SpanTreeOffset {...props} tree={tree} />);
       const indentGuides = container.querySelectorAll('.SpanTreeOffset--indentGuide');
@@ -278,11 +278,40 @@ describe('SpanTreeOffset', () => {
         depthOf: () => 0,
         childCount: () => 3,
         liftedPast: () => [],
-        hiddenErrors: () => [],
-        hiddenErrorIDs: () => new Set(),
+        filteredOutErrors: () => [],
+        filteredOutErrorIDs: () => new Set(),
       };
       const { container } = render(<SpanTreeOffset {...props} tree={tree} />);
       expect(container.querySelector('.SpanTreeOffset--box')).toHaveTextContent('3');
+    });
+  });
+
+  it('names the toggle of a collapsed parent for expanding or collapsing its child spans', () => {
+    const spanWithChildren = { ...ownSpan, hasChildren: true, childSpans: [{}] };
+    const { getByRole } = render(
+      <SpanTreeOffset {...props} span={spanWithChildren} onClick={jest.fn()} isCollapsed />
+    );
+    const toggle = getByRole('switch', { name: 'Expand or collapse child spans' });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+  });
+
+  describe('description of the toggle', () => {
+    let spanWithChildren;
+
+    beforeEach(() => {
+      spanWithChildren = { ...ownSpan, hasChildren: true, childSpans: [{}] };
+    });
+
+    it('points the toggle at the describing element when childrenToggleDescribedBy is given', () => {
+      const { getByRole } = render(
+        <SpanTreeOffset {...props} span={spanWithChildren} childrenToggleDescribedBy="description-id" />
+      );
+      expect(getByRole('switch')).toHaveAttribute('aria-describedby', 'description-id');
+    });
+
+    it('gives the toggle no aria-describedby when childrenToggleDescribedBy is absent', () => {
+      const { getByRole } = render(<SpanTreeOffset {...props} span={spanWithChildren} />);
+      expect(getByRole('switch')).not.toHaveAttribute('aria-describedby');
     });
   });
 });

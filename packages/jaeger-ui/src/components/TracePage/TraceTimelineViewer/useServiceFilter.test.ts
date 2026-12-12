@@ -700,7 +700,7 @@ describe('useSpanFilter hook', () => {
     expect(storeSetState).toHaveBeenCalledWith(expect.objectContaining({ detailStates: new Map() }));
   });
 
-  it('clears a hidden selection even when the resolved filter is already the current one', () => {
+  it('clears a filtered-out selection even when the resolved filter is already the current one', () => {
     const selectedSpanID = 'span-x';
     const selectedSpan = {
       spanID: selectedSpanID,
