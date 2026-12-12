@@ -7,7 +7,8 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import copy from 'copy-to-clipboard';
 
-import GenAITab from '.';
+import GenAITab, { GenAITabLabel } from '.';
+import { extractGenAiSections } from '../../../../../utils/genai/sections';
 import { useMessageFormatStore } from './message-format-store';
 import type { IAttribute, AttributeValue } from '../../../../../types/otel';
 import { makeAttributes } from '../../../../../model/attributes';
@@ -118,18 +119,38 @@ describe('GenAITab', () => {
     expect(screen.getByText('anthropic')).toBeInTheDocument();
   });
 
-  it('shows the operation as the first line of the tab, with the icon of the span', () => {
-    const { container } = render(
-      <GenAITab
-        span={makeSpan([
-          { key: 'gen_ai.agent.name', value: 'planner' },
-          { key: 'gen_ai.operation.name', value: 'execute_tool' },
-        ])}
-      />
-    );
-    const firstLine = container.querySelector('.GenAITab')!.firstElementChild as HTMLElement;
-    expect(firstLine).toHaveTextContent('Operation: execute_tool');
-    expect(within(firstLine).getByRole('img', { name: 'MCP Tool call' })).toBeInTheDocument();
+  it('shows the operation in the tab label, with the icon of the span, and not in the tab', () => {
+    const span = makeSpan([
+      { key: 'gen_ai.agent.name', value: 'planner' },
+      { key: 'gen_ai.operation.name', value: 'execute_tool' },
+    ]);
+    const sections = extractGenAiSections(span.attributes);
+    const label = render(<GenAITabLabel span={span} sections={sections} />).container;
+    expect(label).toHaveTextContent(/^GenAI: execute_tool$/);
+    expect(within(label).getByRole('img', { name: 'MCP Tool call' })).toBeInTheDocument();
+
+    const tab = render(<GenAITab span={span} />).container;
+    expect(tab).toHaveTextContent('planner');
+    expect(tab).not.toHaveTextContent('Operation');
+    expect(tab).not.toHaveTextContent('execute_tool');
+  });
+
+  it('shows a tab label without an operation on a span that names none', () => {
+    const span = makeSpan([{ key: 'gen_ai.agent.name', value: 'planner' }]);
+    const sections = extractGenAiSections(span.attributes);
+    const label = render(<GenAITabLabel span={span} sections={sections} />).container;
+    expect(label).toHaveTextContent(/^GenAI$/);
+    expect(within(label).getByRole('img')).toBeInTheDocument();
+  });
+
+  it('shows a tab label without a colon on a span whose operation name is empty', () => {
+    const span = makeSpan([
+      { key: 'gen_ai.agent.name', value: 'planner' },
+      { key: 'gen_ai.operation.name', value: '' },
+    ]);
+    const sections = extractGenAiSections(span.attributes);
+    const label = render(<GenAITabLabel span={span} sections={sections} />).container;
+    expect(label.textContent).toBe('GenAI');
   });
 
   it('shows no provider and model section on a span that has neither', () => {

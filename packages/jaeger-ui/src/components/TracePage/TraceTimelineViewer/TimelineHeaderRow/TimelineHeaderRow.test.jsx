@@ -126,13 +126,14 @@ describe('<TimelineHeaderRow>', () => {
       ...props,
       sidePanelVisible: true,
       sidePanelWidth,
-      sidePanelLabel: 'Span Details',
+      sidePanelTitle: <span>title of the side panel</span>,
       resizerMax: 1 - sidePanelWidth,
     };
 
-    it('renders the side panel header cell', () => {
-      render(<TimelineHeaderRow {...sidePanelProps} />);
-      expect(screen.getByText('Span Details')).toBeInTheDocument();
+    it('renders the side panel title in the side panel header cell', () => {
+      const { container } = render(<TimelineHeaderRow {...sidePanelProps} />);
+      const cell = container.querySelector('.TimelineHeaderRow--sidePanelCell');
+      expect(cell).toContainElement(screen.getByText('title of the side panel'));
     });
 
     it.each([true, false])('places dividers after the side-panel header with bars visible=%s', visible => {
@@ -143,9 +144,9 @@ describe('<TimelineHeaderRow>', () => {
       }
     });
 
-    it('renders a custom side panel label when provided', () => {
-      render(<TimelineHeaderRow {...sidePanelProps} sidePanelLabel="Trace Root" />);
-      expect(screen.getByText('Trace Root')).toBeInTheDocument();
+    it('renders no side panel title when the side panel is hidden', () => {
+      render(<TimelineHeaderRow {...sidePanelProps} sidePanelVisible={false} />);
+      expect(screen.queryByText('title of the side panel')).toBeNull();
     });
 
     it.each([0.3, 0.56])('places the side-panel divider on the column boundary at width %s', width => {
@@ -286,7 +287,7 @@ describe('<TimelineHeaderRow>', () => {
         sidePanelVisible: true,
         nameColumnWidth: 0.25,
         sidePanelWidth: 0.75,
-        sidePanelLabel: 'Span Details',
+        sidePanelTitle: <span>title of the side panel</span>,
         resizerMax: 0.8,
       };
 

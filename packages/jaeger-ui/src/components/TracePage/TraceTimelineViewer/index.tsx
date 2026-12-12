@@ -20,10 +20,12 @@ import {
   trackExpandOne,
 } from './store.track';
 import SpanDetailSidePanel from './SpanDetailSidePanel';
+import SpanTitle from './SpanTitle';
 import TimelineHeaderRow from './TimelineHeaderRow';
 import { collapseTargets } from './generateRowStates';
 import { evaluateSpanFilter } from '../spanFilter';
 import { useSpanPillsEnabled } from './spanPills';
+import useFocusSpan from './useFocusSpan';
 import useTimelineSearch from './useTimelineSearch';
 import VirtualizedTraceView from './VirtualizedTraceView';
 import { merge as mergeShortcuts } from '../keyboard-shortcuts';
@@ -182,11 +184,20 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
   }
   resizerMax = Math.max(SPAN_NAME_COLUMN_WIDTH_MIN, Math.min(resizerMax, 1));
 
-  // Column header label: "Trace Root" when showing the root span (explicit or fallback),
-  // "Span Details" for any other selected span.
-  const rootSpanID = trace.rootSpans[0]?.spanID;
-  const sidePanelLabel =
-    selectedSpanID === null || selectedSpanID === rootSpanID ? 'Trace Root' : 'Span Details';
+  // The side panel shows the selected span, or the first span that the span filter shows when no
+  // span is selected, which is the root span under an empty filter. A filter that hides every span
+  // leaves the panel empty.
+  const sidePanelSpan = useMemo(
+    () =>
+      selectedSpanID !== null
+        ? trace.spanMap.get(selectedSpanID)
+        : trace.spans.find(span => !filteredOutSpanIDs.has(span.spanID)),
+    [trace, selectedSpanID, filteredOutSpanIDs]
+  );
+  const focusSpan = useFocusSpan(trace);
+  const sidePanelTitle = sidePanelSpan && (
+    <SpanTitle span={sidePanelSpan} focusSpan={focusSpan} filteredOutSpanIDs={filteredOutSpanIDs} />
+  );
 
   // TimelineHeaderRow is position:fixed (see TimelineHeaderRow.css), so it takes no space in the
   // document flow. layoutRef is on the --sidePanelLayout div, which therefore starts at the same
@@ -229,7 +240,7 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
       spanFilterNode={spanFilterNode}
       sidePanelVisible={sidePanelActive}
       sidePanelWidth={effectiveSidePanelWidth}
-      sidePanelLabel={sidePanelLabel}
+      sidePanelTitle={sidePanelTitle}
       timelineBarsVisible={timelineBarsVisible}
       viewRangeTime={viewRange.time}
       updateNextViewRangeTime={updateNextViewRangeTime}
@@ -271,11 +282,14 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
             {virtualizedView}
           </div>
           <div className="TraceTimelineViewer--sidePanel" style={sidePanelStyle}>
-            <SpanDetailSidePanel
-              trace={trace}
-              currentViewRangeTime={viewRange.time.current}
-              useOtelTerms={useOtelTerms}
-            />
+            {sidePanelSpan && (
+              <SpanDetailSidePanel
+                trace={trace}
+                span={sidePanelSpan}
+                currentViewRangeTime={viewRange.time.current}
+                useOtelTerms={useOtelTerms}
+              />
+            )}
           </div>
         </div>
       </div>
