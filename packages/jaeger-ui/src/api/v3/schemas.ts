@@ -381,6 +381,16 @@ const metricFamily = z
   })
   .passthrough();
 
+export const MetricDimensionsResponseSchema = z.array(
+  z
+    .object({
+      name: z.string().min(1),
+      displayName: z.string().optional(),
+      values: z.array(z.string()).optional(),
+    })
+    .passthrough()
+);
+
 export const ServiceMetricsResponseSchema = metricFamily
   .extend({
     name: z.enum(['service_latencies', 'service_call_rate', 'service_error_rate']),
