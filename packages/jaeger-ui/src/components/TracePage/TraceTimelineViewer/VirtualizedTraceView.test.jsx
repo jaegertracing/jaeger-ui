@@ -1316,6 +1316,14 @@ describe('<VirtualizedTraceViewImpl>', () => {
         expect(row.childErrors.map(s => s.spanID)).toEqual(['span-2']);
       });
 
+      it('passes the same list on every render, so that the row memo holds', () => {
+        const { listViewProps } = renderAndCapture(collapsedRootProps(new Set()));
+        const first = listViewProps.itemRenderer('key', {}, 0, {}).props.children.props.childErrors;
+        const second = listViewProps.itemRenderer('key', {}, 0, {}).props.children.props.childErrors;
+        expect(first.map(s => s.spanID)).toEqual(['span-2']);
+        expect(second).toBe(first);
+      });
+
       it('focuses the first error when it has a row', () => {
         const row = rootRowProps(collapsedRootProps(new Set()));
         expect(row.childErrors.map(s => s.spanID)).toEqual(['span-2']);

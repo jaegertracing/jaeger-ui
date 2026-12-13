@@ -9,7 +9,12 @@ import _isEqual from 'lodash/isEqual';
 import memoizeOne from 'memoize-one';
 import type { Location, NavigateFunction } from 'react-router-dom';
 import { makeCriticalPathContext } from './criticalPath';
-import generateRowStates, { buildCollapsedSearchMatchCounts, RowState, RowStates } from './generateRowStates';
+import generateRowStates, {
+  buildCollapsedSearchMatchCounts,
+  RowState,
+  RowStates,
+  VisibleTree,
+} from './generateRowStates';
 import ListView, { ListViewRef } from './ListView';
 import PrunedSpanRow from './PrunedSpanRow';
 import SpanBarRow from './SpanBarRow';
@@ -124,6 +129,27 @@ const memoizedGenerateRowStates = memoizeOne(generateRowStates);
 const memoizedCollapsedSearchMatchCounts = memoizeOne(buildCollapsedSearchMatchCounts);
 const memoizedViewBoundsFunc = memoizeOne(createViewedBoundsFunc, _isEqual);
 const memoizedGetCssClasses = memoizeOne(getCssClasses, _isEqual);
+// The child errors of each collapsed row, filled in as rows ask for them, so that a row gets the same
+// list on every render, and SpanBarRow's memo holds, until the trace or the visible tree changes.
+const memoizedChildErrorsCache = memoizeOne(
+  (_spans: ReadonlyArray<IOtelSpan>, _tree: VisibleTree) => new Map<string, ReadonlyArray<IOtelSpan>>()
+);
+
+function getChildErrors(
+  spans: ReadonlyArray<IOtelSpan>,
+  tree: VisibleTree,
+  span: IOtelSpan,
+  spanIndex: number
+): ReadonlyArray<IOtelSpan> {
+  const cache = memoizedChildErrorsCache(spans, tree);
+  let childErrors = cache.get(span.spanID);
+  if (!childErrors) {
+    const erred = getErredDescendants(spans, spanIndex, tree.filteredOutErrorIDs(span));
+    childErrors = erred.length > 0 ? erred : NO_CHILD_ERRORS;
+    cache.set(span.spanID, childErrors);
+  }
+  return childErrors;
+}
 // export for tests
 export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceViewImpl(
   props: VirtualizedTraceViewProps
@@ -382,9 +408,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       const hasOwnError = isErrorSpan(span);
       // The filtered-out errors that this row's badge already reports are not reported a second time as a
       // child error; the badges of collapsed descendants have no row, so their errors still count.
-      const childErrors = isCollapsed
-        ? getErredDescendants(spans, spanIndex, tree.filteredOutErrorIDs(span))
-        : NO_CHILD_ERRORS;
+      const childErrors = isCollapsed ? getChildErrors(spans, tree, span, spanIndex) : NO_CHILD_ERRORS;
       // A click on the icon focuses the first of them, or, when the filter hides it, the nearest span
       // that has a row, whose hidden-errors badge then reports it.
       const childErrorFocusID =
