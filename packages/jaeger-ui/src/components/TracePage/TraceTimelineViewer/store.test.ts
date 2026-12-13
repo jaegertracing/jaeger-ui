@@ -654,10 +654,16 @@ describe('trace timeline zustand stores', () => {
       });
 
       it('updates the view without saving when persist is false', () => {
-        useDisplayedLayoutStore.getState().setTimelineBarsVisible(false, { persist: false });
-        expect(useDisplayedLayoutStore.getState().timelineBarsVisible).toBe(false);
-        expect(useSavedLayoutPrefsStore.getState()).toEqual({});
-        expect(JSON.parse(localStorage.getItem('jaeger.layout')!)).toEqual({ state: {}, version: 1 });
+        const setItem = vi.spyOn(Storage.prototype, 'setItem');
+        try {
+          useDisplayedLayoutStore.getState().setTimelineBarsVisible(false, { persist: false });
+          expect(useDisplayedLayoutStore.getState().timelineBarsVisible).toBe(false);
+          expect(useSavedLayoutPrefsStore.getState()).toEqual({});
+          expect(JSON.parse(localStorage.getItem('jaeger.layout')!)).toEqual({ state: {}, version: 1 });
+          expect(setItem).not.toHaveBeenCalled();
+        } finally {
+          setItem.mockRestore();
+        }
       });
     });
 
@@ -693,11 +699,17 @@ describe('trace timeline zustand stores', () => {
           ['span-2', new DetailState()],
         ]),
       });
-      setDetailPanelMode('sidepanel', { persist: false });
-      expect(useDisplayedLayoutStore.getState().detailPanelMode).toBe('sidepanel');
-      expect([...useTraceTimelineStore.getState().detailStates.keys()]).toEqual(['span-1']);
-      expect(useSavedLayoutPrefsStore.getState()).toEqual({});
-      expect(JSON.parse(localStorage.getItem('jaeger.layout')!)).toEqual({ state: {}, version: 1 });
+      const setItem = vi.spyOn(Storage.prototype, 'setItem');
+      try {
+        setDetailPanelMode('sidepanel', { persist: false });
+        expect(useDisplayedLayoutStore.getState().detailPanelMode).toBe('sidepanel');
+        expect([...useTraceTimelineStore.getState().detailStates.keys()]).toEqual(['span-1']);
+        expect(useSavedLayoutPrefsStore.getState()).toEqual({});
+        expect(JSON.parse(localStorage.getItem('jaeger.layout')!)).toEqual({ state: {}, version: 1 });
+        expect(setItem).not.toHaveBeenCalled();
+      } finally {
+        setItem.mockRestore();
+      }
     });
 
     it('keeps the clamped width after a temporary sidepanel switches back to inline', () => {
