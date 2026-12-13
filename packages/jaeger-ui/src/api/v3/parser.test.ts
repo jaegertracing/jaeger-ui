@@ -206,7 +206,10 @@ describe('transformOtelTrace', () => {
     expect(trace.rootSpans).toEqual([root]);
     expect(root.startTime).toBe(4000);
     expect(root.duration).toBe(5000);
-    expect(root.warnings).toEqual([`Cyclic parent reference to ${CYCLE_B_ID} removed`]);
+    expect(root.warnings).toEqual([
+      `Cyclic parent reference to ${CYCLE_B_ID} removed`,
+      'Missing start time; start taken from the earliest child span',
+    ]);
     expect(trace.spanMap.get(CYCLE_B_ID)!.startTime).toBe(4000);
     expect(trace.spanMap.get(CHILD_ID)!.relativeStartTime).toBe(0);
     expect(trace.startTime).toBe(4000);
@@ -864,5 +867,118 @@ describe('transformOtelTrace', () => {
     const trace = transformOtelTrace(traces(spans))!;
     expect(trace.spans).toHaveLength(spanCount);
     expect(trace.spans.at(-1)?.depth).toBe(spanCount - 1);
+  });
+
+  it('warns when end time precedes start time and adds no timing warning for valid spans', () => {
+    const trace = transformOtelTrace(
+      traces([
+        makeSpan({
+          spanId: ROOT_ID,
+          startTimeUnixNano: '1765600000000000000',
+          endTimeUnixNano: '1765600001000000000',
+        }),
+        makeSpan({
+          spanId: CHILD_ID,
+          parentSpanId: ROOT_ID,
+          startTimeUnixNano: '1765600000500000000',
+          endTimeUnixNano: '1765600000200000000',
+        }),
+      ])
+    )!;
+
+    expect(trace.spanMap.get(ROOT_ID)!.warnings).toEqual([]);
+    expect(trace.spanMap.get(CHILD_ID)!.duration).toBe(0);
+    expect(trace.spanMap.get(CHILD_ID)!.warnings).toEqual([
+      'End time is 300ms before start time; duration shown as 0',
+    ]);
+  });
+
+  it('warns when end time is missing', () => {
+    const trace = transformOtelTrace(
+      traces([
+        makeSpan({
+          spanId: ROOT_ID,
+          startTimeUnixNano: '1765600000100000000',
+          endTimeUnixNano: undefined,
+        }),
+      ])
+    )!;
+
+    expect(trace.spanMap.get(ROOT_ID)!.duration).toBe(0);
+    expect(trace.spanMap.get(ROOT_ID)!.warnings).toEqual(['Missing end time; duration shown as 0']);
+  });
+
+  it('warns with the recovery source when start time is missing or zero', () => {
+    const trace = transformOtelTrace(
+      traces([
+        makeSpan({
+          spanId: ROOT_ID,
+          startTimeUnixNano: undefined,
+          endTimeUnixNano: '9000000',
+        }),
+        makeSpan({
+          spanId: CHILD_ID,
+          parentSpanId: ROOT_ID,
+          startTimeUnixNano: '4000000',
+          endTimeUnixNano: '8000000',
+        }),
+        makeSpan({
+          spanId: GRANDCHILD_ID,
+          parentSpanId: CHILD_ID,
+          startTimeUnixNano: '0',
+          endTimeUnixNano: '6000000',
+        }),
+        makeSpan({
+          spanId: ORPHAN_ID,
+          startTimeUnixNano: undefined,
+          endTimeUnixNano: '7000000',
+        }),
+      ])
+    )!;
+
+    expect(trace.spanMap.get(ROOT_ID)!.warnings).toEqual([
+      'Missing start time; start taken from the earliest child span',
+    ]);
+    expect(trace.spanMap.get(GRANDCHILD_ID)!.warnings).toEqual([
+      'Missing start time; start taken from the parent span',
+    ]);
+    expect(trace.spanMap.get(ORPHAN_ID)!.warnings).toEqual([
+      'Missing start time; start taken from the trace start',
+    ]);
+  });
+
+  it('warns when missing start falls back to the Unix epoch or when wire end precedes repaired start', () => {
+    const epochTrace = transformOtelTrace(
+      traces([
+        makeSpan({
+          spanId: ROOT_ID,
+          startTimeUnixNano: undefined,
+          endTimeUnixNano: '5000000',
+        }),
+      ])
+    )!;
+    expect(epochTrace.spanMap.get(ROOT_ID)!.warnings).toEqual([
+      'Missing start time; start taken from the Unix epoch',
+    ]);
+
+    const clampedTrace = transformOtelTrace(
+      traces([
+        makeSpan({
+          spanId: ROOT_ID,
+          startTimeUnixNano: '5000000',
+          endTimeUnixNano: '9000000',
+        }),
+        makeSpan({
+          spanId: CHILD_ID,
+          parentSpanId: ROOT_ID,
+          startTimeUnixNano: undefined,
+          endTimeUnixNano: '3000000',
+        }),
+      ])
+    )!;
+    expect(clampedTrace.spanMap.get(CHILD_ID)!.warnings).toEqual([
+      'Missing start time; start taken from the parent span',
+      'End time is 2ms before start time; duration shown as 0',
+    ]);
   });
 });
