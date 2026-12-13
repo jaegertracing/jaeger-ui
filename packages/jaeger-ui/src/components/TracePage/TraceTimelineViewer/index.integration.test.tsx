@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -107,5 +107,63 @@ describe('<TraceTimelineViewer> search matches without a row', () => {
     expect(
       screen.getByRole('img', { name: '1 search match hidden in this collapsed span' }).textContent
     ).toBe('1');
+  });
+});
+
+describe('<TraceTimelineViewer> errors in collapsed children', () => {
+  const trace = specToTrace({
+    traceID: '0123456789abcdef0123456789abcdef',
+    serviceName: 'frontend',
+    spans: [
+      { spanID: 'root', name: 'request', startTime: 1000, duration: 500 },
+      { spanID: 'mid', name: 'lookup', parentSpanID: 'root', startTime: 1010, duration: 100 },
+      {
+        spanID: 'leaf',
+        name: 'query',
+        parentSpanID: 'mid',
+        startTime: 1020,
+        duration: 50,
+        status: { code: 'error', message: 'timeout' },
+      },
+    ],
+  });
+
+  afterEach(() => {
+    useTraceTimelineStore.setState(useTraceTimelineStore.getInitialState(), true);
+    useDisplayedLayoutStore.setState(useDisplayedLayoutStore.getInitialState(), true);
+  });
+
+  it('expands the collapsed spans down to the first error when its hollow icon is clicked', () => {
+    useDisplayedLayoutStore.setState({ detailPanelMode: 'inline' });
+    useTraceTimelineStore.setState({ traceID: trace.traceID, traceSpans: trace.spans });
+
+    const { container } = render(
+      <MemoryRouter>
+        <TraceTimelineViewerImpl
+          trace={trace}
+          filterTrace={trace}
+          uiFind={undefined}
+          filteredOutSpanIDs={new Set()}
+          onSearchResults={vi.fn()}
+          registerAccessors={vi.fn()}
+          scrollToFirstVisibleSpan={vi.fn()}
+          criticalPath={[]}
+          pageHeaderHeight={0}
+          updateNextViewRangeTime={vi.fn()}
+          updateViewRangeTime={vi.fn()}
+          viewRange={{ time: { current: [0, 1] } }}
+          useOtelTerms={false}
+        />
+      </MemoryRouter>
+    );
+
+    act(() => useTraceTimelineStore.getState().childrenToggle(trace.spans[0].spanID));
+    expect(container.querySelectorAll('.span-row')).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /^1 collapsed span with errors/ }));
+
+    // The ancestors of the error span are expanded, so every span has a row again.
+    expect(container.querySelectorAll('.span-row')).toHaveLength(3);
+    expect(screen.queryByTestId('child-errors')).toBeNull();
   });
 });

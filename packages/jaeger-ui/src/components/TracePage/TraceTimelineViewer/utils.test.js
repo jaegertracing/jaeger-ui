@@ -5,7 +5,8 @@ import {
   findServerChildSpan,
   createViewedBoundsFunc,
   isErrorSpan,
-  spanContainsErredSpan,
+  getErredDescendants,
+  getNearestSpanWithRow,
   isKindClient,
   isKindProducer,
 } from './utils';
@@ -67,8 +68,8 @@ describe('TraceTimelineViewer/utils', () => {
     });
   });
 
-  describe('spanContainsErredSpan()', () => {
-    it('returns true only when a descendant has an error status', () => {
+  describe('getErredDescendants()', () => {
+    it('finds errors only among the descendants', () => {
       // Using a string to generate the test spans. Each line results in a span. The
       // left number indicates whether or not the generated span has a descendant
       // with an error status (the expectation). The length of the line indicates the
@@ -100,7 +101,7 @@ describe('TraceTimelineViewer/utils', () => {
       expectations.forEach((target, i) => {
         // include the index in the expect condition to know which span failed
         // (if there is a failure, that is)
-        const result = [i, spanContainsErredSpan(spans, i)];
+        const result = [i, getErredDescendants(spans, i).length > 0];
         expect(result).toEqual([i, target]);
       });
     });
@@ -112,8 +113,51 @@ describe('TraceTimelineViewer/utils', () => {
         { spanID: 'b', depth: 1, status: error },
         { spanID: 'c', depth: 2, status: error },
       ];
-      expect(spanContainsErredSpan(spans, 0, new Set(['b']))).toBe(true);
-      expect(spanContainsErredSpan(spans, 0, new Set(['b', 'c']))).toBe(false);
+      expect(getErredDescendants(spans, 0, new Set(['b'])).map(s => s.spanID)).toEqual(['c']);
+      expect(getErredDescendants(spans, 0, new Set(['b', 'c']))).toEqual([]);
+    });
+
+    it('returns the erred descendants in tree order and stops at the end of the subtree', () => {
+      const error = { code: StatusCode.ERROR };
+      const ok = { code: StatusCode.OK };
+      const spans = [
+        { spanID: 'root', depth: 0, status: ok },
+        { spanID: 'a', depth: 1, status: ok },
+        { spanID: 'a1', depth: 2, status: error },
+        { spanID: 'b', depth: 1, status: error },
+        { spanID: 'b1', depth: 2, status: error },
+        { spanID: 'sibling', depth: 0, status: error },
+      ];
+      expect(getErredDescendants(spans, 0).map(s => s.spanID)).toEqual(['a1', 'b', 'b1']);
+      expect(getErredDescendants(spans, 1).map(s => s.spanID)).toEqual(['a1']);
+    });
+  });
+
+  describe('getNearestSpanWithRow()', () => {
+    // root -> a -> b -> c
+    const root = { spanID: 'root' };
+    const a = { spanID: 'a', parentSpan: root };
+    const b = { spanID: 'b', parentSpan: a };
+    const c = { spanID: 'c', parentSpan: b };
+
+    it('returns the span itself when the filter leaves it a row', () => {
+      expect(getNearestSpanWithRow(c, new Set(), false)).toBe(c);
+      expect(getNearestSpanWithRow(c, new Set(), true)).toBe(c);
+    });
+
+    it('returns the nearest ancestor not filtered out in lift mode', () => {
+      expect(getNearestSpanWithRow(c, new Set(['c', 'b']), false)).toBe(a);
+      expect(getNearestSpanWithRow(c, new Set(['c', 'a']), false)).toBe(b);
+    });
+
+    it('returns the parent of the outermost filtered-out ancestor in remove mode', () => {
+      expect(getNearestSpanWithRow(c, new Set(['a']), true)).toBe(root);
+      expect(getNearestSpanWithRow(c, new Set(['b', 'c']), true)).toBe(a);
+    });
+
+    it('returns the span itself when no ancestor has a row', () => {
+      expect(getNearestSpanWithRow(c, new Set(['root', 'a', 'b', 'c']), false)).toBe(c);
+      expect(getNearestSpanWithRow(c, new Set(['root']), true)).toBe(c);
     });
   });
 

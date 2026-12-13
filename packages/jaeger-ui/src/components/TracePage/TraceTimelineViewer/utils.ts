@@ -53,8 +53,8 @@ export function isErrorSpan(span: IOtelSpan): boolean {
 }
 
 /**
- * Returns `true` if at least one of the descendants of the `parentSpanIndex`
- * span contains an error status.
+ * Returns the descendants of the `parentSpanIndex` span that have an error status, in the
+ * order of `spans`, so the first one is the first that the timeline shows once expanded.
  *
  * @param      {IOtelSpan[]}  spans            The OTEL spans for a trace - should be
  *                                             sorted with children following parents.
@@ -64,21 +64,45 @@ export function isErrorSpan(span: IOtelSpan): boolean {
  * @param      {Set<string>}  [skipIDs]        Descendants to leave out, such as the spans the
  *                                             filter hides in lift mode, whose errors the
  *                                             row reports as hidden errors.
- * @return     {boolean}      Returns `true` if a descendant contains an error status.
+ * @return     {IOtelSpan[]}  The descendants with an error status.
  */
-export function spanContainsErredSpan(
+export function getErredDescendants(
   spans: ReadonlyArray<IOtelSpan>,
   parentSpanIndex: number,
   skipIDs?: ReadonlySet<string>
-): boolean {
+): IOtelSpan[] {
   const { depth } = spans[parentSpanIndex];
-  let i = parentSpanIndex + 1;
-  for (; i < spans.length && spans[i].depth > depth; i++) {
+  const erred: IOtelSpan[] = [];
+  for (let i = parentSpanIndex + 1; i < spans.length && spans[i].depth > depth; i++) {
     if (isErrorSpan(spans[i]) && !skipIDs?.has(spans[i].spanID)) {
-      return true;
+      erred.push(spans[i]);
     }
   }
-  return false;
+  return erred;
+}
+
+/**
+ * Returns the span nearest to `span`, itself included, that the filter leaves a row for. In lift
+ * mode that is the nearest ancestor-or-self not filtered out; in remove mode, where a filtered-out
+ * span hides its subtree too, it is the parent of the outermost filtered-out ancestor-or-self. The
+ * row of a filtered-out span's nearest visible ancestor reports it in its hidden-errors badge.
+ */
+export function getNearestSpanWithRow(
+  span: IOtelSpan,
+  filteredOutIDs: ReadonlySet<string>,
+  withSubtrees: boolean
+): IOtelSpan {
+  let target: IOtelSpan | undefined = span;
+  if (withSubtrees) {
+    for (let s: IOtelSpan | undefined = span; s; s = s.parentSpan) {
+      if (filteredOutIDs.has(s.spanID)) target = s.parentSpan;
+    }
+  } else {
+    while (target && filteredOutIDs.has(target.spanID)) target = target.parentSpan;
+  }
+  // A filtered-out root has no row; the caller's collapsed row is always an ancestor, so this
+  // fallback is not reached from it.
+  return target ?? span;
 }
 
 /**

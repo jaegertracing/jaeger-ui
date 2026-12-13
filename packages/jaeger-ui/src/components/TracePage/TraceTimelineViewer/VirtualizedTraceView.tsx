@@ -27,7 +27,8 @@ import {
   isErrorSpan,
   isKindClient,
   isKindProducer,
-  spanContainsErredSpan,
+  getErredDescendants,
+  getNearestSpanWithRow,
 } from './utils';
 import { Accessors } from '../ScrollManager';
 import { parseUiFind, TExtractUiFindFromStateReturn } from '../../common/UiFindInput';
@@ -102,6 +103,8 @@ export const DEFAULT_HEIGHTS = {
 };
 
 const NUM_TICKS = 5;
+// One shared empty list, so that a row with no hidden child errors keeps equal props between renders.
+const NO_CHILD_ERRORS: ReadonlyArray<IOtelSpan> = [];
 
 function getCssClasses(currentViewRange: [number, number]) {
   const [zoomStart, zoomEnd] = currentViewRange;
@@ -327,6 +330,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
         trace,
         useOtelTerms,
         spanPillsEnabled,
+        treeMode,
       } = propsRef.current;
       // to avert flow error
       if (!trace) {
@@ -347,8 +351,15 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       const hasOwnError = isErrorSpan(span);
       // The filtered-out errors that this row's badge already reports are not reported a second time as a
       // child error; the badges of collapsed descendants have no row, so their errors still count.
-      const hasChildError =
-        isCollapsed && spanContainsErredSpan(spans, spanIndex, tree.filteredOutErrorIDs(span));
+      const childErrors = isCollapsed
+        ? getErredDescendants(spans, spanIndex, tree.filteredOutErrorIDs(span))
+        : NO_CHILD_ERRORS;
+      // A click on the icon focuses the first of them, or, when the filter hides it, the nearest span
+      // that has a row, whose hidden-errors badge then reports it.
+      const childErrorFocusID =
+        childErrors.length > 0
+          ? getNearestSpanWithRow(childErrors[0], filteredOutSpanIDs, treeMode === 'remove').spanID
+          : undefined;
       const hasFilteredOutChildren =
         filteredOutSpanIDs.size > 0 && span.childSpans.some(child => filteredOutSpanIDs.has(child.spanID));
       const criticalPathSections = criticalPathContext.sectionsFor(span, isCollapsed, hasFilteredOutChildren);
@@ -405,7 +416,8 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
             rpc={rpc}
             noInstrumentedServer={noInstrumentedServer}
             hasOwnError={hasOwnError}
-            hasChildError={hasChildError}
+            childErrors={childErrors}
+            childErrorFocusID={childErrorFocusID}
             getViewedBounds={getViewedBounds()}
             traceStartTime={trace.startTime}
             span={span}
