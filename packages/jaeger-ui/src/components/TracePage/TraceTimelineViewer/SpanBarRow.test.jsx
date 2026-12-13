@@ -100,7 +100,6 @@ describe('<SpanBarRow>', () => {
       warnings: null,
     },
     traceStartTime: 0,
-    traceDuration: 1000,
     focusSpan: jest.fn(),
     spanPillsEnabled: false,
     useOtelTerms: false,

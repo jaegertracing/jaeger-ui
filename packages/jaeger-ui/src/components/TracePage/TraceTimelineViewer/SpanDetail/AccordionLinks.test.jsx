@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import AccordionLinks, { References } from './AccordionLinks';
+import LinkList from './AccordionLinks';
 
 vi.mock('../../url/ReferenceLink', () => {
   return mockDefault(function MockReferenceLink({ children, link }) {
@@ -48,119 +48,9 @@ const links = [
   },
 ];
 
-describe('<AccordionLinks /> – functional component', () => {
-  const baseProps = {
-    data: links,
-    highContrast: false,
-    isOpen: false,
-    onToggle: jest.fn(),
-    focusSpan: jest.fn(),
-    useOtelTerms: false,
-  };
-
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
-
-  it('renders header, label, and count correctly', () => {
-    render(<AccordionLinks {...baseProps} />);
-
-    expect(screen.getByText('References')).toBeInTheDocument();
-    expect(screen.getByText(`(${links.length})`)).toBeInTheDocument();
-
-    const header = screen.getByText('References').closest('.AccordionLinks--header');
-    expect(header).toBeInTheDocument();
-    expect(header).toHaveClass('AccordionLinks--header');
-    expect(header).not.toHaveClass('is-open');
-  });
-
-  it('renders "Links" label when useOtelTerms is true', () => {
-    render(<AccordionLinks {...baseProps} useOtelTerms={true} />);
-
-    expect(screen.getByText('Links')).toBeInTheDocument();
-  });
-
-  it('does not render References list when closed', () => {
-    render(<AccordionLinks {...baseProps} />);
-
-    expect(screen.queryByRole('list')).not.toBeInTheDocument();
-  });
-
-  it('renders References list when open', () => {
-    render(<AccordionLinks {...baseProps} isOpen={true} />);
-
-    const list = screen.getByRole('list');
-    expect(list).toBeInTheDocument();
-    expect(list).toHaveClass('ReferencesList--List');
-
-    const renderedLinks = screen.getAllByTestId('reference-link');
-    expect(renderedLinks).toHaveLength(links.length);
-  });
-
-  it('calls onToggle when header is clicked', () => {
-    render(<AccordionLinks {...baseProps} />);
-
-    const header = screen.getByText('References').closest('.AccordionLinks--header');
-    expect(header).toBeInTheDocument();
-
-    if (header) {
-      fireEvent.click(header);
-    }
-
-    expect(baseProps.onToggle).toHaveBeenCalledTimes(1);
-  });
-
-  it('applies high contrast class when highContrast is true', () => {
-    render(<AccordionLinks {...baseProps} highContrast={true} />);
-
-    const header = screen.getByText('References').closest('.AccordionLinks--header');
-    expect(header).toHaveClass('is-high-contrast');
-  });
-
-  it('applies is-open class when isOpen is true', () => {
-    render(<AccordionLinks {...baseProps} isOpen={true} />);
-
-    const header = screen.getByText('References').closest('.AccordionLinks--header');
-    expect(header).toHaveClass('is-open');
-  });
-
-  it('applies empty class and does not call onToggle when data is empty', () => {
-    const emptyProps = { ...baseProps, data: [] };
-    render(<AccordionLinks {...emptyProps} />);
-
-    const header = screen.getByText('References').closest('.AccordionLinks--header');
-    expect(header).toHaveClass('is-empty');
-    expect(screen.getByText('(0)')).toBeInTheDocument();
-
-    if (header) {
-      fireEvent.click(header);
-    }
-    expect(baseProps.onToggle).not.toHaveBeenCalled();
-  });
-
-  it('does not render arrow or respond to clicks when interactive is false', () => {
-    render(<AccordionLinks {...baseProps} interactive={false} />);
-
-    const header = screen.getByText('References').closest('.AccordionLinks--header');
-
-    if (header) {
-      fireEvent.click(header);
-    }
-    expect(baseProps.onToggle).not.toHaveBeenCalled();
-  });
-
-  it('does not throw error when onToggle is null', () => {
-    const propsWithNullToggle = { ...baseProps, onToggle: null };
-
-    expect(() => {
-      render(<AccordionLinks {...propsWithNullToggle} />);
-    }).not.toThrow();
-  });
-});
-
-describe('<References />', () => {
+describe('<LinkList />', () => {
   const props = {
-    data: links,
+    links,
     focusSpan: jest.fn(),
   };
 
@@ -169,7 +59,7 @@ describe('<References />', () => {
   });
 
   it('renders full references list with service, operation, and span IDs', () => {
-    render(<References {...props} />);
+    render(<LinkList {...props} />);
 
     const renderedLinks = screen.getAllByTestId('reference-link');
     expect(renderedLinks).toHaveLength(links.length);
@@ -191,7 +81,7 @@ describe('<References />', () => {
   });
 
   it('renders correct structure for each reference item', () => {
-    render(<References {...props} />);
+    render(<LinkList {...props} />);
 
     const listItems = screen.getAllByRole('listitem');
     expect(listItems).toHaveLength(links.length);

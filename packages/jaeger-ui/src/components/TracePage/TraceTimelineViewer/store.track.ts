@@ -5,11 +5,11 @@ import { useTraceTimelineStore } from './store';
 import type { SpanDetailPanelMode } from '../../../types/config';
 import { IEvent } from '../../../types/otel';
 import { isWaEnabled, trackEvent } from '../../../utils/tracking';
-import { getToggleValue } from '../../../utils/tracking/common';
+import { getToggleValue, OPEN } from '../../../utils/tracking/common';
 
-// Analytics for timeline interactions. Call each tracker immediately before the matching
-// store action: it reads the pre-update state to report whether the interaction opens or
-// closes something.
+// Analytics for timeline interactions. Call each tracker that has a matching store action
+// immediately before that action: it reads the pre-update state to report whether the
+// interaction opens or closes something.
 
 const ACTION_RESIZE = 'resize';
 const ACTION_COLLAPSE_ALL = 'collapse-all';
@@ -25,6 +25,7 @@ export const CATEGORY_LOGS = `${CATEGORY_BASE}/logs`;
 export const CATEGORY_LOGS_ITEM = `${CATEGORY_BASE}/logs/item`;
 export const CATEGORY_PARENT = `${CATEGORY_BASE}/parent`;
 export const CATEGORY_PROCESS = `${CATEGORY_BASE}/process`;
+export const CATEGORY_REFERENCES = `${CATEGORY_BASE}/references`;
 export const CATEGORY_ROW = `${CATEGORY_BASE}/row`;
 export const CATEGORY_TAGS = `${CATEGORY_BASE}/tags`;
 export const CATEGORY_PANEL_MODE = `${CATEGORY_BASE}/panel-mode`;
@@ -63,10 +64,10 @@ export function trackDetailProcessToggle(spanID: string) {
   if (detail) track(CATEGORY_PROCESS, getToggleValue(detail.isResourceOpen));
 }
 
-export function trackDetailLogsToggle(spanID: string) {
-  const detail = getDetail(spanID);
-  if (detail) track(CATEGORY_LOGS, getToggleValue(detail.events.isOpen));
-}
+// The events and the links of a span are tabs of the span detail. A tab is opened by choosing it
+// and closed only by choosing another one, so each of these trackers reports an opening.
+export const trackDetailLogsOpen = () => track(CATEGORY_LOGS, OPEN);
+export const trackDetailReferencesOpen = () => track(CATEGORY_REFERENCES, OPEN);
 
 export function trackDetailLogItemToggle(spanID: string, logItem: IEvent) {
   const detail = getDetail(spanID);

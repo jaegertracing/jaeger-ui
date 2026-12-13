@@ -2,9 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 vi.mock('../utils');
+vi.mock('../../../../utils/tracking', async importOriginal => ({
+  ...(await importOriginal()),
+  isWaEnabled: true,
+  trackEvent: vi.fn(),
+}));
 
 import React from 'react';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
 import DetailState from './DetailState';
@@ -12,6 +17,7 @@ import SpanDetail from './index';
 import { formatDuration, formatDurationCompact } from '../utils';
 import { makeAttributes } from '../../../../model/attributes';
 import { specToTrace } from '../../../../model/test/materializer-otlp';
+import { trackEvent } from '../../../../utils/tracking';
 
 vi.mock('./AccordionAttributes', () => {
   return mockDefault(function MockAccordionAttributes({ data, isOpen, label, onToggle }) {
@@ -26,33 +32,6 @@ vi.mock('./AccordionAttributes', () => {
       >
         <button type="button" onClick={onToggle} data-testid={`toggle-${label.toLowerCase()}`}>
           Toggle {label}
-        </button>
-      </div>
-    );
-  });
-});
-
-vi.mock('./AccordionEvents', () => {
-  return mockDefault(function MockAccordionEvents({ onToggle, onItemToggle }) {
-    return (
-      <div data-testid="accordian-logs">
-        <button type="button" onClick={onToggle} data-testid="toggle-logs">
-          Toggle Logs
-        </button>
-        <button type="button" onClick={() => onItemToggle('test-log')} data-testid="toggle-log-item">
-          Toggle Log Item
-        </button>
-      </div>
-    );
-  });
-});
-
-vi.mock('./AccordionLinks', () => {
-  return mockDefault(function MockAccordionLinks({ onToggle }) {
-    return (
-      <div data-testid="accordion-links">
-        <button type="button" onClick={onToggle} data-testid="toggle-links">
-          Toggle Links
         </button>
       </div>
     );
@@ -102,6 +81,15 @@ const traceSpec = {
   ],
 };
 
+function SpanDetailWithTabState(props) {
+  const [detailState, setDetailState] = React.useState(props.detailState);
+  const tabSelect = (spanID, tabKey) => {
+    props.tabSelect(spanID, tabKey);
+    setDetailState(detailState.selectTab(tabKey));
+  };
+  return <SpanDetail {...props} detailState={detailState} tabSelect={tabSelect} />;
+}
+
 describe('<SpanDetail>', () => {
   let props;
   let span;
@@ -116,7 +104,7 @@ describe('<SpanDetail>', () => {
     const trace = specToTrace(traceSpec);
     [span] = trace.spans;
 
-    detailState = new DetailState().toggleEvents().toggleResource().toggleLinks().toggleAttributes();
+    detailState = new DetailState().toggleResource().toggleAttributes();
 
     props = {
       detailState,
@@ -125,13 +113,12 @@ describe('<SpanDetail>', () => {
       currentViewRangeTime: [0, 100],
       traceDuration: trace.duration,
       eventItemToggle: jest.fn(),
-      eventsToggle: jest.fn(),
       resourceToggle: jest.fn(),
       attributesToggle: jest.fn(),
       warningsToggle: jest.fn(),
       spanFieldsToggle: jest.fn(),
       scopeToggle: jest.fn(),
-      linksToggle: jest.fn(),
+      tabSelect: jest.fn(),
       focusSpan: jest.fn(),
       linksGetter: jest.fn(),
     };
@@ -271,21 +258,6 @@ describe('<SpanDetail>', () => {
     expect(props.resourceToggle).toHaveBeenCalledWith(span.spanID);
   });
 
-  it('renders logs accordian and triggers both main toggle and item toggle callbacks', () => {
-    render(<SpanDetail {...props} />);
-
-    const logsAccordian = screen.getByTestId('accordian-logs');
-    expect(logsAccordian).toBeInTheDocument();
-
-    const toggleButton = screen.getByTestId('toggle-logs');
-    fireEvent.click(toggleButton);
-    expect(props.eventsToggle).toHaveBeenCalledWith(span.spanID);
-
-    const logItemButton = screen.getByTestId('toggle-log-item');
-    fireEvent.click(logItemButton);
-    expect(props.eventItemToggle).toHaveBeenCalledWith(span.spanID, 'test-log');
-  });
-
   it('renders warnings accordian and triggers toggle callback with span ID', () => {
     render(<SpanDetail {...props} />);
 
@@ -298,16 +270,252 @@ describe('<SpanDetail>', () => {
     expect(props.warningsToggle).toHaveBeenCalledWith(span.spanID);
   });
 
-  it('renders references accordian and triggers toggle callback with span ID', () => {
-    render(<SpanDetail {...props} />);
+  describe('Events and Links tabs', () => {
+    const tabLabels = () => screen.getAllByRole('tab').map(tab => tab.textContent);
 
-    const referencesAccordian = screen.getByTestId('accordion-links');
-    expect(referencesAccordian).toBeInTheDocument();
+    const threeEvents = [
+      { name: 'request started', timestamp: 10 },
+      { name: 'cache miss', timestamp: 20 },
+      { name: 'request finished', timestamp: 30 },
+    ];
 
-    const toggleButton = screen.getByTestId('toggle-links');
-    fireEvent.click(toggleButton);
+    // A trace whose span `caller` has a link to the span `linked` of the same trace.
+    const linkedSpec = {
+      ...traceSpec,
+      spans: [
+        { spanID: 'linked', name: 'publish', startTime: 5, duration: 10 },
+        { spanID: 'caller', name: 'consume', startTime: 20, duration: 10, links: [{ spanID: 'linked' }] },
+      ],
+    };
 
-    expect(props.linksToggle).toHaveBeenCalledWith(span.spanID);
+    it('gives a span with events and links both tabs after Details, with the counts in the labels', () => {
+      render(<SpanDetail {...props} span={spanWith({ events: threeEvents })} useOtelTerms />);
+      expect(tabLabels()).toEqual(['Details', 'Events (3)', 'Links (1)']);
+      expect(screen.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('calls the tabs Logs and References with the legacy terms', () => {
+      render(<SpanDetail {...props} span={spanWith({ events: threeEvents })} useOtelTerms={false} />);
+      expect(tabLabels()).toEqual(['Details', 'Logs (3)', 'References (1)']);
+    });
+
+    it.each([
+      ['events', { links: [] }, ['Details', 'Events (1)']],
+      ['links', { events: [] }, ['Details', 'Links (1)']],
+    ])('gives a span that has only %s that one tab beside Details', (_name, specFields, labels) => {
+      render(<SpanDetail {...props} span={spanWith(specFields)} useOtelTerms />);
+      expect(tabLabels()).toEqual(labels);
+    });
+
+    it('draws no tab bar for a span with neither events nor links', () => {
+      render(<SpanDetail {...props} span={spanWith({ events: [], links: [] })} />);
+      expect(screen.queryByRole('tablist')).toBeNull();
+      expect(screen.getByTestId('accordian-keyvalues-tags')).toBeInTheDocument();
+    });
+
+    it('gives a GenAI span with neither events nor links only the GenAI and Details tabs', () => {
+      isGenAISpanMock.mockReturnValue(true);
+      const genAISpan = spanWith({
+        events: [],
+        links: [],
+        attributes: [{ key: 'gen_ai.provider.name', value: 'openai' }],
+      });
+      render(<SpanDetail {...props} span={genAISpan} />);
+      expect(tabLabels()).toEqual(['GenAI', 'Details']);
+      isGenAISpanMock.mockReset();
+    });
+
+    it('shows the events without the overview or the IDs line when the Events tab is chosen', () => {
+      render(<SpanDetailWithTabState {...props} useOtelTerms />);
+      expect(screen.queryByText(/request started/)).toBeNull();
+      expect(screen.getByRole('group', { name: 'Span overview' })).toBeInTheDocument();
+      expect(screen.getByRole('tabpanel').querySelector('.SpanDetail--debugInfo')).not.toBeNull();
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Events (1)' }));
+      const eventsPanel = within(screen.getByRole('tabpanel'));
+      const eventItem = eventsPanel.getByText(/request started/);
+      expect(screen.queryByRole('group', { name: 'Span overview' })).toBeNull();
+      expect(screen.getByRole('tabpanel').querySelector('.SpanDetail--debugInfo')).toBeNull();
+
+      fireEvent.click(eventItem);
+      expect(props.eventItemToggle).toHaveBeenCalledWith(span.spanID, span.events[0]);
+    });
+
+    it('opens the events that the detail state lists as opened', () => {
+      const [first, second] = spanWith({ events: threeEvents }).events;
+      const spanWithEvents = { ...span, events: [first, second] };
+      render(
+        <SpanDetail
+          {...props}
+          span={spanWithEvents}
+          detailState={props.detailState.toggleEventItem(second).selectTab('events')}
+          useOtelTerms
+        />
+      );
+
+      expect(screen.getByText(/request started/).parentElement).toHaveAttribute('data-open', 'false');
+      expect(screen.getByText(/cache miss/).parentElement).toHaveAttribute('data-open', 'true');
+    });
+
+    it('shows the links without the overview or the IDs line, and focuses the linked span when a link is chosen', () => {
+      const [linked, caller] = specToTrace(linkedSpec).spans;
+      render(<SpanDetailWithTabState {...props} span={caller} useOtelTerms />);
+      expect(screen.getByRole('group', { name: 'Span overview' })).toBeInTheDocument();
+      expect(screen.getByRole('tabpanel').querySelector('.SpanDetail--debugInfo')).not.toBeNull();
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Links (1)' }));
+      const linksPanel = within(screen.getByRole('tabpanel'));
+      expect(screen.queryByRole('group', { name: 'Span overview' })).toBeNull();
+      expect(screen.getByRole('tabpanel').querySelector('.SpanDetail--debugInfo')).toBeNull();
+      fireEvent.click(linksPanel.getByText(linked.name));
+      expect(props.focusSpan).toHaveBeenCalledWith(linked.spanID);
+    });
+
+    it('opens on the tab that the detail state holds', () => {
+      render(<SpanDetail {...props} detailState={props.detailState.selectTab('events')} useOtelTerms />);
+      expect(screen.getByRole('tab', { name: 'Events (1)' })).toHaveAttribute('aria-selected', 'true');
+      expect(within(screen.getByRole('tabpanel')).getByText(/request started/)).toBeInTheDocument();
+    });
+
+    it('reports the chosen tab with the span ID and shows that tab only when the detail state holds it', () => {
+      render(<SpanDetail {...props} useOtelTerms />);
+      fireEvent.click(screen.getByRole('tab', { name: 'Links (1)' }));
+      expect(props.tabSelect.mock.calls).toEqual([[span.spanID, 'links']]);
+      expect(screen.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('opens on the first tab when the detail state holds the key of a tab that the span lacks', () => {
+      render(
+        <SpanDetail
+          {...props}
+          span={spanWith({ events: [] })}
+          detailState={props.detailState.selectTab('events')}
+          useOtelTerms
+        />
+      );
+      expect(tabLabels()).toEqual(['Details', 'Links (1)']);
+      expect(screen.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true');
+      expect(
+        within(screen.getByRole('tabpanel')).getByRole('group', { name: 'Span overview' })
+      ).toBeInTheDocument();
+    });
+
+    it('shows each span on the tab of its own detail state', () => {
+      const { rerender } = render(
+        <SpanDetail {...props} detailState={props.detailState.selectTab('events')} useOtelTerms />
+      );
+      expect(screen.getByRole('tab', { name: 'Events (1)' })).toHaveAttribute('aria-selected', 'true');
+
+      const [, otherSpan] = specToTrace({
+        ...traceSpec,
+        spans: [traceSpec.spans[0], { ...traceSpec.spans[0], spanID: 'other' }],
+      }).spans;
+      rerender(<SpanDetail {...props} span={otherSpan} useOtelTerms />);
+      expect(screen.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('tab', { name: 'Events (1)' })).toHaveAttribute('aria-selected', 'false');
+    });
+
+    describe('height of the tabs', () => {
+      // The observers that the detail creates, each with its callback and the elements it observes.
+      let observers;
+
+      beforeEach(() => {
+        observers = [];
+        vi.stubGlobal(
+          'ResizeObserver',
+          vi.fn().mockImplementation(function (callback) {
+            const observer = { callback, observed: [], unobserve: vi.fn(), disconnect: vi.fn() };
+            observer.observe = element => observer.observed.push(element);
+            observers.push(observer);
+            return observer;
+          })
+        );
+      });
+
+      afterEach(() => {
+        vi.unstubAllGlobals();
+      });
+
+      // The observer of the element that holds both the tab bar and the chosen tab. antd observes
+      // parts of the tab bar with an observer of its own, and none of those parts holds a tab.
+      const tabsObserver = () =>
+        observers.find(({ observed }) =>
+          observed.some(
+            element =>
+              element.contains(screen.getByRole('tablist')) && element.contains(screen.getByRole('tabpanel'))
+          )
+        );
+
+      it('asks the timeline to measure the detail of the span again when the height changes', () => {
+        const onDetailMeasure = jest.fn();
+        window.addEventListener('jaeger:detail-measure', onDetailMeasure);
+        const { unmount } = render(<SpanDetail {...props} useOtelTerms />);
+        const observer = tabsObserver();
+        expect(observer.observed[0]).toContainElement(screen.getByRole('tabpanel'));
+
+        act(() => observer.callback());
+        window.removeEventListener('jaeger:detail-measure', onDetailMeasure);
+        expect(onDetailMeasure).toHaveBeenCalledTimes(1);
+        expect(onDetailMeasure.mock.calls[0][0].detail).toEqual({ spanID: span.spanID });
+
+        unmount();
+        expect(observer.disconnect).toHaveBeenCalled();
+      });
+
+      it('observes the tabs of a span that gets its second tab while its detail is shown', () => {
+        const onDetailMeasure = jest.fn();
+        window.addEventListener('jaeger:detail-measure', onDetailMeasure);
+        const { rerender } = render(<SpanDetail {...props} span={spanWith({ events: [], links: [] })} />);
+        rerender(<SpanDetail {...props} span={spanWith({ links: [] })} />);
+
+        act(() => tabsObserver().callback());
+        window.removeEventListener('jaeger:detail-measure', onDetailMeasure);
+        expect(onDetailMeasure).toHaveBeenCalledTimes(1);
+      });
+
+      it('observes nothing for a detail without a tab bar', () => {
+        render(<SpanDetail {...props} span={spanWith({ events: [], links: [] })} />);
+        expect(observers).toEqual([]);
+      });
+    });
+
+    describe('analytics', () => {
+      beforeEach(() => {
+        trackEvent.mockClear();
+        isGenAISpanMock.mockReturnValue(true);
+        // A span with every tab: GenAI, Details, Events (1) and Links (1).
+        render(
+          <SpanDetailWithTabState
+            {...props}
+            span={spanWith({ attributes: [{ key: 'gen_ai.provider.name', value: 'openai' }] })}
+            useOtelTerms
+          />
+        );
+      });
+
+      afterEach(() => {
+        isGenAISpanMock.mockReset();
+      });
+
+      it('reports the choice of the Events tab once', () => {
+        fireEvent.click(screen.getByRole('tab', { name: 'Events (1)' }));
+        expect(trackEvent.mock.calls).toEqual([['jaeger/ux/trace/timeline/logs', 'open']]);
+        expect(props.tabSelect.mock.calls).toEqual([[props.span.spanID, 'events']]);
+      });
+
+      it('reports the choice of the Links tab once', () => {
+        fireEvent.click(screen.getByRole('tab', { name: 'Links (1)' }));
+        expect(trackEvent.mock.calls).toEqual([['jaeger/ux/trace/timeline/references', 'open']]);
+      });
+
+      it('reports nothing for the choice of the Details tab or of the GenAI tab', () => {
+        fireEvent.click(screen.getByRole('tab', { name: 'Details' }));
+        // The name of the GenAI tab starts with the name of the icon of the span.
+        fireEvent.click(screen.getByRole('tab', { name: /GenAI$/ }));
+        expect(screen.getByRole('tab', { name: /GenAI$/ })).toHaveAttribute('aria-selected', 'true');
+        expect(trackEvent).not.toHaveBeenCalled();
+      });
+    });
   });
 
   describe('IDs line', () => {
@@ -432,7 +640,7 @@ describe('<SpanDetail>', () => {
     it('does not show the GenAI tab when the span has no gen_ai.* attributes', () => {
       isGenAISpanMock.mockReturnValue(false);
       render(<SpanDetail {...props} />);
-      expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+      expect(screen.queryByRole('tab', { name: 'GenAI' })).not.toBeInTheDocument();
     });
 
     it('shows the GenAI tab when the span has recognized gen_ai.* attributes', () => {
@@ -471,14 +679,7 @@ describe('<SpanDetail>', () => {
         value: makeAttributes([{ key: 'gen_ai.unrecognized', value: 'low signal' }]),
       });
       render(<SpanDetail {...props} />);
-      expect(screen.queryByRole('tab')).not.toBeInTheDocument();
-      expect(screen.getByTestId('accordian-keyvalues-tags')).toBeInTheDocument();
-    });
-
-    it('renders no tab bar for a non-GenAI span — content is shown directly', () => {
-      isGenAISpanMock.mockReturnValue(false);
-      render(<SpanDetail {...props} />);
-      expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+      expect(screen.queryByRole('tab', { name: 'GenAI' })).not.toBeInTheDocument();
       expect(screen.getByTestId('accordian-keyvalues-tags')).toBeInTheDocument();
     });
 
@@ -498,7 +699,12 @@ describe('<SpanDetail>', () => {
       });
       render(<SpanDetail {...props} />);
 
-      expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['GenAI', 'Details']);
+      expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual([
+        'GenAI',
+        'Details',
+        'Logs (1)',
+        'References (1)',
+      ]);
       const overview = screen.getByRole('group', { name: 'Span overview' });
       expect(screen.getByRole('tablist').compareDocumentPosition(overview)).toBe(
         Node.DOCUMENT_POSITION_FOLLOWING
@@ -510,7 +716,7 @@ describe('<SpanDetail>', () => {
       Object.defineProperty(span, 'attributes', {
         value: makeAttributes([{ key: 'gen_ai.provider.name', value: 'openai' }]),
       });
-      render(<SpanDetail {...props} />);
+      render(<SpanDetailWithTabState {...props} />);
 
       const genAIPanel = within(screen.getByRole('tabpanel'));
       expect(
@@ -533,7 +739,7 @@ describe('<SpanDetail>', () => {
       Object.defineProperty(span, 'attributes', {
         value: makeAttributes([{ key: 'gen_ai.provider.name', value: 'openai' }]),
       });
-      render(<SpanDetail {...props} />);
+      render(<SpanDetailWithTabState {...props} />);
 
       const genAIPanel = screen.getByRole('tabpanel');
       expect(within(genAIPanel).getByTestId('genai-tab')).toBeInTheDocument();

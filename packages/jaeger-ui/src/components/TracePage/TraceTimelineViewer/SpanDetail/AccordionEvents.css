@@ -3,34 +3,7 @@ Copyright (c) 2017 Uber Technologies, Inc.
 SPDX-License-Identifier: Apache-2.0
 */
 
-.AccordionEvents {
-  border: 1px solid var(--border-default);
-  position: relative;
-  margin-bottom: 0.25rem;
-}
-
-.AccordionEvents--header {
-  background: var(--surface-secondary);
-  color: inherit;
-  display: block;
-  padding: 0.25rem 0.5rem;
-}
-
-.AccordionEvents--header:hover {
-  background: var(--surface-tertiary);
-}
-
-/* An events header that can be toggled shows the pointer cursor and the hover color of a link. */
-.AccordionEvents--header.AccordionHeader {
-  cursor: pointer;
-  transition: color 0.3s;
-}
-
-.AccordionEvents--header.AccordionHeader:hover {
-  color: var(--text-link-hover);
-}
-
-.AccordionEvents--toggle {
+.EventList--toggle {
   border: none;
   background: transparent;
   cursor: pointer;
@@ -38,12 +11,8 @@ SPDX-License-Identifier: Apache-2.0
   text-decoration: underline;
 }
 
-.AccordionEvents--content {
-  background: var(--surface-primary);
-  border-top: 1px solid var(--border-default);
-  padding: 0.5rem 0.5rem 0.25rem 0.5rem;
-}
-
-.AccordionEvents--footer {
+.EventList--timestampNote {
+  display: block;
+  margin-bottom: 0.25rem;
   color: var(--text-secondary);
 }
