@@ -1235,7 +1235,21 @@ describe('trace timeline zustand stores', () => {
         ];
         useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['parent-a', 'stray']) });
         useTraceTimelineStore.getState().collapseAll(spans);
-        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(new Set(['parent-a', 'parent-b']));
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(
+          new Set(['parent-a', 'stray', 'parent-b'])
+        );
+      });
+
+      it('keeps the collapse state of spans that are not among the targets', () => {
+        const spans = [
+          makeSpan({ spanID: 'visible-parent', hasChildren: true }),
+          makeSpan({ spanID: 'visible-child' }),
+        ];
+        useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['hidden-parent']) });
+        useTraceTimelineStore.getState().collapseAll(spans);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(
+          new Set(['hidden-parent', 'visible-parent'])
+        );
       });
     });
 
