@@ -61,31 +61,48 @@ export function isErrorSpan(span: IOtelSpan): boolean {
  * @param      {number}       parentSpanIndex  The index of the parent span - only
  *                                             subsequent spans with depth less than
  *                                             the parent span will be checked.
- * @param      {Set<string>}  [filteredOutIDs] The spans the filter hides. They have no row, so
- *                                             expanding cannot show them, and they are left out.
- * @param      {boolean}      [withSubtrees]   Whether the filter hides the descendants of a
- *                                             filtered-out span too, as remove mode does.
+ * @param      {Set<string>}  [skipIDs]        Descendants to leave out, such as the spans the
+ *                                             filter hides in lift mode, whose errors the
+ *                                             row reports as hidden errors.
  * @return     {IOtelSpan[]}  The descendants with an error status.
  */
 export function getErredDescendants(
   spans: ReadonlyArray<IOtelSpan>,
   parentSpanIndex: number,
-  filteredOutIDs?: ReadonlySet<string>,
-  withSubtrees = false
+  skipIDs?: ReadonlySet<string>
 ): IOtelSpan[] {
   const { depth } = spans[parentSpanIndex];
   const erred: IOtelSpan[] = [];
   for (let i = parentSpanIndex + 1; i < spans.length && spans[i].depth > depth; i++) {
-    const span = spans[i];
-    if (filteredOutIDs?.has(span.spanID)) {
-      if (withSubtrees) {
-        while (i + 1 < spans.length && spans[i + 1].depth > span.depth) i++;
-      }
-      continue;
+    if (isErrorSpan(spans[i]) && !skipIDs?.has(spans[i].spanID)) {
+      erred.push(spans[i]);
     }
-    if (isErrorSpan(span)) erred.push(span);
   }
   return erred;
+}
+
+/**
+ * Returns the span nearest to `span`, itself included, that the filter leaves a row for. In lift
+ * mode that is the nearest ancestor-or-self not filtered out; in remove mode, where a filtered-out
+ * span hides its subtree too, it is the parent of the outermost filtered-out ancestor-or-self. The
+ * row of a filtered-out span's nearest visible ancestor reports it in its hidden-errors badge.
+ */
+export function getNearestSpanWithRow(
+  span: IOtelSpan,
+  filteredOutIDs: ReadonlySet<string>,
+  withSubtrees: boolean
+): IOtelSpan {
+  let target: IOtelSpan | undefined = span;
+  if (withSubtrees) {
+    for (let s: IOtelSpan | undefined = span; s; s = s.parentSpan) {
+      if (filteredOutIDs.has(s.spanID)) target = s.parentSpan;
+    }
+  } else {
+    while (target && filteredOutIDs.has(target.spanID)) target = target.parentSpan;
+  }
+  // A filtered-out root has no row; the caller's collapsed row is always an ancestor, so this
+  // fallback is not reached from it.
+  return target ?? span;
 }
 
 /**

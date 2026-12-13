@@ -260,6 +260,12 @@ describe('<SpanBarRow>', () => {
       expect(defaultProps.onDetailToggled).not.toHaveBeenCalled();
     });
 
+    it('focuses childErrorFocusID instead when the first error has no row', () => {
+      render(<SpanBarRow {...defaultProps} childErrors={childErrors} childErrorFocusID="parent-1" />);
+      fireEvent.click(screen.getByTestId('child-errors'));
+      expect(defaultProps.focusSpan).toHaveBeenCalledWith('parent-1');
+    });
+
     it.each(['Enter', ' '])('focuses the first span with an error on the %j key', key => {
       render(<SpanBarRow {...defaultProps} childErrors={childErrors.slice(1)} />);
       const icon = screen.getByRole('button', {

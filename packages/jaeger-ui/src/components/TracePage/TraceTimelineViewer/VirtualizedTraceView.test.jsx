@@ -1279,15 +1279,10 @@ describe('<VirtualizedTraceViewImpl>', () => {
         return listViewProps.itemRenderer('key', {}, 0, {}).props.children.props;
       };
 
-      it('leaves out a filtered-out error, which expanding cannot show', () => {
-        // span-2 is credited to span-1, whose badge reports it once span-0 is expanded.
+      it('shows the error that the badge of a collapsed visible descendant reports', () => {
+        // span-2 is credited to span-1, whose row is collapsed away, so span-0 is the only row.
         const row = rootRowProps(collapsedRootProps(new Set(['span-2'])));
         expect(row.tree.filteredOutErrors(row.span)).toEqual([]);
-        expect(row.childErrors).toEqual([]);
-      });
-
-      it('lists an error that is lifted past a filtered-out parent', () => {
-        const row = rootRowProps(collapsedRootProps(new Set(['span-1'])));
         expect(row.childErrors.map(s => s.spanID)).toEqual(['span-2']);
       });
 
@@ -1316,9 +1311,26 @@ describe('<VirtualizedTraceViewImpl>', () => {
         expect(span1Row('remove').isCollapsed).toBe(true);
       });
 
-      it('leaves out an error below a filtered-out span in remove mode', () => {
+      it('counts every filtered-out error in remove mode', () => {
+        const row = rootRowProps(collapsedRootProps(new Set(['span-2']), 'remove'));
+        expect(row.childErrors.map(s => s.spanID)).toEqual(['span-2']);
+      });
+
+      it('focuses the first error when it has a row', () => {
+        const row = rootRowProps(collapsedRootProps(new Set()));
+        expect(row.childErrors.map(s => s.spanID)).toEqual(['span-2']);
+        expect(row.childErrorFocusID).toBe('span-2');
+      });
+
+      it('focuses the visible ancestor whose badge reports a filtered-out error in lift mode', () => {
+        const row = rootRowProps(collapsedRootProps(new Set(['span-2'])));
+        expect(row.childErrorFocusID).toBe('span-1');
+      });
+
+      it('focuses the span above a filtered-out subtree in remove mode', () => {
         const row = rootRowProps(collapsedRootProps(new Set(['span-1']), 'remove'));
-        expect(row.childErrors).toEqual([]);
+        expect(row.childErrors.map(s => s.spanID)).toEqual(['span-2']);
+        expect(row.childErrorFocusID).toBe('span-0');
       });
     });
 

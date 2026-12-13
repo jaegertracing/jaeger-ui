@@ -22,6 +22,7 @@ import {
   isKindClient,
   isKindProducer,
   getErredDescendants,
+  getNearestSpanWithRow,
 } from './utils';
 import { Accessors } from '../ScrollManager';
 import { parseUiFind, TExtractUiFindFromStateReturn } from '../../common/UiFindInput';
@@ -379,11 +380,17 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       const collapsedSearchMatchCount = getCollapsedSearchMatchCounts().get(spanID) ?? 0;
       const isSelected = selectedSpanID === spanID;
       const hasOwnError = isErrorSpan(span);
-      // Only errors that expanding can show are listed, because a click on the icon focuses the first
-      // one. A filtered-out error has no row, and in remove mode neither has anything below it.
+      // The filtered-out errors that this row's badge already reports are not reported a second time as a
+      // child error; the badges of collapsed descendants have no row, so their errors still count.
       const childErrors = isCollapsed
-        ? getErredDescendants(spans, spanIndex, filteredOutSpanIDs, treeMode === 'remove')
+        ? getErredDescendants(spans, spanIndex, tree.filteredOutErrorIDs(span))
         : NO_CHILD_ERRORS;
+      // A click on the icon focuses the first of them, or, when the filter hides it, the nearest span
+      // that has a row, whose hidden-errors badge then reports it.
+      const childErrorFocusID =
+        childErrors.length > 0
+          ? getNearestSpanWithRow(childErrors[0], filteredOutSpanIDs, treeMode === 'remove').spanID
+          : undefined;
       const hasFilteredOutChildren =
         filteredOutSpanIDs.size > 0 && span.childSpans.some(child => filteredOutSpanIDs.has(child.spanID));
       const criticalPathSections = criticalPathContext.sectionsFor(span, isCollapsed, hasFilteredOutChildren);
@@ -441,6 +448,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
             noInstrumentedServer={noInstrumentedServer}
             hasOwnError={hasOwnError}
             childErrors={childErrors}
+            childErrorFocusID={childErrorFocusID}
             getViewedBounds={getViewedBounds()}
             traceStartTime={trace.startTime}
             span={span}

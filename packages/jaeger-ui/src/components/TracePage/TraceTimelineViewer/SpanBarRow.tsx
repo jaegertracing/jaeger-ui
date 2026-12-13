@@ -54,6 +54,9 @@ type SpanBarRowProps = {
   hasOwnError: boolean;
   // The spans with an error that the collapsed row hides, in tree order; empty for an expanded row.
   childErrors?: ReadonlyArray<IOtelSpan>;
+  // The span that a click on the child error icon focuses; defaults to the first of childErrors. It
+  // differs when the filter hides that error, which then has no row to focus.
+  childErrorFocusID?: string;
   getViewedBounds: ViewedBoundsFunctionType;
   traceStartTime: number;
   span: IOtelSpan;
@@ -151,6 +154,7 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
   noInstrumentedServer,
   hasOwnError,
   childErrors = NO_CHILD_ERRORS,
+  childErrorFocusID,
   getViewedBounds,
   traceStartTime,
   span,
@@ -173,7 +177,7 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
 
   // Focusing the first hidden error expands its ancestors, opens its detail and scrolls to it, as a
   // link to another span does.
-  const firstChildErrorID = childErrors[0]?.spanID;
+  const firstChildErrorID = childErrorFocusID ?? childErrors[0]?.spanID;
   const _revealChildError = useCallback(
     (e: React.SyntheticEvent) => {
       // The icon sits inside the link that toggles the span detail, so the event stops here.
