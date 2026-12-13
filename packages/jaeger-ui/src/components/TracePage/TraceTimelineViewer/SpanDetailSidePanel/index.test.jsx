@@ -4,13 +4,13 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
+import { MemoryRouter } from 'react-router-dom';
 
-import { SpanDetailSidePanelImpl } from './index';
+import SpanDetailSidePanel from './index';
 import SpanDetail from '../SpanDetail';
 import DetailState from '../SpanDetail/DetailState';
 import * as track from '../store.track';
 import { specToTrace } from '../../../../model/test/materializer-otlp';
-import { EMPTY_SPAN_FILTER } from '../../spanFilter';
 
 const traceSpec = {
   traceID: 'abcdef0123456789abcdef0123456789',
@@ -53,7 +53,6 @@ vi.mock('../store.track');
 
 const mockZustandState = vi.hoisted(() => ({
   detailStates: new Map(),
-  spanFilter: { clauses: [], treeMode: 'remove' },
   detailLogItemToggle: jest.fn(),
   detailLogsToggle: jest.fn(),
   detailProcessToggle: jest.fn(),
@@ -68,12 +67,10 @@ vi.mock('../store', async importOriginal => {
   return {
     ...actual,
     useTraceTimelineStore: selector => selector(mockZustandState),
-    getSelectedSpanID: detailStatesArg =>
-      detailStatesArg.size > 0 ? detailStatesArg.keys().next().value : null,
   };
 });
 
-describe('<SpanDetailSidePanelImpl>', () => {
+describe('<SpanDetailSidePanel>', () => {
   let trace;
   let baseProps;
 
@@ -81,68 +78,38 @@ describe('<SpanDetailSidePanelImpl>', () => {
     trace = specToTrace(traceSpec);
     baseProps = {
       trace,
+      span: trace.spans[0],
       currentViewRangeTime: [0, 1],
       useOtelTerms: false,
-      location: { pathname: '/', search: '', hash: '', state: undefined },
-      navigate: jest.fn(),
     };
     // reset Zustand mock state
     mockZustandState.detailStates = new Map();
-    mockZustandState.spanFilter = EMPTY_SPAN_FILTER;
     vi.clearAllMocks();
     Object.values(mockZustandState).forEach(v => typeof v === 'function' && v.mockReset?.());
   });
 
   it('renders without crashing', () => {
-    render(<SpanDetailSidePanelImpl {...baseProps} />);
+    render(<SpanDetailSidePanel {...baseProps} />, { wrapper: MemoryRouter });
     expect(screen.getByTestId('span-detail-mock')).toBeInTheDocument();
   });
 
-  it('shows the root span when detailStates is empty', () => {
-    render(<SpanDetailSidePanelImpl {...baseProps} />);
-    expect(screen.getByTestId('span-detail-mock').dataset.spanId).toBe(trace.spans[0].spanID);
-  });
-
-  it('shows the explicitly selected span when detailStates has an entry', () => {
+  it('shows the span it is given, with the detail state that the store holds for that span', () => {
     const secondSpan = trace.spans[1];
-    mockZustandState.detailStates = new Map([[secondSpan.spanID, new DetailState()]]);
-    render(<SpanDetailSidePanelImpl {...baseProps} />);
+    const detailState = new DetailState();
+    mockZustandState.detailStates = new Map([[secondSpan.spanID, detailState]]);
+    render(<SpanDetailSidePanel {...baseProps} span={secondSpan} />, { wrapper: MemoryRouter });
     expect(screen.getByTestId('span-detail-mock').dataset.spanId).toBe(secondSpan.spanID);
-  });
-
-  it('falls back to the first span the filter shows, and to none when it hides every span', () => {
-    const hideRoot = { verb: 'hide', criterion: { shape: 'text', text: trace.spans[0].spanID } };
-    mockZustandState.spanFilter = { clauses: [hideRoot], treeMode: 'lift' };
-    const { container, unmount } = render(<SpanDetailSidePanelImpl {...baseProps} />);
-    expect(screen.getByTestId('span-detail-mock').dataset.spanId).toBe(trace.spans[1].spanID);
-    unmount();
-    // In remove mode a filtered-out root takes the whole trace with it.
-    mockZustandState.spanFilter = { clauses: [hideRoot], treeMode: 'remove' };
-    render(<SpanDetailSidePanelImpl {...baseProps} />);
-    expect(container.firstChild).toBeNull();
-    expect(screen.queryByTestId('span-detail-mock')).toBeNull();
-  });
-
-  it('returns null when trace has no spans', () => {
-    const emptyTrace = { ...trace, spans: [], spanMap: new Map(), rootSpans: [] };
-    const { container } = render(<SpanDetailSidePanelImpl {...baseProps} trace={emptyTrace} />);
-    expect(container.firstChild).toBeNull();
-  });
-
-  it('returns null when detailStates references an unknown spanID', () => {
-    mockZustandState.detailStates = new Map([['unknown-span-id', new DetailState()]]);
-    const { container } = render(<SpanDetailSidePanelImpl {...baseProps} />);
-    expect(container.firstChild).toBeNull();
+    expect(SpanDetail.mock.lastCall[0].detailState).toBe(detailState);
   });
 
   it('calls focusUiFindMatches when focusSpan is invoked', () => {
-    render(<SpanDetailSidePanelImpl {...baseProps} />);
+    render(<SpanDetailSidePanel {...baseProps} />, { wrapper: MemoryRouter });
     fireEvent.click(screen.getByTestId('focus-span-button'));
     expect(mockZustandState.focusUiFindMatches).toHaveBeenCalledWith(baseProps.trace, 'test-find', false);
   });
 
   it('tracks each section toggle before updating the store', () => {
-    render(<SpanDetailSidePanelImpl {...baseProps} />);
+    render(<SpanDetailSidePanel {...baseProps} />, { wrapper: MemoryRouter });
     const props = SpanDetail.mock.lastCall[0];
     const { spanID } = trace.spans[0];
     const logItem = { name: 'log' };
@@ -167,13 +134,13 @@ describe('<SpanDetailSidePanelImpl>', () => {
   });
 
   it('passes eventsInitialVisibleCount={10} to SpanDetail', () => {
-    render(<SpanDetailSidePanelImpl {...baseProps} />);
+    render(<SpanDetailSidePanel {...baseProps} />, { wrapper: MemoryRouter });
     const props = SpanDetail.mock.lastCall[0];
     expect(props.eventsInitialVisibleCount).toBe(10);
   });
 
   it('passes a side-panel default detailState with attributes and resource expanded when no span is selected', () => {
-    render(<SpanDetailSidePanelImpl {...baseProps} />);
+    render(<SpanDetailSidePanel {...baseProps} />, { wrapper: MemoryRouter });
     const { detailState } = SpanDetail.mock.lastCall[0];
     expect(detailState.isAttributesOpen).toBe(true);
     expect(detailState.isResourceOpen).toBe(true);

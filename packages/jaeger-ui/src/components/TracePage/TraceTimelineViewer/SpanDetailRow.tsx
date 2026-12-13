@@ -5,6 +5,7 @@ import React from 'react';
 
 import SpanDetail from './SpanDetail';
 import DetailState from './SpanDetail/DetailState';
+import SpanTitle from './SpanTitle';
 import SpanTreeOffset from './SpanTreeOffset';
 import { RECORDED_TREE, VisibleTree } from './generateRowStates';
 import TimelineRow from './TimelineRow';
@@ -33,6 +34,7 @@ type SpanDetailRowProps = {
   attributesToggle: (spanID: string) => void;
   traceStartTime: number;
   focusSpan: (uiFind: string) => void;
+  filteredOutSpanIDs: ReadonlySet<string>;
   currentViewRangeTime: [number, number];
   traceDuration: number;
   useOtelTerms: boolean;
@@ -59,6 +61,7 @@ const SpanDetailRow = React.memo((props: SpanDetailRowProps) => {
     attributesToggle,
     traceStartTime,
     focusSpan,
+    filteredOutSpanIDs,
     currentViewRangeTime,
     traceDuration,
     linksGetter,
@@ -83,6 +86,8 @@ const SpanDetailRow = React.memo((props: SpanDetailRowProps) => {
       )}
       <TimelineRow.Cell width={timelineBarsVisible ? 1 - nameColumnWidth : 1}>
         <div className="detail-info-wrapper" style={{ borderTopColor: color }}>
+          {/* An inline detail has no header row above it, so it carries its own title. */}
+          <SpanTitle span={span} focusSpan={focusSpan} filteredOutSpanIDs={filteredOutSpanIDs} />
           <SpanDetail
             detailState={detailState}
             linksGetter={linksGetter}

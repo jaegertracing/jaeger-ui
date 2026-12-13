@@ -15,7 +15,6 @@ import { EMPTY_SPAN_FILTER, evaluateSpanFilter, withHiddenServices } from '../sp
 import { useDisplayedLayoutStore, useTraceTimelineStore } from './store';
 import * as track from './store.track';
 import VirtualizedTraceView, { DEFAULT_HEIGHTS, VirtualizedTraceViewImpl } from './VirtualizedTraceView';
-import updateUiFindSpy from '../../../utils/update-ui-find';
 import * as linkPatterns from '../../../model/link-patterns';
 import memoizedTraceCriticalPath from '../CriticalPath/index';
 import { specToTrace } from '../../../model/test/materializer-otlp';
@@ -110,7 +109,6 @@ const filteredOutIDsFor = (spans, ...services) =>
 
 vi.mock('./SpanTreeOffset');
 vi.mock('./store.track');
-vi.mock('../../../utils/update-ui-find');
 
 const { mockListViewInstance, listViewPropsCapture } = vi.hoisted(() => ({
   mockListViewInstance: {
@@ -134,7 +132,6 @@ vi.mock('./ListView', () => {
 });
 
 describe('<VirtualizedTraceViewImpl>', () => {
-  let focusUiFindMatchesMock;
   let mockProps;
   let trace;
   let criticalPath;
@@ -142,7 +139,6 @@ describe('<VirtualizedTraceViewImpl>', () => {
   beforeEach(() => {
     trace = specToTrace(baseTraceSpec);
     criticalPath = memoizedTraceCriticalPath(trace).sections;
-    focusUiFindMatchesMock = jest.fn();
 
     mockProps = {
       collapsedSpanIDs: new Set(),
@@ -161,7 +157,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
       searchMatchIDs: null,
       registerAccessors: jest.fn(),
       scrollToFirstVisibleSpan: jest.fn(),
-      focusUiFindMatches: focusUiFindMatchesMock,
+      focusSpan: jest.fn(),
       setTrace: jest.fn(),
       shouldScrollToFirstUiFindMatch: false,
       spanNameColumnWidth: 0.5,
@@ -171,10 +167,6 @@ describe('<VirtualizedTraceViewImpl>', () => {
       criticalPath,
       spanPillsEnabled: true,
       uiFind: 'uiFind',
-      navigate: jest.fn(),
-      location: {
-        search: null,
-      },
     };
 
     jest.clearAllMocks();
@@ -574,6 +566,15 @@ describe('<VirtualizedTraceViewImpl>', () => {
       expect(spanDetailRow.type).toBe(SpanDetailRow);
       expect(spanDetailRow.props.span.spanID).toBe(trace.spans[1].spanID);
       expect(spanDetailRow.props.detailState).toBe(detailState);
+    });
+
+    it('hands the detail row the spans that the span filter hides', () => {
+      const { props } = expandRow(1);
+      const filteredOutSpanIDs = new Set([trace.spans[0].spanID]);
+      const { listViewProps } = renderAndCapture({ ...props, filteredOutSpanIDs, treeMode: 'lift' });
+      const detailRow = listViewProps.itemRenderer('key', {}, 1, {}).props.children;
+      expect(detailRow.type).toBe(SpanDetailRow);
+      expect(detailRow.props.filteredOutSpanIDs).toBe(filteredOutSpanIDs);
     });
 
     it('hands the detail row the same tree as its bar row', () => {
@@ -1058,24 +1059,15 @@ describe('<VirtualizedTraceViewImpl>', () => {
   });
 
   describe('focusSpan', () => {
-    it('calls updateUiFind and focusUiFindMatches', () => {
-      const { listViewProps } = renderAndCapture();
-      const spanName = 'span1';
+    it('gives the focusSpan function to the span rows and the detail rows', () => {
+      const { props } = expandRow(0);
+      const { listViewProps } = renderAndCapture(props);
 
-      // Get focusSpan from a rendered SpanBarRow via itemRenderer
-      const rowResult = listViewProps.itemRenderer('key', {}, 0, {});
-      const spanBarRow = rowResult.props.children;
-      const { focusSpan } = spanBarRow.props;
+      const spanBarRow = listViewProps.itemRenderer('key', {}, 0, {}).props.children;
+      const spanDetailRow = listViewProps.itemRenderer('key', {}, 1, {}).props.children;
 
-      focusSpan(spanName);
-
-      expect(updateUiFindSpy).toHaveBeenLastCalledWith({
-        navigate: mockProps.navigate,
-        location: mockProps.location,
-        uiFind: spanName,
-      });
-
-      expect(focusUiFindMatchesMock).toHaveBeenLastCalledWith(trace, spanName, false);
+      expect(spanBarRow.props.focusSpan).toBe(mockProps.focusSpan);
+      expect(spanDetailRow.props.focusSpan).toBe(mockProps.focusSpan);
     });
   });
 

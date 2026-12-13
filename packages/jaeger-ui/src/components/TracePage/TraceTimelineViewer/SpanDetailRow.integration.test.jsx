@@ -59,6 +59,7 @@ describe('<SpanDetailRow> icon behavior', () => {
     attributesToggle: jest.fn(),
     traceStartTime: 1000,
     focusSpan: jest.fn(),
+    filteredOutSpanIDs: new Set(),
     currentViewRangeTime: [0, 100],
     traceDuration: 1000,
     useOtelTerms: false,

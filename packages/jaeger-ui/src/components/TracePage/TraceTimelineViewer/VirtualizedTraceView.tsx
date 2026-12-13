@@ -41,8 +41,9 @@ import {
   trackDetailToggle,
 } from './store.track';
 
+import useFocusSpan from './useFocusSpan';
+
 import './VirtualizedTraceView.css';
-import updateUiFind from '../../../utils/update-ui-find';
 import { PEER_SERVICE } from '../../../constants/tag-keys';
 import withRouteProps from '../../../utils/withRouteProps';
 import { evaluateSpanFilter, TreeMode } from '../spanFilter';
@@ -75,16 +76,7 @@ type TDispatchProps = {
   detailTagsToggle: (spanID: string) => void;
   detailToggle: (spanID: string) => void;
   setTrace: (trace: IOtelTrace | TNil, searchMatchIDs: ReadonlySet<string> | TNil) => void;
-  focusUiFindMatches: (
-    trace: IOtelTrace,
-    matches: string | ReadonlySet<string> | TNil,
-    allowCollapse?: boolean
-  ) => void;
-};
-
-type RouteProps = {
-  location: Location;
-  navigate: NavigateFunction;
+  focusSpan: (spanID: string) => void;
 };
 
 type TDerivedStateProps = {
@@ -97,8 +89,7 @@ type VirtualizedTraceViewProps = TVirtualizedTraceViewOwnProps &
   TDispatchProps &
   TExtractUiFindFromStateReturn &
   TTraceTimeline &
-  TDerivedStateProps &
-  RouteProps;
+  TDerivedStateProps;
 
 // export for tests
 export const DEFAULT_HEIGHTS = {
@@ -125,7 +116,7 @@ const memoizedGetCssClasses = memoizeOne(getCssClasses, _isEqual);
 export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceViewImpl(
   props: VirtualizedTraceViewProps
 ) {
-  const { trace, searchMatchIDs } = props;
+  const { trace, searchMatchIDs, focusSpan } = props;
   const listViewRef = useRef<ListViewRef | TNil>(null);
 
   // TODO: React documents writing a ref during render as unsafe, because a render that gets
@@ -177,14 +168,6 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       viewStart: zoomStart,
       viewEnd: zoomEnd,
     });
-  }, []);
-
-  const focusSpan = useCallback((uiFind: string) => {
-    const { trace, focusUiFindMatches, location, navigate } = propsRef.current;
-    if (trace) {
-      updateUiFind({ location, navigate, uiFind });
-      focusUiFindMatches(trace, uiFind, false);
-    }
   }, []);
 
   const linksGetter = useCallback((span: IOtelSpan, items: IAttributes, itemIndex: number) => {
@@ -475,6 +458,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
         detailStates,
         detailTagsToggle,
         detailToggle,
+        filteredOutSpanIDs,
         nameColumnWidth,
         timelineBarsVisible,
         trace,
@@ -507,6 +491,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
             attributesToggle={detailTagsToggle}
             traceStartTime={trace.startTime}
             focusSpan={focusSpan}
+            filteredOutSpanIDs={filteredOutSpanIDs}
             currentViewRangeTime={currentViewRangeTime}
             traceDuration={trace.duration}
             useOtelTerms={useOtelTerms}
@@ -644,7 +629,7 @@ function VirtualizedTraceViewWrapper(
   const clearShouldScrollToFirstUiFindMatch = useTraceTimelineStore(
     s => s.clearShouldScrollToFirstUiFindMatch
   );
-  const focusUiFindMatches = useTraceTimelineStore(s => s.focusUiFindMatches);
+  const focusSpan = useFocusSpan(ownProps.trace);
 
   const setTrace = useCallback(
     (trace: IOtelTrace | TNil, searchMatchIDs: ReadonlySet<string> | TNil) => {
@@ -727,7 +712,7 @@ function VirtualizedTraceViewWrapper(
     detailSpanFieldsToggle,
     detailScopeToggle,
     clearShouldScrollToFirstUiFindMatch,
-    focusUiFindMatches,
+    focusSpan,
   };
 
   return <VirtualizedTraceViewImpl {...combinedProps} />;

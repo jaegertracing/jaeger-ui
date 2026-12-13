@@ -24,6 +24,7 @@ import {
   GenAiMessage,
   GenAiPart,
   GenAiRetrieval,
+  GenAiSection,
   GenAiTokenCount,
   GenAiToolCall,
   GenAiToolDefinition,
@@ -41,7 +42,6 @@ import { makeAttributes } from '../../../../../model/attributes';
 import type { AttributeValue, IAttribute, IOtelSpan } from '../../../../../types/otel';
 import { SpanDecorationIcon } from '../../SpanDecorationIcon';
 import { getSpanDecorationIcon } from '../../spanDecorations';
-import type { ISpanDecorationIcon } from '../../spanDecorations';
 
 import './index.css';
 
@@ -668,13 +668,19 @@ function MessageBlock({
   );
 }
 
-// The operation is a plain line and not an accordion, because it holds one value.
-function OperationDetails({ name, decoration }: { name: string; decoration: ISpanDecorationIcon | null }) {
+/**
+ * GenAITabLabel is the label of the tab that holds GenAITab: the icon of the span, "GenAI", and
+ * the operation that the span performed when the span names one. Its caller has already extracted
+ * the sections to decide whether the span has a GenAI tab, and passes them in.
+ */
+export function GenAITabLabel({ span, sections }: { span: IOtelSpan; sections: GenAiSection[] }) {
+  const decoration = getSpanDecorationIcon(span);
+  const operationName = sections.find(section => section.type === 'operation')?.data.name;
   return (
-    <div className="GenAITab--operation">
+    <>
       {decoration && <SpanDecorationIcon decoration={decoration} />}
-      <span className="GenAITab--operationPrefix">Operation:</span> {name}
-    </div>
+      GenAI{operationName && `: ${operationName}`}
+    </>
   );
 }
 
@@ -1234,14 +1240,9 @@ export default function GenAITab({ span }: Props): React.ReactElement {
     <div className="GenAITab">
       {sections.map(section => {
         switch (section.type) {
+          // GenAITabLabel shows the operation.
           case 'operation':
-            return (
-              <OperationDetails
-                key="operation"
-                name={section.data.name}
-                decoration={getSpanDecorationIcon(span)}
-              />
-            );
+            return null;
           case 'agent':
             return (
               <AgentDetails
