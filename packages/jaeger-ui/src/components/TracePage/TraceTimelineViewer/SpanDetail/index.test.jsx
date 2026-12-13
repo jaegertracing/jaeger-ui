@@ -456,7 +456,6 @@ describe('<SpanDetail>', () => {
         act(() => observer.callback());
         window.removeEventListener('jaeger:detail-measure', onDetailMeasure);
         expect(onDetailMeasure).toHaveBeenCalledTimes(1);
-        expect(onDetailMeasure.mock.calls[0][0].detail).toEqual({ spanID: span.spanID });
 
         unmount();
         expect(observer.disconnect).toHaveBeenCalled();

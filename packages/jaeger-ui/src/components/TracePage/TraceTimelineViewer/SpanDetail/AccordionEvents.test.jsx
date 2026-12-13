@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import React from 'react';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
 import EventList from './AccordionEvents';
@@ -211,106 +211,6 @@ describe('<EventList>', () => {
       expect(childProps.interactive).toBe(false);
       expect(childProps.onToggle).toBeNull();
     });
-  });
-
-  it('observes content and dispatches detail-measure on resize when spanID is set', () => {
-    let observerCallback;
-    const mockObserve = vi.fn();
-    const mockDisconnect = vi.fn();
-    const mockResizeObserver = vi.fn().mockImplementation(function (cb) {
-      observerCallback = cb;
-      this.observe = mockObserve;
-      this.disconnect = mockDisconnect;
-    });
-    vi.stubGlobal('ResizeObserver', mockResizeObserver);
-
-    const originalDispatchEvent = window.dispatchEvent;
-    const mockDispatchEvent = vi.fn();
-    window.dispatchEvent = mockDispatchEvent;
-
-    const manyLogs = Array.from({ length: 5 }, (_, i) => ({
-      timestamp: 10 + i,
-      name: 'event',
-      attributes: [{ key: 'message', value: `event ${i}` }],
-    }));
-    const propsWithSpanID = {
-      ...defaultProps,
-      events: manyLogs,
-      currentViewRangeTime: [0.0, 1.0],
-      initialVisibleCount: 3,
-      spanID: 'test-span-123',
-    };
-    const { unmount } = render(<EventList {...propsWithSpanID} />);
-
-    expect(mockObserve).toHaveBeenCalled();
-
-    act(() => {
-      observerCallback();
-    });
-
-    expect(mockDispatchEvent).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: 'jaeger:detail-measure',
-        detail: { spanID: 'test-span-123' },
-      })
-    );
-
-    unmount();
-    expect(mockDisconnect).toHaveBeenCalled();
-
-    window.dispatchEvent = originalDispatchEvent;
-    vi.unstubAllGlobals();
-  });
-
-  it('dispatches list-resize on resize when spanID is not set', () => {
-    let observerCallback;
-    const mockResizeObserver = vi.fn().mockImplementation(function (cb) {
-      observerCallback = cb;
-      this.observe = vi.fn();
-      this.disconnect = vi.fn();
-    });
-    vi.stubGlobal('ResizeObserver', mockResizeObserver);
-
-    const originalDispatchEvent = window.dispatchEvent;
-    const mockDispatchEvent = vi.fn();
-    window.dispatchEvent = mockDispatchEvent;
-
-    const manyLogs = Array.from({ length: 5 }, (_, i) => ({
-      timestamp: 10 + i,
-      name: 'event',
-      attributes: [{ key: 'message', value: `event ${i}` }],
-    }));
-    const propsWithoutSpanID = {
-      ...defaultProps,
-      events: manyLogs,
-      currentViewRangeTime: [0.0, 1.0],
-      initialVisibleCount: 3,
-      spanID: undefined,
-    };
-    render(<EventList {...propsWithoutSpanID} />);
-
-    act(() => {
-      observerCallback();
-    });
-
-    expect(mockDispatchEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'jaeger:list-resize' }));
-
-    window.dispatchEvent = originalDispatchEvent;
-    vi.unstubAllGlobals();
-  });
-
-  it('does not observe a static list', () => {
-    const mockObserve = vi.fn();
-    const mockResizeObserver = vi.fn().mockImplementation(function () {
-      this.observe = mockObserve;
-      this.disconnect = vi.fn();
-    });
-    vi.stubGlobal('ResizeObserver', mockResizeObserver);
-
-    render(<EventList {...defaultProps} onItemToggle={undefined} />);
-    expect(mockObserve).not.toHaveBeenCalled();
-
-    vi.unstubAllGlobals();
   });
 });
 

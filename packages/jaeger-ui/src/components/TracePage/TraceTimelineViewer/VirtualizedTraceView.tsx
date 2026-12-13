@@ -278,25 +278,12 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
     [getRows]
   );
 
-  const handleListResize = useCallback(() => {
+  const handleDetailMeasure = useCallback(() => {
     if (listViewRef.current) {
       // Force ListView to update and re-scan item heights
       listViewRef.current.forceUpdate();
     }
   }, []);
-
-  const handleDetailMeasure = useCallback(
-    (evt: { detail?: { spanID?: string } }) => {
-      const spanID = evt && evt.detail && evt.detail.spanID;
-      if (!listViewRef.current || !spanID) {
-        handleListResize();
-        return;
-      }
-      // Force the list to re-scan heights
-      listViewRef.current.forceUpdate();
-    },
-    [handleListResize]
-  );
 
   const renderPrunedSpanRow = useCallback(
     (
@@ -534,13 +521,11 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
   }, [trace, filterTrace, searchMatchIDs, setTrace]);
 
   useEffect(() => {
-    window.addEventListener('jaeger:list-resize', handleListResize);
-    window.addEventListener('jaeger:detail-measure', handleDetailMeasure as EventListener);
+    window.addEventListener('jaeger:detail-measure', handleDetailMeasure);
     return () => {
-      window.removeEventListener('jaeger:list-resize', handleListResize);
-      window.removeEventListener('jaeger:detail-measure', handleDetailMeasure as EventListener);
+      window.removeEventListener('jaeger:detail-measure', handleDetailMeasure);
     };
-  }, [handleListResize, handleDetailMeasure]);
+  }, [handleDetailMeasure]);
 
   const { registerAccessors } = props;
   const prevRegisterAccessorsRef = useRef(registerAccessors);

@@ -24,7 +24,6 @@ type EventListProps = {
   currentViewRangeTime?: [number, number];
   traceDuration?: number;
   initialVisibleCount?: number;
-  spanID?: string;
   useOtelTerms: boolean;
 };
 
@@ -41,31 +40,11 @@ export default function EventList({
   currentViewRangeTime,
   traceDuration,
   initialVisibleCount = 3,
-  spanID,
   useOtelTerms,
 }: EventListProps) {
   const [showOutOfRangeEvents, setShowOutOfRangeEvents] = React.useState(false);
   const [showAllEvents, setShowAllEvents] = React.useState(false);
-  const contentRef = React.useRef<HTMLDivElement | null>(null);
   const interactive = Boolean(onItemToggle);
-
-  const notifyListReflow = React.useCallback(() => {
-    if (spanID) {
-      window.dispatchEvent(new CustomEvent('jaeger:detail-measure', { detail: { spanID } }));
-    } else {
-      window.dispatchEvent(new Event('jaeger:list-resize'));
-    }
-  }, [spanID]);
-
-  // Observe height changes in the content area to notify virtualized list to reflow
-  React.useEffect(() => {
-    if (!interactive) return undefined;
-    const target = contentRef.current;
-    if (!target) return undefined;
-    const ro = new ResizeObserver(notifyListReflow);
-    ro.observe(target);
-    return () => ro.disconnect();
-  }, [interactive, notifyListReflow]);
 
   const inRangeEvents = React.useMemo(() => {
     if (!interactive || !currentViewRangeTime || traceDuration === undefined) return events;
@@ -99,7 +78,7 @@ export default function EventList({
   }
 
   return (
-    <div ref={contentRef}>
+    <div>
       <small className="EventList--timestampNote">
         {useOtelTerms ? 'Event' : 'Log'} timestamps are relative to the start time of the full trace.
       </small>

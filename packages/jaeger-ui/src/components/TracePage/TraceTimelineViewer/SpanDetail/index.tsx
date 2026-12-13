@@ -241,7 +241,6 @@ export default function SpanDetail(props: SpanDetailProps) {
                 timestamp={traceStartTime}
                 currentViewRangeTime={currentViewRangeTime}
                 traceDuration={traceDuration}
-                spanID={span.spanID}
                 useOtelTerms={useOtelTerms}
                 initialVisibleCount={eventsInitialVisibleCount}
               />
@@ -270,9 +269,7 @@ export default function SpanDetail(props: SpanDetailProps) {
   React.useEffect(() => {
     const tabsElement = tabsRef.current?.nativeElement;
     if (!tabsElement) return undefined;
-    const observer = new ResizeObserver(() =>
-      window.dispatchEvent(new CustomEvent('jaeger:detail-measure', { detail: { spanID } }))
-    );
+    const observer = new ResizeObserver(() => window.dispatchEvent(new Event('jaeger:detail-measure')));
     observer.observe(tabsElement);
     return () => observer.disconnect();
     // The effect runs again for another span and when the tab bar appears, because each of them
