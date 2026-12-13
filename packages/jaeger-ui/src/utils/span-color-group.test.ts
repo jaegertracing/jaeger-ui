@@ -54,6 +54,15 @@ describe('getSpanColorGroupFn', () => {
         colorGroupOf(spanOf('foo', { 'service.instance.id': 2 }))
       );
     });
+
+    it('treats map and array values as absent instead of throwing', () => {
+      // The v3 parser keeps an OTLP kvlist value as a null-prototype object, which String() cannot convert.
+      const map = Object.assign(Object.create(null), { id: 'A' });
+      expect(colorGroupOf(spanOf('foo', { 'service.instance.id': map }))).toBe('foo');
+      expect(colorGroupOf(spanOf('foo', { 'service.namespace': ['x'], 'service.instance.id': 'A' }))).toBe(
+        colorGroupOf(instanceA)
+      );
+    });
   });
 
   it('returns the same function while the preset does not change', () => {

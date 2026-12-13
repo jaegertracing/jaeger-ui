@@ -28,14 +28,23 @@ const SERVICE_INSTANCE_ID = 'service.instance.id';
 
 const byServiceName: TSpanColorGroupFn = span => span.resource.serviceName;
 
-const byServiceInstance: TSpanColorGroupFn = ({ resource }) => {
-  const namespace = resource.attributes.getValue(SERVICE_NAMESPACE);
-  const instanceID = resource.attributes.getValue(SERVICE_INSTANCE_ID);
-  if (namespace == null && instanceID == null) {
-    return resource.serviceName;
+// Only scalar values identify an instance. Arrays and maps (OTLP kvlist values, which the parser keeps
+// as null-prototype objects that String() cannot convert) are treated as absent.
+function scalarAttribute(span: TColorGroupSpan, key: string): string | undefined {
+  const value = span.resource.attributes.getValue(key);
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+    ? String(value)
+    : undefined;
+}
+
+const byServiceInstance: TSpanColorGroupFn = span => {
+  const namespace = scalarAttribute(span, SERVICE_NAMESPACE);
+  const instanceID = scalarAttribute(span, SERVICE_INSTANCE_ID);
+  if (namespace === undefined && instanceID === undefined) {
+    return span.resource.serviceName;
   }
   // An array keeps 'a' + 'b:c' and 'a:b' + 'c' apart, which joining with a separator would not.
-  return JSON.stringify([resource.serviceName, String(namespace ?? ''), String(instanceID ?? '')]);
+  return JSON.stringify([span.resource.serviceName, namespace ?? '', instanceID ?? '']);
 };
 
 /**
