@@ -7,6 +7,7 @@ import cx from 'classnames';
 import { RECORDED_TREE, VisibleTree } from './generateRowStates';
 import { IOtelSpan } from '../../../types/otel';
 import colorGenerator from '../../../utils/color-generator';
+import { useSpanColorGroup } from '../../../hooks/useSpanColorGroup';
 
 import './SpanTreeOffset.css';
 
@@ -33,6 +34,7 @@ const SpanTreeOffset: React.FC<TProps> = ({
   tree = RECORDED_TREE,
   childrenToggleDescribedBy,
 }) => {
+  const colorGroupOf = useSpanColorGroup();
   // The visible ancestors, root first.
   const ancestors = useMemo(() => {
     const chain: IOtelSpan[] = [];
@@ -69,7 +71,7 @@ const SpanTreeOffset: React.FC<TProps> = ({
 
   // Get parent color for horizontal line
   const parentSpan = tree.parentOf(span);
-  const parentColor = parentSpan ? colorGenerator.getColorByKey(parentSpan.resource.serviceName) : color;
+  const parentColor = parentSpan ? colorGenerator.getColorByKey(colorGroupOf(parentSpan)) : color;
 
   // Check if this span is the last child of its parent
   const isLastChild = tree.isLastChild(span);
@@ -78,7 +80,7 @@ const SpanTreeOffset: React.FC<TProps> = ({
     <span className={`SpanTreeOffset ${hasChildren ? 'is-parent' : ''}`} {...wrapperProps}>
       {ancestors.map((ancestor, index) => {
         // Determine the color for this indent guide based on the ancestor
-        const guideColor = colorGenerator.getColorByKey(ancestor.resource.serviceName);
+        const guideColor = colorGenerator.getColorByKey(colorGroupOf(ancestor));
         const isLastAncestor = index === ancestors.length - 1;
 
         // For the immediate parent: check if current span is last child

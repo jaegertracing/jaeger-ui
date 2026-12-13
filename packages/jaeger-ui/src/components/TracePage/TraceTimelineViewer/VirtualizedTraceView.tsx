@@ -33,6 +33,7 @@ import { Accessors } from '../ScrollManager';
 import { parseUiFind, TExtractUiFindFromStateReturn } from '../../common/UiFindInput';
 import getLinks from '../../../model/link-patterns';
 import colorGenerator from '../../../utils/color-generator';
+import { useSpanColorGroup } from '../../../hooks/useSpanColorGroup';
 import { TNil } from '../../../types';
 import { CriticalPathSection } from '../../../types/critical_path';
 import { IOtelSpan, IOtelTrace, IAttributes, IEvent } from '../../../types/otel';
@@ -127,6 +128,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
   // giving the callbacks below real dependencies instead of reading through this ref.
   const propsRef = useRef(props);
   propsRef.current = props;
+  const colorGroupOf = useSpanColorGroup();
 
   const criticalPathContext = useMemo(
     () => makeCriticalPathContext(props.trace, props.criticalPath, props.filteredOutSpanIDs, props.treeMode),
@@ -313,7 +315,6 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
   const renderSpanBarRow = useCallback(
     (span: IOtelSpan, spanIndex: number, key: string, style: React.CSSProperties, attrs: object) => {
       const { spanID } = span;
-      const { serviceName } = span.resource;
       const {
         collapsedSpanIDs,
         filteredOutSpanIDs,
@@ -335,7 +336,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
 
       const { spans } = trace;
 
-      const color = colorGenerator.getColorByKey(serviceName);
+      const color = colorGenerator.getColorByKey(colorGroupOf(span));
       const { tree } = getRowStates();
       // A collapsed span whose children are all filtered out draws no children, so its row is not drawn
       // as collapsed either.
@@ -359,7 +360,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
         if (rpcSpan) {
           const rpcViewBounds = getViewedBounds()(rpcSpan.startTime, rpcSpan.endTime);
           rpc = {
-            color: colorGenerator.getColorByKey(rpcSpan.resource.serviceName),
+            color: colorGenerator.getColorByKey(colorGroupOf(rpcSpan)),
             operationName: rpcSpan.name,
             serviceName: rpcSpan.resource.serviceName,
             viewEnd: rpcViewBounds.end,
@@ -425,13 +426,13 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       criticalPathContext,
       getRowStates,
       getCollapsedSearchMatchCounts,
+      colorGroupOf,
     ]
   );
 
   const renderSpanDetailRow = useCallback(
     (span: IOtelSpan, key: string, style: React.CSSProperties, attrs: object) => {
       const { spanID } = span;
-      const { serviceName } = span.resource;
       const {
         detailLogItemToggle,
         detailProcessToggle,
@@ -454,7 +455,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
         return null;
       }
 
-      const color = colorGenerator.getColorByKey(serviceName);
+      const color = colorGenerator.getColorByKey(colorGroupOf(span));
       return (
         <div className="VirtualizedTraceView--row" key={key} style={{ ...style, zIndex: 1 }} {...attrs}>
           <SpanDetailRow
@@ -483,7 +484,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
         </div>
       );
     },
-    [linksGetterFromAttributes, eventItemToggleAdapter, focusSpan, getRowStates]
+    [linksGetterFromAttributes, eventItemToggleAdapter, focusSpan, getRowStates, colorGroupOf]
   );
 
   const renderRow = useCallback(
