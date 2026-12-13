@@ -3,7 +3,7 @@
 
 import * as React from 'react';
 
-import EventList from './SpanDetail/AccordionEvents';
+import EventList from './SpanDetail/EventList';
 import { IEvent } from '../../../types/otel';
 
 import './EventMarkerPopover.css';
