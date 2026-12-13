@@ -893,6 +893,23 @@ describe('transformOtelTrace', () => {
     ]);
   });
 
+  it('reports nanosecond offset when end time precedes start time by less than 1μs', () => {
+    const trace = transformOtelTrace(
+      traces([
+        makeSpan({
+          spanId: ROOT_ID,
+          startTimeUnixNano: '1765600000000001000',
+          endTimeUnixNano: '1765600000000000500',
+        }),
+      ])
+    )!;
+
+    expect(trace.spanMap.get(ROOT_ID)!.duration).toBe(0);
+    expect(trace.spanMap.get(ROOT_ID)!.warnings).toEqual([
+      'End time is 500ns before start time; duration shown as 0',
+    ]);
+  });
+
   it('warns when end time is missing', () => {
     const trace = transformOtelTrace(
       traces([

@@ -123,8 +123,12 @@ function timingWarnings(
     const startNs = BigInt(startNanoseconds);
     const endNs = BigInt(endNanoseconds);
     if (endNs < startNs) {
-      const diff = toSafeMicroseconds((startNs - endNs) / NANOS_PER_MICROSECOND, 'duration');
-      return [`End time is ${formatDuration(diff)} before start time; duration shown as 0`];
+      const diffNs = startNs - endNs;
+      const diffText =
+        diffNs < NANOS_PER_MICROSECOND
+          ? `${diffNs}ns`
+          : formatDuration(toSafeMicroseconds(diffNs / NANOS_PER_MICROSECOND, 'duration'));
+      return [`End time is ${diffText} before start time; duration shown as 0`];
     }
   }
   return [];
