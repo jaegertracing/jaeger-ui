@@ -9,7 +9,12 @@ import { wireOTLPToTrace } from '../../../model/test/materializer-otlp';
 import { IOtelSpan, SpanKind, StatusCode, UNKNOWN_SCOPE_NAME } from '../../../types/otel';
 import { makeAttributes } from '../../../model/attributes';
 import filterSpans from '../../../utils/filter-spans';
-import generateRowStates, { collapseTargets, RECORDED_TREE } from './generateRowStates';
+import generateRowStates, {
+  collapseTargets,
+  memoizedGenerateRowStates,
+  RECORDED_TREE,
+  RowStates,
+} from './generateRowStates';
 import { EMPTY_SPAN_FILTER, evaluateSpanFilter, ISpanFilter, withHiddenServices } from '../spanFilter';
 
 function makeSpan(overrides: Partial<IOtelSpan> & { spanID: string; depth: number }): IOtelSpan {
@@ -626,6 +631,109 @@ describe('generateRowStates in lift mode', () => {
         'GET /api/v1/pods',
       ]);
     });
+  });
+});
+
+describe('memoizedGenerateRowStates', () => {
+  // Counts the queries for the span IDs that the map holds, which are the cost of comparing two maps.
+  class CountingDetailStates extends Map<string, DetailState> {
+    spanIDQueryCount = 0;
+
+    has(spanID: string) {
+      this.spanIDQueryCount++;
+      return super.has(spanID);
+    }
+
+    keys() {
+      this.spanIDQueryCount++;
+      return super.keys();
+    }
+  }
+
+  const detailStatesOf = (...spanIDs: string[]) =>
+    new Map(spanIDs.map(spanID => [spanID, new DetailState()]));
+
+  // Fixes the arguments other than the detail states and the mode, so that only those two decide a cache
+  // hit.
+  function makeRowStatesGetter() {
+    const spans = makeTestSpans();
+    const collapsedSpanIDs = new Set<string>();
+    const filteredOutSpanIDs = new Set<string>();
+    return (detailStates: Map<string, DetailState>, detailPanelMode: 'inline' | 'sidepanel' = 'inline') =>
+      memoizedGenerateRowStates(spans, collapsedSpanIDs, filteredOutSpanIDs, detailStates, detailPanelMode);
+  }
+
+  const detailRowSpanIDs = (rowStates: RowStates) =>
+    rowStates.rows.filter(row => row.isDetail).map(row => row.span.spanID);
+
+  it('keeps the rows when a tab choice replaces the detail states of the same spans', () => {
+    const getRowStates = makeRowStatesGetter();
+    const detailState = new DetailState();
+    const rowStatesBeforeTabChoice = getRowStates(new Map([['span-1', detailState]]));
+
+    const rowStatesAfterTabChoice = getRowStates(new Map([['span-1', detailState.selectTab('events')]]));
+
+    expect(rowStatesAfterTabChoice).toBe(rowStatesBeforeTabChoice);
+    expect(detailRowSpanIDs(rowStatesAfterTabChoice)).toEqual(['span-1']);
+  });
+
+  it('compares the span IDs of a replaced map of detail states once, not on every call', () => {
+    const getRowStates = makeRowStatesGetter();
+    const detailStates = new CountingDetailStates([['span-1', new DetailState()]]);
+    const replacedDetailStates = new CountingDetailStates([['span-1', new DetailState()]]);
+    const totalSpanIDQueryCount = () => detailStates.spanIDQueryCount + replacedDetailStates.spanIDQueryCount;
+    const rowStates = getRowStates(detailStates);
+
+    expect(getRowStates(replacedDetailStates)).toBe(rowStates);
+    const countAfterReplacement = totalSpanIDQueryCount();
+    expect(replacedDetailStates.spanIDQueryCount).toBeGreaterThan(0);
+
+    for (let i = 0; i < 300; i++) {
+      expect(getRowStates(replacedDetailStates)).toBe(rowStates);
+    }
+    expect(totalSpanIDQueryCount()).toBe(countAfterReplacement);
+  });
+
+  it('generates the rows again in inline mode when a detail opens, closes or moves to another span', () => {
+    const getRowStates = makeRowStatesGetter();
+    const rowStatesOfOneDetail = getRowStates(detailStatesOf('span-0'));
+
+    const rowStatesAfterOpen = getRowStates(detailStatesOf('span-0', 'span-1'));
+    expect(rowStatesAfterOpen).not.toBe(rowStatesOfOneDetail);
+    expect(detailRowSpanIDs(rowStatesAfterOpen)).toEqual(['span-0', 'span-1']);
+
+    const rowStatesAfterClose = getRowStates(detailStatesOf('span-1'));
+    expect(rowStatesAfterClose).not.toBe(rowStatesAfterOpen);
+    expect(detailRowSpanIDs(rowStatesAfterClose)).toEqual(['span-1']);
+
+    const rowStatesAfterMove = getRowStates(detailStatesOf('span-2'));
+    expect(rowStatesAfterMove).not.toBe(rowStatesAfterClose);
+    expect(detailRowSpanIDs(rowStatesAfterMove)).toEqual(['span-2']);
+  });
+
+  it('keeps the rows in side panel mode when the detail states hold other spans', () => {
+    const getRowStates = makeRowStatesGetter();
+    const rowStates = getRowStates(detailStatesOf('span-0'), 'sidepanel');
+
+    const rowStatesAfterSelection = getRowStates(detailStatesOf('span-1', 'span-2'), 'sidepanel');
+
+    expect(rowStatesAfterSelection).toBe(rowStates);
+    expect(detailRowSpanIDs(rowStatesAfterSelection)).toEqual([]);
+  });
+
+  it('draws the details of the current spans when the mode returns from side panel to inline', () => {
+    const getRowStates = makeRowStatesGetter();
+    expect(detailRowSpanIDs(getRowStates(detailStatesOf('span-0'), 'inline'))).toEqual(['span-0']);
+
+    const sidePanelDetailStates = detailStatesOf('span-2');
+    expect(detailRowSpanIDs(getRowStates(sidePanelDetailStates, 'sidepanel'))).toEqual([]);
+
+    expect(detailRowSpanIDs(getRowStates(sidePanelDetailStates, 'inline'))).toEqual(['span-2']);
+    expect(detailRowSpanIDs(getRowStates(detailStatesOf('span-0'), 'sidepanel'))).toEqual([]);
+    expect(detailRowSpanIDs(getRowStates(detailStatesOf('span-0', 'span-3'), 'inline'))).toEqual([
+      'span-0',
+      'span-3',
+    ]);
   });
 });
 
