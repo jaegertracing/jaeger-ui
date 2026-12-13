@@ -1,0 +1,23 @@
+/*
+Copyright (c) 2026 The Jaeger Authors.
+SPDX-License-Identifier: Apache-2.0
+*/
+
+.EventMarkerPopover {
+  border: 1px solid var(--border-default);
+  position: relative;
+  margin-bottom: 0.25rem;
+}
+
+.EventMarkerPopover--header {
+  background: var(--surface-secondary);
+  color: inherit;
+  display: block;
+  padding: 0.25rem 0.5rem;
+}
+
+.EventMarkerPopover--content {
+  background: var(--surface-primary);
+  border-top: 1px solid var(--border-default);
+  padding: 0.5rem 0.5rem 0.25rem 0.5rem;
+}
