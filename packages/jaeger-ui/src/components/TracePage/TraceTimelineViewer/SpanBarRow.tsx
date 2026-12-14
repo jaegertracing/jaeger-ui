@@ -57,7 +57,6 @@ type SpanBarRowProps = {
   traceStartTime: number;
   span: IOtelSpan;
   focusSpan: (spanID: string) => void;
-  traceDuration: number;
   spanPillsEnabled?: boolean;
   showServiceName?: boolean;
   useOtelTerms: boolean;
@@ -148,7 +147,6 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
   traceStartTime,
   span,
   focusSpan,
-  traceDuration,
   spanPillsEnabled,
   showServiceName = true,
   onDetailToggled,
@@ -380,7 +378,6 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
             hintSide={hintSide}
             traceStartTime={traceStartTime}
             span={span}
-            traceDuration={traceDuration}
             useOtelTerms={useOtelTerms}
           />
         </TimelineRow.Cell>
