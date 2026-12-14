@@ -340,13 +340,37 @@ describe('<AttributesTable>', () => {
     copyIcons.forEach((copyIcon, i) => {
       const datum = data[Math.floor(i / 2)];
       if (i % 2 === 0) {
-        expect(copyIcon).toHaveAttribute('data-copy-text', String(datum.value));
+        const expectedCopyText =
+          typeof datum.value === 'object' ? JSON.stringify(datum.value) : String(datum.value);
+        expect(copyIcon).toHaveAttribute('data-copy-text', expectedCopyText);
         expect(copyIcon).toHaveAttribute('data-tooltip-title', 'Copy value');
       } else {
         expect(copyIcon).toHaveAttribute('data-copy-text', JSON.stringify(datum, null, 2));
         expect(copyIcon).toHaveAttribute('data-tooltip-title', 'Copy JSON');
       }
     });
+  });
+
+  it('serializes object and array attribute values as JSON for Copy value', () => {
+    const objValue = { user: { id: 42 }, active: true };
+    const arrValue = [1, 2, { nested: 'ok' }];
+    const bytesValue = new Uint8Array([1, 2, 3]);
+    const structuredData = [
+      { key: 'structured.object', value: objValue },
+      { key: 'structured.array', value: arrValue },
+      { key: 'binary.payload', value: bytesValue },
+    ];
+
+    render(<AttributesTable data={makeAttributes(structuredData)} />);
+
+    const valueCopyIcons = screen
+      .getAllByTestId('copy-icon')
+      .filter(el => el.getAttribute('data-tooltip-title') === 'Copy value');
+
+    expect(valueCopyIcons).toHaveLength(3);
+    expect(valueCopyIcons[0]).toHaveAttribute('data-copy-text', JSON.stringify(objValue));
+    expect(valueCopyIcons[1]).toHaveAttribute('data-copy-text', JSON.stringify(arrValue));
+    expect(valueCopyIcons[2]).toHaveAttribute('data-copy-text', String(bytesValue));
   });
 
   describe('large values', () => {
