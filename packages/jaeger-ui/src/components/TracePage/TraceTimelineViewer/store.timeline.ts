@@ -164,7 +164,7 @@ export const useTraceTimelineStore = create<TraceTimelineInteractionStore>()((se
     const collapsedSpanIDs = spans.reduce((res, s) => {
       if (s.hasChildren) res.add(s.spanID);
       return res;
-    }, new Set<string>());
+    }, new Set<string>(current));
     set({ collapsedSpanIDs });
   },
 

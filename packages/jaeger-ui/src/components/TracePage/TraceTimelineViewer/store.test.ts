@@ -1247,7 +1247,35 @@ describe('trace timeline zustand stores', () => {
         ];
         useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['parent-a', 'stray']) });
         useTraceTimelineStore.getState().collapseAll(spans);
-        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(new Set(['parent-a', 'parent-b']));
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(
+          new Set(['parent-a', 'parent-b', 'stray'])
+        );
+      });
+
+      it('preserves collapsed state of spans not in the passed targets (regression for #4988)', () => {
+        const visibleSpans = [
+          makeSpan({ spanID: 'service-a-parent', hasChildren: true }),
+          makeSpan({ spanID: 'service-a-child' }),
+        ];
+        const hiddenSpanID = 'service-b-parent';
+        useTraceTimelineStore.setState({ collapsedSpanIDs: new Set([hiddenSpanID]) });
+        useTraceTimelineStore.getState().collapseAll(visibleSpans);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(
+          new Set(['service-a-parent', hiddenSpanID])
+        );
+      });
+
+      it('still adds visible spans with children when preserving hidden collapsed spans', () => {
+        const visibleSpans = [
+          makeSpan({ spanID: 'visible-parent-1', hasChildren: true }),
+          makeSpan({ spanID: 'visible-parent-2', hasChildren: true }),
+          makeSpan({ spanID: 'visible-leaf' }),
+        ];
+        useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['hidden-parent']) });
+        useTraceTimelineStore.getState().collapseAll(visibleSpans);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(
+          new Set(['visible-parent-1', 'visible-parent-2', 'hidden-parent'])
+        );
       });
     });
 
