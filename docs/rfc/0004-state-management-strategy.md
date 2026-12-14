@@ -2,9 +2,9 @@
 
 * **Status**: Implemented — the decision has graduated into [ADR-0004](../adr/0004-state-management-strategy.md); Phases 0–4 delivered, see [Migration Path](#migration-path)
 * **Created**: 2026-01-06
-* **Last Updated**: 2026-11-20
+* **Last Updated**: 2026-12-14
 
-> Originally filed as ADR-0004. It weighs three options and recommends one, and carries the phased migration checklist, so it now lives here and remains the plan of record for the remaining phases; [ADR-0004](../adr/0004-state-management-strategy.md) records the decision itself.
+> Originally filed as ADR-0004. It weighs three options and recommends one, and carries the phased migration checklist, so it now lives here as the record of the migration plan and its delivery; [ADR-0004](../adr/0004-state-management-strategy.md) records the decision itself.
 
 ---
 
@@ -1206,7 +1206,7 @@ function TracePage({ traceId }) {
 }
 ```
 
-Only promote to a Zustand store if profiling proves the current pattern causes measurable re-render overhead. No profiling has shown that.
+Only promote to a Zustand store if profiling proves the current pattern causes measurable re-render overhead.
 
 ---
 
