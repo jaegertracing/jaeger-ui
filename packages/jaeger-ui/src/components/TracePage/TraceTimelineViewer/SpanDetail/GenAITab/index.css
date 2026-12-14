@@ -19,15 +19,6 @@ SPDX-License-Identifier: Apache-2.0
   margin-top: 0;
 }
 
-.GenAITab--operation {
-  font-size: 14px;
-  color: var(--text-primary);
-}
-
-.GenAITab--operationPrefix {
-  font-weight: 600;
-}
-
 /* Sits after the value it marks, in the muted color of a label: noticeable on a scan,
    not a warning banner. */
 .GenAITab--nonStandardMark {
