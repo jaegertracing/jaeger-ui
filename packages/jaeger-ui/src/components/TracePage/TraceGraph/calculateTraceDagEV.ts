@@ -31,7 +31,8 @@ export function mapNonBlocking(
 }
 
 /**
- * Gets blocking child spans (children that contribute to parent's critical path).
+ * Builds a map from each parent span ID to its blocking child spans (children that contribute
+ * to the parent's critical path).
  * In OTEL, CONSUMER children of PRODUCER parents are non-blocking and should be excluded
  * from critical path calculations, similar to how FOLLOWS_FROM was excluded in legacy code.
  */
