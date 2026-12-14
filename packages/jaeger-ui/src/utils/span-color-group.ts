@@ -6,7 +6,7 @@ import memoizeOne from 'memoize-one';
 import { IOtelSpan } from '../types/otel';
 
 /**
- * The presets for `traceTimeline.spanColorGroup`, which decides the key that a span is colored by.
+ * The presets for `traceTimeline.defaultSpanColorGroup`, which decides the key that a span is colored by.
  *
  * - `'service-name'` (default): `service.name`, the behavior of earlier releases.
  * - `'otel-service-instance'`: `service.name`, `service.namespace` and `service.instance.id`, so that
@@ -48,9 +48,9 @@ const byServiceInstance: TSpanColorGroupFn = span => {
 };
 
 /**
- * Turns the configured preset into the function that returns the color key of a span. Memoized on
- * the preset, so the configuration is read once rather than for every span, and the function keeps
- * its identity across renders.
+ * Turns the configured preset into the function that returns the color key of a span. Both preset
+ * functions are module constants, so the result keeps its identity either way; the memoization only
+ * keeps an unknown preset from logging its warning on every render.
  */
 export const getSpanColorGroupFn = memoizeOne((preset: unknown): TSpanColorGroupFn => {
   switch (preset ?? DEFAULT_SPAN_COLOR_GROUP) {
@@ -60,7 +60,7 @@ export const getSpanColorGroupFn = memoizeOne((preset: unknown): TSpanColorGroup
       return byServiceInstance;
     default:
       console.warn(
-        `Unknown value '${String(preset)}' for 'traceTimeline.spanColorGroup', using '${DEFAULT_SPAN_COLOR_GROUP}'`
+        `Unknown value '${String(preset)}' for 'traceTimeline.defaultSpanColorGroup', using '${DEFAULT_SPAN_COLOR_GROUP}'`
       );
       return byServiceName;
   }

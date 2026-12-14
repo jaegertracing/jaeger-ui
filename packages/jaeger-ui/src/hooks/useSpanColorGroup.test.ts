@@ -13,14 +13,14 @@ vi.mock('./useConfig', () => ({
 }));
 
 describe('useSpanColorGroup', () => {
-  it('returns the service-name function when traceTimeline.spanColorGroup is not set', () => {
+  it('returns the service-name function when traceTimeline.defaultSpanColorGroup is not set', () => {
     mockUseConfig.mockReturnValue({});
     const { result } = renderHook(() => useSpanColorGroup());
     expect(result.current).toBe(getSpanColorGroupFn('service-name'));
   });
 
   it('returns the function of the configured preset', () => {
-    mockUseConfig.mockReturnValue({ traceTimeline: { spanColorGroup: 'otel-service-instance' } });
+    mockUseConfig.mockReturnValue({ traceTimeline: { defaultSpanColorGroup: 'otel-service-instance' } });
     const { result } = renderHook(() => useSpanColorGroup());
     expect(result.current).toBe(getSpanColorGroupFn('otel-service-instance'));
   });

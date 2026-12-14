@@ -77,6 +77,7 @@ describe('getSpanColorGroupFn', () => {
     expect(colorGroupOf(instanceA)).toBe('foo');
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0][0]).toContain('no-such-preset');
+    expect(warn.mock.calls[0][0]).toContain('traceTimeline.defaultSpanColorGroup');
     warn.mockRestore();
   });
 });

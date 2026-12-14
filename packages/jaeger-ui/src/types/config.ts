@@ -257,12 +257,15 @@ export type Config = {
     // Default: true. Set to false to disable if needed.
     spanPillsEnabled?: boolean;
 
-    // spanColorGroup decides what the span bars, tree guides and minimap of the trace page color
-    // spans by. 'service-name' colors by service.name. 'otel-service-instance' also uses the
+    // defaultSpanColorGroup sets the initial value of what the span bars, tree guides and minimap of
+    // the trace page color spans by. How a trace is colored is a preference of the viewer, so a
+    // "color by" control on the trace page is expected to override it later; this option only
+    // supplies its starting value.
+    // 'service-name' colors by service.name. 'otel-service-instance' also uses the
     // service.namespace and service.instance.id resource attributes, so that instances of one
     // service get different colors. Views that group by service keep one color per service.
     // Default: 'service-name'.
-    spanColorGroup?: TSpanColorGroupPreset;
+    defaultSpanColorGroup?: TSpanColorGroupPreset;
 
     // filterApplyThreshold is the span count above which a change in the span filter popover
     // waits for the Apply button instead of applying as it is made. Below it the button is not
