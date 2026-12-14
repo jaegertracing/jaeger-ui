@@ -106,7 +106,6 @@ export function useSearchTraces(
   // When query is null (bare /search after TopNav click), find the most recently updated
   // cache entry and subscribe to it so the component can restore the URL from data.query.
   // useMemo is used for idiomatic derived-cache reads; queryClient is stable across renders.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   const effectiveQuery = useMemo(() => {
     if (skip) return null;
     if (query) return query;

@@ -62,7 +62,7 @@ export function getIncompleteTraceTooltip(orphanCount: number, isReloadable: boo
   );
 }
 
-export function getTraceEmoji(spans: ReadonlyArray<Pick<Span, 'traceID'>>): string {
+export function getTraceEmoji(spans: ReadonlyArray<{ traceID: string }>): string {
   if (!spans.length) return '';
 
   // prettier-ignore

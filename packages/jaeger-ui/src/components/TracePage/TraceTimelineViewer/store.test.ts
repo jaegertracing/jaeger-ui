@@ -469,7 +469,7 @@ describe('trace timeline zustand stores', () => {
     useTraceTimelineStore.setState({
       traceID: null,
       traceSpans: null,
-      childrenHiddenIDs: new Set(),
+      collapsedSpanIDs: new Set(),
       detailStates: new Map(),
       shouldScrollToFirstUiFindMatch: false,
     });
@@ -654,10 +654,16 @@ describe('trace timeline zustand stores', () => {
       });
 
       it('updates the view without saving when persist is false', () => {
-        useDisplayedLayoutStore.getState().setTimelineBarsVisible(false, { persist: false });
-        expect(useDisplayedLayoutStore.getState().timelineBarsVisible).toBe(false);
-        expect(useSavedLayoutPrefsStore.getState()).toEqual({});
-        expect(JSON.parse(localStorage.getItem('jaeger.layout')!)).toEqual({ state: {}, version: 1 });
+        const setItem = vi.spyOn(Storage.prototype, 'setItem');
+        try {
+          useDisplayedLayoutStore.getState().setTimelineBarsVisible(false, { persist: false });
+          expect(useDisplayedLayoutStore.getState().timelineBarsVisible).toBe(false);
+          expect(useSavedLayoutPrefsStore.getState()).toEqual({});
+          expect(JSON.parse(localStorage.getItem('jaeger.layout')!)).toEqual({ state: {}, version: 1 });
+          expect(setItem).not.toHaveBeenCalled();
+        } finally {
+          setItem.mockRestore();
+        }
       });
     });
 
@@ -693,11 +699,17 @@ describe('trace timeline zustand stores', () => {
           ['span-2', new DetailState()],
         ]),
       });
-      setDetailPanelMode('sidepanel', { persist: false });
-      expect(useDisplayedLayoutStore.getState().detailPanelMode).toBe('sidepanel');
-      expect([...useTraceTimelineStore.getState().detailStates.keys()]).toEqual(['span-1']);
-      expect(useSavedLayoutPrefsStore.getState()).toEqual({});
-      expect(JSON.parse(localStorage.getItem('jaeger.layout')!)).toEqual({ state: {}, version: 1 });
+      const setItem = vi.spyOn(Storage.prototype, 'setItem');
+      try {
+        setDetailPanelMode('sidepanel', { persist: false });
+        expect(useDisplayedLayoutStore.getState().detailPanelMode).toBe('sidepanel');
+        expect([...useTraceTimelineStore.getState().detailStates.keys()]).toEqual(['span-1']);
+        expect(useSavedLayoutPrefsStore.getState()).toEqual({});
+        expect(JSON.parse(localStorage.getItem('jaeger.layout')!)).toEqual({ state: {}, version: 1 });
+        expect(setItem).not.toHaveBeenCalled();
+      } finally {
+        setItem.mockRestore();
+      }
     });
 
     it('keeps the clamped width after a temporary sidepanel switches back to inline', () => {
@@ -773,7 +785,7 @@ describe('trace timeline zustand stores', () => {
       const state = useTraceTimelineStore.getInitialState();
       expect(state.traceID).toBeNull();
       expect(state.traceSpans).toBeNull();
-      expect(state.childrenHiddenIDs).toEqual(new Set());
+      expect(state.collapsedSpanIDs).toEqual(new Set());
       expect(state.detailStates).toEqual(new Map());
       expect(state.shouldScrollToFirstUiFindMatch).toBe(false);
       expect(state.spanFilter).toEqual(EMPTY_SPAN_FILTER);
@@ -783,7 +795,7 @@ describe('trace timeline zustand stores', () => {
       useTraceTimelineStore.getState().setTrace(trace);
       useDisplayedLayoutStore.setState({ spanNameColumnWidth: 0.5 });
       useTraceTimelineStore.setState({
-        childrenHiddenIDs: new Set(['span-x']),
+        collapsedSpanIDs: new Set(['span-x']),
         detailStates: new Map([['span-x', new DetailState()]]),
         spanFilter: withHiddenServices(EMPTY_SPAN_FILTER, new Set(['service'])),
         shouldScrollToFirstUiFindMatch: true,
@@ -796,8 +808,8 @@ describe('trace timeline zustand stores', () => {
       const state = useTraceTimelineStore.getState();
       expect(state.traceID).toBe(trace.traceID);
       expect(state.traceSpans).toBe(refreshed.spans);
-      expect(state.childrenHiddenIDs).toBe(previous.childrenHiddenIDs);
-      expect(state.childrenHiddenIDs.has('arrived')).toBe(false);
+      expect(state.collapsedSpanIDs).toBe(previous.collapsedSpanIDs);
+      expect(state.collapsedSpanIDs.has('arrived')).toBe(false);
       expect(state.detailStates).toBe(previous.detailStates);
       expect(state.spanFilter).toBe(previous.spanFilter);
       expect(state.shouldScrollToFirstUiFindMatch).toBe(true);
@@ -811,13 +823,13 @@ describe('trace timeline zustand stores', () => {
           .setTrace(makeTrace('trace-1', [makeSpan({ hasChildren: true })]), uiFind);
         expect(filterSpans).not.toHaveBeenCalled();
         expect(useTraceTimelineStore.getState().detailStates).toEqual(new Map());
-        expect(useTraceTimelineStore.getState().childrenHiddenIDs).toEqual(new Set());
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(new Set());
         expect(useTraceTimelineStore.getState().shouldScrollToFirstUiFindMatch).toBe(false);
       });
       it('resets ephemeral state when traceID changes', () => {
         useTraceTimelineStore.setState({
           traceID: 'old-trace',
-          childrenHiddenIDs: new Set(['span-x']),
+          collapsedSpanIDs: new Set(['span-x']),
           detailStates: new Map([['span-x', new DetailState()]]),
           shouldScrollToFirstUiFindMatch: true,
           spanFilter: withHiddenServices(EMPTY_SPAN_FILTER, new Set(['svc-a'])),
@@ -825,7 +837,7 @@ describe('trace timeline zustand stores', () => {
         useTraceTimelineStore.getState().setTrace(makeTrace('new-trace'));
         const s = useTraceTimelineStore.getState();
         expect(s.traceID).toBe('new-trace');
-        expect(s.childrenHiddenIDs.size).toBe(0);
+        expect(s.collapsedSpanIDs.size).toBe(0);
         expect(s.detailStates.size).toBe(0);
         expect(s.shouldScrollToFirstUiFindMatch).toBe(false);
       });
@@ -848,12 +860,12 @@ describe('trace timeline zustand stores', () => {
         const trace = makeTrace('same');
         useTraceTimelineStore.getState().setTrace(trace);
         useTraceTimelineStore.setState({
-          childrenHiddenIDs: new Set(['span-x']),
+          collapsedSpanIDs: new Set(['span-x']),
         });
         const state = useTraceTimelineStore.getState();
         useTraceTimelineStore.getState().setTrace({ ...trace });
         expect(useTraceTimelineStore.getState()).toBe(state);
-        expect(useTraceTimelineStore.getState().childrenHiddenIDs.has('span-x')).toBe(true);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs.has('span-x')).toBe(true);
       });
 
       it('prunes absent detailStates keys on same-ID reload in inline mode while retaining valid entries', () => {
@@ -950,12 +962,12 @@ describe('trace timeline zustand stores', () => {
         const trace = makeTrace('same', spans);
         useTraceTimelineStore.getState().setTrace(trace);
         useTraceTimelineStore.setState({
-          childrenHiddenIDs: new Set(['span-x']),
+          collapsedSpanIDs: new Set(['span-x']),
         });
         vi.mocked(filterSpans).mockClear();
         useTraceTimelineStore.getState().setTrace(trace, 'myFind');
         expect(filterSpans).not.toHaveBeenCalled();
-        expect(useTraceTimelineStore.getState().childrenHiddenIDs.has('span-x')).toBe(true);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs.has('span-x')).toBe(true);
       });
 
       it('does not recompute find-focus on same-ID reload when spans change and uiFind is provided', () => {
@@ -967,7 +979,7 @@ describe('trace timeline zustand stores', () => {
 
         expect(useTraceTimelineStore.getState().shouldScrollToFirstUiFindMatch).toBe(true);
         useTraceTimelineStore.getState().clearShouldScrollToFirstUiFindMatch();
-        useTraceTimelineStore.setState({ childrenHiddenIDs: new Set(['span-x']) });
+        useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['span-x']) });
         const stateBeforeReload = useTraceTimelineStore.getState();
 
         vi.mocked(filterSpans).mockClear();
@@ -979,7 +991,7 @@ describe('trace timeline zustand stores', () => {
         const state = useTraceTimelineStore.getState();
         expect(filterSpans).not.toHaveBeenCalled();
         expect(state.traceSpans).toBe(spans2);
-        expect(state.childrenHiddenIDs).toBe(stateBeforeReload.childrenHiddenIDs);
+        expect(state.collapsedSpanIDs).toBe(stateBeforeReload.collapsedSpanIDs);
         expect(state.detailStates).toBe(stateBeforeReload.detailStates);
         expect(state.shouldScrollToFirstUiFindMatch).toBe(false);
       });
@@ -990,7 +1002,7 @@ describe('trace timeline zustand stores', () => {
         const spans1 = [root, makeSpan({ spanID: 'child-1' })];
         useTraceTimelineStore.getState().setTrace(makeTrace('t1', spans1), new Set(['child-1']));
         useTraceTimelineStore.getState().clearShouldScrollToFirstUiFindMatch();
-        useTraceTimelineStore.setState({ childrenHiddenIDs: new Set(['root']) });
+        useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['root']) });
         const stateBeforeReload = useTraceTimelineStore.getState();
 
         const spans2 = [...spans1, makeSpan({ spanID: 'child-2' })];
@@ -998,8 +1010,8 @@ describe('trace timeline zustand stores', () => {
 
         const state = useTraceTimelineStore.getState();
         expect(state.traceSpans).toBe(spans2);
-        expect(state.childrenHiddenIDs).toBe(stateBeforeReload.childrenHiddenIDs);
-        expect(state.childrenHiddenIDs.has('root')).toBe(true);
+        expect(state.collapsedSpanIDs).toBe(stateBeforeReload.collapsedSpanIDs);
+        expect(state.collapsedSpanIDs.has('root')).toBe(true);
         expect(state.shouldScrollToFirstUiFindMatch).toBe(false);
       });
 
@@ -1008,13 +1020,13 @@ describe('trace timeline zustand stores', () => {
         const spans = [makeSpan({ spanID: 'span-1' })];
         useTraceTimelineStore.getState().setTrace(makeTrace('t1', spans), new Set(['span-1']));
         useTraceTimelineStore.getState().clearShouldScrollToFirstUiFindMatch();
-        useTraceTimelineStore.setState({ childrenHiddenIDs: new Set(['span-x']) });
+        useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['span-x']) });
 
         useTraceTimelineStore.getState().clearTrace();
         useTraceTimelineStore.getState().setTrace(makeTrace('t1', [...spans]), new Set(['span-1']));
 
         const state = useTraceTimelineStore.getState();
-        expect(state.childrenHiddenIDs.has('span-x')).toBe(false);
+        expect(state.collapsedSpanIDs.has('span-x')).toBe(false);
         expect(state.shouldScrollToFirstUiFindMatch).toBe(true);
       });
 
@@ -1022,7 +1034,7 @@ describe('trace timeline zustand stores', () => {
         const spanFilter = withHiddenServices(EMPTY_SPAN_FILTER, new Set(['service']));
         useTraceTimelineStore.getState().setTrace(makeTrace('t1', [makeSpan({ spanID: 'span-1' })]));
         useTraceTimelineStore.setState({
-          childrenHiddenIDs: new Set(['span-1']),
+          collapsedSpanIDs: new Set(['span-1']),
           detailStates: new Map([['span-1', new DetailState()]]),
           shouldScrollToFirstUiFindMatch: true,
           spanFilter,
@@ -1033,14 +1045,14 @@ describe('trace timeline zustand stores', () => {
         const state = useTraceTimelineStore.getState();
         expect(state.traceID).toBeNull();
         expect(state.traceSpans).toBeNull();
-        expect(state.childrenHiddenIDs.size).toBe(0);
+        expect(state.collapsedSpanIDs.size).toBe(0);
         expect(state.detailStates.size).toBe(0);
         expect(state.shouldScrollToFirstUiFindMatch).toBe(false);
         expect(state.spanFilter).toBe(spanFilter);
       });
 
       it.each(['inline', 'sidepanel'] as const)(
-        'keeps a matching child arriving on same-ID reload hidden in %s mode',
+        'keeps a matching child arriving on same-ID reload without a row in %s mode',
         async detailPanelMode => {
           const actualFilter = await vi.importActual<typeof import('../../../utils/filter-spans')>(
             '../../../utils/filter-spans'
@@ -1079,8 +1091,8 @@ describe('trace timeline zustand stores', () => {
           useTraceTimelineStore
             .getState()
             .setTrace(makeTrace('same', [root, parent, existing]), 'late-match');
-          expect(useTraceTimelineStore.getState().childrenHiddenIDs.has('root')).toBe(true);
-          expect(useTraceTimelineStore.getState().childrenHiddenIDs.has('parent')).toBe(true);
+          expect(useTraceTimelineStore.getState().collapsedSpanIDs.has('root')).toBe(true);
+          expect(useTraceTimelineStore.getState().collapsedSpanIDs.has('parent')).toBe(true);
           expect(useTraceTimelineStore.getState().detailStates.size).toBe(0);
           useTraceTimelineStore.getState().clearShouldScrollToFirstUiFindMatch();
           useTraceTimelineStore
@@ -1092,8 +1104,8 @@ describe('trace timeline zustand stores', () => {
             .setTrace(makeTrace('same', [root, parent, existing, arrived]), 'late-match');
 
           const state = useTraceTimelineStore.getState();
-          expect(state.childrenHiddenIDs.has('root')).toBe(true);
-          expect(state.childrenHiddenIDs.has('parent')).toBe(true);
+          expect(state.collapsedSpanIDs.has('root')).toBe(true);
+          expect(state.collapsedSpanIDs.has('parent')).toBe(true);
           expect(state.detailStates.size).toBe(0);
           expect(state.detailStates.has('arrived')).toBe(false);
           expect(state.shouldScrollToFirstUiFindMatch).toBe(false);
@@ -1133,37 +1145,37 @@ describe('trace timeline zustand stores', () => {
     });
 
     describe('childrenToggle', () => {
-      it('adds spanID to childrenHiddenIDs when not present', () => {
+      it('adds spanID to collapsedSpanIDs when not present', () => {
         useTraceTimelineStore.getState().childrenToggle('span-a');
-        expect(useTraceTimelineStore.getState().childrenHiddenIDs.has('span-a')).toBe(true);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs.has('span-a')).toBe(true);
       });
 
-      it('removes spanID from childrenHiddenIDs when already present', () => {
-        useTraceTimelineStore.setState({ childrenHiddenIDs: new Set(['span-a']) });
+      it('removes spanID from collapsedSpanIDs when already present', () => {
+        useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['span-a']) });
         useTraceTimelineStore.getState().childrenToggle('span-a');
-        expect(useTraceTimelineStore.getState().childrenHiddenIDs.has('span-a')).toBe(false);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs.has('span-a')).toBe(false);
       });
 
       it('replaces the set on each toggle and leaves earlier sets unchanged', () => {
-        const initial = useTraceTimelineStore.getState().childrenHiddenIDs;
+        const initial = useTraceTimelineStore.getState().collapsedSpanIDs;
         useTraceTimelineStore.getState().childrenToggle('span-a');
-        const toggled = useTraceTimelineStore.getState().childrenHiddenIDs;
+        const toggled = useTraceTimelineStore.getState().collapsedSpanIDs;
         useTraceTimelineStore.getState().childrenToggle('span-a');
         expect(initial).toEqual(new Set());
         expect(toggled).toEqual(new Set(['span-a']));
-        expect(useTraceTimelineStore.getState().childrenHiddenIDs).toEqual(new Set());
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(new Set());
       });
     });
 
     describe('expandAll', () => {
       it('keeps an empty collapsed set empty', () => {
         useTraceTimelineStore.getState().expandAll();
-        expect(useTraceTimelineStore.getState().childrenHiddenIDs).toEqual(new Set());
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(new Set());
       });
       it('clears all collapsed children', () => {
-        useTraceTimelineStore.setState({ childrenHiddenIDs: new Set(['a', 'b', 'c']) });
+        useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['a', 'b', 'c']) });
         useTraceTimelineStore.getState().expandAll();
-        expect(useTraceTimelineStore.getState().childrenHiddenIDs.size).toBe(0);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs.size).toBe(0);
       });
     });
 
@@ -1174,11 +1186,11 @@ describe('trace timeline zustand stores', () => {
           makeSpan({ spanID: 'child-parent', depth: 1, hasChildren: true }),
           makeSpan({ spanID: 'leaf', depth: 2 }),
         ];
-        useTraceTimelineStore.setState({ childrenHiddenIDs: new Set(['root', 'child-parent']) });
+        useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['root', 'child-parent']) });
         useTraceTimelineStore.getState().expandOne(spans);
-        const { childrenHiddenIDs } = useTraceTimelineStore.getState();
-        expect(childrenHiddenIDs.has('root')).toBe(false);
-        expect(childrenHiddenIDs.has('child-parent')).toBe(true);
+        const { collapsedSpanIDs } = useTraceTimelineStore.getState();
+        expect(collapsedSpanIDs.has('root')).toBe(false);
+        expect(collapsedSpanIDs.has('child-parent')).toBe(true);
       });
 
       it('expands each level on successive calls', () => {
@@ -1187,10 +1199,10 @@ describe('trace timeline zustand stores', () => {
           makeSpan({ spanID: 'child-parent', depth: 1, hasChildren: true }),
           makeSpan({ spanID: 'leaf', depth: 2 }),
         ];
-        useTraceTimelineStore.setState({ childrenHiddenIDs: new Set(['root', 'child-parent']) });
+        useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['root', 'child-parent']) });
         useTraceTimelineStore.getState().expandOne(spans);
         useTraceTimelineStore.getState().expandOne(spans);
-        expect(useTraceTimelineStore.getState().childrenHiddenIDs.size).toBe(0);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs.size).toBe(0);
       });
 
       it('skips a collapsed span that draws no children', () => {
@@ -1198,10 +1210,10 @@ describe('trace timeline zustand stores', () => {
           makeSpan({ spanID: 'root', depth: 0, hasChildren: true }),
           makeSpan({ spanID: 'childless', depth: 1, hasChildren: false }),
         ];
-        const childrenHiddenIDs = new Set(['childless']);
-        useTraceTimelineStore.setState({ childrenHiddenIDs });
+        const collapsedSpanIDs = new Set(['childless']);
+        useTraceTimelineStore.setState({ collapsedSpanIDs });
         useTraceTimelineStore.getState().expandOne(spans);
-        expect(useTraceTimelineStore.getState().childrenHiddenIDs).toBe(childrenHiddenIDs);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toBe(collapsedSpanIDs);
       });
 
       it('is a no-op when nothing is collapsed', () => {
@@ -1216,53 +1228,53 @@ describe('trace timeline zustand stores', () => {
       it('hides all parent spans', () => {
         const spans = [makeSpan({ spanID: 'parent', hasChildren: true }), makeSpan({ spanID: 'child' })];
         useTraceTimelineStore.getState().collapseAll(spans);
-        expect(useTraceTimelineStore.getState().childrenHiddenIDs.has('parent')).toBe(true);
-        expect(useTraceTimelineStore.getState().childrenHiddenIDs.has('child')).toBe(false);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs.has('parent')).toBe(true);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs.has('child')).toBe(false);
       });
 
       it('is a no-op when all parents are already collapsed', () => {
         const spans = [makeSpan({ spanID: 'parent', hasChildren: true })];
-        useTraceTimelineStore.setState({ childrenHiddenIDs: new Set(['parent']) });
+        useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['parent']) });
         useTraceTimelineStore.getState().collapseAll(spans);
-        expect(useTraceTimelineStore.getState().childrenHiddenIDs.has('parent')).toBe(true);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs.has('parent')).toBe(true);
       });
 
-      it('collapses when the hidden set has one ID per parent but the wrong IDs', () => {
+      it('collapses when the collapsed set has one ID per parent but the wrong IDs', () => {
         const spans = [
           makeSpan({ spanID: 'parent-a', hasChildren: true }),
           makeSpan({ spanID: 'parent-b', hasChildren: true }),
           makeSpan({ spanID: 'child' }),
         ];
-        useTraceTimelineStore.setState({ childrenHiddenIDs: new Set(['parent-a', 'stray']) });
+        useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['parent-a', 'stray']) });
         useTraceTimelineStore.getState().collapseAll(spans);
-        expect(useTraceTimelineStore.getState().childrenHiddenIDs).toEqual(new Set(['parent-a', 'parent-b']));
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(new Set(['parent-a', 'parent-b']));
       });
     });
 
     describe('collapseOne', () => {
-      it('spends no click on a hidden level when the targets come from the lifted tree', () => {
+      it('spends no click on a filtered-out level when the targets come from the lifted tree', () => {
         const span = (spanID: string, depth: number) => ({ spanID, depth, status: {} });
         const root = span('root', 0);
-        const hidden = span('hidden', 1);
+        const filteredOutSpan = span('filtered-out', 1);
         const lifted = span('lifted', 2);
         const leaf = span('leaf', 3);
         const targets = collapseTargets(
-          [root, hidden, lifted, leaf] as unknown as IOtelSpan[],
-          new Set(['hidden']),
+          [root, filteredOutSpan, lifted, leaf] as unknown as IOtelSpan[],
+          new Set(['filtered-out']),
           'lift'
         );
         useTraceTimelineStore.getState().collapseOne(targets);
-        expect([...useTraceTimelineStore.getState().childrenHiddenIDs]).toEqual(['lifted']);
+        expect([...useTraceTimelineStore.getState().collapsedSpanIDs]).toEqual(['lifted']);
         useTraceTimelineStore.getState().collapseOne(targets);
-        expect([...useTraceTimelineStore.getState().childrenHiddenIDs].sort()).toEqual(['lifted', 'root']);
+        expect([...useTraceTimelineStore.getState().collapsedSpanIDs].sort()).toEqual(['lifted', 'root']);
         useTraceTimelineStore.getState().collapseOne(targets);
-        expect(useTraceTimelineStore.getState().childrenHiddenIDs.size).toBe(2);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs.size).toBe(2);
         useTraceTimelineStore.getState().expandOne(targets);
-        expect([...useTraceTimelineStore.getState().childrenHiddenIDs]).toEqual(['lifted']);
-        // A collapse recorded on the hidden span has no row and is left alone.
-        useTraceTimelineStore.setState({ childrenHiddenIDs: new Set(['hidden', 'lifted']) });
+        expect([...useTraceTimelineStore.getState().collapsedSpanIDs]).toEqual(['lifted']);
+        // A collapse recorded on the filtered-out span has no row and is left alone.
+        useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['filtered-out', 'lifted']) });
         useTraceTimelineStore.getState().expandOne(targets);
-        expect([...useTraceTimelineStore.getState().childrenHiddenIDs]).toEqual(['hidden']);
+        expect([...useTraceTimelineStore.getState().collapsedSpanIDs]).toEqual(['filtered-out']);
       });
 
       it('collapses only the deepest uncollapsed parent level', () => {
@@ -1272,10 +1284,10 @@ describe('trace timeline zustand stores', () => {
           makeSpan({ spanID: 'leaf', depth: 2 }),
         ];
         useTraceTimelineStore.getState().collapseOne(spans);
-        const { childrenHiddenIDs } = useTraceTimelineStore.getState();
-        expect(childrenHiddenIDs.has('child-parent')).toBe(true);
-        expect(childrenHiddenIDs.has('root')).toBe(false);
-        expect(childrenHiddenIDs.has('leaf')).toBe(false);
+        const { collapsedSpanIDs } = useTraceTimelineStore.getState();
+        expect(collapsedSpanIDs.has('child-parent')).toBe(true);
+        expect(collapsedSpanIDs.has('root')).toBe(false);
+        expect(collapsedSpanIDs.has('leaf')).toBe(false);
       });
 
       it('collapses the next shallower level on a successive call', () => {
@@ -1286,10 +1298,10 @@ describe('trace timeline zustand stores', () => {
         ];
         useTraceTimelineStore.getState().collapseOne(spans);
         useTraceTimelineStore.getState().collapseOne(spans);
-        const { childrenHiddenIDs } = useTraceTimelineStore.getState();
-        expect(childrenHiddenIDs.has('child-parent')).toBe(true);
-        expect(childrenHiddenIDs.has('root')).toBe(true);
-        expect(childrenHiddenIDs.has('leaf')).toBe(false);
+        const { collapsedSpanIDs } = useTraceTimelineStore.getState();
+        expect(collapsedSpanIDs.has('child-parent')).toBe(true);
+        expect(collapsedSpanIDs.has('root')).toBe(true);
+        expect(collapsedSpanIDs.has('leaf')).toBe(false);
       });
 
       it('is a no-op when all parents are already collapsed', () => {
@@ -1298,22 +1310,22 @@ describe('trace timeline zustand stores', () => {
           makeSpan({ spanID: 'child-parent', depth: 1, hasChildren: true }),
         ];
         useTraceTimelineStore.setState({
-          childrenHiddenIDs: new Set(['root', 'child-parent']),
+          collapsedSpanIDs: new Set(['root', 'child-parent']),
         });
         const stateBefore = useTraceTimelineStore.getState();
         useTraceTimelineStore.getState().collapseOne(spans);
         expect(useTraceTimelineStore.getState()).toBe(stateBefore);
       });
 
-      it('collapses when the hidden set has one ID per parent but the wrong IDs', () => {
+      it('collapses when the collapsed set has one ID per parent but the wrong IDs', () => {
         const spans = [
           makeSpan({ spanID: 'root', depth: 0, hasChildren: true }),
           makeSpan({ spanID: 'child-parent', depth: 1, hasChildren: true }),
           makeSpan({ spanID: 'leaf', depth: 2 }),
         ];
-        useTraceTimelineStore.setState({ childrenHiddenIDs: new Set(['root', 'stray']) });
+        useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['root', 'stray']) });
         useTraceTimelineStore.getState().collapseOne(spans);
-        expect(useTraceTimelineStore.getState().childrenHiddenIDs.has('child-parent')).toBe(true);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs.has('child-parent')).toBe(true);
       });
     });
 
@@ -1340,10 +1352,10 @@ describe('trace timeline zustand stores', () => {
         ['collapseOne', allCollapsed, allCollapsed],
         ['collapseOne', [], ['1', '3']],
         ['collapseOne', ['1'], ['1', '3']],
-      ] as const)('%s turns hidden %j into %j', (action, initial, expected) => {
-        useTraceTimelineStore.setState({ childrenHiddenIDs: new Set(initial) });
+      ] as const)('%s turns collapsed %j into %j', (action, initial, expected) => {
+        useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(initial) });
         useTraceTimelineStore.getState()[action](spans);
-        expect(useTraceTimelineStore.getState().childrenHiddenIDs).toEqual(new Set(expected));
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(new Set(expected));
       });
     });
 
@@ -1426,19 +1438,6 @@ describe('trace timeline zustand stores', () => {
         expect(useTraceTimelineStore.getState().detailStates.get('span-a')!.isScopeOpen).toBe(true);
       });
 
-      it('detailReferencesToggle creates and toggles links', () => {
-        useTraceTimelineStore.getState().detailReferencesToggle('span-a');
-        expect(useTraceTimelineStore.getState().detailStates.get('span-a')!.isLinksOpen).toBe(true);
-      });
-
-      it('detailLogsToggle creates and toggles events open state', () => {
-        useTraceTimelineStore.setState({
-          detailStates: new Map([['span-a', new DetailState()]]),
-        });
-        useTraceTimelineStore.getState().detailLogsToggle('span-a');
-        expect(useTraceTimelineStore.getState().detailStates.get('span-a')!.events.isOpen).toBe(false);
-      });
-
       it('starts an unknown span from side-panel defaults in sidepanel mode', () => {
         useDisplayedLayoutStore.setState({ detailPanelMode: 'sidepanel' });
         useTraceTimelineStore.getState().detailTagsToggle('span-a');
@@ -1451,11 +1450,9 @@ describe('trace timeline zustand stores', () => {
       it.each([
         ['detailTagsToggle', 'toggleTags'],
         ['detailProcessToggle', 'toggleProcess'],
-        ['detailLogsToggle', 'toggleLogs'],
         ['detailWarningsToggle', 'toggleWarnings'],
         ['detailSpanFieldsToggle', 'toggleSpanFields'],
         ['detailScopeToggle', 'toggleScope'],
-        ['detailReferencesToggle', 'toggleReferences'],
       ] as const)('%s toggles an open detail both ways without changing earlier states', (action, toggle) => {
         useTraceTimelineStore.getState().detailToggle('span-a');
         const initial = useTraceTimelineStore.getState().detailStates;
@@ -1490,6 +1487,36 @@ describe('trace timeline zustand stores', () => {
       });
     });
 
+    describe('detailTabSelect', () => {
+      it('records the chosen tab of an open detail and leaves the earlier map unchanged', () => {
+        useTraceTimelineStore.getState().detailToggle('span-a');
+        const initialDetailStates = useTraceTimelineStore.getState().detailStates;
+        useTraceTimelineStore.getState().detailTabSelect('span-a', 'events');
+        expect(initialDetailStates.get('span-a')).toEqual(new DetailState());
+        expect(useTraceTimelineStore.getState().detailStates.get('span-a')).toEqual(
+          new DetailState().selectTab('events')
+        );
+      });
+
+      it('creates the detail state of a span that has none, from the defaults of the panel mode', () => {
+        useDisplayedLayoutStore.setState({ detailPanelMode: 'sidepanel' });
+        useTraceTimelineStore.getState().detailTabSelect('span-a', 'links');
+        expect(useTraceTimelineStore.getState().detailStates).toEqual(
+          new Map([['span-a', DetailState.forDetailPanelMode('sidepanel').selectTab('links')]])
+        );
+      });
+
+      it("keeps another span's detail entry when a tab is chosen", () => {
+        useTraceTimelineStore.getState().detailToggle('span-a');
+        useTraceTimelineStore.getState().detailToggle('span-b');
+        useTraceTimelineStore.getState().detailTabSelect('span-b', 'links');
+        const otherDetail = useTraceTimelineStore.getState().detailStates.get('span-b');
+        useTraceTimelineStore.getState().detailTabSelect('span-a', 'events');
+        expect(useTraceTimelineStore.getState().detailStates.get('span-b')).toBe(otherDetail);
+        expect(otherDetail!.selectedTabKey).toBe('links');
+      });
+    });
+
     describe('clearShouldScrollToFirstUiFindMatch', () => {
       it('sets flag to false when it is true', () => {
         useTraceTimelineStore.setState({ shouldScrollToFirstUiFindMatch: true });
@@ -1519,7 +1546,7 @@ describe('trace timeline zustand stores', () => {
         expect(useTraceTimelineStore.getState()).toBe(stateBefore);
       });
 
-      it('updates childrenHiddenIDs, detailStates, shouldScrollToFirstUiFindMatch', () => {
+      it('updates collapsedSpanIDs, detailStates, shouldScrollToFirstUiFindMatch', () => {
         vi.mocked(filterSpans).mockReturnValue(new Set(['span-1']));
         vi.mocked(spanAncestorIds).mockReturnValue([]);
         useTraceTimelineStore.getState().focusUiFindMatches(makeTrace(), 'myFind');
@@ -1583,20 +1610,20 @@ describe('calculateFocusedFindRowStates', () => {
     const result = calculateFocusedFindRowStates('find', spans);
     expect(filterSpans).toHaveBeenCalledWith('find', spans);
     spans.forEach(span => {
-      expect(result.childrenHiddenIDs.has(span.spanID)).toBe(span.hasChildren && !expanded.has(span.spanID));
+      expect(result.collapsedSpanIDs.has(span.spanID)).toBe(span.hasChildren && !expanded.has(span.spanID));
       expect(result.detailStates.has(span.spanID)).toBe(matches.has(span.spanID));
     });
     expect(result.shouldScrollToFirstUiFindMatch).toBe(true);
   });
 
-  it('only hides parent spans (hasChildren=true) when no match', () => {
+  it('only collapses parent spans (hasChildren=true) when no match', () => {
     vi.mocked(filterSpans).mockReturnValue(new Set());
     vi.mocked(spanAncestorIds).mockReturnValue([]);
     const spans = [makeSpan({ spanID: 'parent', hasChildren: true }), makeSpan({ spanID: 'leaf' })];
     const result = calculateFocusedFindRowStates('noMatch', spans);
-    // Only the parent should be in childrenHiddenIDs, not the leaf.
-    expect(result.childrenHiddenIDs.has('parent')).toBe(true);
-    expect(result.childrenHiddenIDs.has('leaf')).toBe(false);
+    // Only the parent should be in collapsedSpanIDs, not the leaf.
+    expect(result.collapsedSpanIDs.has('parent')).toBe(true);
+    expect(result.collapsedSpanIDs.has('leaf')).toBe(false);
     expect(result.detailStates.size).toBe(0);
     expect(result.shouldScrollToFirstUiFindMatch).toBe(false);
   });
@@ -1608,7 +1635,7 @@ describe('calculateFocusedFindRowStates', () => {
     const result = calculateFocusedFindRowStates('find', spans);
     expect(result.shouldScrollToFirstUiFindMatch).toBe(true);
     expect(result.detailStates.has('leaf')).toBe(true);
-    expect(result.childrenHiddenIDs.has('root')).toBe(false);
+    expect(result.collapsedSpanIDs.has('root')).toBe(false);
   });
 
   it('ignores matched IDs that are not present in spans (no detailStates, no scroll flag)', () => {

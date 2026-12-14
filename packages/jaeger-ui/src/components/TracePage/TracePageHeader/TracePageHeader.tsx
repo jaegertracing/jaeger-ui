@@ -55,8 +55,8 @@ type TracePageHeaderEmbedProps = {
   onTimelineToggle: () => void;
   onTraceViewChange: (viewType: ETraceViewType) => void;
   prevResult: () => void;
-  resultCount: number;
-  hiddenResultCount: number;
+  searchMatchCount: number;
+  filteredOutSearchMatchCount: number;
   // The span filter cluster: why a conversion entry is disabled, the text-to-chip conversion, and
   // the funnel button. The funnel is null in views that cannot hide spans.
   keepDisabledReason: string | null;
@@ -153,8 +153,8 @@ export function TracePageHeaderFn(props: TracePageHeaderEmbedProps & { forwarded
     onTimelineToggle,
     onTraceViewChange,
     prevResult,
-    resultCount,
-    hiddenResultCount,
+    searchMatchCount,
+    filteredOutSearchMatchCount,
     keepDisabledReason,
     hideDisabledReason,
     onConvertSearch,
@@ -259,8 +259,8 @@ export function TracePageHeaderFn(props: TracePageHeaderEmbedProps & { forwarded
           nextResult={nextResult}
           prevResult={prevResult}
           ref={forwardedRef}
-          resultCount={resultCount}
-          hiddenResultCount={hiddenResultCount}
+          searchMatchCount={searchMatchCount}
+          filteredOutSearchMatchCount={filteredOutSearchMatchCount}
           keepDisabledReason={keepDisabledReason}
           hideDisabledReason={hideDisabledReason}
           onConvertSearch={onConvertSearch}

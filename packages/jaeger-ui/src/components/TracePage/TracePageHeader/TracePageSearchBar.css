@@ -21,7 +21,7 @@ SPDX-License-Identifier: Apache-2.0
   color: var(--text-secondary);
 }
 
-.TracePageSearchBar--hiddenWarning {
+.TracePageSearchBar--filteredOutSearchMatchesWarning {
   display: inline-flex;
   margin-left: 0.25rem;
   color: var(--feedback-warning);

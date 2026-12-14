@@ -9,8 +9,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { jaegerClient } from '../api/v3/client';
 import type { TracesDataWire } from '../api/v3/schemas';
 import { fetchedState } from '../constants';
-import traceGenerator from '../demo/trace-generators';
-import transformTraceData from '../model/transform-trace-data';
+import { specToTrace } from '../model/test/materializer-otlp';
+import type { ITraceSpec } from '../model/test/trace-contract-spec';
 import {
   getCachedTrace,
   populateTraceCache,
@@ -22,10 +22,28 @@ import { queryClient as appQueryClient } from '../query/app-query-client';
 
 const mockFetchTrace = vi.mocked(jaegerClient.fetchTrace);
 
-// Build a real transformed trace for use in tests
-const rawTrace = traceGenerator.trace({});
-const legacyTrace = transformTraceData(rawTrace)!;
-const otelTrace = legacyTrace.asOtelTrace();
+const traceSpec: ITraceSpec = {
+  traceID: '00000000000000000000000000000001',
+  serviceName: 'service-one',
+  spans: [
+    { spanID: '0000000000000001', name: 'op-A', startTime: 100, duration: 50 },
+    {
+      spanID: '0000000000000002',
+      name: 'op-B',
+      parentSpanID: '0000000000000001',
+      startTime: 110,
+      duration: 20,
+    },
+    {
+      spanID: '0000000000000003',
+      name: 'op-C',
+      parentSpanID: '0000000000000001',
+      startTime: 120,
+      duration: 30,
+    },
+  ],
+};
+const otelTrace = specToTrace(traceSpec);
 const wireTrace: TracesDataWire = {
   resourceSpans: [
     {
@@ -86,9 +104,7 @@ describe('populateTraceCache', () => {
 
   it('overwrites a previously cached trace with the same ID', () => {
     populateTraceCache(otelTrace);
-    const rawTrace2 = traceGenerator.trace({});
-    const legacy2 = transformTraceData({ ...rawTrace2, traceID: otelTrace.traceID })!;
-    const otelTrace2 = legacy2.asOtelTrace();
+    const otelTrace2 = specToTrace({ ...traceSpec, spans: [{ spanID: '0000000000000004', name: 'op-D' }] });
     populateTraceCache(otelTrace2);
     expect(getCachedTrace(otelTrace.traceID)).toBe(otelTrace2);
   });
@@ -191,8 +207,7 @@ describe('reloadBackendTrace', () => {
   it.each([otelTrace.traceID, 'alias'])(
     'keeps the partial trace after a failed reload via %s and allows another reload',
     async traceId => {
-      const partialRawTrace = { ...rawTrace, spans: rawTrace.spans.slice(1) };
-      const partialTrace = transformTraceData(partialRawTrace)!.asOtelTrace();
+      const partialTrace = specToTrace({ ...traceSpec, spans: traceSpec.spans.slice(1) });
       appQueryClient.setQueryDefaults(['trace'], { structuralSharing: false, retry: 1, retryDelay: 0 });
       populateTraceCache(partialTrace);
       appQueryClient.setQueryData(['trace', 'alias'], partialTrace);
@@ -342,20 +357,20 @@ describe('useTraces', () => {
 
   it('handles multiple IDs independently', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const rawTrace2 = traceGenerator.trace({});
+    const otherTraceID = '00000000000000000000000000000002';
     mockFetchTrace.mockResolvedValueOnce(wireTrace).mockRejectedValueOnce(new Error('fail'));
 
-    const { result } = renderHook(() => useTraces([otelTrace.traceID, rawTrace2.traceID]), {
+    const { result } = renderHook(() => useTraces([otelTrace.traceID, otherTraceID]), {
       wrapper: makeWrapper(client),
     });
 
     await waitFor(() => {
       expect(result.current.get(otelTrace.traceID)?.state).toBe(fetchedState.DONE);
-      expect(result.current.get(rawTrace2.traceID)?.state).toBe(fetchedState.ERROR);
+      expect(result.current.get(otherTraceID)?.state).toBe(fetchedState.ERROR);
     });
 
     expect(result.current.get(otelTrace.traceID)?.state).toBe(fetchedState.DONE);
-    expect(result.current.get(rawTrace2.traceID)?.state).toBe(fetchedState.ERROR);
+    expect(result.current.get(otherTraceID)?.state).toBe(fetchedState.ERROR);
   });
 
   it('returns a stable Map reference when query results have not changed', async () => {

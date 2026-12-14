@@ -7,10 +7,51 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import TraceTimelineViewer, { TraceTimelineViewerImpl } from './index';
 import * as track from './store.track';
 import * as KeyboardShortcuts from '../keyboard-shortcuts';
-import traceGenerator from '../../../demo/trace-generators';
-import transformTraceData from '../../../model/transform-trace-data';
+import { specToTrace } from '../../../model/test/materializer-otlp';
 import { EMPTY_SPAN_FILTER, withHiddenServices } from '../spanFilter';
 import filterSpans from '../../../utils/filter-spans';
+
+// Five spans across three services: the root's service owns no other span, so hiding it lifts
+// every remaining span one level.
+const traceSpec = {
+  traceID: 'abcdef0123456789abcdef0123456789',
+  serviceName: 'svc-frontend',
+  spans: [
+    { spanID: '1111111111111111', name: 'op-root', startTime: 100, duration: 100 },
+    {
+      spanID: '2222222222222222',
+      name: 'op-child-a',
+      parentSpanID: '1111111111111111',
+      serviceName: 'svc-backend',
+      startTime: 110,
+      duration: 40,
+    },
+    {
+      spanID: '3333333333333333',
+      name: 'op-grandchild',
+      parentSpanID: '2222222222222222',
+      serviceName: 'svc-db',
+      startTime: 120,
+      duration: 20,
+    },
+    {
+      spanID: '4444444444444444',
+      name: 'op-child-b',
+      parentSpanID: '1111111111111111',
+      serviceName: 'svc-backend',
+      startTime: 160,
+      duration: 20,
+    },
+    {
+      spanID: '5555555555555555',
+      name: 'op-child-c',
+      parentSpanID: '1111111111111111',
+      serviceName: 'svc-db',
+      startTime: 185,
+      duration: 10,
+    },
+  ],
+};
 
 const { mockDisplayedLayoutStore, mockTraceTimelineStore, mockUseTraceTimelineStore } = vi.hoisted(() => {
   const mockTraceTimelineStore = {
@@ -67,14 +108,31 @@ vi.mock('./VirtualizedTraceView', () =>
     <div
       data-testid="virtualized-trace-view-mock"
       data-list-top-offset-key={props.listTopOffsetKey}
-      data-find-matches={props.findMatchesIDs ? [...props.findMatchesIDs].sort().join(',') : 'none'}
+      data-search-match-ids={props.searchMatchIDs ? [...props.searchMatchIDs].sort().join(',') : 'none'}
     />
   ))
 );
-vi.mock('./SpanDetailSidePanel', () => mockDefault(() => <div data-testid="span-detail-side-panel-mock" />));
+vi.mock('./SpanDetailSidePanel', () =>
+  mockDefault(props => <div data-testid="span-detail-side-panel-mock" data-span-id={props.span.spanID} />)
+);
+const mockFocusSpan = vi.hoisted(() => vi.fn());
+const mockUseFocusSpan = vi.hoisted(() => vi.fn(() => mockFocusSpan));
+vi.mock('./useFocusSpan', () => mockDefault(mockUseFocusSpan));
+vi.mock('./SpanTitle', () =>
+  mockDefault(props => (
+    <button
+      data-testid="span-title-mock"
+      data-span-id={props.span.spanID}
+      data-filtered-out-span-ids={[...props.filteredOutSpanIDs].join(',')}
+      type="button"
+      onClick={() => props.focusSpan('ancestor-span-id')}
+    />
+  ))
+);
 vi.mock('./TimelineHeaderRow', () =>
   mockDefault(props => (
-    <div data-testid="timeline-header-row-mock" data-side-panel-label={props.sidePanelLabel}>
+    <div data-testid="timeline-header-row-mock">
+      {props.sidePanelTitle}
       {props.spanFilterNode}
       <button
         data-testid="header-column-change"
@@ -103,11 +161,10 @@ vi.mock('./TimelineHeaderRow', () =>
 );
 
 describe('<TraceTimelineViewer>', () => {
-  const legacyTrace = transformTraceData(traceGenerator.trace({ numberOfSpans: 5 }));
-  const trace = legacyTrace.asOtelTrace();
+  const trace = specToTrace(traceSpec);
   const props = {
     trace,
-    hiddenIDs: new Set(),
+    filteredOutSpanIDs: new Set(),
     onSearchResults: jest.fn(),
     textFilter: null,
     viewRange: {
@@ -153,22 +210,22 @@ describe('<TraceTimelineViewer>', () => {
   });
 
   it('highlights and reports the search matches the filter leaves visible', () => {
-    const [root, hidden] = trace.spans;
-    const uiFind = `${root.spanID} ${hidden.spanID}`;
+    const [root, filteredOutSpan] = trace.spans;
+    const uiFind = `${root.spanID} ${filteredOutSpan.spanID}`;
     const onSearchResults = jest.fn();
     render(
       <TraceTimelineViewerImpl
         {...props}
         uiFind={uiFind}
-        hiddenIDs={new Set([hidden.spanID])}
+        filteredOutSpanIDs={new Set([filteredOutSpan.spanID])}
         onSearchResults={onSearchResults}
       />
     );
     const textMatches = filterSpans(uiFind, trace.spans);
-    expect(textMatches.has(hidden.spanID)).toBe(true);
-    const visible = [...textMatches].filter(id => id !== hidden.spanID);
+    expect(textMatches.has(filteredOutSpan.spanID)).toBe(true);
+    const visible = [...textMatches].filter(id => id !== filteredOutSpan.spanID);
     expect(screen.getByTestId('virtualized-trace-view-mock')).toHaveAttribute(
-      'data-find-matches',
+      'data-search-match-ids',
       visible.sort().join(',')
     );
     expect(onSearchResults).toHaveBeenLastCalledWith(new Set(visible), textMatches.size - visible.length);
@@ -177,21 +234,22 @@ describe('<TraceTimelineViewer>', () => {
   it('highlights nothing and reports no matches without search text', () => {
     const onSearchResults = jest.fn();
     render(<TraceTimelineViewerImpl {...props} onSearchResults={onSearchResults} />);
-    expect(screen.getByTestId('virtualized-trace-view-mock')).toHaveAttribute('data-find-matches', 'none');
+    expect(screen.getByTestId('virtualized-trace-view-mock')).toHaveAttribute(
+      'data-search-match-ids',
+      'none'
+    );
     expect(onSearchResults).toHaveBeenLastCalledWith(null, 0);
   });
 
   it('derives selectedSpanID from Zustand detailStates', () => {
-    // The root span is selected → selectedSpanID === rootSpanID → label should be 'Trace Root'.
     const spanID = trace.rootSpans[0].spanID;
     mockDisplayedLayoutStore.detailPanelMode = 'sidepanel';
     mockDisplayedLayoutStore.sidePanelWidth = 0.3;
     mockTraceTimelineStore.detailStates = new Map([[spanID, {}]]);
     render(<TraceTimelineViewerImpl {...props} />);
     // Side panel renders because detailPanelMode is 'sidepanel'.
-    expect(screen.getByTestId('span-detail-side-panel-mock')).toBeInTheDocument();
-    // selectedSpanID === rootSpanID → sidePanelLabel === 'Trace Root'.
-    expect(screen.getByTestId('timeline-header-row-mock').dataset.sidePanelLabel).toBe('Trace Root');
+    expect(screen.getByTestId('span-detail-side-panel-mock').dataset.spanId).toBe(spanID);
+    expect(screen.getByTestId('span-title-mock').dataset.spanId).toBe(spanID);
   });
 
   it('realigns the side panel when the page header changes height', () => {
@@ -267,12 +325,12 @@ describe('<TraceTimelineViewer>', () => {
       const targets = mockTraceTimelineStore.collapseAll.mock.calls[0][0];
       expect(mockTraceTimelineStore.collapseOne.mock.calls[0][0]).toBe(targets);
       expect(mockTraceTimelineStore.expandOne.mock.calls[0][0]).toBe(targets);
-      const hiddenIDs = new Set(
+      const filteredOutSpanIDs = new Set(
         props.trace.spans.filter(s => s.resource.serviceName === hiddenService).map(s => s.spanID)
       );
-      expect(targets.length).toBe(props.trace.spans.length - hiddenIDs.size);
-      expect(targets.every(t => !hiddenIDs.has(t.spanID))).toBe(true);
-      // The root is hidden, so every remaining span is lifted at least one level.
+      expect(targets.length).toBe(props.trace.spans.length - filteredOutSpanIDs.size);
+      expect(targets.every(t => !filteredOutSpanIDs.has(t.spanID))).toBe(true);
+      // The root is filtered out, so every remaining span is lifted at least one level.
       const depthOf = new Map(props.trace.spans.map(s => [s.spanID, s.depth]));
       expect(targets.every(t => t.depth < depthOf.get(t.spanID))).toBe(true);
     } finally {
@@ -318,7 +376,16 @@ describe('<TraceTimelineViewer>', () => {
     const { rerender } = render(<TraceTimelineViewerImpl {...props} />);
     KeyboardShortcuts.merge.mockClear();
 
-    const newTrace = transformTraceData(traceGenerator.trace({ numberOfSpans: 5 })).asOtelTrace();
+    // Same span count with one leaf replaced, so the shortcuts must follow the spans themselves
+    // and not only their number.
+    const newTrace = specToTrace({
+      ...traceSpec,
+      traceID: 'fedcba9876543210fedcba9876543210',
+      spans: traceSpec.spans.map(s =>
+        s.spanID === '5555555555555555' ? { ...s, spanID: '6666666666666666', name: 'op-other' } : s
+      ),
+    });
+    expect(newTrace.spans).toHaveLength(trace.spans.length);
     rerender(<TraceTimelineViewerImpl {...props} trace={newTrace} />);
 
     expect(KeyboardShortcuts.merge).toHaveBeenCalledWith({
@@ -378,16 +445,61 @@ describe('<TraceTimelineViewer>', () => {
       expect(vi.mocked(track.trackColumnWidth).mock.calls[0][0]).toBeCloseTo(0.3);
     });
 
-    it('uses "Trace Root" label when no span is selected (empty detailStates)', () => {
-      render(<TraceTimelineViewerImpl {...props} />);
-      expect(screen.getByTestId('timeline-header-row-mock').dataset.sidePanelLabel).toBe('Trace Root');
+    // The IDs of the spans that the title in the header row and the side panel show.
+    const shownSpanIDs = () => ({
+      title: screen.queryByTestId('span-title-mock')?.dataset.spanId,
+      sidePanel: screen.queryByTestId('span-detail-side-panel-mock')?.dataset.spanId,
     });
 
-    it('uses "Span Details" label when a non-root span is selected', () => {
-      const nonRootSpanID = trace.spans[1]?.spanID ?? 'some-span';
-      mockTraceTimelineStore.detailStates = new Map([[nonRootSpanID, {}]]);
+    it('shows the root span in the title and the side panel when no span is selected', () => {
       render(<TraceTimelineViewerImpl {...props} />);
-      expect(screen.getByTestId('timeline-header-row-mock').dataset.sidePanelLabel).toBe('Span Details');
+      expect(shownSpanIDs()).toEqual({ title: '1111111111111111', sidePanel: '1111111111111111' });
+    });
+
+    it('shows the selected span in the title and the side panel', () => {
+      mockTraceTimelineStore.detailStates = new Map([['3333333333333333', {}]]);
+      render(<TraceTimelineViewerImpl {...props} />);
+      expect(shownSpanIDs()).toEqual({ title: '3333333333333333', sidePanel: '3333333333333333' });
+    });
+
+    it('shows the first span that the span filter shows when no span is selected', () => {
+      const filteredOutSpanIDs = new Set(['1111111111111111', '2222222222222222']);
+      render(<TraceTimelineViewerImpl {...props} filteredOutSpanIDs={filteredOutSpanIDs} />);
+      expect(shownSpanIDs()).toEqual({ title: '3333333333333333', sidePanel: '3333333333333333' });
+    });
+
+    it('shows no title and no span detail when the span filter hides every span', () => {
+      const filteredOutSpanIDs = new Set(trace.spans.map(span => span.spanID));
+      render(<TraceTimelineViewerImpl {...props} filteredOutSpanIDs={filteredOutSpanIDs} />);
+      expect(shownSpanIDs()).toEqual({ title: undefined, sidePanel: undefined });
+    });
+
+    it('shows no title and no span detail when the selected span is not in the trace', () => {
+      mockTraceTimelineStore.detailStates = new Map([['unknown-span-id', {}]]);
+      render(<TraceTimelineViewerImpl {...props} />);
+      expect(shownSpanIDs()).toEqual({ title: undefined, sidePanel: undefined });
+    });
+
+    it('shows no title and no span detail when the trace has no spans', () => {
+      const emptyTrace = { ...trace, spans: [], spanMap: new Map(), rootSpans: [] };
+      render(<TraceTimelineViewerImpl {...props} trace={emptyTrace} />);
+      expect(shownSpanIDs()).toEqual({ title: undefined, sidePanel: undefined });
+    });
+
+    it('gives the title the function of useFocusSpan for the trace', () => {
+      render(<TraceTimelineViewerImpl {...props} />);
+      expect(mockUseFocusSpan).toHaveBeenLastCalledWith(trace);
+      fireEvent.click(screen.getByTestId('span-title-mock'));
+      expect(mockFocusSpan).toHaveBeenCalledWith('ancestor-span-id');
+    });
+
+    it('gives the title the spans that the span filter hides', () => {
+      mockTraceTimelineStore.detailStates = new Map([['3333333333333333', {}]]);
+      const filteredOutSpanIDs = new Set(['1111111111111111', '2222222222222222']);
+      render(<TraceTimelineViewerImpl {...props} filteredOutSpanIDs={filteredOutSpanIDs} />);
+      expect(screen.getByTestId('span-title-mock').dataset.filteredOutSpanIds).toBe(
+        '1111111111111111,2222222222222222'
+      );
     });
 
     // Side panel cleanup when a selected span's service is pruned is tested

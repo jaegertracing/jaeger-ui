@@ -19,7 +19,6 @@ const scriptMatch = indexHtml.match(
   /<script[^>]*>([\s\S]*?'data-inject-target', 'BASE_URL'[\s\S]*?)<\/script>/i
 );
 if (!scriptMatch) throw new Error('No base-path detection script found in index.html');
-// eslint-disable-next-line no-new-func
 const scriptFn = new Function('document', 'window', scriptMatch[1]);
 
 const ORIGIN = 'https://jaeger.example:8443';

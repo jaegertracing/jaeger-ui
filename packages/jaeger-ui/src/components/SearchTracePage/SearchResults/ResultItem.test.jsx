@@ -10,8 +10,7 @@ import userEvent from '@testing-library/user-event';
 
 import ResultItem from './ResultItem';
 import * as markers from './ResultItem.markers';
-import traceGenerator from '../../../demo/trace-generators';
-import transformTraceData from '../../../model/transform-trace-data';
+import { specToTrace } from '../../../model/test/materializer-otlp';
 import { traceToTraceSummary } from '../../../model/trace-summary';
 import * as tracking from './index.track';
 import getConfig from '../../../utils/config/get-config';
@@ -27,12 +26,22 @@ let traceSummary;
 
 beforeEach(() => {
   getConfig.mockReturnValue({});
-  // Reset trace data before each test.
-  // Some tests modify the trace object (e.g., adding tags).
-  // Resetting ensures that each test starts with a clean, unmodified trace,
-  // preventing side effects between tests and maintaining test isolation.
-  const trace = transformTraceData(traceGenerator.trace({}));
-  traceSummary = traceToTraceSummary(trace.asOtelTrace());
+  const trace = specToTrace({
+    traceID: '0123456789abcdef0123456789abcdef',
+    serviceName: 'frontend',
+    spans: [
+      { spanID: 'root', name: 'GET /orders', kind: 'server', startTime: 1000, duration: 500 },
+      {
+        spanID: 'child',
+        parentSpanID: 'root',
+        serviceName: 'backend',
+        name: 'fetch-orders',
+        startTime: 1100,
+        duration: 250,
+      },
+    ],
+  });
+  traceSummary = traceToTraceSummary(trace);
 });
 
 it.each([

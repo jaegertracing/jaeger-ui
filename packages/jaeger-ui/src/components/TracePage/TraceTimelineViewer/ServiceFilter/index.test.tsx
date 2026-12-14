@@ -126,7 +126,7 @@ describe('SpanFilterButton', () => {
       <SpanFilterButton
         trace={trace}
         filter={filter}
-        hiddenCount={0}
+        filteredOutSpanCount={0}
         onChange={(...args) => {
           onChange(...args);
           setFilter(args[0]);
@@ -142,7 +142,7 @@ describe('SpanFilterButton', () => {
       <SpanFilterButton
         trace={trace}
         filter={filter}
-        hiddenCount={0}
+        filteredOutSpanCount={0}
         onChange={onChange}
         applyThreshold={applyThreshold}
       />
@@ -281,7 +281,7 @@ describe('SpanFilterButton', () => {
         <SpanFilterButton
           trace={trace}
           filter={hideServices('svc-c')}
-          hiddenCount={0}
+          filteredOutSpanCount={0}
           onChange={onChange}
           applyThreshold={0}
         />
@@ -694,7 +694,7 @@ describe('SpanFilterButton', () => {
         <SpanFilterButton
           trace={makeTrace(['svc-a', 'svc-b'])}
           filter={withHiddenServices(keepErrors, new Set(['svc-b']))}
-          hiddenCount={3}
+          filteredOutSpanCount={3}
           onChange={onChange}
           applyThreshold={1000}
         />
@@ -732,7 +732,7 @@ describe('SpanFilterButton', () => {
         <SpanFilterButton
           trace={withErrorSpan(makeTrace(['svc-a', 'svc-b']))}
           filter={hidden}
-          hiddenCount={0}
+          filteredOutSpanCount={0}
           onChange={onChange}
           applyThreshold={1000}
         />
