@@ -312,6 +312,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
       expect(accessors).toHaveProperty('getViewRange');
       expect(accessors).toHaveProperty('getSearchMatchIDs');
       expect(accessors).toHaveProperty('getRows');
+      expect(accessors.getScrollTop()).toBe(window.scrollY);
     });
 
     it('invokes when registerAccessors changes', () => {

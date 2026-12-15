@@ -19,6 +19,7 @@ import type ListView from './ListView';
 import { useDisplayedLayoutStore, useTraceTimelineStore } from './store';
 import { specToTrace } from '../../../model/test/materializer-otlp';
 import { evaluateSpanFilter, ISpanFilter } from '../spanFilter';
+import { scrollTo } from '../scroll-page';
 
 type TMockListViewProps = Pick<
   React.ComponentProps<typeof ListView>,
@@ -26,6 +27,7 @@ type TMockListViewProps = Pick<
 >;
 
 vi.mock('./store.track');
+vi.mock('../scroll-page');
 vi.mock('./TimelineHeaderRow', () => mockDefault(() => null));
 // Draws every row, so that the test reads the rows from the DOM.
 vi.mock('./ListView', async () => {
@@ -85,6 +87,7 @@ describe('<TraceTimelineViewer> search matches without a row', () => {
   }
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     useTraceTimelineStore.setState(useTraceTimelineStore.getInitialState(), true);
     useDisplayedLayoutStore.setState(useDisplayedLayoutStore.getInitialState(), true);
   });
@@ -132,5 +135,17 @@ describe('<TraceTimelineViewer> search matches without a row', () => {
       0,
       new Set([root.spanID, mid.spanID, leaf.spanID])
     );
+  });
+
+  it('scrolls the focused root back into view when focus starts below the viewport top', () => {
+    const [, mid] = trace.spans;
+    const { setTrace, setFocusedSubtreeSpanID } = useTraceTimelineStore.getState();
+    setTrace(trace);
+    vi.stubGlobal('scrollY', 500);
+    renderTimeline('', new Set());
+
+    act(() => setFocusedSubtreeSpanID(mid.spanID));
+
+    expect(scrollTo).toHaveBeenCalledWith(0);
   });
 });
