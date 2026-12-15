@@ -373,6 +373,23 @@ describe('<AttributesTable>', () => {
     expect(valueCopyIcons[2]).toHaveAttribute('data-copy-text', String(bytesValue));
   });
 
+  it('copies OTLP key-value lists and nested bytes as JSON', () => {
+    const bytes = new Uint8Array([1, 2, 3]);
+    const keyValues = Object.assign(Object.create(null), { payload: bytes });
+    render(
+      <AttributesTable
+        data={makeAttributes([
+          { key: 'structured.object', value: keyValues },
+          { key: 'structured.array', value: [bytes] },
+        ])}
+      />
+    );
+
+    const [objectCopy, arrayCopy] = screen.getAllByRole('button', { name: 'Copy' });
+    expect(objectCopy).toHaveAttribute('data-copy-text', '{"payload":[1,2,3]}');
+    expect(arrayCopy).toHaveAttribute('data-copy-text', '[[1,2,3]]');
+  });
+
   it('copies the string representation when the standalone value cannot be serialized as JSON', () => {
     class AttributeWithCustomSerialization {
       toJSON(key) {

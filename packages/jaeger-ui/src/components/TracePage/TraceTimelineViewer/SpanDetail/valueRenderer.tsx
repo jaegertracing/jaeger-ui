@@ -101,16 +101,17 @@ function formatSummaryValue(value: AttributeValue) {
   }
   if (value instanceof Uint8Array) return `${value.byteLength.toLocaleString()} bytes`;
   if (Array.isArray(value)) {
-    // The loop stops as soon as the joined text would exceed the bound, so a
-    // large array is never stringified.
+    // Preview only short scalar arrays. Nested values can be large or lack a
+    // string conversion, as with OTLP key-value lists.
     let textLength = 0;
     for (const item of value) {
+      if (item !== null && typeof item === 'object') return `${value.length.toLocaleString()} items`;
       textLength += String(item).length + 1;
       if (textLength > SUMMARY_VALUE_MAX_CHARS) return `${value.length.toLocaleString()} items`;
     }
     return String(value);
   }
-  return String(value);
+  return value !== null && typeof value === 'object' ? '[object Object]' : String(value);
 }
 
 /**

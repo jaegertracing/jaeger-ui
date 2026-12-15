@@ -9,7 +9,8 @@ import CopyIcon from '../../../common/CopyIcon';
 
 import { TNil } from '../../../../types';
 import { Hyperlink } from '../../../../types/hyperlink';
-import { AttributeValue, IAttribute, IAttributes } from '../../../../types/otel';
+import { IAttribute, IAttributes } from '../../../../types/otel';
+import { stringifyAttributeValue } from '../../../../utils/filter-spans';
 import { defaultValueRenderer, RenderedValue, ValueRenderer } from './valueRenderer';
 
 import './AttributesTable.css';
@@ -34,21 +35,6 @@ const linkValueList = (links: Hyperlink[]) => {
 
 // The filter only appears once a table is long enough to be hard to scan.
 export const FILTER_THRESHOLD = 10;
-
-// Objects and arrays stringify to "[object Object]" or comma-joined text via
-// String(), so they go through JSON.stringify to preserve valid JSON for both
-// search and clipboard copy. Uint8Array stays on String() because
-// JSON.stringify turns a typed array into an index map.
-function stringifyAttributeValue(value: AttributeValue): string {
-  if (value !== null && typeof value === 'object' && !(value instanceof Uint8Array)) {
-    try {
-      return JSON.stringify(value);
-    } catch {
-      return String(value);
-    }
-  }
-  return String(value);
-}
 
 function toSearchText(row: IAttribute): string {
   return `${row.key}\n${stringifyAttributeValue(row.value)}`.toLowerCase();
