@@ -20,6 +20,8 @@ describe('cacheAs', () => {
 
     expect(scope('item-a', first)).toBe(first);
     expect(scope('item-b', second)).toBe(second);
+    expect(scope('item-a', { value: 3 })).toBe(first);
+    expect(scope('item-b', { value: 4 })).toBe(second);
   });
 
   it('isolates keys across separate scopes created by makeScope', () => {
@@ -39,6 +41,7 @@ describe('cacheAs', () => {
 
     expect(scope('falsy-key', 0)).toBe(0);
     expect(scope('falsy-key', replacement)).toBe(replacement);
+    expect(scope('falsy-key', { value: 'other' })).toBe(replacement);
   });
 
   it('supports caching directly on the default scope', () => {
