@@ -18,7 +18,7 @@ Agent frameworks commonly emit one trace per conversation turn and put the same 
 
 The Search page currently reads `/api/v3/trace-summaries` through `packages/jaeger-ui/src/api/v3/client.ts` and `packages/jaeger-ui/src/hooks/useTraceDiscovery.ts`. A summary identifies a trace but does not carry span attributes, so a row of an arbitrary search cannot tell whether its trace belongs to a conversation. When the query itself is an exact conversation-identifier filter, it can: every returned trace has a span that matches the filter. The view therefore needs no span search. The full trace of each turn supplies the message text.
 
-The Search page sends one trace-summary request, whose `searchDepth` comes from the Limit Results field of the Search form. The field defaults to 20, and a deployment can cap it with `searchConfig.maxLimit`. A typical conversation has a handful of turns, and a long agent session has about 50, which Limit Results already covers.
+The Search page sends one trace-summary request, whose `searchDepth` comes from the Limit Results field of the Search form. The field defaults to 20, and `searchConfig.maxLimit` sets the maximum that the field offers. A typical conversation has a handful of turns, and a long agent session has about 50, which Limit Results already covers.
 
 Issue [#4936](https://github.com/jaegertracing/jaeger-ui/issues/4936) established the interaction through prototype reviews:
 
@@ -224,7 +224,7 @@ Rejected. Marking a turn whenever an eligible span holds a message that the chat
 
 ### Deep-link the selected turn
 
-Deferred. Turn selection stays local in the first version, and the selected trace can still be shared through Jaeger's existing trace URL. Because a reload reruns the same search, every returned turn is present again, so a later change can add the selected trace ID to the URL.
+Deferred. Turn selection stays local in the first version, and the selected trace can still be shared through Jaeger's existing trace URL. Because a reload reruns the same search, the selected turn is usually among the results again, so a later change can add the selected trace ID to the URL. It would still need a state for a turn that a relative time range or a new turn has pushed out of the results.
 
 ### Union `gen_ai.conversation.id` and `session.id`
 
@@ -232,7 +232,7 @@ Rejected. Equal values under different keys do not prove the same grouping and c
 
 ## Limitations
 
-- The chat shows at most Limit Results turns, the most recent ones. A deployment that caps Limit Results with `searchConfig.maxLimit` cannot show a conversation longer than that cap in full.
+- The chat shows at most Limit Results turns, the most recent ones. A conversation longer than the largest limit that the deployment accepts cannot be shown in full.
 - `session.id` can name a scope broader than a GenAI conversation, including Jaeger UI's own telemetry. Such a search shows turns with **Message content was not recorded**.
 - Message capture is optional and may be disabled or redacted. Such a conversation can contain turns with no readable transcript.
 - The chat shows one exchange per turn. Other messages in the trace, including those outside the identifier-bearing subtree, remain available only in the trace view.
