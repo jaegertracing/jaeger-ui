@@ -62,7 +62,7 @@ export const SpanRowControls: React.FC<SpanRowControlsProps> = ({ span, hasVisib
       label: 'Copy span ID',
       onClick: async ({ domEvent }) => {
         domEvent.stopPropagation();
-        await copyValue(span.spanID.replace(/_\d+$/, ''), 'Span ID');
+        await copyValue(span.originalSpanID ?? span.spanID, 'Span ID');
       },
     },
   ];

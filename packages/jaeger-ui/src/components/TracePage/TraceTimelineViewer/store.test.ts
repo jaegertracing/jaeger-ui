@@ -1459,6 +1459,42 @@ describe('trace timeline zustand stores', () => {
       });
     });
 
+    describe('side-panel edits', () => {
+      const { startTime: timestamp, attributes } = makeOtelSpan();
+      const event = { name: 'log', timestamp, attributes };
+      const defaults = DetailState.forDetailPanelMode('sidepanel');
+
+      it.each([
+        [
+          'accordion',
+          () => useTraceTimelineStore.getState().detailTagsToggle('focused'),
+          defaults.toggleTags(),
+        ],
+        [
+          'event',
+          () => useTraceTimelineStore.getState().detailLogItemToggle('focused', event),
+          defaults.toggleLogItem(event),
+        ],
+        [
+          'tab',
+          () => useTraceTimelineStore.getState().detailTabSelect('focused', 'links'),
+          defaults.selectTab('links'),
+        ],
+      ] as const)('selects the focused fallback after an %s edit', (_kind, edit, expected) => {
+        useDisplayedLayoutStore.setState({ detailPanelMode: 'sidepanel' });
+        const { detailToggle, setFocusedSubtreeSpanID } = useTraceTimelineStore.getState();
+        detailToggle('previous');
+        setFocusedSubtreeSpanID('focused');
+
+        edit();
+        setFocusedSubtreeSpanID(null);
+
+        const { detailStates } = useTraceTimelineStore.getState();
+        expect(detailStates).toEqual(new Map([['focused', expected]]));
+        expect(getSelectedSpanID(detailStates)).toBe('focused');
+      });
+    });
+
     describe('detail subsection toggles', () => {
       it('detailTagsToggle creates and toggles attributes', () => {
         useTraceTimelineStore.getState().detailTagsToggle('span-a');

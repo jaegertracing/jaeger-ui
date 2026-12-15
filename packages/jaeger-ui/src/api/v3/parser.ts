@@ -259,6 +259,7 @@ function convertSpans(data: TracesDataWire): ConvertedSpanData {
         const convertedSpan: MutableOtelSpan = {
           traceID: spanTraceID,
           spanID,
+          originalSpanID: duplicateCount > 0 ? wireSpanID : undefined,
           parentSpanID: span.parentSpanId?.toLowerCase() || undefined,
           name: span.name || 'no-name',
           kind: toSpanKind(span.kind),

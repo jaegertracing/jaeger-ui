@@ -125,14 +125,19 @@ describe('<SpanRowControls>', () => {
     expect(focusBtn).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('copies deep link to clipboard preserving existing query parameters and hash', async () => {
+  it('copies a deep link using the internal ID and preserves the query and hash', async () => {
     Object.defineProperty(window, 'location', {
       value: new URL('https://example.com/trace/trace-1?svcFilter=service-x#details'),
       writable: true,
       configurable: true,
     });
 
-    render(<SpanRowControls span={mockParentSpan} hasVisibleChildren />);
+    render(
+      <SpanRowControls
+        span={{ ...mockParentSpan, spanID: 'span-1_2', originalSpanID: 'span-1' }}
+        hasVisibleChildren
+      />
+    );
     const moreBtn = screen.getByTestId('more-actions-btn');
 
     fireEvent.click(moreBtn);
@@ -143,17 +148,20 @@ describe('<SpanRowControls>', () => {
     fireEvent.click(copyDeepLinkItem);
 
     expect(copy).toHaveBeenCalledWith(
-      expect.stringMatching(
-        /^https:\/\/example\.com\/trace\/trace-1\?.*svcFilter=service-x.*uiFind=span-1.*#details$/
-      )
+      'https://example.com/trace/trace-1?svcFilter=service-x&uiFind=span-1_2#details'
     );
     await waitFor(() => {
       expect(message.success).toHaveBeenCalledWith('Deep link copied to clipboard');
     });
   });
 
-  it('copies the original span ID without the duplicate suffix', async () => {
-    render(<SpanRowControls span={{ ...mockParentSpan, spanID: 'span-1_2' }} hasVisibleChildren />);
+  it.each([
+    { originalSpanID: 'span-1', expected: 'span-1' },
+    { originalSpanID: undefined, expected: 'span-1_2' },
+  ])('copies $expected from a span with internal ID span-1_2', async ({ originalSpanID, expected }) => {
+    render(
+      <SpanRowControls span={{ ...mockParentSpan, spanID: 'span-1_2', originalSpanID }} hasVisibleChildren />
+    );
     const moreBtn = screen.getByTestId('more-actions-btn');
 
     fireEvent.click(moreBtn);
@@ -163,7 +171,7 @@ describe('<SpanRowControls>', () => {
 
     fireEvent.click(copySpanIdItem);
 
-    expect(copy).toHaveBeenCalledWith('span-1');
+    expect(copy).toHaveBeenCalledWith(expected);
     await waitFor(() => {
       expect(message.success).toHaveBeenCalledWith('Span ID copied to clipboard');
     });

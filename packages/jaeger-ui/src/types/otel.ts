@@ -99,6 +99,8 @@ export interface IOtelSpan {
   // Identity
   traceID: string;
   spanID: string;
+  /** The ID before this span was assigned a unique internal ID as a duplicate. */
+  originalSpanID?: string;
   parentSpanID?: string;
   parentSpan?: IOtelSpan;
 
