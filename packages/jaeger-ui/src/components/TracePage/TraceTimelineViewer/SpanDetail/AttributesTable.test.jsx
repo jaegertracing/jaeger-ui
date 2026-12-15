@@ -373,6 +373,27 @@ describe('<AttributesTable>', () => {
     expect(valueCopyIcons[2]).toHaveAttribute('data-copy-text', String(bytesValue));
   });
 
+  it('copies the string representation when the standalone value cannot be serialized as JSON', () => {
+    class AttributeWithCustomSerialization {
+      toJSON(key) {
+        if (key === '') throw new Error('This value can only be serialized as part of an object');
+        return { detail: 'serialized' };
+      }
+
+      toString() {
+        return 'fallback copy text';
+      }
+    }
+
+    const value = new AttributeWithCustomSerialization();
+    render(<AttributesTable data={makeAttributes([{ key: 'structured.value', value }])} />);
+
+    expect(screen.getByRole('button', { name: 'Copy' })).toHaveAttribute(
+      'data-copy-text',
+      'fallback copy text'
+    );
+  });
+
   describe('large values', () => {
     const LARGE_VALUE = 'x'.repeat(10_001);
 
