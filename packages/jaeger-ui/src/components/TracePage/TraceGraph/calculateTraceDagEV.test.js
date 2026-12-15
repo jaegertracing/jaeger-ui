@@ -160,7 +160,9 @@ describe('calculateTraceDagEV with zero-duration spans', () => {
     const start = testTraceJson.resourceSpans[0].scopeSpans[0].spans[0].startTimeUnixNano;
     const trace = buildTrace(span => ({ ...span, startTimeUnixNano: start, endTimeUnixNano: start }));
     expect(trace.duration).toBe(0);
-    calculateTraceDagEV(trace).vertices.forEach(({ data }) => {
+    const { vertices } = calculateTraceDagEV(trace);
+    expect(vertices).toHaveLength(9);
+    vertices.forEach(({ data }) => {
       expect(data.percent).toBe(0);
       expect(data.percentSelfTime).toBe(0);
     });
