@@ -7,6 +7,9 @@ import { useDisplayedLayoutStore, type LayoutUpdateOptions } from './store.layou
 import { useTraceTimelineStore } from './store.timeline';
 
 export {
+  ATTRIBUTE_COLUMN_WIDTH_DEFAULT,
+  ATTRIBUTE_COLUMN_WIDTH_MAX,
+  ATTRIBUTE_COLUMN_WIDTH_MIN,
   MIN_TIMELINE_COLUMN_WIDTH,
   SIDE_PANEL_WIDTH_MAX,
   SIDE_PANEL_WIDTH_MIN,
@@ -14,7 +17,13 @@ export {
   SPAN_NAME_COLUMN_WIDTH_MIN,
 } from './store.constants';
 
-export { normalizeLayoutPrefs, useDisplayedLayoutStore, useSavedLayoutPrefsStore } from './store.layout';
+export {
+  getEffectiveAttributeColumnWidths,
+  normalizeLayoutPrefs,
+  sanitizeAttributeColumns,
+  useDisplayedLayoutStore,
+  useSavedLayoutPrefsStore,
+} from './store.layout';
 
 export { useTraceTimelineStore } from './store.timeline';
 

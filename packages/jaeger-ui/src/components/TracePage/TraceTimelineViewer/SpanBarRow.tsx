@@ -19,10 +19,14 @@ import { CriticalPathSection } from '../../../types/critical_path';
 import { IOtelSpan } from '../../../types/otel';
 import { SpanPill } from './spanPills';
 import { getSpanDecorationIcon, getSpanPillsForSpan } from './spanDecorations';
+import { getSpanAttributeColumnValue, type IAttributeColumn } from './attributeColumns';
 
 import './SpanBarRow.css';
 
+const EMPTY_ATTRIBUTE_COLUMNS: ReadonlyArray<IAttributeColumn> = [];
+
 type SpanBarRowProps = {
+  attributeColumns?: ReadonlyArray<IAttributeColumn>;
   className?: string;
   color: string;
   criticalPath: CriticalPathSection[];
@@ -128,6 +132,7 @@ function SearchMatchBadgeContent({ isSearchMatch, collapsedSearchMatchCount }: S
  * performance than the stateless function.
  */
 const SpanBarRow: React.FC<SpanBarRowProps> = ({
+  attributeColumns = EMPTY_ATTRIBUTE_COLUMNS,
   className = '',
   color,
   criticalPath,
@@ -206,6 +211,7 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
     showServiceName || Boolean(rpc) || Boolean(noInstrumentedServer) || !operationName;
   const searchMatchBadgeLabel = getSearchMatchBadgeLabel(isSearchMatch, collapsedSearchMatchCount);
   const searchMatchBadgeId = useId();
+  const totalAttrWidth = attributeColumns.reduce((sum, col) => sum + col.width, 0);
 
   return (
     <TimelineRow
@@ -358,11 +364,28 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
           </LazyTooltip>
         )}
       </TimelineRow.Cell>
+      {attributeColumns.map(col => {
+        const attrValue = getSpanAttributeColumnValue(span, col.key);
+        return (
+          <TimelineRow.Cell
+            key={col.key}
+            className="SpanBarRow--attributeCell"
+            width={col.width}
+            onClick={_detailToggle}
+          >
+            {attrValue !== undefined && attrValue !== '' && (
+              <LazyTooltip className="SpanBarRow--attributeValue" title={`${col.key}: ${attrValue}`}>
+                {attrValue}
+              </LazyTooltip>
+            )}
+          </TimelineRow.Cell>
+        );
+      })}
       {timelineBarsVisible && (
         <TimelineRow.Cell
           className="span-view"
           style={{ cursor: 'pointer' }}
-          width={1 - nameColumnWidth}
+          width={1 - nameColumnWidth - totalAttrWidth}
           onClick={_detailToggle}
         >
           <Ticks numTicks={numTicks} />

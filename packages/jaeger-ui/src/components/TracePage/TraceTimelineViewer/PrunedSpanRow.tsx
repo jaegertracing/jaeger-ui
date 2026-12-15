@@ -6,11 +6,15 @@ import { IoAlert } from 'react-icons/io5';
 
 import SpanTreeOffset from './SpanTreeOffset';
 import TimelineRow from './TimelineRow';
+import type { IAttributeColumn } from './attributeColumns';
 import { IOtelSpan } from '../../../types/otel';
 
 import './PrunedSpanRow.css';
 
+const EMPTY_ATTRIBUTE_COLUMNS: ReadonlyArray<IAttributeColumn> = [];
+
 type PrunedSpanRowProps = {
+  attributeColumns?: ReadonlyArray<IAttributeColumn>;
   parentSpan: IOtelSpan;
   prunedChildrenCount: number;
   prunedErrorCount: number;
@@ -22,6 +26,7 @@ type PrunedSpanRowProps = {
 const PRUNED_DOT_COLOR = '#bbb';
 
 export default function PrunedSpanRow({
+  attributeColumns = EMPTY_ATTRIBUTE_COLUMNS,
   parentSpan,
   prunedChildrenCount,
   prunedErrorCount,
@@ -32,6 +37,7 @@ export default function PrunedSpanRow({
   const errorSuffix =
     prunedErrorCount > 0 ? `, ${prunedErrorCount} ${prunedErrorCount === 1 ? 'error' : 'errors'}` : '';
   const label = `${prunedChildrenCount} ${spanWord} pruned${errorSuffix}`;
+  const totalAttrWidth = attributeColumns.reduce((sum, col) => sum + col.width, 0);
 
   // Create a fake span so SpanTreeOffset renders proper tree lines and a dot
   // at depth = parentSpan.depth + 1. Use a synthetic parent that appends the
@@ -71,8 +77,13 @@ export default function PrunedSpanRow({
           </span>
         </div>
       </TimelineRow.Cell>
+      {attributeColumns.map(col => (
+        <TimelineRow.Cell key={col.key} className="SpanBarRow--attributeCell" width={col.width}>
+          <div />
+        </TimelineRow.Cell>
+      ))}
       {timelineBarsVisible && (
-        <TimelineRow.Cell className="span-view" width={1 - nameColumnWidth}>
+        <TimelineRow.Cell className="span-view" width={1 - nameColumnWidth - totalAttrWidth}>
           <div />
         </TimelineRow.Cell>
       )}

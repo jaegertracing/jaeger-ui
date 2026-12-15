@@ -299,4 +299,123 @@ describe('<TimelineHeaderRow>', () => {
       });
     });
   });
+
+  describe('custom attribute columns', () => {
+    const attributeColumns = [
+      { key: 'http.method', width: 0.1 },
+      { key: 'customer.id', width: 0.15 },
+    ];
+
+    it('renders attribute column cells, adjusts timeline width and viewing-layer boundsInvalidator, and handles remove', () => {
+      const onRemoveAttributeColumn = vi.fn();
+      const { container } = render(
+        <TimelineHeaderRow
+          {...props}
+          attributeColumns={attributeColumns}
+          onRemoveAttributeColumn={onRemoveAttributeColumn}
+        />
+      );
+
+      const cells = container.querySelectorAll('.TimelineRow--cellMock');
+      expect(cells).toHaveLength(4);
+      expect(cells[0]).toHaveAttribute('data-width', '0.25');
+      expect(cells[1]).toHaveAttribute('data-width', '0.1');
+      expect(cells[2]).toHaveAttribute('data-width', '0.15');
+      expect(Number(cells[3].getAttribute('data-width'))).toBeCloseTo(0.5);
+
+      expect(screen.getByText('http.method')).toBeInTheDocument();
+      expect(screen.getByText('customer.id')).toBeInTheDocument();
+      expect(
+        Number(screen.getByTestId('timeline-viewing-layer').getAttribute('data-bounds-invalidator'))
+      ).toBeCloseTo(0.5);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Remove http.method column' }));
+      expect(onRemoveAttributeColumn).toHaveBeenCalledWith('http.method');
+    });
+
+    it('resizes an attribute column via its right-edge divider when timeline bars are visible', () => {
+      const onAttributeColumnWidthChange = vi.fn();
+      render(
+        <TimelineHeaderRow
+          {...props}
+          attributeColumns={attributeColumns}
+          onAttributeColumnWidthChange={onAttributeColumnWidthChange}
+        />
+      );
+
+      // Resizers: [0] = name column (0.25), [1] = http.method (0.35), [2] = customer.id (0.50)
+      const resizers = screen.getAllByTestId('vertical-resizer');
+      expect(resizers).toHaveLength(3);
+      const httpResizer = resizers[1];
+      httpResizer.getBoundingClientRect = () => ({ left: 0, width: 1000 });
+      const dragger = httpResizer.querySelector('.VerticalResizer--dragger');
+
+      fireEvent.mouseDown(dragger, { clientX: 350, button: 0 });
+      fireEvent.mouseMove(window, { clientX: 430 });
+      fireEvent.mouseUp(window, { clientX: 430 });
+
+      expect(onAttributeColumnWidthChange).toHaveBeenCalledTimes(1);
+      expect(onAttributeColumnWidthChange.mock.calls[0][0]).toBe('http.method');
+      expect(onAttributeColumnWidthChange.mock.calls[0][1]).toBeCloseTo(0.18);
+    });
+
+    it('resizes an attribute column via its left-edge divider in tree-only mode without side panel', () => {
+      const onAttributeColumnWidthChange = vi.fn();
+      render(
+        <TimelineHeaderRow
+          {...props}
+          timelineBarsVisible={false}
+          nameColumnWidth={0.75}
+          attributeColumns={attributeColumns}
+          onAttributeColumnWidthChange={onAttributeColumnWidthChange}
+        />
+      );
+
+      // Name column is 0.75; http.method spans [0.75, 0.85]; customer.id spans [0.85, 1.00]
+      const resizers = screen.getAllByTestId('vertical-resizer');
+      expect(resizers).toHaveLength(2);
+      const customerResizer = resizers[1];
+      customerResizer.getBoundingClientRect = () => ({ left: 0, width: 1000 });
+      const dragger = customerResizer.querySelector('.VerticalResizer--dragger');
+
+      fireEvent.mouseDown(dragger, { clientX: 850, button: 0 });
+      fireEvent.mouseMove(window, { clientX: 800 });
+      fireEvent.mouseUp(window, { clientX: 800 });
+
+      expect(onAttributeColumnWidthChange).toHaveBeenCalledTimes(1);
+      expect(onAttributeColumnWidthChange.mock.calls[0][0]).toBe('customer.id');
+      expect(onAttributeColumnWidthChange.mock.calls[0][1]).toBeCloseTo(0.2);
+    });
+
+    it('resizes an attribute column when side panel is visible and timeline bars are hidden', () => {
+      const onAttributeColumnWidthChange = vi.fn();
+      render(
+        <TimelineHeaderRow
+          {...props}
+          timelineBarsVisible={false}
+          sidePanelVisible
+          sidePanelWidth={0.65}
+          sidePanelLabel="Span Details"
+          nameColumnWidth={0.25}
+          attributeColumns={[{ key: 'http.method', width: 0.1 }]}
+          onAttributeColumnWidthChange={onAttributeColumnWidthChange}
+        />
+      );
+
+      // Resizers: [0] = name column (0.25), [1] = http.method right edge (0.35)
+      const resizers = screen.getAllByTestId('vertical-resizer');
+      expect(resizers).toHaveLength(2);
+      const httpResizer = resizers[1];
+      httpResizer.getBoundingClientRect = () => ({ left: 0, width: 1000 });
+      const dragger = httpResizer.querySelector('.VerticalResizer--dragger');
+
+      fireEvent.mouseDown(dragger, { clientX: 350, button: 0 });
+      fireEvent.mouseMove(window, { clientX: 400 });
+      fireEvent.mouseUp(window, { clientX: 400 });
+
+      expect(onAttributeColumnWidthChange).toHaveBeenCalledTimes(1);
+      expect(onAttributeColumnWidthChange.mock.calls[0][0]).toBe('http.method');
+      expect(onAttributeColumnWidthChange.mock.calls[0][1]).toBeCloseTo(0.15);
+    });
+  });
 });

@@ -5,9 +5,16 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 
+import defaultConfig from '../../../constants/default-config';
+import { useConfig } from '../../../hooks/useConfig';
+import { makeAttributes } from '../../../model/attributes';
+import { makeOtelSpan } from '../../../utils/test/makeOtelSpan';
 import TraceViewSettings from './TraceViewSettings';
 import track from './KeyboardShortcutsHelp.track';
 
+vi.mock('../../../hooks/useConfig', () => ({
+  useConfig: vi.fn(() => defaultConfig),
+}));
 vi.mock('./KeyboardShortcutsHelp.track');
 vi.mock('../keyboard-mappings', () => mockDefault({}));
 
@@ -22,6 +29,7 @@ const defaultProps = {
 describe('<TraceViewSettings>', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    vi.mocked(useConfig).mockReturnValue(defaultConfig);
   });
 
   it('renders the settings gear button with accessible label', () => {
@@ -89,5 +97,105 @@ describe('<TraceViewSettings>', () => {
     await userEvent.click(screen.getByRole('button', { name: /trace view settings/i }));
     await userEvent.click(await screen.findByText('Keyboard Shortcuts'));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  describe('attribute columns picker', () => {
+    const sampleSpans = [
+      makeOtelSpan({
+        spanID: 's1',
+        attributes: makeAttributes([
+          { key: 'http.method', value: 'GET' },
+          { key: 'customer.id', value: 'c-1' },
+        ]),
+      }),
+      makeOtelSpan({
+        spanID: 's2',
+        attributes: makeAttributes([{ key: 'http.method', value: 'POST' }]),
+      }),
+    ];
+
+    it('lazily discovers trace attributes on open, selects existing or custom keys, and clears columns', async () => {
+      const onAttributeColumnsChange = vi.fn();
+      const spanKeysSpy = vi.spyOn(sampleSpans[0].attributes, 'keys');
+
+      const { rerender } = render(
+        <TraceViewSettings
+          {...defaultProps}
+          attributeColumns={[]}
+          onAttributeColumnsChange={onAttributeColumnsChange}
+          spans={sampleSpans}
+        />
+      );
+
+      // Lazy: no attribute scan before opening the gear menu
+      expect(spanKeysSpy).not.toHaveBeenCalled();
+
+      await userEvent.click(screen.getByRole('button', { name: /trace view settings/i }));
+      expect(await screen.findByText('Attribute Columns')).toBeInTheDocument();
+      expect(spanKeysSpy).toHaveBeenCalled();
+
+      // Open the combo-box and pick a discovered key
+      const combobox = screen.getByRole('combobox', { name: 'Attribute Columns' });
+      await userEvent.click(combobox);
+      const httpOption = await screen.findByText('http.method');
+      expect(httpOption).toBeInTheDocument();
+      await userEvent.click(httpOption);
+      expect(onAttributeColumnsChange).toHaveBeenCalledWith(['http.method']);
+
+      // Type a custom attribute key not present in the trace and pick the synthesized tag option
+      await userEvent.click(combobox);
+      await userEvent.type(combobox, 'custom.tag');
+      await userEvent.click(await screen.findByTitle('custom.tag'));
+      expect(onAttributeColumnsChange).toHaveBeenLastCalledWith(['custom.tag']);
+
+      // Rerender with active columns to verify the Clear action
+      rerender(
+        <TraceViewSettings
+          {...defaultProps}
+          attributeColumns={['http.method', 'custom.tag']}
+          onAttributeColumnsChange={onAttributeColumnsChange}
+          spans={sampleSpans}
+        />
+      );
+      await userEvent.click(screen.getByRole('button', { name: 'Clear all columns' }));
+      expect(onAttributeColumnsChange).toHaveBeenLastCalledWith([]);
+    });
+
+    it('renders "Tag Columns" when useOtelTerms is false', async () => {
+      render(
+        <TraceViewSettings
+          {...defaultProps}
+          attributeColumns={[]}
+          onAttributeColumnsChange={vi.fn()}
+          spans={sampleSpans}
+          useOtelTerms={false}
+        />
+      );
+
+      await userEvent.click(screen.getByRole('button', { name: /trace view settings/i }));
+      expect(await screen.findByText('Tag Columns')).toBeInTheDocument();
+    });
+
+    it('hides the columns section and skips discovery when attributeColumnsEnabled is false', async () => {
+      vi.mocked(useConfig).mockReturnValue({
+        ...defaultConfig,
+        traceTimeline: { ...defaultConfig.traceTimeline, attributeColumnsEnabled: false },
+      });
+      const spanKeysSpy = vi.spyOn(sampleSpans[0].attributes, 'keys');
+
+      render(
+        <TraceViewSettings
+          {...defaultProps}
+          attributeColumns={['http.method']}
+          onAttributeColumnsChange={vi.fn()}
+          spans={sampleSpans}
+        />
+      );
+
+      await userEvent.click(screen.getByRole('button', { name: /trace view settings/i }));
+      await screen.findByText('Show Timeline');
+      expect(screen.queryByText('Attribute Columns')).not.toBeInTheDocument();
+      expect(spanKeysSpy).not.toHaveBeenCalled();
+    });
   });
 });

@@ -773,4 +773,47 @@ describe('<SpanBarRow>', () => {
       expect(endpoint).toHaveClass('endpoint-name', 'is-children-collapsed');
     });
   });
+
+  describe('custom attribute columns', () => {
+    it('renders attribute cells, adjusts timeline cell width, shows LazyTooltip on hover, and toggles detail on click', () => {
+      const span = {
+        ...defaultProps.span,
+        attributes: makeAttributes([
+          { key: 'http.status_code', value: 201 },
+          { key: 'empty.attr', value: '' },
+        ]),
+        resource: {
+          serviceName: 'service-name',
+          attributes: makeAttributes([{ key: 'service.version', value: '3.1.0' }]),
+        },
+      };
+      const attributeColumns = [
+        { key: 'http.status_code', width: 0.1 },
+        { key: 'service.version', width: 0.15 },
+        { key: 'empty.attr', width: 0.05 },
+        { key: 'missing.attr', width: 0.05 },
+      ];
+
+      const { container } = render(
+        <SpanBarRow {...defaultProps} nameColumnWidth={0.3} span={span} attributeColumns={attributeColumns} />
+      );
+
+      const attrCells = container.querySelectorAll('.SpanBarRow--attributeCell');
+      expect(attrCells).toHaveLength(4);
+      expect(attrCells[0]).toHaveTextContent('201');
+      expect(attrCells[1]).toHaveTextContent('3.1.0');
+      expect(attrCells[2]).toHaveTextContent('');
+      expect(attrCells[3]).toHaveTextContent('');
+
+      // Timeline cell width: 1 - 0.3 (name) - 0.35 (attrs) = 0.35 -> 35%
+      const timelineCell = container.querySelector('.span-view');
+      expect(parseFloat(timelineCell.style.flexBasis)).toBeCloseTo(35);
+
+      fireEvent.mouseEnter(attrCells[0].querySelector('.SpanBarRow--attributeValue'));
+      expect(screen.getByRole('tooltip')).toHaveTextContent('http.status_code: 201');
+
+      fireEvent.click(attrCells[1]);
+      expect(defaultProps.onDetailToggled).toHaveBeenCalledWith(defaultProps.span.spanID);
+    });
+  });
 });

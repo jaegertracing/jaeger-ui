@@ -4,6 +4,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import {
+  getEffectiveAttributeColumnWidths,
   getSelectedSpanID,
   MIN_TIMELINE_COLUMN_WIDTH,
   SIDE_PANEL_WIDTH_MIN,
@@ -24,6 +25,7 @@ import SpanTitle from './SpanTitle';
 import TimelineHeaderRow from './TimelineHeaderRow';
 import { collapseTargets } from './generateRowStates';
 import { evaluateSpanFilter } from '../spanFilter';
+import { type IAttributeColumn, useAttributeColumnsEnabled } from './attributeColumns';
 import { useSpanPillsEnabled } from './spanPills';
 import useFocusSpan from './useFocusSpan';
 import useTimelineSearch from './useTimelineSearch';
@@ -54,6 +56,7 @@ type TProps = {
   criticalPath: CriticalPathSection[];
   // The funnel button of the span filter, which the page owns and the column header shows.
   spanFilterNode?: React.ReactNode;
+  onAttributeColumnsChange?: (columns: readonly string[]) => void;
   updateNextViewRangeTime: (update: ViewRangeTimeUpdate) => void;
   updateViewRangeTime: TUpdateViewRangeTimeFunction;
   viewRange: IViewRange;
@@ -61,6 +64,8 @@ type TProps = {
 };
 
 const NUM_TICKS = 5;
+const EMPTY_COLUMN_KEYS: string[] = [];
+const EMPTY_COLUMN_WIDTHS: Record<string, number> = {};
 
 /**
  * `TraceTimelineViewer` now renders the header row because it is sensitive to
@@ -77,6 +82,7 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
     pageHeaderHeight,
     trace,
     spanFilterNode,
+    onAttributeColumnsChange,
     useOtelTerms,
     uiFind,
     filteredOutSpanIDs,
@@ -91,8 +97,12 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
   const sidePanelWidth = useDisplayedLayoutStore(s => s.sidePanelWidth);
   const spanNameColumnWidth = useDisplayedLayoutStore(s => s.spanNameColumnWidth);
   const timelineBarsVisible = useDisplayedLayoutStore(s => s.timelineBarsVisible);
+  const attributeColumns = useDisplayedLayoutStore(s => s.attributeColumns);
+  const attributeColumnWidths = useDisplayedLayoutStore(s => s.attributeColumnWidths);
   const zustandSetSpanNameColumnWidth = useDisplayedLayoutStore(s => s.setSpanNameColumnWidth);
   const zustandSetSidePanelWidth = useDisplayedLayoutStore(s => s.setSidePanelWidth);
+  const zustandSetAttributeColumns = useDisplayedLayoutStore(s => s.setAttributeColumns);
+  const zustandSetAttributeColumnWidth = useDisplayedLayoutStore(s => s.setAttributeColumnWidth);
 
   const detailStates = useTraceTimelineStore(s => s.detailStates);
   const selectedSpanID = detailPanelMode === 'sidepanel' ? getSelectedSpanID(detailStates) : null;
@@ -123,6 +133,31 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
       zustandSetSidePanelWidth(width);
     },
     [zustandSetSidePanelWidth]
+  );
+
+  const setAttributeColumnWidth = useCallback(
+    (key: string, width: number) => {
+      trackColumnWidth(width);
+      zustandSetAttributeColumnWidth(key, width);
+    },
+    [zustandSetAttributeColumnWidth]
+  );
+
+  const attributeColumnsEnabled = useAttributeColumnsEnabled();
+  const activeColumnKeys = attributeColumnsEnabled
+    ? (attributeColumns ?? EMPTY_COLUMN_KEYS)
+    : EMPTY_COLUMN_KEYS;
+
+  const removeAttributeColumn = useCallback(
+    (key: string) => {
+      const next = activeColumnKeys.filter(col => col !== key);
+      if (onAttributeColumnsChange) {
+        onAttributeColumnsChange(next);
+      } else {
+        zustandSetAttributeColumns(next);
+      }
+    },
+    [activeColumnKeys, onAttributeColumnsChange, zustandSetAttributeColumns]
   );
 
   // Side panel is permanently visible whenever side panel mode is active.
@@ -159,28 +194,50 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
 
   const spanPillsEnabled = useSpanPillsEnabled();
 
+  const { widths: pageAttrWidths, totalWidth: totalPageAttrWidth } = useMemo(
+    () =>
+      getEffectiveAttributeColumnWidths({
+        attributeColumns: activeColumnKeys,
+        attributeColumnWidths: attributeColumnWidths ?? EMPTY_COLUMN_WIDTHS,
+        detailPanelMode,
+        timelineBarsVisible,
+      }),
+    [activeColumnKeys, attributeColumnWidths, detailPanelMode, timelineBarsVisible]
+  );
+
+  const headerAttributeColumns: ReadonlyArray<IAttributeColumn> = useMemo(
+    () => activeColumnKeys.map(key => ({ key, width: pageAttrWidths[key] })),
+    [activeColumnKeys, pageAttrWidths]
+  );
+
   // When timeline bars are hidden with the side panel active, the side panel expands to absorb
-  // the timeline column so the Service/Operation column keeps its pixel width unchanged.
+  // the timeline column so the Service/Operation and custom attribute columns keep their pixel widths unchanged.
   const effectiveSidePanelWidth =
-    sidePanelActive && !timelineBarsVisible ? 1 - spanNameColumnWidth : sidePanelWidth;
+    sidePanelActive && !timelineBarsVisible ? 1 - spanNameColumnWidth - totalPageAttrWidth : sidePanelWidth;
 
   // Fraction of the main (non-panel) content area occupied by the name column.
   // In side panel mode the --main container is narrowed; rescaling keeps the name column at its
-  // stored pixel width. When timeline bars are hidden the name column fills everything (= 1).
+  // stored pixel width. When timeline bars are hidden with no side panel, the name column absorbs
+  // the remaining width (= 1 - totalPageAttrWidth).
   const panelFraction = sidePanelActive ? effectiveSidePanelWidth : 0;
   const mainFraction = 1 - panelFraction;
-  const nameColumnWidth = timelineBarsVisible ? Math.min(spanNameColumnWidth / mainFraction, 1) : 1;
   // Page-fraction width of the name column header cell and resizer position.
-  // Equals spanNameColumnWidth when bars are visible (the round-trip through mainFraction cancels).
-  // When bars are hidden with no side panel, the name column spans the full page.
-  const headerNameWidth = nameColumnWidth * mainFraction;
+  // Equals spanNameColumnWidth when bars are visible or the side panel is active.
+  // When bars are hidden with no side panel, the name column spans 1 - totalPageAttrWidth.
+  const headerNameWidth =
+    !timelineBarsVisible && !sidePanelActive ? 1 - totalPageAttrWidth : spanNameColumnWidth;
+  const nameColumnWidth = Math.min(headerNameWidth / mainFraction, 1);
+  const mainAttributeColumns: ReadonlyArray<IAttributeColumn> = useMemo(
+    () => activeColumnKeys.map(key => ({ key, width: pageAttrWidths[key] / mainFraction })),
+    [activeColumnKeys, pageAttrWidths, mainFraction]
+  );
   let resizerMax: number;
   if (sidePanelActive && timelineBarsVisible) {
-    resizerMax = mainFraction - MIN_TIMELINE_COLUMN_WIDTH;
+    resizerMax = mainFraction - totalPageAttrWidth - MIN_TIMELINE_COLUMN_WIDTH;
   } else if (sidePanelActive && !timelineBarsVisible) {
-    resizerMax = 1 - SIDE_PANEL_WIDTH_MIN;
+    resizerMax = 1 - SIDE_PANEL_WIDTH_MIN - totalPageAttrWidth;
   } else {
-    resizerMax = SPAN_NAME_COLUMN_WIDTH_MAX;
+    resizerMax = Math.min(SPAN_NAME_COLUMN_WIDTH_MAX, 1 - totalPageAttrWidth - MIN_TIMELINE_COLUMN_WIDTH);
   }
   resizerMax = Math.max(SPAN_NAME_COLUMN_WIDTH_MIN, Math.min(resizerMax, 1));
 
@@ -227,12 +284,15 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
 
   const headerRow = (
     <TimelineHeaderRow
+      attributeColumns={headerAttributeColumns}
       duration={trace.duration}
       nameColumnWidth={headerNameWidth}
       numTicks={NUM_TICKS}
+      onAttributeColumnWidthChange={setAttributeColumnWidth}
       onCollapseAll={collapseAll}
       onCollapseOne={collapseOne}
       onColummWidthChange={setSpanNameColumnWidth}
+      onRemoveAttributeColumn={removeAttributeColumn}
       onSidePanelWidthChange={setSidePanelWidth}
       onExpandAll={expandAll}
       onExpandOne={expandOne}
@@ -252,6 +312,7 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
   const virtualizedView = (
     <VirtualizedTraceView
       {...rest}
+      attributeColumns={mainAttributeColumns}
       searchMatchIDs={searchMatchIDs}
       trace={trace}
       useOtelTerms={useOtelTerms}

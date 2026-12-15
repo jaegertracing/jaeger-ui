@@ -20,6 +20,7 @@ import PrunedSpanRow from './PrunedSpanRow';
 import SpanBarRow from './SpanBarRow';
 import { SpanDetailTabKey } from './SpanDetail/DetailState';
 import SpanDetailRow from './SpanDetailRow';
+import type { IAttributeColumn } from './attributeColumns';
 import {
   createViewedBoundsFunc,
   ViewedBoundsFunctionType,
@@ -54,6 +55,7 @@ import withRouteProps from '../../../utils/withRouteProps';
 import { evaluateSpanFilter, TreeMode } from '../spanFilter';
 
 type TVirtualizedTraceViewOwnProps = {
+  attributeColumns?: ReadonlyArray<IAttributeColumn>;
   currentViewRangeTime: [number, number];
   searchMatchIDs: Set<string> | TNil;
   nameColumnWidth: number;
@@ -294,10 +296,11 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       style: React.CSSProperties,
       attrs: object
     ) => {
-      const { nameColumnWidth, timelineBarsVisible } = propsRef.current;
+      const { attributeColumns, nameColumnWidth, timelineBarsVisible } = propsRef.current;
       return (
         <div className="VirtualizedTraceView--row" key={key} style={style} {...attrs}>
           <PrunedSpanRow
+            attributeColumns={attributeColumns}
             parentSpan={parentSpan}
             prunedChildrenCount={prunedChildrenCount}
             prunedErrorCount={prunedErrorCount}
@@ -315,6 +318,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       const { spanID } = span;
       const { serviceName } = span.resource;
       const {
+        attributeColumns,
         collapsedSpanIDs,
         filteredOutSpanIDs,
         childrenToggle,
@@ -389,6 +393,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       return (
         <div className="VirtualizedTraceView--row" key={key} style={style} {...attrs}>
           <SpanBarRow
+            attributeColumns={attributeColumns}
             className={getClippingCssClasses()}
             color={color}
             criticalPath={criticalPathSections}
