@@ -19,6 +19,18 @@ describe('supplantUrl', () => {
     );
   });
 
+  it('encodes a lone surrogate left by a formatter instead of throwing', () => {
+    expect(supplantUrl('/summary?service=#{service|pad_start 2 \uD83D\uDE00}', { service: 'x' })).toBe(
+      '/summary?service=%EF%BF%BDx'
+    );
+  });
+
+  it('encodes lone surrogates in a value and keeps surrogate pairs', () => {
+    expect(supplantUrl('/s?x=#{service}', { service: 'a\uD800b\uDC00c\uD83D\uDE00' })).toBe(
+      '/s?x=a%EF%BF%BDb%EF%BF%BDc%F0%9F%98%80'
+    );
+  });
+
   it('leaves the template itself unencoded', () => {
     expect(supplantUrl('http://host/summary?a=1&b=#{service}', { service: 'svc' })).toBe(
       'http://host/summary?a=1&b=svc'
