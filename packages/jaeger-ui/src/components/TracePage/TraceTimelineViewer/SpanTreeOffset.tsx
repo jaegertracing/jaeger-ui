@@ -50,6 +50,18 @@ const SpanTreeOffset: React.FC<TProps> = ({
     if ((e.key === 'Enter' || e.key === ' ') && onClick) {
       e.preventDefault();
       onClick();
+      return;
+    }
+    // Leave modified arrows to the global shortcuts (e.g. Shift+Arrow pans) and the browser.
+    if (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === 'ArrowRight' && isCollapsed && onClick) {
+      e.preventDefault();
+      e.stopPropagation();
+      onClick();
+    } else if (e.key === 'ArrowLeft' && !isCollapsed && onClick) {
+      e.preventDefault();
+      e.stopPropagation();
+      onClick();
     }
   };
 
@@ -59,11 +71,11 @@ const SpanTreeOffset: React.FC<TProps> = ({
         ...(onClick && {
           onKeyDown: _childrenToggleKeyDown,
           tabIndex: 0,
+          role: 'button',
+          'aria-expanded': !isCollapsed,
+          'aria-label': `${isCollapsed ? 'Expand' : 'Collapse'} child spans`,
+          'aria-describedby': childrenToggleDescribedBy,
         }),
-        role: 'switch',
-        'aria-checked': !isCollapsed,
-        'aria-label': 'Expand or collapse child spans',
-        'aria-describedby': childrenToggleDescribedBy,
       }
     : null;
 
