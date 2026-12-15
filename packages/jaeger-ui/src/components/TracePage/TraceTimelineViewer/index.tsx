@@ -304,5 +304,5 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
   );
 };
 
-// Keeps connect()'s shallow-prop render bailout now that no Redux props are injected.
+// Skips re-rendering when the props are shallow-equal.
 export default React.memo(TraceTimelineViewerImpl);
