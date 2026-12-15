@@ -38,6 +38,59 @@ describe('calculateTraceDagEV', () => {
     assertData(nodes, 'service1', 'op6', 1, 0, 10, 1, 1);
     assertData(nodes, 'service1', 'op7', 2, 0, 17, 1.7, 17);
   });
+
+  it('recomputes selfTime accurately for subsequent traces', () => {
+    // First trace populates any trace-level state
+    calculateTraceDagEV(trace);
+
+    // Second trace with distinct span IDs where child duration must be subtracted
+    const secondTrace = wireOTLPToTrace({
+      resourceSpans: [
+        {
+          resource: { attributes: [{ key: 'service.name', value: { stringValue: 'svcA' } }] },
+          scopeSpans: [
+            {
+              spans: [
+                {
+                  traceId: '22222222222222222222222222222222',
+                  spanId: 'aaaaaaaaaaaaaaaa',
+                  name: 'root',
+                  kind: 2,
+                  startTimeUnixNano: '1000000000',
+                  endTimeUnixNano: '1100000000',
+                  status: {},
+                },
+              ],
+            },
+          ],
+        },
+        {
+          resource: { attributes: [{ key: 'service.name', value: { stringValue: 'svcB' } }] },
+          scopeSpans: [
+            {
+              spans: [
+                {
+                  traceId: '22222222222222222222222222222222',
+                  spanId: 'bbbbbbbbbbbbbbbb',
+                  parentSpanId: 'aaaaaaaaaaaaaaaa',
+                  name: 'child',
+                  kind: 3,
+                  startTimeUnixNano: '1010000000',
+                  endTimeUnixNano: '1070000000',
+                  status: {},
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    const { vertices: secondNodes } = calculateTraceDagEV(secondTrace);
+    expect(secondNodes.length).toBe(2);
+    assertData(secondNodes, 'svcA', 'root', 1, 0, 100, 100, 40);
+    assertData(secondNodes, 'svcB', 'child', 1, 0, 60, 60, 60);
+  });
 });
 
 describe('mapNonBlocking', () => {
