@@ -101,6 +101,19 @@ describe('usePathAgnosticDecoration', () => {
     await waitFor(() => expect(result.current.decorationValue).toBe(42));
   });
 
+  it.each([
+    ['a key named by the whole path', { 'latency.p99': 42 }],
+    ['nested keys', { latency: { p99: 42 } }],
+  ])('reads a dotted summaryPath from %s', async (_, response) => {
+    vi.mocked(useConfig).mockReturnValue({
+      ...defaultConfig,
+      pathAgnosticDecorations: [{ ...schema, summaryPath: 'latency.p99' }],
+    });
+    fetchDecoration.mockResolvedValue(response);
+    const { result } = renderHook(() => usePathAgnosticDecoration(props), { wrapper });
+    await waitFor(() => expect(result.current.decorationValue).toBe(42));
+  });
+
   it('encodes the operation in the URL and reads it as one key (#4768)', async () => {
     vi.mocked(useConfig).mockReturnValue({
       ...defaultConfig,
