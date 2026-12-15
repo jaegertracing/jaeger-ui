@@ -203,11 +203,16 @@ describe('ZoomManager', () => {
     expect(updateCallback).toHaveBeenLastCalledWith(beforeDispose);
   });
 
-  it('resets the transform to identity when resetZoom is called without an element', () => {
+  it('resets the transform to identity when resetZoom is called after dispose', () => {
     const updateCallback = vi.fn();
     const manager = new ZoomManager(updateCallback);
+    elem = makeElement(500, 500);
     manager.setContentSize({ height: 100, width: 100 });
+    manager.setElement(elem);
     manager.zoomIn();
+    expect(manager.getTransform().k).toBeGreaterThan(1);
+
+    manager.dispose();
     updateCallback.mockClear();
 
     manager.resetZoom();
@@ -217,8 +222,11 @@ describe('ZoomManager', () => {
     expect(manager.getProps()).toMatchObject({
       contentHeight: 100,
       contentWidth: 100,
-      viewportHeight: 1,
-      viewportWidth: 1,
+      k: 1,
+      viewportHeight: 500,
+      viewportWidth: 500,
+      x: 0,
+      y: 0,
     });
   });
 
