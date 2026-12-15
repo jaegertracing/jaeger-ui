@@ -266,6 +266,19 @@ describe('<SidePanel>', () => {
       expect(detailsCard).toHaveAttribute('data-columns', JSON.stringify(columns));
     });
 
+    it.each([
+      ['a key named by the whole path', { 'details.all': [{ latency: 42 }] }],
+      ['nested keys', { details: { all: [{ latency: 42 }] } }],
+    ])('reads a dotted detailPath from %s', async (_, response) => {
+      const decorationSchema = { ...props.decorationSchema, detailPath: 'details.all' };
+      render(<DetailsPanel {...props} decorationSchema={decorationSchema} />);
+      res(response);
+
+      const detailsCard = await screen.findByTestId('details-card');
+      expect(detailsCard).not.toHaveClass('is-error');
+      expect(detailsCard).toHaveTextContent(JSON.stringify([{ latency: 42 }]));
+    });
+
     it('renders details path not found error', async () => {
       render(<DetailsPanel {...props} />);
 
