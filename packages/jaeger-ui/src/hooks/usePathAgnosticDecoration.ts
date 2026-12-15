@@ -2,19 +2,23 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { QueryClient, queryOptions, skipToken, useQueries, useQueryClient } from '@tanstack/react-query';
-import _get from 'lodash/get';
 import queryString from 'query-string';
 
 import { jaegerClient } from '../api/v3/client';
 import getDecorationPresentation, { TDecoration } from '../model/path-agnostic-decorations';
 import { TPadEntry } from '../model/path-agnostic-decorations/types';
-import { supplantPath, supplantUrl } from '../model/path-agnostic-decorations/template';
+import {
+  getAtPath,
+  supplantPath,
+  supplantUrl,
+  TFilledPath,
+} from '../model/path-agnostic-decorations/template';
 import { useConfig } from './useConfig';
 
 async function fetchSummary(
   client: QueryClient,
   url: string,
-  path: string[],
+  path: TFilledPath,
   maximumKey: readonly string[]
 ): Promise<TPadEntry> {
   // Different services and decorations can extract different paths from one response.
@@ -33,7 +37,7 @@ async function fetchSummary(
   const value: TPadEntry =
     'error' in response
       ? `Unable to fetch decoration: ${response.error}`
-      : _get(response.data, path, `\`${path.join('.')}\` not found in response`);
+      : (getAtPath(response.data, path, `\`${path.text}\` not found in response`) as TPadEntry);
   // The maximum is the largest numeric value seen for this scope and tier during the session.
   // Update it once per response so readers observe a number instead of scanning every summary query.
   if (typeof value === 'number' && value > (client.getQueryData<number>(maximumKey) ?? -Infinity)) {
