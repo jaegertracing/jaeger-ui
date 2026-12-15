@@ -15,6 +15,8 @@ export type TFilledPath = {
 };
 
 const PARAMETER_REG_EXP = /#\{[^{}]*\}/g;
+// A surrogate pair, or a lone surrogate. A formatter such as pad_start can split a pair.
+const SURROGATE_REG_EXP = /[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g;
 const FIRST_MARKER_CODE = '\uE000'.charCodeAt(0);
 
 // Values are substituted after the split, so the marker only has to be absent from the template.
@@ -24,9 +26,16 @@ function pickMarker(template: string): string {
   return String.fromCharCode(code);
 }
 
+// encodeURIComponent throws on a lone surrogate, so replace each one with U+FFFD first.
+function encodeComponent(value: string | number): string {
+  return encodeURIComponent(
+    String(value).replace(SURROGATE_REG_EXP, match => (match.length === 2 ? match : '\uFFFD'))
+  );
+}
+
 /** Fills a decoration URL template, encoding each substituted value as a URI component. */
 export function supplantUrl(template: string, values: TValues): string {
-  return encodedStringSupplant(template, encodeURIComponent, values);
+  return encodedStringSupplant(template, encodeComponent, values);
 }
 
 /**
