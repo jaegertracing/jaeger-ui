@@ -307,11 +307,12 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
             prunedErrorCount={prunedErrorCount}
             nameColumnWidth={nameColumnWidth}
             timelineBarsVisible={timelineBarsVisible}
+            tree={getRowStates().tree}
           />
         </div>
       );
     },
-    []
+    [getRowStates]
   );
 
   const renderSpanBarRow = useCallback(

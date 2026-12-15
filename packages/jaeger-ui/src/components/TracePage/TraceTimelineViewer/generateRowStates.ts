@@ -438,8 +438,8 @@ export default function generateRowStates(
   const tree: VisibleTree = focusedRoot
     ? {
         ...RECORDED_TREE,
-        parentOf: span => (span === focusedRoot ? null : RECORDED_TREE.parentOf(span)),
-        isLastChild: span => span !== focusedRoot && RECORDED_TREE.isLastChild(span),
+        parentOf: span => (span.spanID === focusedRoot.spanID ? null : RECORDED_TREE.parentOf(span)),
+        isLastChild: span => span.spanID !== focusedRoot.spanID && RECORDED_TREE.isLastChild(span),
         depthOf: span => span.depth - focusedRoot.depth,
       }
     : RECORDED_TREE;

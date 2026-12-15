@@ -115,7 +115,7 @@ export default class ScrollManager {
       return;
     }
     // With no more matches ahead, scroll to the last eligible row at that end of the list.
-    for (let i = end - direction; i >= 0 && i < rows.length; i -= direction) {
+    for (let i = end - direction; isUp ? i <= firstRow : i >= firstRow; i -= direction) {
       const row = rows[i];
       if (row.isDetail || (searchMatchIDs && 'isPrunedPlaceholder' in row)) continue;
       this._scrollPast(i, direction);

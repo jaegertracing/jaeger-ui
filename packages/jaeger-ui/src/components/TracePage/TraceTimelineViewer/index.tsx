@@ -91,7 +91,7 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
     focusedSubtreeSpanID && !filteredOutSpanIDs.has(focusedSubtreeSpanID)
       ? trace.spanMap.get(focusedSubtreeSpanID)
       : undefined;
-  const focusedSubtree = focusedRoot ? getSubtree(focusedRoot) : undefined;
+  const focusedSubtree = useMemo(() => (focusedRoot ? getSubtree(focusedRoot) : undefined), [focusedRoot]);
   const displayedSpans = focusedSubtree?.spans ?? trace.spans;
   const searchMatchIDs = useTimelineSearch(
     uiFind,

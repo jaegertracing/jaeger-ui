@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -147,5 +147,40 @@ describe('<TraceTimelineViewer> search matches without a row', () => {
     act(() => setFocusedSubtreeSpanID(mid.spanID));
 
     expect(scrollTo).toHaveBeenCalledWith(0);
+  });
+
+  it('indents a pruned row under the focused root without drawing its ancestors', () => {
+    const [root, mid] = trace.spans;
+    const filter: ISpanFilter = {
+      clauses: [{ verb: 'hide', criterion: { shape: 'text', text: 'query' } }],
+      treeMode: 'remove',
+    };
+    const { setTrace, setSpanFilter, setFocusedSubtreeSpanID } = useTraceTimelineStore.getState();
+    setTrace(trace);
+    setSpanFilter(filter);
+    setFocusedSubtreeSpanID(mid.spanID);
+    renderTimeline('', evaluateSpanFilter(trace.spans, filter).filteredOutSpanIDs);
+
+    const label = screen.getByText('1 span pruned');
+    const row = within(label.closest('.PrunedSpanRow') as HTMLElement);
+    expect(row.getByTestId(`indent-guide-${mid.spanID}`)).toHaveClass('is-last');
+    expect(row.queryByTestId(`indent-guide-${root.spanID}`)).not.toBeInTheDocument();
+  });
+
+  it('keeps the focused search results stable when collapsing a descendant subtree', () => {
+    const [root, mid] = trace.spans;
+    const { setTrace, setFocusedSubtreeSpanID, toggleSubtreeCollapse } = useTraceTimelineStore.getState();
+    setTrace(trace);
+    setFocusedSubtreeSpanID(root.spanID);
+    const reportSearch = vi.fn();
+    const { container } = renderTimeline('query', new Set(), reportSearch);
+    expect(container.querySelectorAll('.span-row')).toHaveLength(3);
+    reportSearch.mockClear();
+
+    act(() => toggleSubtreeCollapse(mid));
+
+    expect(container.querySelectorAll('.span-row')).toHaveLength(2);
+    act(() => useDisplayedLayoutStore.setState({ spanNameColumnWidth: 0.4 }));
+    expect(reportSearch).not.toHaveBeenCalled();
   });
 });

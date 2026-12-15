@@ -165,6 +165,18 @@ describe('ScrollManager', () => {
       ]);
     });
 
+    it('does not jump back to the final span bar when its inline details are clipped', () => {
+      const rows = toRows(trace.spans);
+      rows.push({ ...rows.at(-1), isDetail: true });
+      accessors.getRows.mockReturnValue(rows);
+      accessors.getBottomRowIndexVisible.mockReturnValue(rows.length - 1);
+      accessors.getRowPosition.mockReturnValue({ y: 3, height: 10 });
+
+      manager.scrollToNextVisibleSpan();
+
+      expect(scrollPastMock).not.toHaveBeenCalled();
+    });
+
     it('skips spans that are out of view', () => {
       trace.spans[4].startTime = trace.startTime + trace.duration * 0.5;
       accessors.getViewRange = () => [0.4, 0.6];
