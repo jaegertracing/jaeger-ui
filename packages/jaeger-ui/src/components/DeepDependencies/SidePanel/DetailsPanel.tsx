@@ -4,7 +4,6 @@
 import * as React from 'react';
 import { Tooltip } from 'antd';
 import { useLocation } from 'react-router-dom';
-import _get from 'lodash/get';
 
 import BreakableText from '../../common/BreakableText';
 import DetailsCard from '../../common/DetailsCard';
@@ -14,7 +13,12 @@ import VerticalResizer from '../../common/VerticalResizer';
 import { jaegerClient } from '../../../api/v3/client';
 import { TDecoration } from '../../../model/path-agnostic-decorations';
 import stringSupplant from '../../../utils/stringSupplant';
-import { supplantPath, supplantUrl } from '../../../model/path-agnostic-decorations/template';
+import {
+  getAtPath,
+  supplantPath,
+  supplantUrl,
+  TFilledPath,
+} from '../../../model/path-agnostic-decorations/template';
 import usePathAgnosticDecoration from '../../../hooks/usePathAgnosticDecoration';
 
 import { TPathAgnosticDecorationSchema } from '../../../model/path-agnostic-decorations/types';
@@ -48,8 +52,8 @@ function UnconnectedDetailsPanelImpl(props: TProps) {
     const operation = _op && !Array.isArray(_op) ? _op : undefined;
 
     let fetchUrl: string | undefined;
-    let getDetailPath: string[] | undefined;
-    let getDefPath: string[] | undefined;
+    let getDetailPath: TFilledPath | undefined;
+    let getDefPath: TFilledPath | undefined;
 
     if (opDetailUrl && opDetailPath && operation) {
       fetchUrl = supplantUrl(opDetailUrl, { service, operation });
@@ -71,14 +75,14 @@ function UnconnectedDetailsPanelImpl(props: TProps) {
       .fetchDecoration(fetchUrl)
       .then((res: unknown) => {
         let detailsErred = false;
-        let details = _get(res, getDetailPath as string[]);
+        let details = getAtPath(res, getDetailPath as TFilledPath) as TDetails | undefined;
 
         if (details === undefined) {
-          details = `\`${(getDetailPath as string[]).join('.')}\` not found in response`;
+          details = `\`${(getDetailPath as TFilledPath).text}\` not found in response`;
           detailsErred = true;
         }
 
-        const columnDefs: TColumnDefs = getDefPath ? _get(res, getDefPath, []) : [];
+        const columnDefs: TColumnDefs = getDefPath ? (getAtPath(res, getDefPath, []) as TColumnDefs) : [];
 
         setState(prev => ({
           ...prev,
