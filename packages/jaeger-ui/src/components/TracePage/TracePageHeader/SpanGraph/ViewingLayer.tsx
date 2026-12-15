@@ -112,8 +112,12 @@ function ViewingLayer(props: ViewingLayerProps) {
   const handleReframeDragEnd = React.useCallback(({ manager, value }: DraggingUpdate) => {
     const { time } = propsRef.current.viewRange;
     const anchor = time.reframe ? time.reframe.anchor : value;
-    const [start, end] = value < anchor ? [value, anchor] : [anchor, value];
     manager.resetBounds();
+    if (value === anchor) {
+      propsRef.current.updateNextViewRangeTime({ reframe: undefined });
+      return;
+    }
+    const [start, end] = value < anchor ? [value, anchor] : [anchor, value];
     propsRef.current.updateViewRangeTime(start, end, 'minimap');
   }, []);
 

@@ -184,10 +184,11 @@ describe('<SpanGraph>', () => {
       });
 
       describe('drag end', () => {
-        it('handles sans anchor', () => {
+        it('ignores clicks without a drag and clears the reframe state', () => {
           fireEvent.mouseDown(getGraph(), { button: 0, clientX: 60 });
           fireEvent.mouseUp(window, { button: 0, clientX: 60 });
-          expect(props.updateViewRangeTime).toHaveBeenLastCalledWith(0.5, 0.5, 'minimap');
+          expect(props.updateViewRangeTime).not.toHaveBeenCalled();
+          expect(props.updateNextViewRangeTime).toHaveBeenLastCalledWith({ reframe: undefined });
 
           SVGSVGElement.prototype.getBoundingClientRect.mockReturnValue({ left: 60, width: 100 });
           fireEvent.mouseMove(getGraph(), { clientX: 110 });
