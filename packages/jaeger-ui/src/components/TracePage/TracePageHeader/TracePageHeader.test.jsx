@@ -1,3 +1,4 @@
+// Copyright (c) 2026 The Jaeger Authors.
 // Copyright (c) 2017 Uber Technologies, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -10,11 +11,11 @@ import TracePageHeaderWithRef, {
   TracePageHeaderFn as TracePageHeader,
   HEADER_ITEMS,
 } from './TracePageHeader';
-import traceGenerator from '../../../demo/trace-generators';
-import { getTraceName } from '../../../model/trace-display-helpers';
-import transformTraceData from '../../../model/transform-trace-data';
+import { specToTrace } from '../../../model/test/materializer-otlp';
 import { ETraceViewType } from '../types';
-import * as getConfigModule from '../../../utils/config/get-config';
+import getConfig, * as getConfigModule from '../../../utils/config/get-config';
+
+vi.mock('../../../utils/config/get-config', () => mockDefault(vi.fn(() => ({}))));
 
 vi.mock('./AltViewOptions', () => {
   return mockDefault(function MockAltViewOptions(props) {
@@ -89,18 +90,33 @@ const renderWithRouter = component => {
 describe('<TracePageHeader>', () => {
   it('counts the error spans in the summary', () => {
     const errorCount = HEADER_ITEMS.find(item => item.key === 'error-count');
-    const raw = traceGenerator.trace({ numberOfSpans: 6 });
-    raw.spans[1].tags = [{ key: 'error', type: 'bool', value: true }];
-    raw.spans[4].tags = [{ key: 'error', type: 'bool', value: true }];
-    const trace = transformTraceData(raw).asOtelTrace();
+    const trace = specToTrace({
+      traceID: '0123456789abcdef0123456789abcdef',
+      serviceName: 'frontend',
+      spans: [
+        { spanID: 'root', name: 'GET /orders' },
+        { spanID: 'orders', parentSpanID: 'root', name: 'fetch orders', status: { code: 'error' } },
+        { spanID: 'session', parentSpanID: 'root', name: 'read session' },
+        { spanID: 'config', parentSpanID: 'root', name: 'load configuration' },
+        { spanID: 'stock', parentSpanID: 'root', name: 'check stock', status: { code: 'error' } },
+        { spanID: 'response', parentSpanID: 'root', name: 'render response' },
+      ],
+    });
     expect(errorCount.renderer(trace)).toBe(2);
   });
 
-  const trace = transformTraceData(traceGenerator.trace({}));
+  const trace = specToTrace({
+    traceID: 'abcdef0123456789abcdef0123456789',
+    serviceName: 'frontend',
+    spans: [
+      { spanID: 'root', name: 'GET /orders', startTime: 1000, duration: 500 },
+      { spanID: 'child', parentSpanID: 'root', name: 'fetch orders', startTime: 1100, duration: 250 },
+    ],
+  });
   const mockRef = React.createRef();
 
   const defaultProps = {
-    trace: trace.asOtelTrace(),
+    trace,
     canCollapse: false,
     clearSearch: jest.fn(),
     detailPanelMode: 'inline',
@@ -116,7 +132,7 @@ describe('<TracePageHeader>', () => {
     onTimelineToggle: jest.fn(),
     onTraceViewChange: jest.fn(),
     prevResult: jest.fn(),
-    resultCount: 0,
+    searchMatchCount: 0,
     showArchiveButton: false,
     showStandaloneLink: false,
     disableJsonView: false,
@@ -137,11 +153,24 @@ describe('<TracePageHeader>', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    getConfig.mockReturnValue({});
     wrapper = renderWithRouter(<TracePageHeader {...defaultProps} />);
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['12h', 'October 15 2026, 3:04:05.123 pm'],
+    ['24h', 'October 15 2026, 15:04:05.123'],
+  ])('displays the %s trace start with millisecond detail', (timeFormat, expected) => {
+    getConfig.mockReturnValue({ timeFormat });
+    const startTime = new Date(2026, 9, 15, 15, 4, 5, 123).getTime() * 1000;
+    const { container } = render(HEADER_ITEMS.find(item => item.key === 'timestamp').renderer({ startTime }));
+
+    expect(container).toHaveTextContent(expected);
+    expect(container.querySelector('.TracePageHeader--overviewItem--valueDetail')).toHaveTextContent('.123');
   });
 
   it('renders a <header />', () => {
@@ -168,7 +197,7 @@ describe('<TracePageHeader>', () => {
 
   it('renders the trace title', () => {
     const traceNameElement = screen.getByTestId('trace-name');
-    expect(traceNameElement).toHaveAttribute('data-trace-name', getTraceName(trace.spans));
+    expect(traceNameElement).toHaveAttribute('data-trace-name', 'frontend: GET /orders');
   });
 
   it('renders the header items', () => {
@@ -195,6 +224,22 @@ describe('<TracePageHeader>', () => {
     const incompleteItem = getByTestId('header-item-incomplete');
     expect(incompleteItem).toBeInTheDocument();
     expect(incompleteItem).toHaveTextContent('Incomplete');
+  });
+
+  it.each([
+    ['suggests a reload of a trace that can be reloaded', jest.fn(), true],
+    ['makes no reload suggestion for a trace that cannot be reloaded', undefined, false],
+  ])('%s in the tooltip of the Incomplete tag', async (_title, onReloadTrace, hasReloadSuggestion) => {
+    const incompleteTrace = Object.create(defaultProps.trace);
+    Object.defineProperty(incompleteTrace, 'orphanSpanCount', { value: 3 });
+    renderWithRouter(
+      <TracePageHeader {...defaultProps} trace={incompleteTrace} onReloadTrace={onReloadTrace} />
+    );
+
+    fireEvent.mouseEnter(screen.getByText('Incomplete'));
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('3 spans have missing parent spans.');
+    expect(tooltip.textContent.includes('reloading the trace')).toBe(hasReloadSuggestion);
   });
 
   it('keeps the reload action visible when the summary is collapsed', () => {
@@ -378,6 +423,7 @@ describe('<TracePageHeader>', () => {
       const links = screen.getAllByRole('link');
       expect(links).toHaveLength(1);
       expect(links[0]).toHaveAttribute('href', `/${toSearch}`);
+      expect(links[0]).toHaveAttribute('aria-label', 'Back to search results');
     });
 
     it('toggles the standalone link with accessible aria-label', () => {
@@ -393,6 +439,7 @@ describe('<TracePageHeader>', () => {
       expect(screen.getAllByRole('link')).toHaveLength(1);
       expect(link).toHaveAttribute('href', `/${linkToStandalone}`);
       expect(link).toHaveAttribute('aria-label', 'Open trace in a new window');
+      expect(link).toHaveAttribute('target', '_blank');
 
       wrapper.rerender(
         <MemoryRouter>
@@ -422,7 +469,7 @@ describe('<TracePageHeader>', () => {
   describe('<TracePageHeaderWithRef>', () => {
     it('renders default export (forwardRef wrapper) correctly', () => {
       const props = {
-        trace: trace.asOtelTrace(),
+        trace,
         canCollapse: false,
         clearSearch: jest.fn(),
         focusUiFindMatches: jest.fn(),
@@ -434,7 +481,7 @@ describe('<TracePageHeader>', () => {
         onSlimViewClicked: jest.fn(),
         onTraceViewChange: jest.fn(),
         prevResult: jest.fn(),
-        resultCount: 0,
+        searchMatchCount: 0,
         showArchiveButton: false,
         showStandaloneLink: false,
         disableJsonView: false,

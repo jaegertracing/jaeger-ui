@@ -13,13 +13,13 @@ export type CollapseTarget = { spanID: string; depth: number; hasChildren: boole
 
 export function shouldDisableCollapse(
   allSpans: ReadonlyArray<CollapseTarget>,
-  hiddenSpansIds: Set<string>
+  collapsedSpanIDs: ReadonlySet<string>
 ): boolean {
-  return allSpans.filter(s => s.hasChildren).every(p => hiddenSpansIds.has(p.spanID));
+  return allSpans.filter(s => s.hasChildren).every(p => collapsedSpanIDs.has(p.spanID));
 }
 
 type FocusedFindRowStates = {
-  childrenHiddenIDs: Set<string>;
+  collapsedSpanIDs: ReadonlySet<string>;
   detailStates: Map<string, DetailState>;
   shouldScrollToFirstUiFindMatch: boolean;
 };
@@ -47,17 +47,17 @@ export function trimFocusedDetailStatesForSidePanel(
 export function calculateFocusedFindRowStates(
   matches: string | ReadonlySet<string> | TNil,
   spans: ReadonlyArray<IOtelSpan>,
-  allowHide = true
+  allowCollapse = true
 ): FocusedFindRowStates {
   const spansMap = new Map<string, IOtelSpan>();
-  const childrenHiddenIDs: Set<string> = new Set();
+  const collapsedSpanIDs: Set<string> = new Set();
   const detailStates: Map<string, DetailState> = new Map();
   let shouldScrollToFirstUiFindMatch = false;
 
   spans.forEach(span => {
     spansMap.set(span.spanID, span);
-    if (allowHide && span.hasChildren) {
-      childrenHiddenIDs.add(span.spanID);
+    if (allowCollapse && span.hasChildren) {
+      collapsedSpanIDs.add(span.spanID);
     }
   });
 
@@ -69,14 +69,14 @@ export function calculateFocusedFindRowStates(
         return;
       }
       detailStates.set(spanID, new DetailState());
-      spanAncestorIds(span).forEach(ancestorID => childrenHiddenIDs.delete(ancestorID));
+      spanAncestorIds(span).forEach(ancestorID => collapsedSpanIDs.delete(ancestorID));
     });
     if (detailStates.size > 0) {
       shouldScrollToFirstUiFindMatch = true;
     }
   }
 
-  return { childrenHiddenIDs, detailStates, shouldScrollToFirstUiFindMatch };
+  return { collapsedSpanIDs, detailStates, shouldScrollToFirstUiFindMatch };
 }
 
 // Returns the currently selected span ID in side-panel mode (first key of detailStates), or null.
@@ -84,29 +84,32 @@ export function getSelectedSpanID(detailStates: Map<string, DetailState | TNil>)
   return detailStates.size > 0 ? (detailStates.keys().next().value as string) : null;
 }
 
-type SubSection = 'tags' | 'process' | 'logs' | 'warnings' | 'references';
+// Returns a copy of the map in which the detail state of the span is updated. A span without a
+// detail state starts from the defaults of the panel mode.
+export function updateDetailState(
+  detailStates: Map<string, DetailState>,
+  detailPanelMode: SpanDetailPanelMode,
+  spanID: string,
+  update: (detailState: DetailState) => DetailState
+): Map<string, DetailState> {
+  const detailState = detailStates.get(spanID) ?? DetailState.forDetailPanelMode(detailPanelMode);
+  return new Map(detailStates).set(spanID, update(detailState));
+}
 
-// Centralizes toggle behavior for span detail subsections (tags, process, logs, warnings, references).
+type SubSection = 'tags' | 'process' | 'spanFields' | 'scope' | 'warnings';
+
+// Centralizes toggle behavior for span detail subsections.
 export function applyDetailSubsectionToggle(
   detailStates: Map<string, DetailState>,
   detailPanelMode: SpanDetailPanelMode,
   spanID: string,
   subSection: SubSection
 ): Map<string, DetailState> {
-  const old = detailStates.get(spanID) ?? DetailState.forDetailPanelMode(detailPanelMode);
-  let detailState: DetailState;
-  if (subSection === 'tags') {
-    detailState = old.toggleTags();
-  } else if (subSection === 'process') {
-    detailState = old.toggleProcess();
-  } else if (subSection === 'warnings') {
-    detailState = old.toggleWarnings();
-  } else if (subSection === 'references') {
-    detailState = old.toggleReferences();
-  } else {
-    detailState = old.toggleLogs();
-  }
-  const next = new Map(detailStates);
-  next.set(spanID, detailState);
-  return next;
+  return updateDetailState(detailStates, detailPanelMode, spanID, detailState => {
+    if (subSection === 'tags') return detailState.toggleTags();
+    if (subSection === 'process') return detailState.toggleProcess();
+    if (subSection === 'spanFields') return detailState.toggleSpanFields();
+    if (subSection === 'scope') return detailState.toggleScope();
+    return detailState.toggleWarnings();
+  });
 }

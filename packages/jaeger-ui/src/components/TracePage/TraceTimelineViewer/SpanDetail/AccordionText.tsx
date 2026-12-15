@@ -3,12 +3,11 @@
 
 import * as React from 'react';
 import cx from 'classnames';
-import { IoChevronDown, IoChevronForward } from 'react-icons/io5';
 import TextList from './TextList';
 import { TNil } from '../../../../types';
 
 import './AccordionText.css';
-import accordionToggle from './accordionToggle';
+import AccordionHeader from './AccordionHeader';
 
 type AccordionTextProps = {
   className?: string | TNil;
@@ -32,32 +31,22 @@ export default function AccordionText({
   onToggle = null,
 }: AccordionTextProps) {
   const isEmpty = !Array.isArray(data) || !data.length;
-  const iconCls = cx('u-align-icon', { 'AccordionAttributes--emptyIcon': isEmpty });
-
-  let arrow: React.ReactNode | null = null;
-  let headerProps: object | null = null;
-
-  if (interactive) {
-    arrow = isOpen ? <IoChevronDown className={iconCls} /> : <IoChevronForward className={iconCls} />;
-    headerProps = {
-      'aria-checked': isOpen,
-      onClick: isEmpty ? null : accordionToggle(onToggle),
-      role: 'switch',
-    };
-  }
-
   return (
     <div className={className || ''}>
-      <div
+      <AccordionHeader
         className={cx('AccordionText--header', headerClassName, {
           'is-empty': isEmpty,
           'is-high-contrast': highContrast,
           'is-open': isOpen,
         })}
-        {...headerProps}
+        interactive={interactive}
+        isEmpty={isEmpty}
+        isOpen={isOpen}
+        onToggle={isEmpty ? null : onToggle}
       >
-        {arrow} <strong>{label}</strong> ({data.length})
-      </div>
+        {' '}
+        <strong>{label}</strong> ({data.length})
+      </AccordionHeader>
       {isOpen && <TextList data={data} />}
     </div>
   );

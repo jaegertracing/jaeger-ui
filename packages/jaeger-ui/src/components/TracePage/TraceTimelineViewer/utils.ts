@@ -82,23 +82,15 @@ export function spanContainsErredSpan(
 }
 
 /**
- * Expects the first span to be the parent span.
- * Returns the first direct child span that is a SERVER span.
+ * Returns the first direct child span that is a SERVER span when `span` is a CLIENT span.
+ * Returns `false` if `span` is not a CLIENT span or has no children, and `null` if none of its
+ * direct children is a SERVER span.
  */
-export function findServerChildSpan(spans: ReadonlyArray<IOtelSpan>): IOtelSpan | null | false {
-  if (spans.length <= 1 || spans[0].kind !== SpanKind.CLIENT) {
+export function findServerChildSpan(span: IOtelSpan): IOtelSpan | null | false {
+  if (span.kind !== SpanKind.CLIENT || span.childSpans.length === 0) {
     return false;
   }
-  const span = spans[0];
-  const spanChildDepth = span.depth + 1;
-  let i = 1;
-  while (i < spans.length && spans[i].depth === spanChildDepth) {
-    if (spans[i].kind === SpanKind.SERVER) {
-      return spans[i];
-    }
-    i++;
-  }
-  return null;
+  return span.childSpans.find(child => child.kind === SpanKind.SERVER) ?? null;
 }
 
 export const isKindClient = (span: IOtelSpan): boolean => span.kind === SpanKind.CLIENT;

@@ -5,7 +5,6 @@ import * as React from 'react';
 import { useState, useCallback, useEffect, useMemo, useRef, memo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import type { Location } from 'react-router-dom';
-import _get from 'lodash/get';
 
 import { trackClearOperation, trackFocusPaths, trackHide, trackSetService, trackShow } from './index.track';
 import Graph from './Graph';
@@ -96,7 +95,7 @@ export function setGraphViewModifier({
   });
 }
 
-export type TReduxProps = TExtractUiFindFromStateReturn & {
+export type TDdgStateProps = TExtractUiFindFromStateReturn & {
   graph: GraphModel | undefined;
   graphState?: TDdgStateEntry;
   showOp: boolean;
@@ -118,7 +117,7 @@ type TOwnProps = {
 
 type TExternalProps = Partial<Omit<TOwnProps, 'navigate' | 'location'>>;
 
-type TProps = TReduxProps & TOwnProps & THookProps & TDdgViewModifierProps;
+type TProps = TDdgStateProps & TOwnProps & THookProps & TDdgViewModifierProps;
 
 // export for tests
 export const DeepDependencyGraphPageImpl = memo(function DeepDependencyGraphPageImpl({
@@ -139,7 +138,7 @@ export const DeepDependencyGraphPageImpl = memo(function DeepDependencyGraphPage
 }: TProps) {
   const [selectedVertex, setSelectedVertex] = useState<TDdgVertex | undefined>(undefined);
   const { service, operation, visEncoding, density } = urlState;
-  const graphHash = _get(graphState, 'model.hash');
+  const graphHash = graphState?.state === fetchedState.DONE ? graphState.model.hash : undefined;
 
   const urlStateRef = useRef(urlState);
   const uiFindRef = useRef(uiFind);
@@ -381,7 +380,7 @@ export const DeepDependencyGraphPageImpl = memo(function DeepDependencyGraphPage
       );
     }
   } else if (graphState.state === fetchedState.LOADING) {
-    content = <LoadingIndicator centered className="u-mt-vast" />;
+    content = <LoadingIndicator centered className="u-mt-vast" label="Loading dependency graph" />;
   } else if (graphState.state === fetchedState.ERROR) {
     content = (
       <>
@@ -431,20 +430,22 @@ export const DeepDependencyGraphPageImpl = memo(function DeepDependencyGraphPage
 export function deriveDdgPageProps(
   locationSearch: string,
   graphState: TDdgStateEntry | undefined
-): TReduxProps {
+): TDdgStateProps {
   const urlState = getUrlState(locationSearch);
   const { density, operation, service, showOp: urlStateShowOp } = urlState;
   const showOp = urlStateShowOp !== undefined ? urlStateShowOp : operation !== undefined;
   const effectiveGraphState = service ? graphState : undefined;
   let graph: GraphModel | undefined;
+  let graphHash: string | undefined;
   if (effectiveGraphState && effectiveGraphState.state === fetchedState.DONE) {
     graph = makeGraph((effectiveGraphState as IDoneState).model, showOp, density);
+    graphHash = effectiveGraphState.model.hash;
   }
   return {
     graph,
     graphState: effectiveGraphState,
     showOp,
-    urlState: sanitizeUrlState(urlState, _get(effectiveGraphState, 'model.hash')),
+    urlState: sanitizeUrlState(urlState, graphHash),
     uiFind: parseUiFind(locationSearch),
   };
 }

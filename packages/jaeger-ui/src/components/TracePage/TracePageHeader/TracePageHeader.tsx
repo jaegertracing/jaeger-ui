@@ -1,3 +1,4 @@
+// Copyright (c) 2026 The Jaeger Authors.
 // Copyright (c) 2017 Uber Technologies, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -25,13 +26,13 @@ import NewWindowIcon from '../../common/NewWindowIcon';
 import TraceName from '../../common/TraceName';
 import { TNil } from '../../../types';
 import { IOtelSpan, IOtelTrace } from '../../../types/otel';
-import { formatDatetime, formatDurationCompact } from '../../../utils/date';
+import { formatDisplayTime, formatDurationCompact, STANDARD_DATETIME_FORMAT } from '../../../utils/date';
 import { getTraceLinks } from '../../../model/link-patterns';
 import { getIncompleteTraceTooltip } from '../../../model/trace-display-helpers';
 
 import './TracePageHeader.css';
 import ExternalLinks from '../../common/ExternalLinks';
-import { getTargetEmptyOrBlank } from '../../../utils/config/get-target';
+import { getNewWindowSuffix, getTargetEmptyOrBlank } from '../../../utils/config/get-target';
 import TraceId from '../../common/TraceId';
 import GenAIExecutionSummary from './GenAIExecutionSummary';
 import { isErrorSpan } from '../TraceTimelineViewer/utils';
@@ -54,8 +55,8 @@ type TracePageHeaderEmbedProps = {
   onTimelineToggle: () => void;
   onTraceViewChange: (viewType: ETraceViewType) => void;
   prevResult: () => void;
-  resultCount: number;
-  hiddenResultCount: number;
+  searchMatchCount: number;
+  filteredOutSearchMatchCount: number;
   // The span filter cluster: why a conversion entry is disabled, the text-to-chip conversion, and
   // the funnel button. The funnel is null in views that cannot hide spans.
   keepDisabledReason: string | null;
@@ -86,12 +87,13 @@ export const HEADER_ITEMS = [
     key: 'timestamp',
     label: 'Trace Start',
     renderer: (trace: IOtelTrace) => {
-      const dateStr = formatDatetime(trace.startTime);
-      const match = dateStr.match(/^(.+)(\.\d+)$/);
+      const dateStr = formatDisplayTime(trace.startTime, STANDARD_DATETIME_FORMAT);
+      const match = dateStr.match(/^(.+)(\.\d+)( [ap]m)?$/);
       return match ? (
         <span className="TracePageHeader--overviewItem--value">
           {match[1]}
           <span className="TracePageHeader--overviewItem--valueDetail">{match[2]}</span>
+          {match[3]}
         </span>
       ) : (
         dateStr
@@ -151,8 +153,8 @@ export function TracePageHeaderFn(props: TracePageHeaderEmbedProps & { forwarded
     onTimelineToggle,
     onTraceViewChange,
     prevResult,
-    resultCount,
-    hiddenResultCount,
+    searchMatchCount,
+    filteredOutSearchMatchCount,
     keepDisabledReason,
     hideDisabledReason,
     onConvertSearch,
@@ -212,7 +214,7 @@ export function TracePageHeaderFn(props: TracePageHeaderEmbedProps & { forwarded
       <TraceId traceId={trace.traceID} />
       {orphanCount > 0 && (
         <span className="TracePageHeader--incompleteActions" data-testid="header-item-incomplete">
-          <Tooltip title={getIncompleteTraceTooltip(orphanCount)}>
+          <Tooltip title={getIncompleteTraceTooltip(orphanCount, Boolean(onReloadTrace))}>
             <span className="TracePageHeader--incompleteTag">
               <IoWarning className="TracePageHeader--incompleteIcon" />
               Incomplete
@@ -238,14 +240,14 @@ export function TracePageHeaderFn(props: TracePageHeaderEmbedProps & { forwarded
   );
 
   const target = getTargetEmptyOrBlank();
-  const suffix = target === '_blank' ? ' in a new window' : '';
+  const suffix = getNewWindowSuffix(target);
 
   return (
     <header className="TracePageHeader">
       <DocumentTitle title={`${trace.traceEmoji} ${traceShortID}: ${trace.tracePageTitle} — Jaeger UI`} />
       <div className="TracePageHeader--titleRow">
         {toSearch && (
-          <Link className="TracePageHeader--back" to={toSearch}>
+          <Link aria-label="Back to search results" className="TracePageHeader--back" to={toSearch}>
             <IoArrowBack />
           </Link>
         )}
@@ -257,8 +259,8 @@ export function TracePageHeaderFn(props: TracePageHeaderEmbedProps & { forwarded
           nextResult={nextResult}
           prevResult={prevResult}
           ref={forwardedRef}
-          resultCount={resultCount}
-          hiddenResultCount={hiddenResultCount}
+          searchMatchCount={searchMatchCount}
+          filteredOutSearchMatchCount={filteredOutSearchMatchCount}
           keepDisabledReason={keepDisabledReason}
           hideDisabledReason={hideDisabledReason}
           onConvertSearch={onConvertSearch}

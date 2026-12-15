@@ -20,6 +20,15 @@ describe('SpanDecorationIcon', () => {
     });
   });
 
+  it('loads the tooltip of the icon on the first hover', () => {
+    const decoration = getSpanDecorationIcon({ genAIKind: 'TOOL_CALL' })!;
+    const { container } = render(<SpanDecorationIcon decoration={decoration} />);
+    expect(container.querySelector('.LazyTooltip--anchor')).not.toBeInTheDocument();
+    fireEvent.mouseEnter(screen.getByRole('img', { name: 'MCP Tool call' }));
+    expect(container.querySelector('.LazyTooltip--anchor')).toBeInTheDocument();
+    expect(screen.getByRole('tooltip')).toHaveTextContent('MCP Tool call');
+  });
+
   it('falls back to the generic GenAI icon for an unrecognized kind', () => {
     const decoration = getSpanDecorationIcon({
       genAIKind: 'FUTURE_KIND' as GenAISpanKind,
@@ -28,13 +37,15 @@ describe('SpanDecorationIcon', () => {
     expect(screen.getByRole('img', { name: 'GenAI span' })).toBeInTheDocument();
   });
 
-  it('renders a namespace icon as aria-hidden without a tooltip role', () => {
+  it('renders a labeled namespace icon with tooltip', async () => {
     const decoration = getSpanDecorationIcon({
       attributes: makeAttributes([{ key: 'db.system', value: 'mysql' }]),
     })!;
-    const { container } = render(<SpanDecorationIcon decoration={decoration} />);
-    expect(container.querySelector('.SpanDecorationIcon')).toBeInTheDocument();
-    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    render(<SpanDecorationIcon decoration={decoration} />);
+    fireEvent.mouseEnter(screen.getByRole('img', { name: 'Database span' }));
+    await waitFor(() => {
+      expect(screen.getByRole('tooltip')).toHaveTextContent('Database span');
+    });
   });
 
   it.each(['LLM_CALL', 'TOOL_CALL', 'AGENT', 'RETRIEVAL', 'UNKNOWN_GENAI'] as const)(

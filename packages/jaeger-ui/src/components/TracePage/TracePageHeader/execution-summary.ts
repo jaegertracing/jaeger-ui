@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { IOtelSpan, StatusCode } from '../../../types/otel';
-import { GenAiTokenUsage, getGenAiTokenUsage } from '../TraceTimelineViewer/SpanDetail/GenAITab/genAiData';
+import { GenAiTokenTotals, getGenAiTokenTotals } from '../../../utils/genai/sections';
 
 export interface IGenAIExecutionSummary {
   callCount: number;
@@ -26,13 +26,13 @@ export const GEN_AI_CALL_ROWS = [
 
 function addTokens(
   totals: Pick<IGenAIExecutionSummary, 'inputTokens' | 'outputTokens'>,
-  usage: GenAiTokenUsage | undefined
+  tokens: GenAiTokenTotals
 ): void {
-  if (usage?.inputTokens !== undefined) {
-    totals.inputTokens = (totals.inputTokens ?? 0) + usage.inputTokens;
+  if (tokens.inputTokens !== undefined) {
+    totals.inputTokens = (totals.inputTokens ?? 0) + tokens.inputTokens;
   }
-  if (usage?.outputTokens !== undefined) {
-    totals.outputTokens = (totals.outputTokens ?? 0) + usage.outputTokens;
+  if (tokens.outputTokens !== undefined) {
+    totals.outputTokens = (totals.outputTokens ?? 0) + tokens.outputTokens;
   }
 }
 
@@ -63,7 +63,7 @@ export function getGenAIExecutionSummary(
         break;
       case 'LLM_CALL':
         modelCallCount++;
-        addTokens(tokenTotals, getGenAiTokenUsage(span.attributes));
+        addTokens(tokenTotals, getGenAiTokenTotals(span.attributes));
         break;
       case 'TOOL_CALL':
         toolCallCount++;

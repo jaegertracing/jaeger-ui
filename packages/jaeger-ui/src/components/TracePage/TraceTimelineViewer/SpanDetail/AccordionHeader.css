@@ -1,0 +1,14 @@
+/*
+Copyright (c) 2026 The Jaeger Authors.
+SPDX-License-Identifier: Apache-2.0
+*/
+
+/* The outline is drawn inside the header, so that it does not depend on the space around it. */
+.AccordionHeader:focus-visible {
+  outline: 2px solid var(--interactive-primary);
+  outline-offset: -2px;
+}
+
+.AccordionHeader--emptyArrow {
+  color: var(--text-muted);
+}

@@ -22,6 +22,13 @@ describe('<Ticks>', () => {
     expect(container.querySelectorAll('.Ticks--tickLabel').length).toBeGreaterThan(0);
   });
 
+  it('gives each tick its own label when the view is zoomed in', () => {
+    // A 2-second window that starts 3m20s into the trace.
+    const { container } = render(<Ticks endTime={202000000} numTicks={5} showLabels startTime={200000000} />);
+    const labels = [...container.querySelectorAll('.Ticks--tickLabel')].map(label => label.textContent);
+    expect(labels).toEqual(['3m20s', '3m20.5s', '3m21s', '3m21.5s', '3m22s']);
+  });
+
   it('applies isEndAnchor class only to the last label', () => {
     const { container } = render(<Ticks endTime={1000} numTicks={5} showLabels startTime={0} />);
     const anchors = container.querySelectorAll('.Ticks--tickLabel.isEndAnchor');

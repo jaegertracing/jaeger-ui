@@ -1,10 +1,11 @@
+// Copyright (c) 2026 The Jaeger Authors.
 // Copyright (c) 2021 The Jaeger Authors.
 // SPDX-License-Identifier: Apache-2.0
 
 import React from 'react';
 import { render, screen, cleanup } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import { Legend, Tooltip } from 'recharts';
+import { Legend, Tooltip, XAxis } from 'recharts';
 import ServiceGraph, {
   tickFormat,
   Placeholder,
@@ -17,7 +18,15 @@ import ServiceGraph, {
   renderLines,
   COLORS,
 } from './serviceGraph';
-import { serviceMetrics } from '../../../reducers/metrics.mock';
+import { serviceMetrics } from '../metrics.mock';
+import { yAxisTickFormat } from './timeFrameUtils';
+import getConfig from '../../../utils/config/get-config';
+
+vi.mock('../../../utils/config/get-config', () => mockDefault(vi.fn(() => ({}))));
+
+beforeEach(() => {
+  getConfig.mockReturnValue({});
+});
 
 const ServiceGraphImpl = ServiceGraph;
 
@@ -66,12 +75,33 @@ const defaultProps = {
 describe('<ServiceGraph>', () => {
   afterEach(cleanup);
 
+  it.each([
+    ['12h', '3:04 pm', 'h12'],
+    ['24h', '15:04', 'h23'],
+  ])('formats millisecond axis and tooltip timestamps in %s', (timeFormat, tick, hourCycle) => {
+    getConfig.mockReturnValue({ timeFormat });
+    const timestamp = new Date(2026, 9, 15, 15, 4, 5, 123).getTime();
+    const graph = ServiceGraphImpl({ ...defaultProps, loading: false, metricsData: mockMetricsData });
+    const children = graph.props.children.props.children.props.children;
+
+    expect(children.find(child => child.type === XAxis).props.tickFormatter(timestamp)).toBe(tick);
+    const { labelFormatter } = children.find(child => child.type === Tooltip).props;
+    const tooltip = new Date(timestamp).toLocaleString(undefined, { hourCycle });
+    expect(labelFormatter(timestamp)).toBe(tooltip);
+    expect(labelFormatter(String(timestamp))).toBe(tooltip);
+  });
+
   it('renders loading indicator when loading', () => {
     const { container } = render(<ServiceGraph {...defaultProps} />);
     const loadingIndicator = container.querySelector('svg.LoadingIndicator');
     expect(loadingIndicator).toBeInTheDocument();
     expect(loadingIndicator).toHaveClass('is-centered');
     expect(screen.getByRole('heading', { name: 'Hello Graph' })).toBeInTheDocument();
+  });
+
+  it('does not announce a loading status for the per-graph placeholder', () => {
+    render(<ServiceGraph {...defaultProps} />);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
   it('renders loading indicator when xDomain is empty or undefined', () => {
@@ -311,9 +341,8 @@ describe('<ServiceGraph>', () => {
     ]);
 
     // Test tooltip label formatter
-    const timestamp = 1631271783806;
-    const formattedDate = new Date(timestamp).toLocaleString();
-    expect(tooltipProps.labelFormatter(timestamp)).toBe(formattedDate);
+    const timestamp = new Date(2026, 9, 15, 15, 4, 5, 123).getTime();
+    expect(tooltipProps.labelFormatter(timestamp)).toBe(new Date(timestamp).toLocaleString());
   });
 
   it('formats legend values correctly', () => {
@@ -356,6 +385,70 @@ describe('<ServiceGraph>', () => {
   });
 
   describe('tooltip and legend formatting', () => {
+    it('rounds latency values in ms in the tooltip', () => {
+      const rendered = ServiceGraphImpl({
+        width: 100,
+        name: 'Latency (ms)',
+        metricsData: mockMetricsData,
+        loading: false,
+        error: null,
+        xDomain: [0, 100],
+        showLegend: true,
+        yAxisTickFormat: timeInMs => yAxisTickFormat(timeInMs, 'ms'),
+      });
+      const tooltipProps = rendered.props.children.props.children.props.children.find(
+        child => child.type === Tooltip
+      ).props;
+
+      expect(tooltipProps.formatter(4.98765, '0.95')).toEqual(['4.99', 'P95']);
+      expect(tooltipProps.formatter(0.999, '0.95')).toEqual(['0.999', 'P95']);
+      expect(tooltipProps.formatter(0.98765, '0.95')).toEqual(['0.988', 'P95']);
+      expect(tooltipProps.formatter(0.5, '0.95')).toEqual(['0.5', 'P95']);
+    });
+
+    it('rounds latency values in microseconds on a microsecond chart', () => {
+      const rendered = ServiceGraphImpl({
+        width: 100,
+        name: 'Latency (μs)',
+        metricsData: mockMetricsData,
+        loading: false,
+        error: null,
+        xDomain: [0, 100],
+        showLegend: true,
+        yAxisTickFormat: timeInMs => yAxisTickFormat(timeInMs, 'microseconds'),
+      });
+      const tooltipProps = rendered.props.children.props.children.props.children.find(
+        child => child.type === Tooltip
+      ).props;
+
+      expect(tooltipProps.formatter(0.012, '0.95')).toEqual(['12', 'P95']);
+      expect(tooltipProps.formatter(0.004, '0.95')).toEqual(['4', 'P95']);
+      expect(tooltipProps.formatter(0.0123456, '0.95')).toEqual(['12.35', 'P95']);
+    });
+
+    it('keeps small latencies on a seconds chart', () => {
+      const rendered = ServiceGraphImpl({
+        width: 100,
+        name: 'Latency (s)',
+        metricsData: mockMetricsData,
+        loading: false,
+        error: null,
+        xDomain: [0, 100],
+        showLegend: true,
+        yAxisTickFormat: timeInMs => yAxisTickFormat(timeInMs, 'seconds'),
+      });
+      const tooltipProps = rendered.props.children.props.children.props.children.find(
+        child => child.type === Tooltip
+      ).props;
+
+      expect(tooltipProps.formatter(1500, '0.95')).toEqual(['1.5', 'P95']);
+      expect(tooltipProps.formatter(14, '0.5')).toEqual(['0.014', 'P50']);
+      expect(tooltipProps.formatter(9, '0.5')).toEqual(['0.009', 'P50']);
+      expect(tooltipProps.formatter(4, '0.5')).toEqual(['0.004', 'P50']);
+      expect(tooltipProps.formatter(0.4, '0.5')).toEqual(['0.0004', 'P50']);
+      expect(tooltipProps.formatter(0, '0.5')).toEqual(['0', 'P50']);
+    });
+
     it('formats tooltip values correctly', () => {
       const testProps = {
         width: 100,
@@ -387,9 +480,8 @@ describe('<ServiceGraph>', () => {
       expect(valueOnly).toBe(formatYAxisTick(1000, 'Test Graph'));
 
       // Test label formatter
-      const timestamp = 1631271783806;
-      const formattedDate = new Date(timestamp).toLocaleString();
-      expect(tooltipProps.labelFormatter(timestamp)).toBe(formattedDate);
+      const timestamp = new Date(2026, 9, 15, 15, 4, 5, 123).getTime();
+      expect(tooltipProps.labelFormatter(timestamp)).toBe(new Date(timestamp).toLocaleString());
     });
 
     it('formats legend values correctly', () => {
@@ -440,11 +532,11 @@ describe('<ServiceGraph>', () => {
 
 describe('tickFormat utility', () => {
   it('formats time correctly for single digits', () => {
-    expect(tickFormat(Date.UTC(2017, 1, 14, 4, 4))).toBe('04:04');
+    expect(tickFormat(new Date(2017, 1, 14, 4, 4).getTime())).toBe('04:04');
   });
 
   it('formats time correctly for double digits', () => {
-    expect(tickFormat(Date.UTC(2017, 1, 14, 15, 19))).toBe('15:19');
+    expect(tickFormat(new Date(2017, 1, 14, 15, 19).getTime())).toBe('15:19');
   });
 });
 
@@ -545,7 +637,10 @@ describe('ServiceGraphImpl helper functions', () => {
 
   describe('formatYAxisTick', () => {
     it('handles error rate values', () => {
-      expect(formatYAxisTick(1.23, 'Error rate')).toBe('1');
+      expect(formatYAxisTick(1.23, 'Error rate')).toBe('1.23');
+      expect(formatYAxisTick(0.4, 'Error rate (%)')).toBe('0.4');
+      expect(formatYAxisTick(0, 'Error rate (%)')).toBe('0');
+      expect(formatYAxisTick(50, 'Error rate (%)')).toBe('50');
     });
 
     it('handles custom formatter', () => {

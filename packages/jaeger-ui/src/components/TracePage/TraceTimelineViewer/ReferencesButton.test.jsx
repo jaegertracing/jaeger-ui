@@ -6,8 +6,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
 import ReferencesButton from './ReferencesButton';
-import transformTraceData from '../../../model/transform-trace-data';
-import traceGenerator from '../../../demo/trace-generators';
+import { specToTrace } from '../../../model/test/materializer-otlp';
 
 vi.mock('../url/ReferenceLink', () => {
   const MockReferenceLink = ({ children, className, link, focusSpan }) => (
@@ -29,9 +28,16 @@ vi.mock('../url/ReferenceLink', () => {
 vi.mock('../../common/NewWindowIcon', () => mockDefault(() => <span data-testid="new-window-icon">↗</span>));
 
 describe('<ReferencesButton>', () => {
-  const trace = transformTraceData(traceGenerator.trace({ numberOfSpans: 10 }));
+  const trace = specToTrace({
+    traceID: '00000000000000000000000000000001',
+    serviceName: 'service-one',
+    spans: [
+      { spanID: '0000000000000001', name: 'op-A' },
+      { spanID: '0000000000000002', name: 'op-B' },
+      { spanID: '0000000000000003', name: 'op-C', serviceName: 'service-two' },
+    ],
+  });
 
-  // Create OTEL links from legacy references
   const oneLink = [
     {
       traceID: trace.spans[0].traceID,
@@ -39,8 +45,8 @@ describe('<ReferencesButton>', () => {
       attributes: [],
       span: {
         spanID: trace.spans[0].spanID,
-        resource: { serviceName: trace.spans[0].process.serviceName },
-        name: trace.spans[0].operationName,
+        resource: { serviceName: trace.spans[0].resource.serviceName },
+        name: trace.spans[0].name,
       },
     },
   ];
@@ -53,8 +59,8 @@ describe('<ReferencesButton>', () => {
       attributes: [],
       span: {
         spanID: trace.spans[1].spanID,
-        resource: { serviceName: trace.spans[1].process.serviceName },
-        name: trace.spans[1].operationName,
+        resource: { serviceName: trace.spans[1].resource.serviceName },
+        name: trace.spans[1].name,
       },
     },
     {
@@ -63,8 +69,8 @@ describe('<ReferencesButton>', () => {
       attributes: [],
       span: {
         spanID: trace.spans[2].spanID,
-        resource: { serviceName: trace.spans[2].process.serviceName },
-        name: trace.spans[2].operationName,
+        resource: { serviceName: trace.spans[2].resource.serviceName },
+        name: trace.spans[2].name,
       },
     },
     {

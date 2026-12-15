@@ -3,9 +3,10 @@
 
 import * as React from 'react';
 
-import { formatDurationCompact } from '../../../utils/date';
+import { formatDurationTickLabels } from '../../../utils/date';
 import { TNil } from '../../../types';
 import { IOtelSpan } from '../../../types/otel';
+import { Microseconds } from '../../../types/units';
 
 import './Ticks.css';
 
@@ -35,15 +36,9 @@ export default function Ticks({ endTime = null, numTicks, showLabels = null, sta
     return () => observer.disconnect();
   }, [showLabels]);
 
-  let labels: undefined | string[];
-  if (showLabels) {
-    labels = [];
-    const viewingDuration = (endTime || 0) - (startTime || 0);
-    for (let i = 0; i < numTicks; i++) {
-      const durationAtTick = (startTime || 0) + (i / (numTicks - 1)) * viewingDuration;
-      labels.push(formatDurationCompact(durationAtTick as IOtelSpan['duration']));
-    }
-  }
+  const labels = showLabels
+    ? formatDurationTickLabels((startTime || 0) as Microseconds, (endTime || 0) as Microseconds, numTicks)
+    : undefined;
 
   let labelStep = 1;
   if (labels && containerWidth > 0 && numTicks > 1) {

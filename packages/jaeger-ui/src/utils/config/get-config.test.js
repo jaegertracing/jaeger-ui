@@ -153,6 +153,16 @@ describe('getConfig()', () => {
       });
     });
 
+    it('keeps the side panel enabled when the embedded config only sets the default detail panel mode', () => {
+      embedded = { traceTimeline: { defaultDetailPanelMode: 'inline' } };
+
+      expect(getConfig().traceTimeline).toEqual({
+        ...defaultConfig.traceTimeline,
+        defaultDetailPanelMode: 'inline',
+      });
+      expect(getConfig().traceTimeline.enableSidePanel).toBe(true);
+    });
+
     describe('overwriting precedence and merging', () => {
       describe('fields not in mergeFields', () => {
         it('gives precedence to the embedded config', () => {

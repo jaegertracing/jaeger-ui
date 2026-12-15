@@ -7,7 +7,7 @@
 // body code by babel-jest, but `require()` calls inside `beforeAll` are not.
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -36,15 +36,6 @@ vi.mock('../PlexusDemo/url', () => ({ ROUTE_PATH: '/plexus-demo' }));
 
 vi.mock('../../utils/config/process-scripts');
 vi.mock('../../utils/prefix-url', () => mockDefault(jest.fn(() => '/prefix')));
-vi.mock('../../utils/configure-store', () => ({
-  store: {
-    getState: jest.fn(() => ({})),
-    dispatch: jest.fn(),
-    subscribe: jest.fn(),
-    replaceReducer: jest.fn(),
-    [Symbol.observable]: jest.fn(),
-  },
-}));
 
 vi.mock('../common/vars.css', () => ({}));
 vi.mock('../common/utils.css', () => ({}));
@@ -57,13 +48,16 @@ import JaegerUIApp from './index';
 
 describe('JaegerUIApp in DEV mode', () => {
   it('should render the plexus-demo route', async () => {
-    render(
-      <MemoryRouter initialEntries={['/plexus-demo']}>
-        <JaegerUIApp />
-      </MemoryRouter>
-    );
-    // PlexusDemoPage is a React.lazy component in DEV mode; wait for the
-    // Suspense boundary to resolve before asserting.
-    expect(await screen.findByTestId('plexus-demo')).toBeInTheDocument();
+    // PlexusDemoPage is a React.lazy component in DEV mode. Rendering inside an
+    // async act() keeps the act scope open while its import resolves, so React
+    // commits it at once instead of waiting out its 300ms Suspense reveal delay.
+    await act(async () => {
+      render(
+        <MemoryRouter initialEntries={['/plexus-demo']}>
+          <JaegerUIApp />
+        </MemoryRouter>
+      );
+    });
+    expect(screen.getByTestId('plexus-demo')).toBeInTheDocument();
   });
 });

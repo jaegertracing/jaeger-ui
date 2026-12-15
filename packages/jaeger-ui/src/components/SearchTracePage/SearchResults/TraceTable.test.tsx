@@ -10,9 +10,14 @@ import * as orderBy from './order-by';
 import { toOrderBy, fromOrderBy } from './sort';
 import type { Microseconds } from '../../../types/units';
 import { useSearchResultsStore } from './store.search-results';
-import { formatDatetime } from '../../../utils/date';
+import { formatDisplayTime, STANDARD_DATETIME_FORMAT } from '../../../utils/date';
+import defaultConfig from '../../../constants/default-config';
+import getConfig from '../../../utils/config/get-config';
+
+vi.mock('../../../utils/config/get-config', () => mockDefault(vi.fn(() => ({}))));
 
 const FIXED_START_TIME = 1700000000000000 as Microseconds;
+const FIXED_LOCAL_START_TIME = (new Date(2026, 9, 15, 15, 4, 5, 123).getTime() * 1000) as Microseconds;
 
 const makeTrace = (id: string, errorSpanCount = 0) => ({
   traceID: id,
@@ -165,6 +170,7 @@ describe('TraceTable', () => {
 
 describe('Start Time display toggle', () => {
   beforeEach(() => {
+    vi.mocked(getConfig).mockReturnValue({ ...defaultConfig });
     localStorage.clear();
     useSearchResultsStore.setState({ startTimeDisplay: 'absolute', sortBy: orderBy.MOST_RECENT });
   });
@@ -175,8 +181,52 @@ describe('Start Time display toggle', () => {
         <TraceTable {...defaultProps} />
       </MemoryRouter>
     );
-    expect(screen.getAllByText(formatDatetime(FIXED_START_TIME))).toHaveLength(mockTraces.length);
+    expect(screen.getAllByText(formatDisplayTime(FIXED_START_TIME, STANDARD_DATETIME_FORMAT))).toHaveLength(
+      mockTraces.length
+    );
   });
+
+  it.each([
+    [undefined, 'October 15 2026, 15:04:05.123'],
+    ['24h', 'October 15 2026, 15:04:05.123'],
+    ['12h', 'October 15 2026, 3:04:05.123 pm'],
+  ] as const)('formats absolute start time according to timeFormat=%s', (timeFormat, expectedTimestamp) => {
+    vi.mocked(getConfig).mockReturnValue({ ...defaultConfig, timeFormat });
+    const traces = [{ ...makeTrace('t1'), startTime: FIXED_LOCAL_START_TIME }];
+    render(
+      <MemoryRouter>
+        <TraceTable {...defaultProps} traceSummaries={traces} />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText(expectedTimestamp)).toBeInTheDocument();
+  });
+
+  it.each([
+    [undefined, 'October 15 2026, 15:04:05.123'],
+    ['24h', 'October 15 2026, 15:04:05.123'],
+    ['12h', 'October 15 2026, 3:04:05.123 pm'],
+  ] as const)(
+    'shows the configured %s absolute timestamp in the tooltip when relative display is selected',
+    async (timeFormat, expectedTooltip) => {
+      vi.mocked(getConfig).mockReturnValue({ ...defaultConfig, timeFormat });
+      useSearchResultsStore.setState({ startTimeDisplay: 'relative', sortBy: orderBy.MOST_RECENT });
+      const traces = [{ ...makeTrace('t1'), startTime: FIXED_LOCAL_START_TIME }];
+      const { container } = render(
+        <MemoryRouter>
+          <TraceTable {...defaultProps} traceSummaries={traces} />
+        </MemoryRouter>
+      );
+
+      expect(screen.queryByText(expectedTooltip)).not.toBeInTheDocument();
+      const cells = container.querySelectorAll('tbody tr td');
+      const startTimeSpan = cells[cells.length - 1]?.querySelector('span');
+      expect(startTimeSpan).toBeTruthy();
+      fireEvent.mouseEnter(startTimeSpan!);
+
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(expectedTooltip);
+    }
+  );
 
   it('switches to relative time when the header toggle is clicked', () => {
     render(
@@ -185,7 +235,9 @@ describe('Start Time display toggle', () => {
       </MemoryRouter>
     );
     fireEvent.click(screen.getByRole('button', { name: 'Toggle start time format' }));
-    expect(screen.queryByText(formatDatetime(FIXED_START_TIME))).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(formatDisplayTime(FIXED_START_TIME, STANDARD_DATETIME_FORMAT))
+    ).not.toBeInTheDocument();
     expect(useSearchResultsStore.getState().startTimeDisplay).toBe('relative');
   });
 

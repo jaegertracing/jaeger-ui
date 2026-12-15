@@ -11,7 +11,7 @@ import colorGenerator from '../../../utils/color-generator';
 import './SpanTreeOffset.css';
 
 type TProps = {
-  childrenVisible?: boolean;
+  isCollapsed?: boolean;
   onClick?: () => void;
   showChildrenIcon?: boolean;
   isDetailRow?: boolean;
@@ -19,16 +19,19 @@ type TProps = {
   color: string;
   // The tree the rows draw; it differs from the span tree when the filter lifts children.
   tree?: VisibleTree;
+  // The id of an element whose text describes the toggle of the child spans to assistive technology.
+  childrenToggleDescribedBy?: string;
 };
 
 const SpanTreeOffset: React.FC<TProps> = ({
-  childrenVisible = false,
+  isCollapsed = false,
   onClick = undefined,
   showChildrenIcon = true,
   isDetailRow = false,
   span,
   color,
   tree = RECORDED_TREE,
+  childrenToggleDescribedBy,
 }) => {
   // The visible ancestors, root first.
   const ancestors = useMemo(() => {
@@ -58,8 +61,9 @@ const SpanTreeOffset: React.FC<TProps> = ({
           tabIndex: 0,
         }),
         role: 'switch',
-        'aria-checked': childrenVisible,
+        'aria-checked': !isCollapsed,
         'aria-label': 'Expand or collapse child spans',
+        'aria-describedby': childrenToggleDescribedBy,
       }
     : null;
 
@@ -123,14 +127,14 @@ const SpanTreeOffset: React.FC<TProps> = ({
       {showChildrenIcon && (
         <span
           className={cx('SpanTreeOffset--iconWrapper', {
-            'is-collapsed': !childrenVisible,
+            'is-collapsed': isCollapsed,
           })}
           data-testid="icon-wrapper"
         >
           {hasChildren ? (
             <span
               className={cx('SpanTreeOffset--box', {
-                'is-collapsed': !childrenVisible,
+                'is-collapsed': isCollapsed,
               })}
               style={
                 {

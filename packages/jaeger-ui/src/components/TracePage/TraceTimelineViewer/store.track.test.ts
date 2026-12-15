@@ -18,23 +18,14 @@ import { setDetailPanelMode, useDisplayedLayoutStore, useTraceTimelineStore } fr
 import { useSavedLayoutPrefsStore } from './store.layout';
 import * as track from './store.track';
 import { IEvent, IOtelSpan, IOtelTrace } from '../../../types/otel';
+import { makeOtelSpan } from '../../../utils/test/makeOtelSpan';
 import { trackEvent } from '../../../utils/tracking';
 
 const noEntries = { entries: () => [] };
-const resource = { serviceName: 'svc', attributes: noEntries };
 const logItem = { name: 'log', attributes: noEntries } as unknown as IEvent;
 
-function makeSpan(spanID: string, depth: number, parentSpan?: object, extra: object = {}) {
-  return {
-    spanID,
-    name: spanID,
-    depth,
-    parentSpan,
-    hasChildren: false,
-    attributes: noEntries,
-    resource,
-    ...extra,
-  };
+function makeSpan(spanID: string, depth: number, parentSpan?: IOtelSpan, extra: Partial<IOtelSpan> = {}) {
+  return makeOtelSpan({ spanID, name: spanID, depth, parentSpan, ...extra });
 }
 
 const root = makeSpan('root', 0, undefined, { hasChildren: true });
@@ -54,8 +45,8 @@ const layout = () => useDisplayedLayoutStore.getState();
 type TInteraction = {
   // The adapter call the component makes; omitted where the interaction is not reported.
   track?: () => void;
-  // The Zustand update the component makes after the adapter call.
-  apply: () => void;
+  // The Zustand update the component makes after the adapter call; omitted where it makes none.
+  apply?: () => void;
 };
 
 const interactions: TInteraction[] = [
@@ -102,10 +93,9 @@ const interactions: TInteraction[] = [
     track: () => track.trackDetailProcessToggle('child'),
     apply: () => timeline().detailProcessToggle('child'),
   },
-  {
-    track: () => track.trackDetailLogsToggle('child'),
-    apply: () => timeline().detailLogsToggle('child'),
-  },
+  // The span detail keeps its active tab itself, so the choice of a tab has no store action.
+  { track: track.trackDetailLogsOpen },
+  { track: track.trackDetailReferencesOpen },
   {
     track: () => track.trackDetailLogItemToggle('child', logItem),
     apply: () => timeline().detailLogItemToggle('child', logItem),
@@ -115,9 +105,6 @@ const interactions: TInteraction[] = [
     apply: () => timeline().detailLogItemToggle('child', logItem),
   },
   { apply: () => timeline().detailWarningsToggle('child') },
-  {
-    apply: () => timeline().detailReferencesToggle('child'),
-  },
   {
     apply: () => timeline().focusUiFindMatches(trace, 'sibling'),
   },
@@ -163,6 +150,9 @@ const interactions: TInteraction[] = [
 ];
 
 // Exact category strings are "public API" and tests should fail if they are changed.
+// The Redux tracking middleware emitted these events for this session on main at 02beb5e4,
+// before #4742 deleted it. The exceptions are the `logs` and `references` events, which report
+// the choice of a tab of the span detail.
 const expectedEvents = [
   ['jaeger/ux/trace/timeline/parent', 'close', 1],
   ['jaeger/ux/trace/timeline/parent', 'open', 1],
@@ -173,7 +163,8 @@ const expectedEvents = [
   ['jaeger/ux/trace/timeline/row', 'close'],
   ['jaeger/ux/trace/timeline/tags', 'close'],
   ['jaeger/ux/trace/timeline/process', 'open'],
-  ['jaeger/ux/trace/timeline/logs', 'close'],
+  ['jaeger/ux/trace/timeline/logs', 'open'],
+  ['jaeger/ux/trace/timeline/references', 'open'],
   ['jaeger/ux/trace/timeline/logs/item', 'open'],
   ['jaeger/ux/trace/timeline/logs/item', 'close'],
   ['jaeger/ux/trace/timeline/row', 'open'],
@@ -190,6 +181,8 @@ const expectedEvents = [
 function resetStores() {
   useTraceTimelineStore.setState(useTraceTimelineStore.getInitialState(), true);
   useDisplayedLayoutStore.setState(useDisplayedLayoutStore.getInitialState(), true);
+  // The scripted session was recorded starting from the inline detail mode.
+  useDisplayedLayoutStore.setState({ detailPanelMode: 'inline' });
   useSavedLayoutPrefsStore.setState({}, true);
   localStorage.clear();
   vi.mocked(trackEvent).mockClear();
@@ -199,7 +192,7 @@ function runAdapter() {
   resetStores();
   interactions.forEach(({ track: trackInteraction, apply }) => {
     trackInteraction?.();
-    apply();
+    apply?.();
   });
   return vi.mocked(trackEvent).mock.calls.slice();
 }
@@ -255,7 +248,6 @@ describe('timeline analytics adapter', () => {
     timeline().setTrace(trace);
     track.trackDetailTagsToggle('child');
     track.trackDetailProcessToggle('child');
-    track.trackDetailLogsToggle('child');
     track.trackDetailLogItemToggle('child', logItem);
     expect(trackEvent).not.toHaveBeenCalled();
   });
@@ -271,36 +263,37 @@ describe('timeline analytics adapter', () => {
     }
   });
 
-  // Zustand `setTrace` refocuses the uiFind matches on a same-ID reload. The adapter reports what
-  // the user sees, as #4613 decided for the parent toggle.
+  // Zustand `setTrace` does not refocus the uiFind matches on a same-ID reload, so a detail row the
+  // user closed stays closed. The adapter reports what the user sees, as #4613 decided.
   it('reads the detail row from Zustand after a same-ID reload with uiFind', () => {
     resetStores();
     timeline().setTrace(trace, 'sibling');
     timeline().detailToggle('sibling');
+    expect(timeline().detailStates.has('sibling')).toBe(false);
 
     const reloaded = { ...trace, spans: [...trace.spans] } as IOtelTrace;
     timeline().setTrace(reloaded, 'sibling');
-    expect(timeline().detailStates.has('sibling')).toBe(true);
+    expect(timeline().detailStates.has('sibling')).toBe(false);
 
     vi.mocked(trackEvent).mockClear();
     track.trackDetailToggle('sibling');
-    expect(trackEvent).toHaveBeenCalledWith(track.CATEGORY_ROW, 'close');
+    expect(trackEvent).toHaveBeenCalledWith(track.CATEGORY_ROW, 'open');
   });
 
-  // A same-ID reload that adds a uiFind match expands the parent in Zustand. The parent toggle
-  // reports the expanded state the user sees (#4613).
+  // A same-ID reload that adds a uiFind match leaves the parent collapsed in Zustand. The parent
+  // toggle reports the collapsed state the user sees, so the next click is an open (#4613).
   it('reads the parent toggle from Zustand after a same-ID reload adds a uiFind match', () => {
     resetStores();
     timeline().setTrace(trace, 'late-match');
-    expect(timeline().childrenHiddenIDs.has('parent')).toBe(true);
+    expect(timeline().collapsedSpanIDs.has('parent')).toBe(true);
 
     const lateMatch = makeSpan('late', 2, parent, { name: 'late-match' });
     const reloaded = { ...trace, spans: [...trace.spans, lateMatch] } as unknown as IOtelTrace;
     timeline().setTrace(reloaded, 'late-match');
-    expect(timeline().childrenHiddenIDs.has('parent')).toBe(false);
+    expect(timeline().collapsedSpanIDs.has('parent')).toBe(true);
 
     vi.mocked(trackEvent).mockClear();
     track.trackChildrenToggle('parent');
-    expect(vi.mocked(trackEvent).mock.calls).toEqual([[track.CATEGORY_PARENT, 'close', 1]]);
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[track.CATEGORY_PARENT, 'open', 1]]);
   });
 });

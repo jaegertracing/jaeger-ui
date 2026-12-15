@@ -2,13 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import transformTracesToPaths from './transformTracesToPaths';
-import transformTraceData from '../transform-trace-data';
-import OtelTraceFacade from '../OtelTraceFacade';
+import { specToTrace } from '../test/materializer-otlp';
 
 describe('transform traces to ddg paths', () => {
   const makeExpectedPath = (pathSpans, trace) => ({
-    path: pathSpans.map(({ processID, operationName: operation }) => ({
-      service: `${processID}-name`,
+    path: pathSpans.map(({ serviceName: service, name: operation }) => ({
+      service,
       operation,
     })),
     attributes: [{ key: 'exemplar_trace_id', value: trace.data.traceID }],
@@ -21,82 +20,42 @@ describe('transform traces to ddg paths', () => {
     return path;
   };
 
-  const makeSpan = (spanName, parent, kind, operationName, processID) => ({
-    traceID: 'test-trace-id', // Required by transformTraceData
+  const makeSpan = (
+    spanName,
+    parent,
+    kind = 'server',
+    name = `${spanName} operation`,
+    serviceName = `${spanName} processID-name`
+  ) => ({
     spanID: `${spanName} spanID`,
-    operationName: operationName || `${spanName} operation`,
-    processID: processID || `${spanName} processID`,
-    startTime: Date.now() * 1000, // Required by transformTraceData (in microseconds)
-    duration: 1000, // Required by transformTraceData
-    references: parent
-      ? [
-          {
-            refType: 'CHILD_OF',
-            traceID: 'test-trace-id',
-            spanID: parent.spanID,
-          },
-        ]
-      : [],
-    tags:
-      kind === false
-        ? []
-        : [
-            {
-              key: 'span.kind',
-              value: kind === undefined ? 'server' : kind,
-            },
-          ],
-    logs: [], // Required by transformTraceData
+    name,
+    serviceName,
+    kind,
+    parentSpanID: parent?.spanID,
   });
 
-  const makeTrace = (spans, traceID) => {
-    // Build processes map from spans
-    const processes = spans.reduce((result, span) => {
-      if (!result[span.processID]) {
-        result[span.processID] = {
-          serviceName: `${span.processID}-name`,
-          tags: [],
-        };
-      }
-      return result;
-    }, {});
-
-    // Use transformTraceData to build the trace with spanMap, rootSpans, and childSpans
-    const traceData = {
-      traceID,
-      processes,
-      spans: spans.map(span => ({
-        ...span,
-        traceID,
-        references: span.references.map(ref => ({ ...ref, traceID })),
-      })),
-    };
-
-    const transformedTrace = transformTraceData(traceData);
-
-    return {
-      data: new OtelTraceFacade(transformedTrace),
-    };
-  };
+  const makeTrace = (spans, traceNumber) => ({
+    data: specToTrace({
+      traceID: traceNumber.toString(16).padStart(32, '0'),
+      serviceName: spans[0].serviceName,
+      spans: spans.map((span, index) => ({ ...span, startTime: (index + 1) * 1000, duration: 1000 })),
+    }),
+  });
   const makeTraces = (...traces) =>
     traces.reduce((res, trace) => ({ ...res, [trace.data.traceID]: trace }), {});
 
-  const branchingTraceID = 'branchingTraceID';
-  const missTraceID = 'missTraceID';
   const rootSpan = makeSpan('root');
   const focalSpan = makeSpan('focal', rootSpan);
   const followsFocalSpan = makeSpan('followsFocal', focalSpan);
-  followsFocalSpan.hasChildren = false;
   const notPathSpan = makeSpan('notPath', rootSpan);
-  notPathSpan.hasChildren = false;
 
-  const shortTrace = makeTrace([rootSpan, { ...focalSpan, hasChildren: false }], 'shortTraceID');
+  const shortTrace = makeTrace([rootSpan, focalSpan], 1);
   const shortPath = makeExpectedPath([rootSpan, focalSpan], shortTrace);
-  const longerTrace = makeTrace([rootSpan, focalSpan, followsFocalSpan], 'longerTraceID');
+  const longerTrace = makeTrace([rootSpan, focalSpan, followsFocalSpan], 2);
   const longerPath = makeExpectedPath([rootSpan, focalSpan, followsFocalSpan], longerTrace);
-  const missTrace = makeTrace([rootSpan, notPathSpan], missTraceID);
+  const missTrace = makeTrace([rootSpan, notPathSpan], 3);
 
-  const focalSvc = `${focalSpan.processID}-name`;
+  const focalSvc = focalSpan.serviceName;
 
   it('transforms single short trace result payload', () => {
     const { dependencies: result } = transformTracesToPaths(makeTraces(shortTrace), focalSvc);
@@ -109,7 +68,7 @@ describe('transform traces to ddg paths', () => {
   });
 
   it('ignores paths without focalService', () => {
-    const branchingTrace = makeTrace([rootSpan, focalSpan, notPathSpan, followsFocalSpan], branchingTraceID);
+    const branchingTrace = makeTrace([rootSpan, focalSpan, notPathSpan, followsFocalSpan], 4);
 
     const { dependencies: result } = transformTracesToPaths(makeTraces(missTrace, branchingTrace), focalSvc);
     expect(result).toEqual([makeExpectedPath([rootSpan, focalSpan, followsFocalSpan], branchingTrace)]);
@@ -118,10 +77,9 @@ describe('transform traces to ddg paths', () => {
   it('matches service and operation names', () => {
     const focalSpanWithDiffOp = {
       ...focalSpan,
-      hasChildren: false,
-      operationName: 'diff operation',
+      name: 'diff operation',
     };
-    const diffOpTrace = makeTrace([rootSpan, focalSpanWithDiffOp], 'diffOpTraceID');
+    const diffOpTrace = makeTrace([rootSpan, focalSpanWithDiffOp], 5);
     const traces = makeTraces(diffOpTrace, longerTrace);
 
     const { dependencies: result } = transformTracesToPaths(traces, focalSvc);
@@ -129,21 +87,13 @@ describe('transform traces to ddg paths', () => {
       new Set([makeExpectedPath([rootSpan, focalSpanWithDiffOp], diffOpTrace), longerPath])
     );
 
-    const { dependencies: resultWithFocalOp } = transformTracesToPaths(
-      traces,
-      focalSvc,
-      focalSpan.operationName
-    );
+    const { dependencies: resultWithFocalOp } = transformTracesToPaths(traces, focalSvc, focalSpan.name);
     expect(resultWithFocalOp).toEqual([longerPath]);
   });
 
   it('transforms multiple paths from single trace', () => {
     const alsoFollowsFocalSpan = makeSpan('alsoFollows', focalSpan);
-    alsoFollowsFocalSpan.hasChildren = false;
-    const branchingTrace = makeTrace(
-      [rootSpan, focalSpan, followsFocalSpan, alsoFollowsFocalSpan],
-      branchingTraceID
-    );
+    const branchingTrace = makeTrace([rootSpan, focalSpan, followsFocalSpan, alsoFollowsFocalSpan], 6);
 
     const { dependencies: result } = transformTracesToPaths(makeTraces(branchingTrace), focalSvc);
     expect(new Set(result)).toEqual(
@@ -164,35 +114,25 @@ describe('transform traces to ddg paths', () => {
     expect(result.length).toBe(1);
   });
 
-  it("omits span if tags does not have span.kind === 'server' and is followed by the same service", () => {
-    const spanServiceAServer = makeSpan('SpanA1', focalSpan, 'server', 'opA', 'serviceA');
-    const otherSpanServiceAServer = makeSpan('SpanA2', spanServiceAServer, 'server', 'opB', 'serviceA');
-    otherSpanServiceAServer.hasChildren = false;
-    const spanServiceAClient = makeSpan('SpanA3', spanServiceAServer, 'client', 'opA', 'serviceA');
-    spanServiceAClient.hasChildren = false;
-    const spanServiceAKindless = makeSpan('SpanA4', spanServiceAServer, false, 'opA', 'serviceA');
-    spanServiceAKindless.hasChildren = false;
+  it('omits non-server spans that follow a span from the same service', () => {
+    const spanServiceAServer = makeSpan('SpanA1', focalSpan, 'server', 'opA', 'serviceA-name');
+    const otherSpanServiceAServer = makeSpan('SpanA2', spanServiceAServer, 'server', 'opB', 'serviceA-name');
+    const spanServiceAClient = makeSpan('SpanA3', spanServiceAServer, 'client', 'opA', 'serviceA-name');
+    const spanServiceAKindless = makeSpan(
+      'SpanA4',
+      spanServiceAServer,
+      'unspecified',
+      'opA',
+      'serviceA-name'
+    );
 
-    const spanServiceBClient = makeSpan('SpanB1', focalSpan, 'client', 'opA', 'serviceB');
-    const spanServiceBServer = makeSpan('SpanB2', spanServiceBClient, 'server', 'opB', 'serviceB');
-    spanServiceBServer.hasChildren = false;
+    const spanServiceBClient = makeSpan('SpanB1', focalSpan, 'client', 'opA', 'serviceB-name');
+    const spanServiceBServer = makeSpan('SpanB2', spanServiceBClient, 'server', 'opB', 'serviceB-name');
 
-    const serverClientTrace = makeTrace(
-      [rootSpan, focalSpan, spanServiceAServer, spanServiceAClient],
-      'serverClientTraceID'
-    );
-    const clientServerTrace = makeTrace(
-      [rootSpan, focalSpan, spanServiceBClient, spanServiceBServer],
-      'clientServerTraceID'
-    );
-    const kindlessTrace = makeTrace(
-      [rootSpan, focalSpan, spanServiceAServer, spanServiceAKindless],
-      'kindlessTraceID'
-    );
-    const twoServersTrace = makeTrace(
-      [rootSpan, focalSpan, spanServiceAServer, otherSpanServiceAServer],
-      'twoServersTraceID'
-    );
+    const serverClientTrace = makeTrace([rootSpan, focalSpan, spanServiceAServer, spanServiceAClient], 7);
+    const clientServerTrace = makeTrace([rootSpan, focalSpan, spanServiceBClient, spanServiceBServer], 8);
+    const kindlessTrace = makeTrace([rootSpan, focalSpan, spanServiceAServer, spanServiceAKindless], 9);
+    const twoServersTrace = makeTrace([rootSpan, focalSpan, spanServiceAServer, otherSpanServiceAServer], 10);
     const { dependencies: result } = transformTracesToPaths(
       makeTraces(serverClientTrace, kindlessTrace, twoServersTrace, clientServerTrace),
       focalSvc
@@ -210,13 +150,12 @@ describe('transform traces to ddg paths', () => {
   });
 
   it('support client span root', () => {
-    const spanServiceAClient = makeSpan('SpanA2', undefined, 'client', 'opA', 'serviceA');
-    const spanServiceAServer = makeSpan('SpanA1', spanServiceAClient, 'server', 'opA', 'serviceA');
-    const clientServerTrace = makeTrace([spanServiceAClient, spanServiceAServer], 'clientServerTraceID');
-    spanServiceAServer.hasChildren = false;
+    const spanServiceAClient = makeSpan('SpanA2', undefined, 'client', 'opA', 'serviceA-name');
+    const spanServiceAServer = makeSpan('SpanA1', spanServiceAClient, 'server', 'opA', 'serviceA-name');
+    const clientServerTrace = makeTrace([spanServiceAClient, spanServiceAServer], 11);
     const { dependencies: result } = transformTracesToPaths(
       makeTraces(clientServerTrace),
-      `${spanServiceAClient.processID}-name`
+      spanServiceAClient.serviceName
     );
     expect(new Set(result)).toEqual(
       new Set([makeExpectedPath([spanServiceAClient, spanServiceAServer], clientServerTrace)])
@@ -225,9 +164,8 @@ describe('transform traces to ddg paths', () => {
 
   it('dedupled paths', () => {
     const otherSpan = makeSpan('other-span', focalSpan);
-    otherSpan.hasChildren = false;
-    const trace1 = makeTrace([rootSpan, focalSpan, otherSpan], 'trace1');
-    const trace2 = makeTrace([rootSpan, focalSpan, otherSpan], 'trace2');
+    const trace1 = makeTrace([rootSpan, focalSpan, otherSpan], 12);
+    const trace2 = makeTrace([rootSpan, focalSpan, otherSpan], 13);
     const { dependencies: result } = transformTracesToPaths(makeTraces(trace1, trace2), focalSvc);
 
     expect(new Set(result)).toEqual(

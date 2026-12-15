@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { generateTableData } from './generateTableData';
-import testTrace from './testTrace.json';
-import transformTraceData from '../../../model/transform-trace-data';
+import testTrace from './pyroscopeTrace.json';
+import { wireOTLPToTrace } from '../../../model/test/materializer-otlp';
 
-const otelTrace = transformTraceData(testTrace.data as any)!.asOtelTrace();
+const otelTrace = wireOTLPToTrace(testTrace);
 
 describe('generateTableData', () => {
   it('returns one row per unique service:operation', () => {

@@ -1,76 +1,37 @@
 // Copyright (c) 2023 The Jaeger Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import transformTraceData from '../../../../model/transform-trace-data';
+import { spanIDForWire, specToTrace } from '../../../../model/test/materializer-otlp';
 
 /*
       ┌────────────────────┐                 |
       │     Span A         │                 |                  span A
       └───┬────────────────┘                 |                  /
           │                                  |                 /         
-          ▼────────────┐                     |              span B(FOLLOW_FROM)
+          ▼────────────┐                     |              span B (consumer)
           │  Span B    │                     |                /
           └──────────▲─┘                     |               / 
-            │        │                       |          span C(CHILD_OF)             
+            │        │                       |          span C
             ▼────────┐                       |              
             │ Span C │                       |
             └────────┘                       |        (parent-child tree)
                                              |              
-Here span B is ref-type is 'FOLLOWS_FROM'    |
+A is a producer and B is its consumer. CriticalPath skips B and its descendants.
 */
 
-const trace = {
-  traceID: 'trace-abc',
+const trace = specToTrace({
+  traceID: '00000000000000000000000000000005',
+  serviceName: 'service-one',
   spans: [
-    {
-      spanID: 'span-A',
-      operationName: 'op-A',
-      references: [],
-      startTime: 1,
-      duration: 30,
-      processID: 'p1',
-      tags: [{ key: 'span.kind', value: 'producer' }],
-    },
-    {
-      spanID: 'span-B',
-      operationName: 'op-B',
-      references: [
-        {
-          refType: 'FOLLOWS_FROM',
-          spanID: 'span-A',
-        },
-      ],
-      startTime: 10,
-      duration: 10,
-      processID: 'p1',
-      tags: [{ key: 'span.kind', value: 'consumer' }],
-    },
-    {
-      spanID: 'span-C',
-      operationName: 'op-C',
-      references: [
-        {
-          refType: 'CHILD_OF',
-          spanID: 'span-B',
-        },
-      ],
-      startTime: 12,
-      duration: 2,
-      processID: 'p1',
-    },
+    { spanID: 'span-A', name: 'op-A', kind: 'producer', startTime: 1, duration: 30 },
+    { spanID: 'span-B', name: 'op-B', parentSpanID: 'span-A', kind: 'consumer', startTime: 10, duration: 10 },
+    { spanID: 'span-C', name: 'op-C', parentSpanID: 'span-B', startTime: 12, duration: 2 },
   ],
-  processes: {
-    p1: {
-      serviceName: 'service-one',
-    },
-  },
-};
-
-const transformedTrace = transformTraceData(trace);
+});
 
 const criticalPathSections = [
   {
-    spanID: 'span-A',
+    spanID: spanIDForWire('span-A'),
     sectionStart: 1,
     sectionEnd: 31,
   },
@@ -78,7 +39,7 @@ const criticalPathSections = [
 
 const test5 = {
   criticalPathSections,
-  trace: transformedTrace.asOtelTrace(),
+  trace,
 };
 
 export default test5;

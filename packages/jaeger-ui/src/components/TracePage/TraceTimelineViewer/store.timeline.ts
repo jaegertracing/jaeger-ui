@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { create } from 'zustand';
-import DetailState from './SpanDetail/DetailState';
+import DetailState, { SpanDetailTabKey } from './SpanDetail/DetailState';
 import { useDisplayedLayoutStore } from './store.layout';
 import { TNil } from '../../../types';
 import { IOtelTrace, IEvent } from '../../../types/otel';
@@ -13,20 +13,26 @@ import {
   CollapseTarget,
   shouldDisableCollapse,
   trimFocusedDetailStatesForSidePanel,
+  updateDetailState,
 } from './timeline-utils';
 
 type TraceTimelineInteractionStore = {
   traceID: string | null;
   traceSpans: IOtelTrace['spans'] | null;
-  childrenHiddenIDs: Set<string>;
+  collapsedSpanIDs: ReadonlySet<string>;
   detailStates: Map<string, DetailState>;
   shouldScrollToFirstUiFindMatch: boolean;
   // The active span filter (RFC 0009). Consumers evaluate it over the trace they render.
   spanFilter: ISpanFilter;
   setSpanFilter: (filter: ISpanFilter) => void;
-  // Resets ephemeral fields for a new trace and optionally focuses the find matches, given as the
-  // search text or as the set of matching span IDs the filter leaves visible.
+  // Resets ephemeral fields when a different trace is opened and optionally focuses the find
+  // matches, given as the search text or as the set of matching span IDs the filter leaves visible.
+  // A reload of the same trace does neither, so that it keeps the user's collapses and scroll
+  // position, at the cost that a match arriving under a collapsed parent has no row.
   setTrace: (trace: IOtelTrace, matches?: string | ReadonlySet<string> | TNil) => void;
+  // Forgets the current trace when the trace page unmounts, so that re-opening the same trace is an
+  // open and not a reload.
+  clearTrace: () => void;
   childrenToggle: (spanID: string) => void;
   expandAll: () => void;
   expandOne: (spans: ReadonlyArray<CollapseTarget>) => void;
@@ -35,24 +41,29 @@ type TraceTimelineInteractionStore = {
   detailToggle: (spanID: string) => void;
   detailTagsToggle: (spanID: string) => void;
   detailProcessToggle: (spanID: string) => void;
-  detailLogsToggle: (spanID: string) => void;
+  detailSpanFieldsToggle: (spanID: string) => void;
+  detailScopeToggle: (spanID: string) => void;
   detailLogItemToggle: (spanID: string, logItem: IEvent) => void;
   detailWarningsToggle: (spanID: string) => void;
-  detailReferencesToggle: (spanID: string) => void;
+  detailTabSelect: (spanID: string, tabKey: SpanDetailTabKey) => void;
   clearShouldScrollToFirstUiFindMatch: () => void;
   focusUiFindMatches: (
     trace: IOtelTrace,
     matches: string | ReadonlySet<string> | TNil,
-    allowHide?: boolean
+    allowCollapse?: boolean
   ) => void;
 };
+
+const emptyEphemeralFields = () => ({
+  collapsedSpanIDs: new Set<string>(),
+  detailStates: new Map<string, DetailState>(),
+  shouldScrollToFirstUiFindMatch: false,
+});
 
 export const useTraceTimelineStore = create<TraceTimelineInteractionStore>()((set, get) => ({
   traceID: null,
   traceSpans: null,
-  childrenHiddenIDs: new Set<string>(),
-  detailStates: new Map<string, DetailState>(),
-  shouldScrollToFirstUiFindMatch: false,
+  ...emptyEphemeralFields(),
   spanFilter: EMPTY_SPAN_FILTER,
 
   setSpanFilter: (filter: ISpanFilter) => set({ spanFilter: filter }),
@@ -67,16 +78,14 @@ export const useTraceTimelineStore = create<TraceTimelineInteractionStore>()((se
       traceSpans: trace.spans,
     };
 
+    const isNewTrace = trace.traceID !== currentTraceID;
+
     // Across refetches of the same trace, collapse selections persist, while detail states are
     // pruned for spans that no longer exist. The span filter is not touched here at all: the page's
     // span filter hook resolves it from the URL for every trace, and it does so before the
     // timeline mounts, so a reset here would wipe what the URL asked for.
-    if (trace.traceID !== currentTraceID) {
-      Object.assign(base, {
-        childrenHiddenIDs: new Set<string>(),
-        detailStates: new Map<string, DetailState>(),
-        shouldScrollToFirstUiFindMatch: false,
-      });
+    if (isNewTrace) {
+      Object.assign(base, emptyEphemeralFields());
     } else {
       const validSpanIDs = trace.spanMap;
       const currentDetailStates = get().detailStates;
@@ -98,7 +107,7 @@ export const useTraceTimelineStore = create<TraceTimelineInteractionStore>()((se
       }
     }
 
-    if (matches) {
+    if (isNewTrace && matches) {
       let focused = calculateFocusedFindRowStates(matches, trace.spans);
       focused = trimFocusedDetailStatesForSidePanel(focused, detailPanelMode);
       Object.assign(base, focused);
@@ -107,59 +116,63 @@ export const useTraceTimelineStore = create<TraceTimelineInteractionStore>()((se
     set(base as Partial<TraceTimelineInteractionStore>);
   },
 
+  clearTrace: () => {
+    set({ traceID: null, traceSpans: null, ...emptyEphemeralFields() });
+  },
+
   childrenToggle: (spanID: string) => {
-    const childrenHiddenIDs = new Set(get().childrenHiddenIDs);
-    if (childrenHiddenIDs.has(spanID)) {
-      childrenHiddenIDs.delete(spanID);
+    const collapsedSpanIDs = new Set(get().collapsedSpanIDs);
+    if (collapsedSpanIDs.has(spanID)) {
+      collapsedSpanIDs.delete(spanID);
     } else {
-      childrenHiddenIDs.add(spanID);
+      collapsedSpanIDs.add(spanID);
     }
-    set({ childrenHiddenIDs });
+    set({ collapsedSpanIDs });
   },
 
   expandAll: () => {
-    set({ childrenHiddenIDs: new Set<string>() });
+    set({ collapsedSpanIDs: new Set<string>() });
   },
 
   expandOne: (spans: ReadonlyArray<CollapseTarget>) => {
-    const current = get().childrenHiddenIDs;
+    const current = get().collapsedSpanIDs;
     if (current.size === 0) return;
     let prevExpandedDepth = -1;
-    let expandNextHiddenSpan = true;
+    let expandNextCollapsedSpan = true;
     let expanded = false;
-    const childrenHiddenIDs = spans.reduce((res, s) => {
+    const collapsedSpanIDs = spans.reduce((res, s) => {
       if (s.depth <= prevExpandedDepth) {
-        expandNextHiddenSpan = true;
+        expandNextCollapsedSpan = true;
       }
-      // A collapsed span whose children are all hidden draws no children, so expanding it would
+      // A collapsed span whose children are all filtered out draws no children, so expanding it would
       // spend the click on nothing.
-      if (expandNextHiddenSpan && s.hasChildren && res.has(s.spanID)) {
+      if (expandNextCollapsedSpan && s.hasChildren && res.has(s.spanID)) {
         res.delete(s.spanID);
         expanded = true;
-        expandNextHiddenSpan = false;
+        expandNextCollapsedSpan = false;
         prevExpandedDepth = s.depth;
       }
       return res;
     }, new Set(current));
     // An unchanged set keeps its identity, so the memoized rows are not regenerated for nothing.
-    if (expanded) set({ childrenHiddenIDs });
+    if (expanded) set({ collapsedSpanIDs });
   },
 
   collapseAll: (spans: ReadonlyArray<CollapseTarget>) => {
-    const { childrenHiddenIDs: current } = get();
+    const { collapsedSpanIDs: current } = get();
     if (shouldDisableCollapse(spans, current)) return;
-    const childrenHiddenIDs = spans.reduce((res, s) => {
+    const collapsedSpanIDs = spans.reduce((res, s) => {
       if (s.hasChildren) res.add(s.spanID);
       return res;
     }, new Set<string>());
-    set({ childrenHiddenIDs });
+    set({ collapsedSpanIDs });
   },
 
   collapseOne: (spans: ReadonlyArray<CollapseTarget>) => {
-    const { childrenHiddenIDs: current } = get();
+    const { collapsedSpanIDs: current } = get();
     if (shouldDisableCollapse(spans, current)) return;
     let nearestCollapsedAncestor: CollapseTarget | undefined;
-    const childrenHiddenIDs = spans.reduce((res, curSpan) => {
+    const collapsedSpanIDs = spans.reduce((res, curSpan) => {
       if (nearestCollapsedAncestor && curSpan.depth <= nearestCollapsedAncestor.depth) {
         res.add(nearestCollapsedAncestor.spanID);
         if (curSpan.hasChildren) {
@@ -171,9 +184,9 @@ export const useTraceTimelineStore = create<TraceTimelineInteractionStore>()((se
       return res;
     }, new Set(current));
     if (nearestCollapsedAncestor) {
-      childrenHiddenIDs.add(nearestCollapsedAncestor.spanID);
+      collapsedSpanIDs.add(nearestCollapsedAncestor.spanID);
     }
-    set({ childrenHiddenIDs });
+    set({ collapsedSpanIDs });
   },
 
   detailToggle: (spanID: string) => {
@@ -210,10 +223,16 @@ export const useTraceTimelineStore = create<TraceTimelineInteractionStore>()((se
     set({ detailStates: applyDetailSubsectionToggle(detailStates, detailPanelMode, spanID, 'process') });
   },
 
-  detailLogsToggle: (spanID: string) => {
+  detailSpanFieldsToggle: (spanID: string) => {
     const detailPanelMode = useDisplayedLayoutStore.getState().detailPanelMode;
     const { detailStates } = get();
-    set({ detailStates: applyDetailSubsectionToggle(detailStates, detailPanelMode, spanID, 'logs') });
+    set({ detailStates: applyDetailSubsectionToggle(detailStates, detailPanelMode, spanID, 'spanFields') });
+  },
+
+  detailScopeToggle: (spanID: string) => {
+    const detailPanelMode = useDisplayedLayoutStore.getState().detailPanelMode;
+    const { detailStates } = get();
+    set({ detailStates: applyDetailSubsectionToggle(detailStates, detailPanelMode, spanID, 'scope') });
   },
 
   detailWarningsToggle: (spanID: string) => {
@@ -222,22 +241,16 @@ export const useTraceTimelineStore = create<TraceTimelineInteractionStore>()((se
     set({ detailStates: applyDetailSubsectionToggle(detailStates, detailPanelMode, spanID, 'warnings') });
   },
 
-  detailReferencesToggle: (spanID: string) => {
-    const detailPanelMode = useDisplayedLayoutStore.getState().detailPanelMode;
-    const { detailStates } = get();
-    set({
-      detailStates: applyDetailSubsectionToggle(detailStates, detailPanelMode, spanID, 'references'),
-    });
-  },
-
   detailLogItemToggle: (spanID: string, logItem: IEvent) => {
     const detailPanelMode = useDisplayedLayoutStore.getState().detailPanelMode;
-    const { detailStates } = get();
-    const old = detailStates.get(spanID) ?? DetailState.forDetailPanelMode(detailPanelMode);
-    const detailState = old.toggleLogItem(logItem);
-    const next = new Map(detailStates);
-    next.set(spanID, detailState);
-    set({ detailStates: next });
+    const toggleLogItem = (detailState: DetailState) => detailState.toggleLogItem(logItem);
+    set({ detailStates: updateDetailState(get().detailStates, detailPanelMode, spanID, toggleLogItem) });
+  },
+
+  detailTabSelect: (spanID: string, tabKey: SpanDetailTabKey) => {
+    const detailPanelMode = useDisplayedLayoutStore.getState().detailPanelMode;
+    const selectTab = (detailState: DetailState) => detailState.selectTab(tabKey);
+    set({ detailStates: updateDetailState(get().detailStates, detailPanelMode, spanID, selectTab) });
   },
 
   clearShouldScrollToFirstUiFindMatch: () => {
@@ -246,10 +259,14 @@ export const useTraceTimelineStore = create<TraceTimelineInteractionStore>()((se
     }
   },
 
-  focusUiFindMatches: (trace: IOtelTrace, matches: string | ReadonlySet<string> | TNil, allowHide = true) => {
+  focusUiFindMatches: (
+    trace: IOtelTrace,
+    matches: string | ReadonlySet<string> | TNil,
+    allowCollapse = true
+  ) => {
     if (!matches || (typeof matches !== 'string' && matches.size === 0)) return;
     const detailPanelMode = useDisplayedLayoutStore.getState().detailPanelMode;
-    let focused = calculateFocusedFindRowStates(matches, trace.spans, allowHide);
+    let focused = calculateFocusedFindRowStates(matches, trace.spans, allowCollapse);
     focused = trimFocusedDetailStatesForSidePanel(focused, detailPanelMode);
     set(focused);
   },

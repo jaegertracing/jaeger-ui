@@ -4,30 +4,38 @@
 import { IEvent } from '../../../../types/otel';
 import type { SpanDetailPanelMode } from '../../../../types/config';
 
+export type SpanDetailTabKey = 'genai' | 'details' | 'events' | 'links';
+
 /**
- * Which items of a {@link SpanDetail} component are expanded.
+ * Which items of a {@link SpanDetail} component are expanded, and which of its tabs the user chose.
  */
 export default class DetailState {
   isAttributesOpen: boolean;
   isResourceOpen: boolean;
-  events: { isOpen: boolean; openedItems: Set<IEvent> };
+  isSpanFieldsOpen: boolean;
+  isScopeOpen: boolean;
+  events: { openedItems: Set<IEvent> };
   isWarningsOpen: boolean;
-  isLinksOpen: boolean;
+  // A detail whose state holds no key opens on its first tab.
+  selectedTabKey: SpanDetailTabKey | undefined;
 
   constructor(oldState?: DetailState) {
     const {
       isAttributesOpen,
       isResourceOpen,
-      isLinksOpen,
+      isSpanFieldsOpen,
+      isScopeOpen,
       isWarningsOpen,
       events,
+      selectedTabKey,
     }: DetailState | Record<string, undefined> = oldState || {};
+    this.selectedTabKey = selectedTabKey;
     this.isAttributesOpen = Boolean(isAttributesOpen);
     this.isResourceOpen = Boolean(isResourceOpen);
-    this.isLinksOpen = Boolean(isLinksOpen);
+    this.isSpanFieldsOpen = Boolean(isSpanFieldsOpen);
+    this.isScopeOpen = Boolean(isScopeOpen);
     this.isWarningsOpen = Boolean(isWarningsOpen);
     this.events = {
-      isOpen: events ? Boolean(events.isOpen) : true,
       openedItems:
         events && events.openedItems ? new Set(events.openedItems as Iterable<IEvent>) : new Set<IEvent>(),
     };
@@ -45,21 +53,21 @@ export default class DetailState {
     return next;
   }
 
-  toggleLinks() {
+  toggleSpanFields() {
     const next = new DetailState(this);
-    next.isLinksOpen = !this.isLinksOpen;
+    next.isSpanFieldsOpen = !this.isSpanFieldsOpen;
+    return next;
+  }
+
+  toggleScope() {
+    const next = new DetailState(this);
+    next.isScopeOpen = !this.isScopeOpen;
     return next;
   }
 
   toggleWarnings() {
     const next = new DetailState(this);
     next.isWarningsOpen = !this.isWarningsOpen;
-    return next;
-  }
-
-  toggleEvents() {
-    const next = new DetailState(this);
-    next.events.isOpen = !this.events.isOpen;
     return next;
   }
 
@@ -71,6 +79,12 @@ export default class DetailState {
       next.events.openedItems.add(eventItem);
     }
     return next;
+  }
+
+  selectTab(tabKey: SpanDetailTabKey) {
+    const nextDetailState = new DetailState(this);
+    nextDetailState.selectedTabKey = tabKey;
+    return nextDetailState;
   }
 
   // Returns the appropriate default DetailState for the given panel mode.
@@ -92,14 +106,6 @@ export default class DetailState {
 
   toggleProcess() {
     return this.toggleResource();
-  }
-
-  toggleReferences() {
-    return this.toggleLinks();
-  }
-
-  toggleLogs() {
-    return this.toggleEvents();
   }
 
   toggleLogItem(logItem: IEvent) {

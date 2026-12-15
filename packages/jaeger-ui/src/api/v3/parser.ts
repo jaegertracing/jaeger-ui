@@ -22,6 +22,7 @@ import {
   IStatus,
   SpanKind,
   StatusCode,
+  UNKNOWN_SCOPE_NAME,
 } from '../../types/otel';
 import { Microseconds } from '../../types/units';
 import { classifySpan } from '../../utils/genai/detect';
@@ -32,10 +33,11 @@ type MutableOtelSpan = Omit<IOtelSpan, 'childSpans' | 'parentSpan'> & {
   childSpans: MutableOtelSpan[];
 };
 
-type ParsedSpanData = {
+type ConvertedSpanData = {
   spans: MutableOtelSpan[];
   spansWithoutStartTime: Map<MutableOtelSpan, Microseconds>;
   eventsWithoutTimestamp: Map<MutableOtelSpan, IEvent[]>;
+  earliestStartTime: Microseconds | undefined;
 };
 
 const NANOS_PER_MICROSECOND = 1000n;
@@ -94,6 +96,18 @@ function toStatus(status: SpanWire['status']): IStatus {
   }
 }
 
+// An SDK that exceeds its limits on the attributes, events or links of a span drops the excess
+// and reports only the count. Each non-zero count of the span becomes a warning, because a
+// span that lost data would otherwise look complete in the span detail panel.
+function droppedCountWarnings(span: SpanWire): string[] {
+  const counts: [string, number | undefined][] = [
+    ['attributes', span.droppedAttributesCount],
+    ['events', span.droppedEventsCount],
+    ['links', span.droppedLinksCount],
+  ];
+  return counts.filter(([, count]) => count).map(([itemKind, count]) => `Dropped ${itemKind}: ${count}`);
+}
+
 function decodeBase64Bytes(value: string): Uint8Array {
   const binary = atob(value);
   const bytes = new Uint8Array(binary.length);
@@ -136,11 +150,7 @@ function serviceNameOf(attributes: IAttributes): string {
  * Removes one parent edge from every parent cycle. Each span has at most one
  * parent, so following the candidate edges detects every cycle in linear time.
  */
-function breakParentCycles(
-  spans: MutableOtelSpan[],
-  rootSpans: MutableOtelSpan[],
-  onCycleRoot: (span: MutableOtelSpan) => void
-): void {
+function breakParentCycles(spans: MutableOtelSpan[], rootSpans: MutableOtelSpan[]): void {
   const state = new Map<MutableOtelSpan, 0 | 1 | 2>();
 
   for (const start of spans) {
@@ -169,7 +179,6 @@ function breakParentCycles(
         `Cyclic parent reference to ${formerParent.spanID} removed`,
       ];
       rootSpans.push(current);
-      onCycleRoot(current);
     }
 
     for (const span of path) state.set(span, 2);
@@ -180,13 +189,14 @@ function breakParentCycles(
  * Converts validated OTLP wire spans into the UI span model. Graph-derived
  * fields are initialized here and populated later by enrichTrace.
  */
-function parseSpans(data: TracesDataWire): ParsedSpanData {
+function convertSpans(data: TracesDataWire): ConvertedSpanData {
   const spans: MutableOtelSpan[] = [];
   const spansWithoutStartTime = new Map<MutableOtelSpan, Microseconds>();
   const eventsWithoutTimestamp = new Map<MutableOtelSpan, IEvent[]>();
   const spanIdCounts = new Map<string, number>();
   const { topTagPrefixes } = getConfig();
   let traceID: string | undefined;
+  let earliestStartTime: Microseconds | undefined;
 
   for (const resourceSpans of data.resourceSpans ?? []) {
     const resourceAttributes = toAttributes(resourceSpans.resource?.attributes);
@@ -197,7 +207,7 @@ function parseSpans(data: TracesDataWire): ParsedSpanData {
 
     for (const scopeSpans of resourceSpans.scopeSpans ?? []) {
       const scope: IScope = {
-        name: scopeSpans.scope?.name || 'unknown',
+        name: scopeSpans.scope?.name || UNKNOWN_SCOPE_NAME,
         version: scopeSpans.scope?.version,
         attributes: scopeSpans.scope?.attributes ? toAttributes(scopeSpans.scope.attributes) : undefined,
       };
@@ -210,19 +220,22 @@ function parseSpans(data: TracesDataWire): ParsedSpanData {
         traceID ??= spanTraceID;
         const startTime = nanoToMicros(span.startTimeUnixNano);
         const hasUsableStartTime = startTime > 0;
+        if (hasUsableStartTime && (earliestStartTime === undefined || startTime < earliestStartTime)) {
+          earliestStartTime = startTime;
+        }
         const duration = durationMicros(span.startTimeUnixNano ?? '0', span.endTimeUnixNano);
         const endTime = toSafeMicroseconds(BigInt(startTime) + BigInt(duration), 'end timestamp');
         const eventTimesToRepair: IEvent[] = [];
         const events = (span.events ?? []).map(event => {
           const timestamp = nanoToMicros(event.timeUnixNano);
           const hasUsableTimestamp = timestamp > 0;
-          const parsedEvent: IEvent = {
+          const convertedEvent: IEvent = {
             timestamp: hasUsableTimestamp ? timestamp : startTime,
             name: event.name || 'log',
             attributes: toAttributes(event.attributes),
           };
-          if (!hasUsableStartTime && !hasUsableTimestamp) eventTimesToRepair.push(parsedEvent);
-          return parsedEvent;
+          if (!hasUsableStartTime && !hasUsableTimestamp) eventTimesToRepair.push(convertedEvent);
+          return convertedEvent;
         });
         if (hasUsableStartTime) events.sort((left, right) => left.timestamp - right.timestamp);
         const decodedAttributes = (span.attributes ?? []).map(attribute => ({
@@ -243,12 +256,14 @@ function parseSpans(data: TracesDataWire): ParsedSpanData {
         // Keep the first wire ID unchanged so parent and link references resolve
         // to it, and give later duplicates stable internal IDs for UI lookups.
         const spanID = duplicateCount === 0 ? wireSpanID : `${wireSpanID}_${duplicateCount}`;
-        const parsedSpan: MutableOtelSpan = {
+        const convertedSpan: MutableOtelSpan = {
           traceID: spanTraceID,
           spanID,
           parentSpanID: span.parentSpanId?.toLowerCase() || undefined,
           name: span.name || 'no-name',
           kind: toSpanKind(span.kind),
+          traceState: span.traceState || undefined,
+          flags: span.flags || undefined,
           startTime,
           endTime,
           duration,
@@ -279,58 +294,83 @@ function parseSpans(data: TracesDataWire): ParsedSpanData {
                 ? [backendWarnings]
                 : []),
             ...attributesInfo.warnings,
+            ...droppedCountWarnings(span),
           ],
         };
-        spans.push(parsedSpan);
+        spans.push(convertedSpan);
         if (!hasUsableStartTime) {
-          spansWithoutStartTime.set(parsedSpan, nanoToMicros(span.endTimeUnixNano));
+          spansWithoutStartTime.set(convertedSpan, nanoToMicros(span.endTimeUnixNano));
         }
-        if (eventTimesToRepair.length > 0) eventsWithoutTimestamp.set(parsedSpan, eventTimesToRepair);
+        if (eventTimesToRepair.length > 0) eventsWithoutTimestamp.set(convertedSpan, eventTimesToRepair);
       }
     }
   }
 
-  return { spans, spansWithoutStartTime, eventsWithoutTimestamp };
+  return { spans, spansWithoutStartTime, eventsWithoutTimestamp, earliestStartTime };
+}
+
+/**
+ * Returns the earliest explicitly reported start below a root. Descendants
+ * with missing starts still carry zero here, so they are ignored.
+ */
+function earliestDescendantStartTime(span: MutableOtelSpan): Microseconds | undefined {
+  let earliest: Microseconds | undefined;
+  const stack = [...span.childSpans];
+  while (stack.length > 0) {
+    const descendant = stack.pop()!;
+    if (descendant.startTime > 0 && (earliest === undefined || descendant.startTime < earliest)) {
+      earliest = descendant.startTime;
+    }
+    for (const child of descendant.childSpans) stack.push(child);
+  }
+  return earliest;
 }
 
 function repairMissingStartTime(
   span: MutableOtelSpan,
   parent: MutableOtelSpan | undefined,
-  parsed: ParsedSpanData
+  spanData: ConvertedSpanData
 ): void {
-  if (!parsed.spansWithoutStartTime.has(span)) return;
+  if (!spanData.spansWithoutStartTime.has(span)) return;
 
-  const startTime = parent?.startTime ?? (0 as Microseconds);
-  const wireEndTime = parsed.spansWithoutStartTime.get(span)!;
-  // OTLP ends are absolute. An end before the inherited start cannot provide
-  // a usable duration, so clamp it instead of retaining an epoch-based interval.
+  // A root has no parent to inherit from. A descendant starts no earlier than
+  // its root, so the earliest descendant start is an upper bound on the root's
+  // actual start. If no descendant reports a usable start, use the earliest
+  // start in the trace, and the epoch only when the trace has none.
+  const startTime =
+    parent?.startTime ??
+    earliestDescendantStartTime(span) ??
+    spanData.earliestStartTime ??
+    (0 as Microseconds);
+  const wireEndTime = spanData.spansWithoutStartTime.get(span)!;
+  // OTLP ends are absolute. An end before the inherited or derived start cannot
+  // provide a usable duration, so clamp it instead of retaining an epoch-based interval.
   const duration = Math.max(0, wireEndTime - startTime);
   span.startTime = startTime;
   span.duration = duration as Microseconds;
   span.endTime = toSafeMicroseconds(BigInt(startTime) + BigInt(duration), 'repaired end timestamp');
 
-  for (const event of parsed.eventsWithoutTimestamp.get(span) ?? []) event.timestamp = startTime;
+  for (const event of spanData.eventsWithoutTimestamp.get(span) ?? []) event.timestamp = startTime;
   span.events.sort((left, right) => left.timestamp - right.timestamp);
 }
 
-function enrichTrace(parsed: ParsedSpanData): IOtelTrace {
-  const { spans: parsedSpans } = parsed;
-  const traceID = parsedSpans[0].traceID;
-  const spanMap = new Map(parsedSpans.map(span => [span.spanID, span]));
+function enrichTrace(spanData: ConvertedSpanData): IOtelTrace {
+  const { spans: convertedSpans } = spanData;
+  const traceID = convertedSpans[0].traceID;
+  const spanMap = new Map(convertedSpans.map(span => [span.spanID, span]));
   const rootSpans: MutableOtelSpan[] = [];
   const serviceCounts = Object.create(null) as Record<string, number>;
 
   let orphanSpanCount = 0;
   let isGenAITrace = false;
 
-  for (const span of parsedSpans) {
+  for (const span of convertedSpans) {
     const parent = span.parentSpanID ? spanMap.get(span.parentSpanID) : undefined;
     if (!parent && span.parentSpanID) orphanSpanCount++;
     if (parent) {
       span.parentSpan = parent;
       parent.childSpans.push(span);
     } else {
-      repairMissingStartTime(span, undefined, parsed);
       rootSpans.push(span);
     }
     for (const link of span.links) {
@@ -346,7 +386,10 @@ function enrichTrace(parsed: ParsedSpanData): IOtelTrace {
     }
   }
 
-  breakParentCycles(parsedSpans, rootSpans, span => repairMissingStartTime(span, undefined, parsed));
+  breakParentCycles(convertedSpans, rootSpans);
+  // Repair roots only after every parent edge is final, including edges removed
+  // by cycle breaking, so each root can see its complete descendant tree.
+  for (const root of rootSpans) repairMissingStartTime(root, undefined, spanData);
   rootSpans.sort((left, right) => left.startTime - right.startTime);
   const headerSpan = rootSpans[0];
   let traceStartTime = Number.POSITIVE_INFINITY;
@@ -364,7 +407,7 @@ function enrichTrace(parsed: ParsedSpanData): IOtelTrace {
     span.depth = depth;
     traceStartTime = Math.min(traceStartTime, span.startTime);
     traceEndTime = Math.max(traceEndTime, span.endTime);
-    for (const child of span.childSpans) repairMissingStartTime(child, span, parsed);
+    for (const child of span.childSpans) repairMissingStartTime(child, span, spanData);
     span.childSpans.sort((left, right) => left.startTime - right.startTime);
     span.hasChildren = span.childSpans.length > 0;
     spans.push(span);
@@ -401,10 +444,10 @@ function enrichTrace(parsed: ParsedSpanData): IOtelTrace {
 }
 
 /**
- * Parses validated OTLP `TracesData` into an enriched trace. Returns null when
+ * Transforms validated OTLP `TracesData` into an enriched trace. Returns null when
  * the payload contains no spans.
  */
-export function parseOtelTrace(data: TracesDataWire): IOtelTrace | null {
-  const parsed = parseSpans(data);
-  return parsed.spans.length > 0 ? enrichTrace(parsed) : null;
+export function transformOtelTrace(data: TracesDataWire): IOtelTrace | null {
+  const spanData = convertSpans(data);
+  return spanData.spans.length > 0 ? enrichTrace(spanData) : null;
 }

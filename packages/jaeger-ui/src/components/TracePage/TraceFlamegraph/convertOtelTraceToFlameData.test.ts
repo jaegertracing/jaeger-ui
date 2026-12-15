@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { convertOtelTraceToFlameData } from './convertOtelTraceToFlameData';
-import testTrace from './testTrace.json';
-import transformTraceData from '../../../model/transform-trace-data';
+import testTrace from './pyroscopeTrace.json';
+import { wireOTLPToTrace } from '../../../model/test/materializer-otlp';
 
-const otelTrace = transformTraceData(testTrace.data as any)!.asOtelTrace();
+const otelTrace = wireOTLPToTrace(testTrace);
 
 describe('convertOtelTraceToFlameData', () => {
   it('returns a root node with name "total"', () => {

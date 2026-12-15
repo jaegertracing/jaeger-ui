@@ -3,8 +3,8 @@
 
 import { renderHook } from '@testing-library/react';
 
-import { GEN_AI_REQUEST_MODEL } from '../../../constants/span-attributes';
-import transformTraceData from '../../../model/transform-trace-data';
+import { GEN_AI_REQUEST_MODEL } from '../../../utils/genai/attributes';
+import { specToTrace } from '../../../model/test/materializer-otlp';
 import { AttributeValue, IOtelSpan } from '../../../types/otel';
 import { getSpanPillsForSpan } from './spanDecorations';
 import { useSpanPillsEnabled } from './spanPills';
@@ -34,42 +34,33 @@ function makeSpan(attributes: ReadonlyArray<{ key: string; value: AttributeValue
   } as unknown as IOtelSpan;
 }
 
-const httpStatusTrace = transformTraceData({
-  traceID: 'http-status-trace',
-  processes: { p1: { serviceName: 'svc', tags: [] } },
+const httpStatusTrace = specToTrace({
+  traceID: '00000000000000000000000000000001',
+  serviceName: 'svc',
   spans: [
     {
       spanID: 's1',
-      traceID: 'http-status-trace',
-      operationName: 'ok',
+      name: 'ok',
       duration: 1,
       startTime: 1,
-      processID: 'p1',
-      references: [],
-      tags: [{ key: 'http.status_code', value: '200' }],
+      attributes: [{ key: 'http.status_code', value: '200' }],
     },
     {
       spanID: 's2',
-      traceID: 'http-status-trace',
-      operationName: 'err',
+      name: 'err',
       duration: 1,
       startTime: 2,
-      processID: 'p1',
-      references: [],
-      tags: [{ key: 'http.response.status_code', value: '503' }],
+      attributes: [{ key: 'http.response.status_code', value: '503' }],
     },
     {
       spanID: 's3',
-      traceID: 'http-status-trace',
-      operationName: 'none',
+      name: 'none',
       duration: 1,
       startTime: 3,
-      processID: 'p1',
-      references: [],
-      tags: [{ key: 'region', value: 'us-east-1' }],
+      attributes: [{ key: 'region', value: 'us-east-1' }],
     },
   ],
-})!.asOtelTrace();
+});
 
 describe('spanPills', () => {
   describe('getSpanPillsForSpan', () => {

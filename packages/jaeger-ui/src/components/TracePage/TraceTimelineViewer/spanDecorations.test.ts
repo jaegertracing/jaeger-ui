@@ -1,9 +1,14 @@
 // Copyright (c) 2026 The Jaeger Authors.
 // SPDX-License-Identifier: Apache-2.0
 
+import type { IconType } from 'react-icons';
+import { PiFunctionDuotone } from 'react-icons/pi';
+
 import { makeAttributes } from '../../../model/attributes';
+import { SpanKind } from '../../../types/otel';
 import type { AttributeValue, IOtelSpan } from '../../../types/otel';
 import { GEN_AI_KIND_META, getSpanDecorationIcon, getSpanPillsForSpan } from './spanDecorations';
+import { ClientSpanIcon, ConsumerSpanIcon, ProducerSpanIcon, ServerSpanIcon } from './SpanKindIcons';
 
 function makeSpan(attributes: ReadonlyArray<{ key: string; value: AttributeValue }>): IOtelSpan {
   return {
@@ -24,11 +29,14 @@ function makeSpan(attributes: ReadonlyArray<{ key: string; value: AttributeValue
 }
 
 describe('getSpanDecorationIcon', () => {
-  it('returns a namespace icon when the span is not GenAI', () => {
-    const attributes = makeAttributes([{ key: 'http.method', value: 'GET' }]);
-    const decoration = getSpanDecorationIcon({ attributes });
-    expect(decoration).toEqual({ icon: expect.any(Function) });
-    expect(decoration?.label).toBeUndefined();
+  it.each([
+    ['db.system', 'Database span'],
+    ['http.method', 'HTTP span'],
+    ['messaging.system', 'Messaging span'],
+    ['rpc.system', 'RPC span'],
+  ])('returns a labeled namespace icon for a %s attribute when the span is not GenAI', (key, label) => {
+    const attributes = makeAttributes([{ key, value: 'value' }]);
+    expect(getSpanDecorationIcon({ attributes })).toEqual({ icon: expect.any(Function), label });
   });
 
   it('resolves db over http when both namespaces are present', () => {
@@ -54,6 +62,33 @@ describe('getSpanDecorationIcon', () => {
       icon: GEN_AI_KIND_META.LLM_CALL.icon,
       label: 'LLM call',
     });
+  });
+
+  const kindIcons: [SpanKind, IconType, string][] = [
+    [SpanKind.INTERNAL, PiFunctionDuotone, 'Internal span'],
+    [SpanKind.SERVER, ServerSpanIcon, 'Server span'],
+    [SpanKind.CLIENT, ClientSpanIcon, 'Client span'],
+    [SpanKind.PRODUCER, ProducerSpanIcon, 'Producer span'],
+    [SpanKind.CONSUMER, ConsumerSpanIcon, 'Consumer span'],
+  ];
+
+  it.each(kindIcons)(
+    'returns the kind icon for a %s span with no GenAI kind and no namespace match',
+    (kind, icon, label) => {
+      const kindIcon = getSpanDecorationIcon({ attributes: makeAttributes([]), kind });
+      expect(kindIcon?.icon).toBe(icon);
+      expect(kindIcon?.label).toBe(label);
+    }
+  );
+
+  it('returns null for an UNSPECIFIED span with no GenAI kind and no namespace match', () => {
+    expect(getSpanDecorationIcon({ attributes: makeAttributes([]), kind: SpanKind.UNSPECIFIED })).toBeNull();
+  });
+
+  it.each(kindIcons)('prefers a namespace icon and a GenAI kind over the %s span icon', kind => {
+    const attributes = makeAttributes([{ key: 'db.system', value: 'mysql' }]);
+    expect(getSpanDecorationIcon({ attributes, kind })?.label).toBe('Database span');
+    expect(getSpanDecorationIcon({ genAIKind: 'AGENT', kind })?.label).toBe('AI Agent');
   });
 
   it('returns null when there is neither GenAI kind nor a namespace match', () => {

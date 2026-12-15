@@ -31,22 +31,22 @@ type TOwnProps = {
 
 function syncStates(
   urlValues: TTraceDiffState,
-  reduxValues: TTraceDiffState,
+  storeValues: TTraceDiffState,
   hydrateCohort: (newState: TTraceDiffState) => void
 ) {
   const { a: urlA, b: urlB } = urlValues;
-  const { a: reduxA, b: reduxB } = reduxValues;
-  if ((urlA ?? null) !== (reduxA ?? null) || (urlB ?? null) !== (reduxB ?? null)) {
+  const { a: storeA, b: storeB } = storeValues;
+  if ((urlA ?? null) !== (storeA ?? null) || (urlB ?? null) !== (storeB ?? null)) {
     hydrateCohort(urlValues);
     return;
   }
   const urlCohort = new Set(urlValues.cohort);
-  const reduxCohort = new Set(reduxValues.cohort || []);
-  if (urlCohort.size !== reduxCohort.size) {
+  const storeCohort = new Set(storeValues.cohort || []);
+  if (urlCohort.size !== storeCohort.size) {
     hydrateCohort(urlValues);
     return;
   }
-  const needSync = Array.from(urlCohort).some(id => !reduxCohort.has(id));
+  const needSync = Array.from(urlCohort).some(id => !storeCohort.has(id));
   if (needSync) {
     hydrateCohort(urlValues);
   }
