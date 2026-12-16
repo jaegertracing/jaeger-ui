@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
 import SpanBar from './SpanBar';
+import { makeAttributes } from '../../../model/attributes';
 
 describe('<SpanBar>', () => {
   const shortLabel = 'omg-so-awesome';
@@ -91,6 +92,36 @@ describe('<SpanBar>', () => {
     expect(screen.getAllByTestId('SpanBar--logMarker').length).toEqual(2);
   });
 
+  describe('popover of an event marker', () => {
+    const events = props.span.events.map(event => ({
+      ...event,
+      attributes: makeAttributes(event.attributes),
+    }));
+    const popoverProps = { ...props, span: { ...props.span, events } };
+
+    it('shows the events of the marker under a header with their count, and no event can be opened', async () => {
+      render(<SpanBar {...popoverProps} />);
+      fireEvent.mouseEnter(screen.getAllByTestId('SpanBar--logMarker')[0]);
+
+      const count = await screen.findByText('Logs (2)');
+      expect(count.closest('.EventMarkerPopover--header')).not.toBeNull();
+      const popoverContent = count.closest('.EventMarkerPopover');
+      expect(popoverContent).toHaveTextContent('oh the log message');
+      expect(popoverContent).toHaveTextContent('oh the second log message');
+      expect(popoverContent).not.toHaveTextContent('oh the next log message');
+      expect(popoverContent).toHaveTextContent('Log timestamps are relative to the start time');
+      expect(within(popoverContent).queryByRole('switch')).toBeNull();
+      expect(within(popoverContent).queryByRole('button')).toBeNull();
+    });
+
+    it('calls the events of the marker Events with the OpenTelemetry terms', async () => {
+      render(<SpanBar {...popoverProps} useOtelTerms />);
+      fireEvent.mouseEnter(screen.getAllByTestId('SpanBar--logMarker')[1]);
+
+      expect(await screen.findByText('Events (1)')).toBeInTheDocument();
+    });
+  });
+
   it('Critical Path is rendered', () => {
     const newProps = {
       ...props,
@@ -128,5 +159,30 @@ describe('<SpanBar>', () => {
     expect(criticalPathTooltip.textContent).toMatch(
       'A segment on the critical path of the overall trace/request/workflow.'
     );
+  });
+
+  it('Critical Path tooltip closes when the pointer leaves the element that was hovered', async () => {
+    const newProps = {
+      ...props,
+      criticalPath: [
+        {
+          spanId: 'Test-SpanId',
+          section_start: 10,
+          section_end: 20,
+        },
+      ],
+      getViewedBounds: () => ({ start: 0.1, end: 0.5 }),
+    };
+    render(<SpanBar {...newProps} />);
+
+    const criticalPathEl = screen.getByTestId('SpanBar--criticalPath');
+    fireEvent.mouseEnter(criticalPathEl);
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+    // The browser sends mouseleave only to the element that received mouseenter, so the
+    // segment must still be that element.
+    expect(screen.getByTestId('SpanBar--criticalPath')).toBe(criticalPathEl);
+    fireEvent.mouseLeave(criticalPathEl);
+    // jsdom runs no CSS transition, so a closed tooltip stays in the document in its leave motion.
+    await waitFor(() => expect(document.querySelector('.ant-tooltip').className).toMatch(/-leave/));
   });
 });

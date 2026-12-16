@@ -152,7 +152,7 @@ interface ValidationError {
 
 export function validateDurationFields(value: string | null | undefined): ValidationError | undefined {
   if (!value) return undefined;
-  return /\d[\d.]*\s*(us|ms|s|m|h)$/.test(value)
+  return /^(?:(?:\d+(?:\.\d*)?|\.\d+)\s*(?:us|ms|s|m|h))+$/.test(value)
     ? undefined
     : {
         content: `Please enter a number followed by a duration unit, ${placeholderDurationFields}`,
@@ -761,7 +761,9 @@ export function getSearchFormProps(search = '') {
     const { operation: lastOp, service: lastSvc } = lastSearch;
     if (lastSvc && lastSvc !== '-') {
       lastSearchService = lastSvc;
-      if (lastOp && lastOp !== '-') {
+      // Only restore the persisted operation when the URL does not switch to a different service.
+      const urlService = Array.isArray(service) ? service[0] : service;
+      if (lastOp && lastOp !== '-' && (!urlService || urlService === lastSvc)) {
         lastSearchOperation = normalizeOperation(lastOp);
       }
     }

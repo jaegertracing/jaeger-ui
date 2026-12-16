@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import React, { useState } from 'react';
-import { Popover, Tooltip } from 'antd';
+import { Popover } from 'antd';
 import _groupBy from 'lodash/groupBy';
 
-import AccordionEvents from './SpanDetail/AccordionEvents';
+import EventMarkerPopover from './EventMarkerPopover';
+import LazyTooltip from './LazyTooltip';
 
 import { ViewedBoundsFunctionType } from './utils';
 import { TNil } from '../../../types';
@@ -34,7 +35,6 @@ type TSpanBarProps = {
   span: IOtelSpan;
   longLabel: string;
   shortLabel: string;
-  traceDuration: number;
   useOtelTerms: boolean;
 };
 
@@ -47,41 +47,22 @@ function toPercentInDecimal(value: number) {
 }
 
 function SpanBarCriticalPath(props: { criticalPathViewStart: number; criticalPathViewEnd: number }) {
-  const [shouldLoadTooltip, setShouldLoadTooltip] = useState(false);
-
-  const criticalPath = (
-    <div
+  return (
+    <LazyTooltip
       data-testid="SpanBar--criticalPath"
       className="SpanBar--criticalPath"
-      onMouseEnter={() => setShouldLoadTooltip(true)}
       style={{
         background: 'var(--critical-path-color)',
         left: toPercentInDecimal(props.criticalPathViewStart),
         width: toPercentInDecimal(props.criticalPathViewEnd - props.criticalPathViewStart),
       }}
+      title={
+        <div>
+          A segment on the <em>critical path</em> of the overall trace/request/workflow.
+        </div>
+      }
     />
   );
-
-  // Load tooltip only when hovering over critical path segment
-  // to reduce initial load time of trace page by ~300ms for 500 spans
-  if (shouldLoadTooltip) {
-    return (
-      <Tooltip
-        placement="top"
-        // defaultOpen is needed to show the tooltip when shouldLoadTooltip changes to true
-        defaultOpen
-        title={
-          <div>
-            A segment on the <em>critical path</em> of the overall trace/request/workflow.
-          </div>
-        }
-      >
-        {criticalPath}
-      </Tooltip>
-    );
-  }
-
-  return criticalPath;
 }
 
 function SpanBar(props: TSpanBarProps) {
@@ -98,7 +79,6 @@ function SpanBar(props: TSpanBarProps) {
     span,
     shortLabel,
     longLabel,
-    traceDuration,
     useOtelTerms,
   } = props;
 
@@ -146,13 +126,9 @@ function SpanBar(props: TSpanBarProps) {
             classNames={{ root: 'SpanBar--logHint' }}
             placement="topLeft"
             content={
-              <AccordionEvents
-                interactive={false}
-                isOpen
+              <EventMarkerPopover
                 events={eventGroups[positionKey]}
                 timestamp={traceStartTime}
-                currentViewRangeTime={[0, 1]}
-                traceDuration={traceDuration}
                 useOtelTerms={useOtelTerms}
               />
             }

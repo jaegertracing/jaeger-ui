@@ -57,6 +57,8 @@ describe('OtelTraceFacade', () => {
   it('maps basic trace fields', () => {
     expect(facade.traceID).toBe('trace-1');
     expect(facade.traceName).toBe('test-trace');
+    expect(facade.tracePageTitle).toBe('test-trace-title');
+    expect(facade.traceEmoji).toBe('😀');
     expect(facade.duration).toBe(500 as IOtelTrace['duration']);
     expect(facade.startTime).toBe(1000 as IOtelTrace['startTime']);
     expect(facade.endTime).toBe(1500 as IOtelTrace['endTime']);

@@ -35,7 +35,6 @@ type LayoutSettings = {
   sidePanelWidth: number;
   detailPanelMode: SpanDetailPanelMode;
   timelineBarsVisible: boolean;
-  heatmapEnabled: boolean;
 };
 
 export type LayoutUpdateOptions = {
@@ -49,7 +48,6 @@ type DisplayedLayoutStore = LayoutSettings & {
   // With `persist: false` the view changes without writing to localStorage.
   applyDetailPanelModeToLayout: (mode: SpanDetailPanelMode, options?: LayoutUpdateOptions) => void;
   setTimelineBarsVisible: (visible: boolean, options?: LayoutUpdateOptions) => void;
-  toggleHeatmap: () => void;
 };
 
 // Single namespaced localStorage key holding the JSON-serialized prefs (replaces the four raw keys).
@@ -148,9 +146,7 @@ function normalizeLayoutPrefs(stored: Partial<LayoutSettings>): LayoutSettings {
     }
   }
 
-  const heatmapEnabled = stored.heatmapEnabled ?? false;
-
-  return { spanNameColumnWidth, sidePanelWidth, detailPanelMode, timelineBarsVisible, heatmapEnabled };
+  return { spanNameColumnWidth, sidePanelWidth, detailPanelMode, timelineBarsVisible };
 }
 
 // Storage is untrusted input. Copy only valid preference values, never actions or other store fields.
@@ -169,9 +165,6 @@ function readLayoutPrefs(value: unknown): Partial<LayoutSettings> {
   }
   if (typeof stored.timelineBarsVisible === 'boolean') {
     prefs.timelineBarsVisible = stored.timelineBarsVisible;
-  }
-  if (typeof stored.heatmapEnabled === 'boolean') {
-    prefs.heatmapEnabled = stored.heatmapEnabled;
   }
   return prefs;
 }
@@ -264,12 +257,6 @@ export const useDisplayedLayoutStore = create<DisplayedLayoutStore>()((set, get)
       useSavedLayoutPrefsStore.setState({ timelineBarsVisible: visible });
     }
     set({ timelineBarsVisible: visible });
-  },
-
-  toggleHeatmap: () => {
-    const heatmapEnabled = !get().heatmapEnabled;
-    useSavedLayoutPrefsStore.setState({ heatmapEnabled });
-    set({ heatmapEnabled });
   },
 }));
 

@@ -62,8 +62,48 @@ SPDX-License-Identifier: Apache-2.0
   color: var(--feedback-error-text);
 }
 
-.span-row.is-matching-filter {
+.span-row.is-search-match {
   background-color: var(--trace-emphasis-highlight);
+}
+
+/* The badge and its spacer take every property that decides their width from this one rule, so that
+   the spacer is as wide as the badge. */
+.SpanBarRow--searchMatchBadge,
+.SpanBarRow--searchMatchBadgeSpacer {
+  align-items: center;
+  border: 1px solid transparent;
+  display: inline-flex;
+  font-size: 0.85em;
+  font-weight: 600;
+  gap: 2px;
+  line-height: 1.4;
+  padding: 0 4px;
+}
+
+/* The badge is positioned against the name column and is not a child of .span-name-wrapper, because
+   a hovered wrapper grows to the full span name and would carry the badge over the timeline. The
+   opaque fill keeps the badge readable on top of that expanded name and of an indentation that is
+   wider than the column. */
+.SpanBarRow--searchMatchBadge {
+  background: color-mix(in srgb, var(--trace-emphasis-accent) 40%, var(--surface-primary));
+  border-color: var(--trace-emphasis-accent);
+  border-radius: 4px;
+  color: var(--text-primary);
+  cursor: help;
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+}
+
+/* The spacer is an invisible copy of the badge at the end of the row. With its margins it takes the
+   width of the badge, the offset of the badge from the column edge and a gap, so that a truncated
+   span name and the buttons after it end before the badge. */
+.SpanBarRow--searchMatchBadgeSpacer {
+  flex: none;
+  margin: 0 4px;
+  visibility: hidden;
 }
 
 .span-row.is-selected .span-name-wrapper {
@@ -102,7 +142,7 @@ SPDX-License-Identifier: Apache-2.0
   display: flex;
 }
 
-.span-name-wrapper.is-matching-filter {
+.span-name-wrapper.is-search-match {
   background-color: var(--trace-emphasis-highlight);
 }
 
@@ -123,7 +163,7 @@ SPDX-License-Identifier: Apache-2.0
   );
 }
 
-.span-row.is-matching-filter:hover .span-name-wrapper {
+.span-row.is-search-match:hover .span-name-wrapper {
   background: var(--trace-emphasis-highlight);
 }
 
@@ -132,7 +172,7 @@ SPDX-License-Identifier: Apache-2.0
   box-shadow: 0 1px 0 var(--border-default);
 }
 
-.span-row.is-expanded .span-name-wrapper.is-matching-filter {
+.span-row.is-expanded .span-name-wrapper.is-search-match {
   background: var(--trace-emphasis-highlight);
 }
 
@@ -190,7 +230,7 @@ SPDX-License-Identifier: Apache-2.0
   outline: 1px solid var(--border-default);
 }
 
-.span-row.is-matching-filter:hover .span-view {
+.span-row.is-search-match:hover .span-view {
   background-color: var(--trace-emphasis-highlight);
   outline: 1px solid var(--border-default);
 }
@@ -200,7 +240,7 @@ SPDX-License-Identifier: Apache-2.0
   outline: 1px solid var(--border-default);
 }
 
-.span-row.is-expanded.is-matching-filter .span-view {
+.span-row.is-expanded.is-search-match .span-view {
   background: var(--trace-emphasis-highlight);
   outline: 1px solid var(--border-default);
 }
@@ -209,7 +249,7 @@ SPDX-License-Identifier: Apache-2.0
   background: var(--surface-secondary);
 }
 
-.span-row.is-expanded.is-matching-filter:hover .span-view {
+.span-row.is-expanded.is-search-match:hover .span-view {
   background: var(--trace-emphasis-highlight);
 }
 
@@ -242,6 +282,12 @@ SPDX-License-Identifier: Apache-2.0
   font-size: 0.85em;
   margin-right: 0.25rem;
   padding: 1px;
+}
+
+/* The wrapper sits above .span-name::after so that it receives the hover that opens the status message tooltip. */
+.SpanBarRow--errorIconWrap {
+  position: relative;
+  z-index: 1;
 }
 
 /* Hollow variant for bubbled errors from collapsed children */

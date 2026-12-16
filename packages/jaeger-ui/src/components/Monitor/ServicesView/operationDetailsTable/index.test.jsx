@@ -86,6 +86,21 @@ describe('<OperationTableDetails> with data', () => {
     expect(screen.getByText('8s')).toBeInTheDocument();
   });
 
+  it('moves latency up a unit when rounding reaches the next one', () => {
+    const latencies = [
+      [0.999996, '1ms'],
+      [999.996, '1s'],
+      [59999.996, '1m'],
+    ];
+    latencies.forEach(([latency, expected]) => {
+      const { unmount } = render(
+        <OperationTableDetails {...props} data={[{ ...serviceOpsMetrics[0], latency }]} loading={false} />
+      );
+      expect(screen.getByText(expected)).toBeInTheDocument();
+      unmount();
+    });
+  });
+
   it('render lower than 0.1 request rate value', () => {
     const cloneServiceOpsMetrics = { ...serviceOpsMetrics[0] };
     cloneServiceOpsMetrics.requests = 0.02;
@@ -97,7 +112,14 @@ describe('<OperationTableDetails> with data', () => {
     const cloneServiceOpsMetrics = { ...serviceOpsMetrics[0] };
     cloneServiceOpsMetrics.requests = 0.2888;
     render(<OperationTableDetails {...props} data={[cloneServiceOpsMetrics]} loading={false} />);
-    expect(screen.getByText('0.28 req/s')).toBeInTheDocument();
+    expect(screen.getByText('0.29 req/s')).toBeInTheDocument();
+  });
+
+  it('rounds an averaged request rate instead of truncating it', () => {
+    const cloneServiceOpsMetrics = { ...serviceOpsMetrics[0] };
+    cloneServiceOpsMetrics.requests = (0.3 + 0.6) / 2;
+    render(<OperationTableDetails {...props} data={[cloneServiceOpsMetrics]} loading={false} />);
+    expect(screen.getByText('0.45 req/s')).toBeInTheDocument();
   });
 
   it('render lower than 0.1 error rate', () => {

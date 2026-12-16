@@ -130,7 +130,7 @@ const defaultConfig: Config = {
   },
   traceTimeline: {
     enableSidePanel: true,
-    defaultDetailPanelMode: 'inline',
+    defaultDetailPanelMode: 'sidepanel',
     spanPillsEnabled: true,
     filterApplyThreshold: 10000,
   },
@@ -147,6 +147,7 @@ export const mergeFields = [
   'monitor',
   'qualityMetrics',
   'search',
+  'traceTimeline',
   'tracking',
 ] as const satisfies readonly (keyof Config)[];
 

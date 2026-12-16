@@ -37,7 +37,8 @@ type TimelineHeaderRowProps = {
   spanFilterNode?: React.ReactNode;
   sidePanelVisible: boolean;
   sidePanelWidth: number;
-  sidePanelLabel: string;
+  // What the cell above the side panel shows, on one line.
+  sidePanelTitle: React.ReactNode;
   timelineBarsVisible: boolean;
   updateNextViewRangeTime: (update: ViewRangeTimeUpdate) => void;
   updateViewRangeTime: TUpdateViewRangeTimeFunction;
@@ -60,7 +61,7 @@ export default function TimelineHeaderRow(props: TimelineHeaderRowProps) {
     spanFilterNode,
     sidePanelVisible,
     sidePanelWidth,
-    sidePanelLabel,
+    sidePanelTitle,
     timelineBarsVisible,
     updateViewRangeTime,
     updateNextViewRangeTime,
@@ -101,7 +102,7 @@ export default function TimelineHeaderRow(props: TimelineHeaderRowProps) {
       )}
       {sidePanelVisible && (
         <TimelineRow.Cell className="ub-flex ub-px2 TimelineHeaderRow--sidePanelCell" width={sidePanelWidth}>
-          <h3 className="TimelineHeaderRow--title">{sidePanelLabel}</h3>
+          {sidePanelTitle}
         </TimelineRow.Cell>
       )}
       {(timelineBarsVisible || sidePanelVisible) && (

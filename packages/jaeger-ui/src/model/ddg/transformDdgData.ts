@@ -4,13 +4,12 @@
 import memoizeOne from 'memoize-one';
 import objectHash from 'object-hash';
 
-import type { KeyValuePair } from '../../types/trace';
-
 import {
   PathElem,
   TDdgModel,
   TDdgPayload,
   TDdgPayloadEntry,
+  TDdgPayloadPath,
   TDdgPath,
   TDdgDistanceToPathElems,
   TDdgServiceMap,
@@ -18,8 +17,8 @@ import {
 
 const stringifyEntry = ({ service, operation }: TDdgPayloadEntry) => `${service}\v${operation}`;
 
-function group(arg: KeyValuePair[]): Record<string, any[]> {
-  const result: Record<string, any[]> = {};
+function group(arg: TDdgPayloadPath['attributes']): Record<string, string[]> {
+  const result: Record<string, string[]> = {};
   arg.forEach(({ key, value }) => {
     if (!result[key]) result[key] = [];
     result[key].push(value);

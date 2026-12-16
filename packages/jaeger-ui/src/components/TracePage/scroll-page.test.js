@@ -90,6 +90,52 @@ describe('scroll-by', () => {
     });
   });
 
+  describe('when the user prefers reduced motion', () => {
+    let oldMatchMedia;
+    let oldScrollTo;
+
+    beforeEach(() => {
+      oldMatchMedia = window.matchMedia;
+      window.matchMedia = vi.fn(() => ({ matches: true }));
+      oldScrollTo = window.scrollTo;
+      window.scrollTo = vi.fn();
+    });
+
+    afterEach(() => {
+      window.matchMedia = oldMatchMedia;
+      window.scrollTo = oldScrollTo;
+    });
+
+    it('scrollBy() sets the scroll position of the window without a tween', () => {
+      scrollBy(10);
+      expect(window.matchMedia).toHaveBeenCalledWith('(prefers-reduced-motion: reduce)');
+      expect(Tween).not.toHaveBeenCalled();
+      expect(window.scrollTo.mock.calls).toEqual([[window.scrollX, 110]]);
+    });
+
+    it('scrollTo() sets the scroll position of the window without a tween', () => {
+      scrollTo(10);
+      expect(Tween).not.toHaveBeenCalled();
+      expect(window.scrollTo.mock.calls).toEqual([[window.scrollX, 10]]);
+    });
+
+    it('cancels a tween that started before the user asked for reduced motion', () => {
+      window.matchMedia.mockReturnValueOnce({ matches: false });
+      scrollTo(10);
+      scrollTo(200);
+      expect(tweenInstances.length).toBe(1);
+      expect(tweenInstances[0].cancel.mock.calls).toEqual([[]]);
+      expect(window.scrollTo.mock.calls).toEqual([[window.scrollX, 200]]);
+    });
+
+    it('scrollTo() sets `scrollTop` of an element without a tween', () => {
+      const container = { scrollTop: 50 };
+      scrollTo(200, container);
+      expect(Tween).not.toHaveBeenCalled();
+      expect(container.scrollTop).toBe(200);
+    });
+  });
+
   describe('cancel', () => {
     it('cancels the in-progress scroll', () => {
       scrollTo(10);

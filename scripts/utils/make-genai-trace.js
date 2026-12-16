@@ -28,7 +28,7 @@ import { writeFileSync } from 'fs';
  *
  * Attributes are limited to the ones the UI reads, so every span renders the way its
  * kind implies: gen_ai.* for the span pills and the GenAI detail tab sections in
- * genAiData.ts, http.* for the request spans, and db.* for the datastore spans. The
+ * utils/genai/sections.ts, http.* for the request spans, and db.* for the datastore spans. The
  * kind is the OTLP kind field and an error is the span status, so neither is an
  * attribute.
  *
@@ -89,7 +89,7 @@ const dbQuery = (system, namespace, query) => ({
 });
 
 // Feeds the GenAI detail tab: provider/model, token usage and the conversation
-// sections in genAiData.ts. Messages follow the current spec shape, an array of
+// sections in utils/genai/sections.ts. Messages follow the current spec shape, an array of
 // { role, parts: [{ type, content }] }.
 const llmAttrs = (model, prompt, reply, inputTokens, outputTokens) => ({
   'gen_ai.provider.name': 'example-ai',

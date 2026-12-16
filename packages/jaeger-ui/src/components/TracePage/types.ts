@@ -45,6 +45,17 @@ export interface IViewRange {
   time: IViewRangeTime;
 }
 
+/**
+ * Reports a view's search matches to the page, which shows their count in the header; the matches
+ * are span IDs, or vertex keys in the graph view. `searchMatches` holds the search matches that the
+ * span filter leaves and `filteredOutSearchMatchCount` counts the ones it removes; views that do
+ * not filter omit the count.
+ */
+export type TOnSearchResults = (
+  searchMatches: Set<string> | TNil,
+  filteredOutSearchMatchCount?: number
+) => void;
+
 export enum ETraceViewType {
   TraceTimelineViewer = 'TraceTimelineViewer',
   TraceGraph = 'TraceGraph',

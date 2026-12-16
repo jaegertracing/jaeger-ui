@@ -1,7 +1,7 @@
 // Copyright (c) 2023 The Jaeger Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import transformTraceData from '../../../../model/transform-trace-data';
+import { spanIDForWire, specToTrace } from '../../../../model/test/materializer-otlp';
 
 /*                                                       |
  ┌─────────────────────────────────────────────────┐     |
@@ -20,73 +20,29 @@ import transformTraceData from '../../../../model/transform-trace-data';
                                                          |
 Here ++++++ is critical path                             |
 */
-const happyTrace = {
-  traceID: 'trace-123',
+const trace = specToTrace({
+  traceID: '00000000000000000000000000000002',
+  serviceName: 'service1',
   spans: [
-    {
-      spanID: 'span-X',
-      operationName: 'op1',
-      startTime: 1,
-      duration: 100,
-      references: [],
-      processID: 'p1',
-      tags: [],
-      logs: [],
-    },
-    {
-      spanID: 'span-A',
-      operationName: 'op2',
-      startTime: 10,
-      duration: 40,
-      references: [
-        {
-          refType: 'CHILD_OF',
-          spanID: 'span-X',
-        },
-      ],
-      processID: 'p1',
-      tags: [],
-      logs: [],
-    },
-    {
-      spanID: 'span-C',
-      operationName: 'op3',
-      startTime: 20,
-      duration: 40,
-      references: [
-        {
-          refType: 'CHILD_OF',
-          spanID: 'span-X',
-        },
-      ],
-      processID: 'p1',
-      tags: [],
-      logs: [],
-    },
+    { spanID: 'span-X', name: 'op1', startTime: 1, duration: 100 },
+    { spanID: 'span-A', name: 'op2', parentSpanID: 'span-X', startTime: 10, duration: 40 },
+    { spanID: 'span-C', name: 'op3', parentSpanID: 'span-X', startTime: 20, duration: 40 },
   ],
-  processes: {
-    p1: {
-      serviceName: 'service1',
-      tags: [],
-    },
-  },
-};
-
-const transformedTrace = transformTraceData(happyTrace);
+});
 
 const criticalPathSections = [
   {
-    spanID: 'span-X',
+    spanID: spanIDForWire('span-X'),
     sectionStart: 60,
     sectionEnd: 101,
   },
   {
-    spanID: 'span-C',
+    spanID: spanIDForWire('span-C'),
     sectionStart: 20,
     sectionEnd: 60,
   },
   {
-    spanID: 'span-X',
+    spanID: spanIDForWire('span-X'),
     sectionStart: 1,
     sectionEnd: 20,
   },
@@ -94,7 +50,7 @@ const criticalPathSections = [
 
 const test2 = {
   criticalPathSections,
-  trace: transformedTrace.asOtelTrace(),
+  trace,
 };
 
 export default test2;

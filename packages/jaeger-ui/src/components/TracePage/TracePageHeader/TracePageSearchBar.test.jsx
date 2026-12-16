@@ -47,7 +47,7 @@ const defaultProps = {
   prevResult: jest.fn(),
   clearSearch: jest.fn(),
   focusUiFindMatches: jest.fn(),
-  resultCount: 0,
+  searchMatchCount: 0,
   textFilter: 'something',
 };
 
@@ -62,7 +62,7 @@ describe('<TracePageSearchBar>', () => {
   });
 
   it('warns beside the count when the filter hides matching spans, and says how many', async () => {
-    render(<TracePageSearchBar {...defaultProps} resultCount={2} hiddenResultCount={3} />);
+    render(<TracePageSearchBar {...defaultProps} searchMatchCount={2} filteredOutSearchMatchCount={3} />);
     expect(screen.getByText('2')).toHaveClass('TracePageSearchBar--count');
     const warning = screen.getByRole('img', { name: '3 matching spans are hidden by the filter' });
     fireEvent.focus(warning);
@@ -72,7 +72,7 @@ describe('<TracePageSearchBar>', () => {
   });
 
   it('uses the singular for one hidden match', () => {
-    render(<TracePageSearchBar {...defaultProps} resultCount={0} hiddenResultCount={1} />);
+    render(<TracePageSearchBar {...defaultProps} searchMatchCount={0} filteredOutSearchMatchCount={1} />);
     expect(screen.getByRole('img', { name: '1 matching span is hidden by the filter' })).toBeInTheDocument();
   });
 
@@ -93,14 +93,14 @@ describe('<TracePageSearchBar>', () => {
 
     it('renders UiFindInput with correct props', () => {
       const uiFindInput = screen.getByTestId('ui-find-input');
-      const suffixElement = screen.getByText(String(defaultProps.resultCount));
+      const suffixElement = screen.getByText(String(defaultProps.searchMatchCount));
 
       expect(uiFindInput).toHaveAttribute('data-test', markers.IN_TRACE_SEARCH);
       expect(uiFindInput).toHaveClass('TracePageSearchBar--bar', 'ub-flex-auto');
       expect(uiFindInput).toHaveAttribute('name', 'search');
       expect(suffixElement).toBeInTheDocument();
       expect(suffixElement).toHaveClass('TracePageSearchBar--count');
-      expect(suffixElement).toHaveTextContent(String(defaultProps.resultCount));
+      expect(suffixElement).toHaveTextContent(String(defaultProps.searchMatchCount));
     });
 
     it('shows no hidden-match warning while the filter hides no match', () => {
@@ -142,7 +142,7 @@ describe('<TracePageSearchBar>', () => {
 
     it('renders UiFindInput with correct props', () => {
       const uiFindInput = screen.getByTestId('ui-find-input');
-      const suffixElement = screen.queryByText(String(defaultProps.resultCount));
+      const suffixElement = screen.queryByText(String(defaultProps.searchMatchCount));
 
       expect(uiFindInput).toBeInTheDocument();
       expect(suffixElement).not.toBeInTheDocument();
@@ -167,14 +167,14 @@ describe('the span filter cluster', () => {
   });
 
   it('shows the match count with text, including zero', () => {
-    const { rerender } = render(<TracePageSearchBar {...defaultProps} resultCount={7} />);
+    const { rerender } = render(<TracePageSearchBar {...defaultProps} searchMatchCount={7} />);
     expect(screen.getByText('7')).toHaveClass('TracePageSearchBar--count');
-    rerender(<TracePageSearchBar {...defaultProps} resultCount={0} />);
+    rerender(<TracePageSearchBar {...defaultProps} searchMatchCount={0} />);
     expect(screen.getByText('0')).toHaveClass('TracePageSearchBar--count');
   });
 
   it('shows no count with an empty input and keeps the buttons disabled', () => {
-    render(<TracePageSearchBar {...defaultProps} textFilter="" resultCount={0} />);
+    render(<TracePageSearchBar {...defaultProps} textFilter="" searchMatchCount={0} />);
     expect(screen.queryByText('0')).toBeNull();
     expect(navButtons()).toHaveLength(3);
     navButtons().forEach(button => expect(button).toBeDisabled());

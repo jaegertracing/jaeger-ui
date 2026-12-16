@@ -4,13 +4,13 @@
 import React from 'react';
 
 import SpanDetail from './SpanDetail';
-import DetailState from './SpanDetail/DetailState';
+import DetailState, { SpanDetailTabKey } from './SpanDetail/DetailState';
+import SpanTitle from './SpanTitle';
 import SpanTreeOffset from './SpanTreeOffset';
 import { RECORDED_TREE, VisibleTree } from './generateRowStates';
 import TimelineRow from './TimelineRow';
 
 import { IOtelSpan, IAttributes, IEvent } from '../../../types/otel';
-import colorGenerator from '../../../utils/color-generator';
 import { Hyperlink } from '../../../types/hyperlink';
 
 import './SpanDetailRow.css';
@@ -23,15 +23,17 @@ type SpanDetailRowProps = {
   onDetailToggled: (spanID: string) => void;
   linksGetter: (attributes: IAttributes, index: number) => Hyperlink[];
   eventItemToggle: (spanID: string, event: IEvent) => void;
-  eventsToggle: (spanID: string) => void;
   resourceToggle: (spanID: string) => void;
-  linksToggle: (spanID: string) => void;
   warningsToggle: (spanID: string) => void;
+  spanFieldsToggle: (spanID: string) => void;
+  scopeToggle: (spanID: string) => void;
+  tabSelect: (spanID: string, tabKey: SpanDetailTabKey) => void;
   span: IOtelSpan;
   tree?: VisibleTree;
   attributesToggle: (spanID: string) => void;
   traceStartTime: number;
   focusSpan: (uiFind: string) => void;
+  filteredOutSpanIDs: ReadonlySet<string>;
   currentViewRangeTime: [number, number];
   traceDuration: number;
   useOtelTerms: boolean;
@@ -47,15 +49,17 @@ const SpanDetailRow = React.memo((props: SpanDetailRowProps) => {
     nameColumnWidth,
     timelineBarsVisible,
     detailState,
-    eventsToggle,
     resourceToggle,
-    linksToggle,
     warningsToggle,
+    spanFieldsToggle,
+    scopeToggle,
+    tabSelect,
     span,
     tree = RECORDED_TREE,
     attributesToggle,
     traceStartTime,
     focusSpan,
+    filteredOutSpanIDs,
     currentViewRangeTime,
     traceDuration,
     linksGetter,
@@ -66,13 +70,7 @@ const SpanDetailRow = React.memo((props: SpanDetailRowProps) => {
     <TimelineRow className="detail-row">
       {timelineBarsVisible && (
         <TimelineRow.Cell width={nameColumnWidth}>
-          <SpanTreeOffset
-            span={span}
-            tree={tree}
-            showChildrenIcon={false}
-            isDetailRow
-            color={colorGenerator.getColorByKey(span.resource.serviceName)}
-          />
+          <SpanTreeOffset span={span} tree={tree} showChildrenIcon={false} isDetailRow color={color} />
           <span>
             <span
               className="detail-row-expanded-accent"
@@ -86,14 +84,17 @@ const SpanDetailRow = React.memo((props: SpanDetailRowProps) => {
       )}
       <TimelineRow.Cell width={timelineBarsVisible ? 1 - nameColumnWidth : 1}>
         <div className="detail-info-wrapper" style={{ borderTopColor: color }}>
+          {/* An inline detail has no header row above it, so it carries its own title. */}
+          <SpanTitle span={span} focusSpan={focusSpan} filteredOutSpanIDs={filteredOutSpanIDs} />
           <SpanDetail
             detailState={detailState}
             linksGetter={linksGetter}
             eventItemToggle={eventItemToggle}
-            eventsToggle={eventsToggle}
             resourceToggle={resourceToggle}
-            linksToggle={linksToggle}
             warningsToggle={warningsToggle}
+            spanFieldsToggle={spanFieldsToggle}
+            scopeToggle={scopeToggle}
+            tabSelect={tabSelect}
             span={span}
             attributesToggle={attributesToggle}
             traceStartTime={traceStartTime}
