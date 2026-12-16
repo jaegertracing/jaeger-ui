@@ -17,7 +17,7 @@ type PrunedSpanRowProps = {
   prunedErrorCount: number;
   nameColumnWidth: number;
   timelineBarsVisible: boolean;
-  tree?: VisibleTree;
+  tree: VisibleTree;
 };
 
 // Gray color for the pruned placeholder dot (not tied to any service).
