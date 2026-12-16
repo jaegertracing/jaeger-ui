@@ -956,6 +956,19 @@ describe('<MonitorATMServicesView> dimension filters', () => {
     expect(dropdown()).toHaveValue('');
   });
 
+  it('keeps "All" when saving the filters fails and the saved ones stay readable', async () => {
+    saveFilters({ 'deployment.environment': 'prod' });
+    // store.set is a no-op, as when localStorage rejects the write: getJSON keeps the old value.
+    const { urlFilters } = renderView();
+    expect(lastQuery().filter).toEqual(['deployment.environment:prod']);
+
+    await choose('All');
+
+    expect(urlFilters()).toEqual([]);
+    expect(lastQuery()).not.toHaveProperty('filter');
+    expect(dropdown()).toHaveValue('');
+  });
+
   it('keeps the selections on Refresh', async () => {
     renderView('?filter=deployment.environment:prod');
     const previousEndTime = lastQuery().endTs;

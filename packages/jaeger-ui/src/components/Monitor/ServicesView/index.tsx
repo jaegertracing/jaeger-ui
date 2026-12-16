@@ -165,8 +165,9 @@ export function MonitorATMServicesViewImpl({ search = '', navigate }: TOwnProps)
 
   useEffect(() => {
     const filters = getFiltersFromSearch(search);
-    const isExternalSearchChange = !isInternalUrlSync.current && previousSearch.current !== search;
-    if (!isInternalUrlSync.current) {
+    const isInternalSync = isInternalUrlSync.current;
+    const isExternalSearchChange = !isInternalSync && previousSearch.current !== search;
+    if (!isInternalSync) {
       urlOwned.current = filters.urlOwned;
     }
     if (isExternalSearchChange) {
@@ -177,7 +178,11 @@ export function MonitorATMServicesViewImpl({ search = '', navigate }: TOwnProps)
     setSelectedService(filters.selectedService);
     setSelectedSpanKind(filters.selectedSpanKind);
     setSelectedTimeFrame(filters.selectedTimeFrame);
-    setSelectedDimensionFilters(filters.selectedDimensionFilters);
+    // Our own navigation already carries the current selection. Re-reading it would fall back to
+    // the saved filters whenever the URL has none, such as after "All" when the save failed.
+    if (!isInternalSync) {
+      setSelectedDimensionFilters(filters.selectedDimensionFilters);
+    }
   }, [search]);
 
   const currentService = resolveService(selectedService, services);
