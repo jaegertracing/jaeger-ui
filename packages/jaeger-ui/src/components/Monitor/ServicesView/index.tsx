@@ -430,7 +430,7 @@ export function MonitorATMServicesViewImpl({ search = '', navigate }: TOwnProps)
     <>
       {showNoMetricsAlert && (
         <Alert
-          message={
+          title={
             hasApplicableFilters ? (
               'No metrics match the selected filters.'
             ) : (

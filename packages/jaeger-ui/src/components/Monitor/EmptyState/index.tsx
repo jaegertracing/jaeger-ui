@@ -35,7 +35,7 @@ const MonitorATMEmptyState: React.FC = () => {
           {config.alert && (
             <Row justify="center">
               <Col span={20}>
-                <Alert message={config.alert.message} type={config.alert.type} showIcon />
+                <Alert title={config.alert.message} type={config.alert.type} showIcon />
               </Col>
             </Row>
           )}

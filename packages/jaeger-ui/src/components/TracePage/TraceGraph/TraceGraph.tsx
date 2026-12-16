@@ -254,7 +254,7 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
         {showHelp && (
           <Card
             title="Help"
-            bordered={false}
+            variant="borderless"
             extra={
               <a onClick={() => setShowHelp(false)} role="button" aria-label="Close">
                 <IoClose />
