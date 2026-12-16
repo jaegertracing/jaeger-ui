@@ -605,7 +605,7 @@ export function TracePageImpl(props: TProps) {
           type="warning"
           closable
           onClose={() => setCriticalPathErrorDismissed(true)}
-          message="Critical path could not be computed for this trace."
+          title="Critical path could not be computed for this trace."
           description={cpResult.errors.join('; ')}
           style={{ margin: '8px 16px' }}
         />
@@ -616,7 +616,7 @@ export function TracePageImpl(props: TProps) {
           <Alert
             type="warning"
             showIcon
-            message="Trace reload failed. Showing the previously loaded trace."
+            title="Trace reload failed. Showing the previously loaded trace."
             description={traceQueryError?.message || 'Unknown error'}
           />
         )}
