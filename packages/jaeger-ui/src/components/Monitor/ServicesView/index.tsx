@@ -20,9 +20,14 @@ import {
   ServiceOpsMetrics,
   spanKinds,
 } from '../../../types/metrics';
-import prefixUrl from '../../../utils/prefix-url';
 import { convertTimeUnitToShortTerm, getSuitableTimeUnit } from '../../../utils/date';
-import { ONE_HOUR_MS, timeFrameOptions, getLoopbackInterval, yAxisTickFormat } from './timeFrameUtils';
+import {
+  ONE_HOUR_MS,
+  timeFrameOptions,
+  getLoopbackInterval,
+  getSearchTracesUrl,
+  yAxisTickFormat,
+} from './timeFrameUtils';
 
 import './index.css';
 import getConfig from '../../../utils/config/get-config';
@@ -518,14 +523,8 @@ export function MonitorATMServicesViewImpl({ search = '', navigate }: TOwnProps)
             <p className="operations-metrics-text">
               Aggregation of all &quot;{getSelectedService()}&quot; metrics in selected timeframe.{' '}
               <a
-                href={prefixUrl(
-                  `/search?end=${endTime}000&limit=20&lookback=${
-                    selectedTimeFrame / (3600 * 1000)
-                  }h&maxDuration&minDuration&service=${getSelectedService()}&start=${
-                    endTime - selectedTimeFrame
-                  }000`
-                )}
-                target="blank"
+                href={getSearchTracesUrl(getSelectedService(), endTime, selectedTimeFrame)}
+                target="_blank"
                 onClick={trackViewAllTraces}
               >
                 View all traces
