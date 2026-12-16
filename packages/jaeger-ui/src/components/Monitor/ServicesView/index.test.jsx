@@ -12,6 +12,7 @@ import { useServices } from '../../../hooks/useTraceDiscovery';
 import { useMetricDimensions } from '../../../hooks/useMetricDimensions';
 import { useServiceMetricsQuery, useOperationMetricsQuery } from './useMetricsQuery';
 import { ONE_HOUR_MS, TIME_RANGE_OPTIONS } from '../../../utils/time-range-options';
+import { getUrlState as getSearchUrlState } from '../../SearchTracePage/url';
 import store from '../../../utils/storage';
 import {
   serviceMetrics,
@@ -724,6 +725,25 @@ describe('<MonitorATMServicesView> URL query params', () => {
     expect(href).toContain('service=service1');
     expect(href).not.toContain('evil');
   });
+
+  it.each(['orders&v2', 'a+b', 'svc#1'])(
+    'links View all traces to a search for %s in a new tab',
+    serviceName => {
+      useServices.mockReturnValue({ data: ['service1', serviceName], isLoading: false });
+      renderWithRouter(
+        <MonitorATMServicesView search={`?service=${encodeURIComponent(serviceName)}&timeframe=300000`} />
+      );
+
+      const link = screen.getByText('View all traces');
+      const { service, lookback, start, end } = getSearchUrlState(
+        new URL(link.getAttribute('href'), 'http://localhost').search
+      );
+      expect(service).toBe(serviceName);
+      expect(lookback).toBe('5m');
+      expect(Number(end) - Number(start)).toBe(300000 * 1000);
+      expect(link).toHaveAttribute('target', '_blank');
+    }
+  );
 });
 
 describe('<MonitorATMServicesView> URL write-back', () => {
