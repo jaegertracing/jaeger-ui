@@ -267,12 +267,14 @@ export function MonitorATMServicesViewImpl({ search = '', navigate }: TOwnProps)
   const syncFiltersToUrl = useCallback(
     (filters: { service: string; spanKind: spanKinds; timeframe: number; filters?: MetricFilters }) => {
       if (!navigate) return;
-      isInternalUrlSync.current = true;
       // With nothing selected, leave the URL's filter parameters alone: dropping an unparsable one
       // would make the page fall back to the saved selection.
       const dimensionFilters =
         filters.filters ?? (_isEmpty(selectedDimensionFilters) ? undefined : selectedDimensionFilters);
-      navigate(getUrl({ ...filters, filters: dimensionFilters }, search), { replace: true });
+      const url = getUrl({ ...filters, filters: dimensionFilters }, search);
+      // The search effect clears this flag, and it only runs when the search changes.
+      isInternalUrlSync.current = url.slice(url.indexOf('?')) !== search;
+      navigate(url, { replace: true });
     },
     [navigate, search, selectedDimensionFilters]
   );

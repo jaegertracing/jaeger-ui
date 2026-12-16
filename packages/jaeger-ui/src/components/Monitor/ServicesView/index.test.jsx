@@ -969,6 +969,20 @@ describe('<MonitorATMServicesView> dimension filters', () => {
     expect(dropdown()).toHaveValue('');
   });
 
+  it('restores the saved filters on external navigation after a no-op navigation', async () => {
+    saveFilters({ 'deployment.environment': 'prod' });
+    const { setSearch } = renderView('?service=service1&spanKind=server&timeframe=3600000');
+    expect(lastQuery().filter).toEqual(['deployment.environment:prod']);
+
+    // The save fails and the URL has no filter, so choosing "All" navigates to the same search.
+    await choose('All');
+    expect(lastQuery()).not.toHaveProperty('filter');
+
+    setSearch('');
+
+    expect(lastQuery().filter).toEqual(['deployment.environment:prod']);
+  });
+
   it('keeps the selections on Refresh', async () => {
     renderView('?filter=deployment.environment:prod');
     const previousEndTime = lastQuery().endTs;
