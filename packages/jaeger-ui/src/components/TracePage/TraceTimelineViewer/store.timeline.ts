@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { create } from 'zustand';
-import DetailState from './SpanDetail/DetailState';
+import DetailState, { SpanDetailTabKey } from './SpanDetail/DetailState';
 import { useDisplayedLayoutStore } from './store.layout';
 import { TNil } from '../../../types';
 import { IOtelTrace, IEvent } from '../../../types/otel';
@@ -13,6 +13,7 @@ import {
   CollapseTarget,
   shouldDisableCollapse,
   trimFocusedDetailStatesForSidePanel,
+  updateDetailState,
 } from './timeline-utils';
 
 type TraceTimelineInteractionStore = {
@@ -42,10 +43,9 @@ type TraceTimelineInteractionStore = {
   detailProcessToggle: (spanID: string) => void;
   detailSpanFieldsToggle: (spanID: string) => void;
   detailScopeToggle: (spanID: string) => void;
-  detailLogsToggle: (spanID: string) => void;
   detailLogItemToggle: (spanID: string, logItem: IEvent) => void;
   detailWarningsToggle: (spanID: string) => void;
-  detailReferencesToggle: (spanID: string) => void;
+  detailTabSelect: (spanID: string, tabKey: SpanDetailTabKey) => void;
   clearShouldScrollToFirstUiFindMatch: () => void;
   focusUiFindMatches: (
     trace: IOtelTrace,
@@ -235,34 +235,22 @@ export const useTraceTimelineStore = create<TraceTimelineInteractionStore>()((se
     set({ detailStates: applyDetailSubsectionToggle(detailStates, detailPanelMode, spanID, 'scope') });
   },
 
-  detailLogsToggle: (spanID: string) => {
-    const detailPanelMode = useDisplayedLayoutStore.getState().detailPanelMode;
-    const { detailStates } = get();
-    set({ detailStates: applyDetailSubsectionToggle(detailStates, detailPanelMode, spanID, 'logs') });
-  },
-
   detailWarningsToggle: (spanID: string) => {
     const detailPanelMode = useDisplayedLayoutStore.getState().detailPanelMode;
     const { detailStates } = get();
     set({ detailStates: applyDetailSubsectionToggle(detailStates, detailPanelMode, spanID, 'warnings') });
   },
 
-  detailReferencesToggle: (spanID: string) => {
-    const detailPanelMode = useDisplayedLayoutStore.getState().detailPanelMode;
-    const { detailStates } = get();
-    set({
-      detailStates: applyDetailSubsectionToggle(detailStates, detailPanelMode, spanID, 'references'),
-    });
-  },
-
   detailLogItemToggle: (spanID: string, logItem: IEvent) => {
     const detailPanelMode = useDisplayedLayoutStore.getState().detailPanelMode;
-    const { detailStates } = get();
-    const old = detailStates.get(spanID) ?? DetailState.forDetailPanelMode(detailPanelMode);
-    const detailState = old.toggleLogItem(logItem);
-    const next = new Map(detailStates);
-    next.set(spanID, detailState);
-    set({ detailStates: next });
+    const toggleLogItem = (detailState: DetailState) => detailState.toggleLogItem(logItem);
+    set({ detailStates: updateDetailState(get().detailStates, detailPanelMode, spanID, toggleLogItem) });
+  },
+
+  detailTabSelect: (spanID: string, tabKey: SpanDetailTabKey) => {
+    const detailPanelMode = useDisplayedLayoutStore.getState().detailPanelMode;
+    const selectTab = (detailState: DetailState) => detailState.selectTab(tabKey);
+    set({ detailStates: updateDetailState(get().detailStates, detailPanelMode, spanID, selectTab) });
   },
 
   clearShouldScrollToFirstUiFindMatch: () => {

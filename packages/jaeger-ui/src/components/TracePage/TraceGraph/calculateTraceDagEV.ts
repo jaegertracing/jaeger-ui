@@ -11,8 +11,6 @@ import { TDenseSpanMembers } from '../../../model/trace-dag/types';
 import { IOtelSpan, IOtelTrace, SpanKind, StatusCode } from '../../../types/otel';
 import { TSumSpan, TEv } from './types';
 
-let parentChildOfMap: Record<string, IOtelSpan[]>;
-
 export function mapNonBlocking(
   edges: TEdge[],
   nodes: TDagNode<TSumSpan & TDenseSpanMembers>[]
@@ -33,31 +31,30 @@ export function mapNonBlocking(
 }
 
 /**
- * Gets blocking child spans (children that contribute to parent's critical path).
+ * Builds a map from each parent span ID to its blocking child spans (children that contribute
+ * to the parent's critical path).
  * In OTEL, CONSUMER children of PRODUCER parents are non-blocking and should be excluded
  * from critical path calculations, similar to how FOLLOWS_FROM was excluded in legacy code.
  */
-function getBlockingChildSpans(parentID: string, trace: IOtelTrace): IOtelSpan[] {
-  if (!parentChildOfMap) {
-    parentChildOfMap = {};
-    trace.spans.forEach(s => {
-      if (s.parentSpanID) {
-        const pID = s.parentSpanID;
-        // Only include blocking children (not CONSUMER spans)
-        // CONSUMER spans are non-blocking in PRODUCER-CONSUMER pairs
-        if (s.kind !== SpanKind.CONSUMER) {
-          parentChildOfMap[pID] = parentChildOfMap[pID] || [];
-          parentChildOfMap[pID].push(s);
-        }
+function buildParentChildOfMap(trace: IOtelTrace): Record<string, IOtelSpan[]> {
+  const parentChildOfMap: Record<string, IOtelSpan[]> = {};
+  trace.spans.forEach(s => {
+    if (s.parentSpanID) {
+      const pID = s.parentSpanID;
+      // Only include blocking children (not CONSUMER spans)
+      // CONSUMER spans are non-blocking in PRODUCER-CONSUMER pairs
+      if (s.kind !== SpanKind.CONSUMER) {
+        parentChildOfMap[pID] = parentChildOfMap[pID] || [];
+        parentChildOfMap[pID].push(s);
       }
-    });
-  }
-  return parentChildOfMap[parentID] || [];
+    }
+  });
+  return parentChildOfMap;
 }
 
-function getChildOfDrange(parentID: string, trace: IOtelTrace) {
+function getChildOfDrange(parentID: string, parentChildOfMap: Record<string, IOtelSpan[]>) {
   const childrenDrange = new DRange();
-  getBlockingChildSpans(parentID, trace).forEach(s => {
+  (parentChildOfMap[parentID] || []).forEach(s => {
     // -1 otherwise it will take for each child a micro (incluse,exclusive)
     childrenDrange.add(s.startTime, s.startTime + (s.duration <= 0 ? 0 : s.duration - 1));
   });
@@ -67,6 +64,7 @@ function getChildOfDrange(parentID: string, trace: IOtelTrace) {
 function calculateTraceDag(trace: IOtelTrace): TraceDag<TSumSpan & TDenseSpanMembers> {
   const baseDag = TraceDag.newFromTrace(trace);
   const dag = new TraceDag<TSumSpan & TDenseSpanMembers>();
+  const parentChildOfMap = buildParentChildOfMap(trace);
 
   baseDag.nodesMap.forEach(node => {
     const ntime = node.members.reduce((p, m) => p + m.span.duration, 0);
@@ -74,7 +72,7 @@ function calculateTraceDag(trace: IOtelTrace): TraceDag<TSumSpan & TDenseSpanMem
     const childDurationsDRange = node.members.reduce((p, m) => {
       // Using DRange to handle overlapping spans (fork-join)
       const cdr = new DRange(m.span.startTime, m.span.endTime).intersect(
-        getChildOfDrange(m.span.spanID, trace)
+        getChildOfDrange(m.span.spanID, parentChildOfMap)
       );
       return p + cdr.length;
     }, 0);
@@ -84,9 +82,10 @@ function calculateTraceDag(trace: IOtelTrace): TraceDag<TSumSpan & TDenseSpanMem
       count: node.members.length,
       errors: numErrors,
       time: ntime,
-      percent: (100 / trace.duration) * ntime,
+      // A zero total has no meaningful share, and dividing by it would give NaN or Infinity.
+      percent: trace.duration > 0 ? (100 / trace.duration) * ntime : 0,
       selfTime: stime,
-      percentSelfTime: (100 / ntime) * stime,
+      percentSelfTime: ntime > 0 ? (100 / ntime) * stime : 0,
     });
   });
   return dag;

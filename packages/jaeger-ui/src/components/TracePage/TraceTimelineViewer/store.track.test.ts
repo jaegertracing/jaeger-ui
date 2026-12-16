@@ -45,8 +45,8 @@ const layout = () => useDisplayedLayoutStore.getState();
 type TInteraction = {
   // The adapter call the component makes; omitted where the interaction is not reported.
   track?: () => void;
-  // The Zustand update the component makes after the adapter call.
-  apply: () => void;
+  // The Zustand update the component makes after the adapter call; omitted where it makes none.
+  apply?: () => void;
 };
 
 const interactions: TInteraction[] = [
@@ -93,10 +93,9 @@ const interactions: TInteraction[] = [
     track: () => track.trackDetailProcessToggle('child'),
     apply: () => timeline().detailProcessToggle('child'),
   },
-  {
-    track: () => track.trackDetailLogsToggle('child'),
-    apply: () => timeline().detailLogsToggle('child'),
-  },
+  // The span detail keeps its active tab itself, so the choice of a tab has no store action.
+  { track: track.trackDetailLogsOpen },
+  { track: track.trackDetailReferencesOpen },
   {
     track: () => track.trackDetailLogItemToggle('child', logItem),
     apply: () => timeline().detailLogItemToggle('child', logItem),
@@ -106,9 +105,6 @@ const interactions: TInteraction[] = [
     apply: () => timeline().detailLogItemToggle('child', logItem),
   },
   { apply: () => timeline().detailWarningsToggle('child') },
-  {
-    apply: () => timeline().detailReferencesToggle('child'),
-  },
   {
     apply: () => timeline().focusUiFindMatches(trace, 'sibling'),
   },
@@ -155,7 +151,8 @@ const interactions: TInteraction[] = [
 
 // Exact category strings are "public API" and tests should fail if they are changed.
 // The Redux tracking middleware emitted these events for this session on main at 02beb5e4,
-// before #4742 deleted it.
+// before #4742 deleted it. The exceptions are the `logs` and `references` events, which report
+// the choice of a tab of the span detail.
 const expectedEvents = [
   ['jaeger/ux/trace/timeline/parent', 'close', 1],
   ['jaeger/ux/trace/timeline/parent', 'open', 1],
@@ -166,7 +163,8 @@ const expectedEvents = [
   ['jaeger/ux/trace/timeline/row', 'close'],
   ['jaeger/ux/trace/timeline/tags', 'close'],
   ['jaeger/ux/trace/timeline/process', 'open'],
-  ['jaeger/ux/trace/timeline/logs', 'close'],
+  ['jaeger/ux/trace/timeline/logs', 'open'],
+  ['jaeger/ux/trace/timeline/references', 'open'],
   ['jaeger/ux/trace/timeline/logs/item', 'open'],
   ['jaeger/ux/trace/timeline/logs/item', 'close'],
   ['jaeger/ux/trace/timeline/row', 'open'],
@@ -194,7 +192,7 @@ function runAdapter() {
   resetStores();
   interactions.forEach(({ track: trackInteraction, apply }) => {
     trackInteraction?.();
-    apply();
+    apply?.();
   });
   return vi.mocked(trackEvent).mock.calls.slice();
 }
@@ -250,7 +248,6 @@ describe('timeline analytics adapter', () => {
     timeline().setTrace(trace);
     track.trackDetailTagsToggle('child');
     track.trackDetailProcessToggle('child');
-    track.trackDetailLogsToggle('child');
     track.trackDetailLogItemToggle('child', logItem);
     expect(trackEvent).not.toHaveBeenCalled();
   });
