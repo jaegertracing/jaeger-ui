@@ -162,41 +162,21 @@ export function deriveMatchedGroups(
   const matchedSubgroups = new Map<string, Set<string>>();
   const matchedWithoutSubgroups = new Set<string>();
 
-  if (trace.spanMap && matchedSpanIDs.size < trace.spans.length) {
-    for (const spanID of matchedSpanIDs) {
-      const span = trace.spanMap.get(spanID);
-      if (
-        span &&
-        addMatchedSpan(
-          span,
-          groupBy,
-          subGroupBy,
-          useOtelTerms,
-          matchedGroups,
-          matchedSubgroups,
-          matchedWithoutSubgroups
-        )
-      ) {
-        matchedWithoutGroup = true;
-      }
-    }
-  } else {
-    for (let i = 0; i < trace.spans.length; i++) {
-      const span = trace.spans[i];
-      if (
-        matchedSpanIDs.has(span.spanID) &&
-        addMatchedSpan(
-          span,
-          groupBy,
-          subGroupBy,
-          useOtelTerms,
-          matchedGroups,
-          matchedSubgroups,
-          matchedWithoutSubgroups
-        )
-      ) {
-        matchedWithoutGroup = true;
-      }
+  for (const spanID of matchedSpanIDs) {
+    const span = trace.spanMap.get(spanID);
+    if (
+      span &&
+      addMatchedSpan(
+        span,
+        groupBy,
+        subGroupBy,
+        useOtelTerms,
+        matchedGroups,
+        matchedSubgroups,
+        matchedWithoutSubgroups
+      )
+    ) {
+      matchedWithoutGroup = true;
     }
   }
 
