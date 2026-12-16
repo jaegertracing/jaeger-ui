@@ -761,7 +761,9 @@ export function getSearchFormProps(search = '') {
     const { operation: lastOp, service: lastSvc } = lastSearch;
     if (lastSvc && lastSvc !== '-') {
       lastSearchService = lastSvc;
-      if (lastOp && lastOp !== '-') {
+      // Only restore the persisted operation when the URL does not switch to a different service.
+      const urlService = Array.isArray(service) ? service[0] : service;
+      if (lastOp && lastOp !== '-' && (!urlService || urlService === lastSvc)) {
         lastSearchOperation = normalizeOperation(lastOp);
       }
     }
