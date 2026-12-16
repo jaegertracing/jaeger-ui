@@ -200,7 +200,7 @@ export default function DependencyGraphPage() {
         type="warning"
         showIcon
         className="ub-m3"
-        message="Dependency reload failed. Showing the previously loaded graph."
+        message="Dependency reload failed. Showing previously loaded data."
         description={(error as Error).message || 'Unknown error'}
       />
     ) : null;

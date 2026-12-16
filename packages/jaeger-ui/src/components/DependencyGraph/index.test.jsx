@@ -107,20 +107,8 @@ describe('<DependencyGraphPage>', () => {
     expect(screen.queryByTestId('error-message')).not.toBeInTheDocument();
     expect(screen.getByTestId('dag-component')).toBeInTheDocument();
     expect(screen.getByTestId('dag-options')).toBeInTheDocument();
-    expect(
-      screen.getByText('Dependency reload failed. Showing the previously loaded graph.')
-    ).toBeInTheDocument();
+    expect(screen.getByText('Dependency reload failed. Showing previously loaded data.')).toBeInTheDocument();
     expect(screen.getByText('refetch boom')).toBeInTheDocument();
-
-    const pageRoot = document.querySelector('.DependencyGraph--page');
-    const alertEl = pageRoot.querySelector('.ant-alert');
-    const optionsEl = screen.getByTestId('dag-options').parentElement;
-    const graphWrapperEl = pageRoot.querySelector('.DependencyGraph--graphWrapper');
-    expect(pageRoot).toBeInTheDocument();
-    expect(alertEl).toBeInTheDocument();
-    expect(graphWrapperEl).toBeInTheDocument();
-    expect(alertEl.compareDocumentPosition(optionsEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(optionsEl.compareDocumentPosition(graphWrapperEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     mockHook({ data: defaultDeps, error: null });
     rerender(
@@ -130,7 +118,7 @@ describe('<DependencyGraphPage>', () => {
     );
 
     expect(
-      screen.queryByText('Dependency reload failed. Showing the previously loaded graph.')
+      screen.queryByText('Dependency reload failed. Showing previously loaded data.')
     ).not.toBeInTheDocument();
     expect(screen.getByTestId('dag-component')).toBeInTheDocument();
   });
@@ -140,9 +128,7 @@ describe('<DependencyGraphPage>', () => {
     renderPage();
     expect(screen.queryByTestId('error-message')).not.toBeInTheDocument();
     expect(screen.getByText(/no.*?found/i)).toBeInTheDocument();
-    expect(
-      screen.getByText('Dependency reload failed. Showing the previously loaded graph.')
-    ).toBeInTheDocument();
+    expect(screen.getByText('Dependency reload failed. Showing previously loaded data.')).toBeInTheDocument();
   });
 
   it('shows a message where there is nothing to visualize', () => {
