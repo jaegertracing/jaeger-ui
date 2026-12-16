@@ -95,7 +95,7 @@ export function setGraphViewModifier({
   });
 }
 
-export type TReduxProps = TExtractUiFindFromStateReturn & {
+export type TDdgStateProps = TExtractUiFindFromStateReturn & {
   graph: GraphModel | undefined;
   graphState?: TDdgStateEntry;
   showOp: boolean;
@@ -117,7 +117,7 @@ type TOwnProps = {
 
 type TExternalProps = Partial<Omit<TOwnProps, 'navigate' | 'location'>>;
 
-type TProps = TReduxProps & TOwnProps & THookProps & TDdgViewModifierProps;
+type TProps = TDdgStateProps & TOwnProps & THookProps & TDdgViewModifierProps;
 
 // export for tests
 export const DeepDependencyGraphPageImpl = memo(function DeepDependencyGraphPageImpl({
@@ -430,7 +430,7 @@ export const DeepDependencyGraphPageImpl = memo(function DeepDependencyGraphPage
 export function deriveDdgPageProps(
   locationSearch: string,
   graphState: TDdgStateEntry | undefined
-): TReduxProps {
+): TDdgStateProps {
   const urlState = getUrlState(locationSearch);
   const { density, operation, service, showOp: urlStateShowOp } = urlState;
   const showOp = urlStateShowOp !== undefined ? urlStateShowOp : operation !== undefined;
