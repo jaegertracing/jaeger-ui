@@ -5,6 +5,7 @@ import { SpanKind } from '../../../types/otel';
 import { wireOTLPToTrace } from '../../../model/test/materializer-otlp';
 import calculateTraceDagEV, { mapNonBlocking } from './calculateTraceDagEV';
 import { loadTestTrace } from '../testTrace';
+import testTraceJson from '../testTrace.json';
 
 const trace = loadTestTrace();
 
@@ -176,6 +177,47 @@ describe('mapNonBlocking - span kind combinations', () => {
 
       const result = mapNonBlocking(mockEdges, mockNodes);
       expect(result[0].isNonBlocking).toBe(expected);
+    });
+  });
+});
+
+describe('calculateTraceDagEV with zero-duration spans', () => {
+  // Copies the OTLP fixture with each span passed through adjustSpan.
+  function buildTrace(adjustSpan) {
+    const json = structuredClone(testTraceJson);
+    json.resourceSpans.forEach(({ scopeSpans }) =>
+      scopeSpans.forEach(scopeSpan => {
+        scopeSpan.spans = scopeSpan.spans.map(adjustSpan);
+      })
+    );
+    return wireOTLPToTrace(json);
+  }
+
+  function getNodeData(trace, service, operation) {
+    const { vertices } = calculateTraceDagEV(trace);
+    return vertices.find(({ data: n }) => n.service === service && n.operation === operation).data;
+  }
+
+  it('reports 0 percent self time for an operation whose spans all have no duration', () => {
+    // Span 40 is the only span of service2 op1.
+    const trace = buildTrace(span =>
+      span.spanId === '0000000000000040' ? { ...span, endTimeUnixNano: span.startTimeUnixNano } : span
+    );
+    const data = getNodeData(trace, 'service2', 'op1');
+    expect(data.time).toBe(0);
+    expect(data.percentSelfTime).toBe(0);
+    expect(data.percent).toBe(0);
+  });
+
+  it('keeps finite percentages when the whole trace has no duration', () => {
+    const start = testTraceJson.resourceSpans[0].scopeSpans[0].spans[0].startTimeUnixNano;
+    const trace = buildTrace(span => ({ ...span, startTimeUnixNano: start, endTimeUnixNano: start }));
+    expect(trace.duration).toBe(0);
+    const { vertices } = calculateTraceDagEV(trace);
+    expect(vertices).toHaveLength(9);
+    vertices.forEach(({ data }) => {
+      expect(data.percent).toBe(0);
+      expect(data.percentSelfTime).toBe(0);
     });
   });
 });
