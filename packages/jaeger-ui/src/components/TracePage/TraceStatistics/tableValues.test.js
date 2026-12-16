@@ -1015,3 +1015,33 @@ describe('check self time', () => {
     expect(resultArraySecondGroupBy.length).toBe(3);
   });
 });
+
+describe('zero-duration trace', () => {
+  // Every span starts at the same time and has no duration, so the trace duration is 0.
+  const startTime = 1579070675083000;
+  const zeroDurationTrace = rootWithChildrenTrace({ startTime, duration: 0 }, [
+    { spanID: '0000000000000001', name: 'receive', startTime, duration: 0 },
+    { spanID: '0000000000000002', name: 'process', startTime, duration: 0 },
+  ]);
+
+  it('reports 0 percent instead of NaN when the first dropdown is selected', () => {
+    expect(zeroDurationTrace.duration).toBe(0);
+
+    const resultArray = getColumnValues('Service Name', zeroDurationTrace);
+
+    expect(resultArray).toHaveLength(2);
+    resultArray.forEach(row => expect(row.percent).toBe(0));
+  });
+
+  it('reports 0 percent instead of NaN when two dropdowns are selected', () => {
+    const resultArray = getColumnValuesSecondDropdown(
+      getColumnValues('Service Name', zeroDurationTrace),
+      'Service Name',
+      'Operation Name',
+      zeroDurationTrace
+    );
+
+    expect(resultArray.filter(row => row.isDetail)).toHaveLength(3);
+    resultArray.forEach(row => expect(row.percent).toBe(0));
+  });
+});

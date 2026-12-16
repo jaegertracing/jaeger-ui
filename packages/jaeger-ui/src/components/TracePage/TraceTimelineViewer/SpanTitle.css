@@ -1,0 +1,61 @@
+/*
+Copyright (c) 2026 The Jaeger Authors.
+SPDX-License-Identifier: Apache-2.0
+*/
+
+.SpanTitle {
+  align-items: center;
+  display: flex;
+  flex: 1;
+  gap: 0.5rem;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.SpanTitle--name {
+  align-items: baseline;
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.SpanTitle--prefix {
+  flex: none;
+  margin: 0;
+}
+
+.SpanTitle--name .span-svc-name,
+.SpanTitle--name .endpoint-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.SpanTitle--name .span-svc-name {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/*
+The span name gives up its width before the service name does. It keeps room for its ellipsis, so
+that a cut name does not vanish.
+*/
+.SpanTitle--name .endpoint-name {
+  flex: 0 100000 auto;
+  min-width: 2ch;
+}
+
+/*
+The deep-link button holds an icon and no text, so it is a square, and it sits at the right end of
+the title. The .ant-btn class makes the selector outrank the size that .CopyIcon:hover sets.
+*/
+.SpanTitle--deepLink.CopyIcon.ant-btn {
+  color: var(--text-secondary);
+  font-size: 1rem;
+  height: 24px;
+  margin-left: auto;
+  width: 24px;
+}
+
+.SpanTitle--deepLink.CopyIcon.ant-btn:hover {
+  color: var(--interactive-primary);
+}
