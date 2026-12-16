@@ -468,6 +468,35 @@ describe('<SearchForm>', () => {
     });
   });
 
+  it('does not inherit lastSearch operation when URL navigates to a different service without operation', async () => {
+    localStorage.setItem('lastSearch', JSON.stringify({ service: 'frontend', operation: 'GET /checkout' }));
+    function CurrentSearch() {
+      return <output data-testid="current-search">{useLocation().search}</output>;
+    }
+    try {
+      render(
+        <MemoryRouter initialEntries={['/search?service=worker-svc&lookback=1h']}>
+          <SearchFormWithLocation />
+          <CurrentSearch />
+        </MemoryRouter>
+      );
+      expect(SearchableSelect.values.service).toBe('worker-svc');
+      expect(SearchableSelect.values.operation).toBe(ALL_OPERATIONS);
+      fireEvent.click(screen.getByRole('button', { name: 'Find Traces' }));
+      await waitFor(() => {
+        const submitted = queryString.parse(screen.getByTestId('current-search').textContent);
+        expect(submitted.service).toBe('worker-svc');
+        expect(submitted.operation).toBeUndefined();
+      });
+      expect(JSON.parse(localStorage.getItem('lastSearch'))).toEqual({
+        service: 'worker-svc',
+        operation: ALL_OPERATIONS,
+      });
+    } finally {
+      localStorage.clear();
+    }
+  });
+
   it('enables operations only when a service is selected', async () => {
     renderForm(<SearchForm key="fresh" {...defaultProps} />);
 
@@ -1067,6 +1096,74 @@ describe('getSearchFormProps()', () => {
     localStorage.setItem('lastSearch', JSON.stringify({ operation: 'all', service: svc }));
     const { operation } = getSearchFormProps().initialValues;
     expect(operation).toBe(ALL_OPERATIONS);
+  });
+
+  describe('lastSearch operation scoping by service', () => {
+    it('defaults operation to ALL_OPERATIONS when URL specifies a different service without operation', () => {
+      localStorage.setItem('lastSearch', JSON.stringify({ service: 'frontend', operation: 'GET /checkout' }));
+      const { service, operation } = getSearchFormProps('?service=worker-svc').initialValues;
+      expect(service).toBe('worker-svc');
+      expect(operation).toBe(ALL_OPERATIONS);
+    });
+
+    it('uses explicit URL operation when URL specifies a different service with operation', () => {
+      localStorage.setItem('lastSearch', JSON.stringify({ service: 'frontend', operation: 'GET /checkout' }));
+      const { service, operation } = getSearchFormProps(
+        '?service=worker-svc&operation=processJob'
+      ).initialValues;
+      expect(service).toBe('worker-svc');
+      expect(operation).toBe('processJob');
+    });
+
+    it('preserves persisted operation when URL specifies the same service without operation', () => {
+      localStorage.setItem('lastSearch', JSON.stringify({ service: 'frontend', operation: 'GET /checkout' }));
+      const { service, operation } = getSearchFormProps('?service=frontend').initialValues;
+      expect(service).toBe('frontend');
+      expect(operation).toBe('GET /checkout');
+    });
+
+    it('prefers explicit URL operation over persisted operation for the same service', () => {
+      localStorage.setItem('lastSearch', JSON.stringify({ service: 'frontend', operation: 'GET /checkout' }));
+      expect(getSearchFormProps('?service=frontend&operation=POST%20%2Forders').initialValues.operation).toBe(
+        'POST /orders'
+      );
+      expect(
+        getSearchFormProps(`?service=frontend&operation=${ALL_OPERATIONS}`).initialValues.operation
+      ).toBe(ALL_OPERATIONS);
+      expect(getSearchFormProps('?service=frontend&operation=all').initialValues.operation).toBe(
+        ALL_OPERATIONS
+      );
+    });
+
+    it('defaults operation to ALL_OPERATIONS when persisted operation is missing', () => {
+      localStorage.setItem('lastSearch', JSON.stringify({ service: 'frontend' }));
+      expect(getSearchFormProps('').initialValues).toMatchObject({
+        service: 'frontend',
+        operation: ALL_OPERATIONS,
+      });
+      expect(getSearchFormProps('?service=frontend').initialValues).toMatchObject({
+        service: 'frontend',
+        operation: ALL_OPERATIONS,
+      });
+    });
+
+    it('ignores persisted operation when persisted service is missing or invalid', () => {
+      localStorage.setItem('lastSearch', JSON.stringify({ operation: 'GET /checkout' }));
+      expect(getSearchFormProps('').initialValues).toMatchObject({
+        service: '-',
+        operation: ALL_OPERATIONS,
+      });
+
+      localStorage.setItem('lastSearch', JSON.stringify({ service: '-', operation: 'GET /checkout' }));
+      expect(getSearchFormProps('').initialValues).toMatchObject({
+        service: '-',
+        operation: ALL_OPERATIONS,
+      });
+      expect(getSearchFormProps('?service=worker-svc').initialValues).toMatchObject({
+        service: 'worker-svc',
+        operation: ALL_OPERATIONS,
+      });
+    });
   });
 
   describe('deriving values from the URL search string (ownProps.search)', () => {
