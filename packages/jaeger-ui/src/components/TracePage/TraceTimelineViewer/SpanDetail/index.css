@@ -3,34 +3,28 @@ Copyright (c) 2017 Uber Technologies, Inc.
 SPDX-License-Identifier: Apache-2.0
 */
 
+/* The tab bar is compact, because it sits directly under the title of the span. */
+.SpanDetail--tabs.ant-tabs > .ant-tabs-nav {
+  margin-bottom: 8px;
+}
+
+.SpanDetail--tabs.ant-tabs > .ant-tabs-nav .ant-tabs-tab {
+  padding: 4px 0;
+}
+
 .SpanDetail--divider {
   background: var(--border-default);
 }
 
-/* The overview wraps under the title when one line cannot hold both. */
-.SpanDetail--header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: 1rem;
-}
-
-.SpanDetail--headerTitle {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-size: 1.05em;
-  font-weight: normal;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.SpanDetail--headerEndpointName {
-  color: var(--text-secondary);
-}
-
 .SpanDetail--overview {
-  flex: 0 1 auto;
+  margin-bottom: 0.5rem;
+}
+
+.SpanDetail--statusMessage {
+  border-left: 2px solid var(--feedback-error-text);
+  margin-top: 0.25rem;
+  overflow-wrap: anywhere;
+  padding-left: 0.5rem;
 }
 
 .SpanDetail--debugInfo {
@@ -38,6 +32,13 @@ SPDX-License-Identifier: Apache-2.0
   letter-spacing: 0.25px;
   margin: 0.5em 0 -0.75em;
   text-align: right;
+}
+
+/* An ID stays on one line with its label, and the line breaks between two IDs. */
+.SpanDetail--debugItem {
+  display: inline-block;
+  margin-left: 1rem;
+  white-space: nowrap;
 }
 
 .SpanDetail--debugLabel::before {
@@ -54,20 +55,6 @@ SPDX-License-Identifier: Apache-2.0
 
 .SpanDetail--debugValue:hover {
   color: var(--text-primary);
-}
-
-/*
-The button shares the baseline of the span ID so that it reads as part of that line.
-The transparent border reserves the space of the border that antd draws on hover.
-*/
-.SpanDetail--copyDeepLink.CopyIcon {
-  align-items: baseline;
-  border: 1px solid transparent;
-  vertical-align: baseline;
-}
-
-.SpanDetail--copyDeepLink.CopyIcon:hover {
-  color: var(--interactive-primary);
 }
 
 .AccordianWarnings {

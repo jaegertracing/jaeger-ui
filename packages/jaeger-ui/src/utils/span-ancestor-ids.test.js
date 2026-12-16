@@ -1,7 +1,7 @@
 // Copyright (c) 2018 Uber Technologies, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import spanAncestorIds from './span-ancestor-ids';
+import spanAncestorIds, { spanAncestors } from './span-ancestor-ids';
 
 describe('spanAncestorIds', () => {
   const rootSpanId = 'root-span-id';
@@ -57,5 +57,20 @@ describe('spanAncestorIds', () => {
 
   it('handles single-level parent relationship', () => {
     expect(spanAncestorIds(grandparentSpan)).toEqual([rootSpanId]);
+  });
+
+  describe('spanAncestors', () => {
+    it('returns the ancestor spans from the parent to the root', () => {
+      const ancestors = spanAncestors(childSpan);
+      expect(ancestors).toHaveLength(3);
+      expect(ancestors[0]).toBe(parentSpan);
+      expect(ancestors[1]).toBe(grandparentSpan);
+      expect(ancestors[2]).toBe(rootSpan);
+    });
+
+    it('returns no spans for a span without a parent span, and for no span', () => {
+      expect(spanAncestors(rootSpan)).toEqual([]);
+      expect(spanAncestors(null)).toEqual([]);
+    });
   });
 });
