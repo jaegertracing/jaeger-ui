@@ -41,7 +41,7 @@ const MetricCard: React.FC<TProps> = ({ metric }) => {
     <div className="MetricCard">
       <div className="MetricCard--CircularProgressbarWrapper">
         <CircularProgressbar
-          backgroundHue={passCount === 0 ? 0 : undefined}
+          backgroundHue={passCount === 0 && failureCount > 0 ? 0 : undefined}
           decorationHue={passCount === 0 ? 0 : 120}
           maxValue={passCount + failureCount || 1}
           text={dividToFixedFloorPercentage(passCount, failureCount)}
