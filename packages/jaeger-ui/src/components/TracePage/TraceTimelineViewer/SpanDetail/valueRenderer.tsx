@@ -111,7 +111,11 @@ function formatSummaryValue(value: AttributeValue) {
     }
     return String(value);
   }
-  return value !== null && typeof value === 'object' ? '[object Object]' : String(value);
+  if (value !== null && typeof value === 'object') {
+    const count = Object.keys(value).length;
+    return `${count.toLocaleString()} ${count === 1 ? 'key' : 'keys'}`;
+  }
+  return String(value);
 }
 
 /**
