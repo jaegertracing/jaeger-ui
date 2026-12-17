@@ -367,6 +367,12 @@ describe('SpanTreeOffset', () => {
       expect(onClick).toHaveBeenCalledTimes(1);
       expect(parentKeyDown).not.toHaveBeenCalled();
 
+      // Another key pressed while the arrow is held does not end the arrow's press.
+      fireEvent.keyDown(wrapper, { key: 'Control' });
+      parentKeyDown.mockClear();
+      expect(fireEvent.keyDown(wrapper, { key, repeat: true })).toBe(false);
+      expect(parentKeyDown).not.toHaveBeenCalled();
+
       // A fresh press has nothing to toggle, so it and its repeats reach the global shortcuts.
       fireEvent.keyDown(wrapper, { key });
       fireEvent.keyDown(wrapper, { key, repeat: true });

@@ -306,6 +306,12 @@ describe('<SpanBarRow>', () => {
     expect(onChildrenToggled).toHaveBeenCalledTimes(1);
     expect(parentKeyDown).not.toHaveBeenCalled();
 
+    // Another key pressed while the arrow is held does not end the arrow's press.
+    fireEvent.keyDown(spanName, { key: 'Control' });
+    parentKeyDown.mockClear();
+    expect(fireEvent.keyDown(spanName, { key, repeat: true })).toBe(false);
+    expect(parentKeyDown).not.toHaveBeenCalled();
+
     // A fresh press has nothing to toggle, so it and its repeats reach the global shortcuts.
     fireEvent.keyDown(spanName, { key });
     fireEvent.keyDown(spanName, { key, repeat: true });

@@ -56,12 +56,14 @@ const SpanTreeOffset: React.FC<TProps> = ({
     }
     // Holding an arrow that toggled the row sends repeats that have nothing left to toggle, so
     // they are consumed here instead of reaching the global shortcuts and panning the timeline.
-    if (e.repeat && e.key === handledArrow.current) {
-      e.preventDefault();
-      e.stopPropagation();
-      return;
+    if (e.key === handledArrow.current) {
+      if (e.repeat) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      handledArrow.current = null;
     }
-    handledArrow.current = null;
     // Leave modified arrows to the global shortcuts (e.g. Shift+Arrow pans) and the browser.
     if (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === 'ArrowRight' && isCollapsed && onClick) {
