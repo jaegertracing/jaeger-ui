@@ -312,6 +312,14 @@ describe('<SpanBarRow>', () => {
     expect(fireEvent.keyDown(spanName, { key, repeat: true })).toBe(false);
     expect(parentKeyDown).not.toHaveBeenCalled();
 
+    // A modifier added while the arrow is held leaves the repeats to the global shortcuts until
+    // it is released.
+    expect(fireEvent.keyDown(spanName, { key, repeat: true, shiftKey: true })).toBe(true);
+    expect(parentKeyDown).toHaveBeenCalledTimes(1);
+    expect(fireEvent.keyDown(spanName, { key, repeat: true })).toBe(false);
+    expect(parentKeyDown).toHaveBeenCalledTimes(1);
+    parentKeyDown.mockClear();
+
     // A fresh press has nothing to toggle, so it and its repeats reach the global shortcuts.
     fireEvent.keyDown(spanName, { key });
     fireEvent.keyDown(spanName, { key, repeat: true });
