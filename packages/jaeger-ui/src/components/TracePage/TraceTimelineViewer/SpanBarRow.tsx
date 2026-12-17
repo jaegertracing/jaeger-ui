@@ -1,7 +1,7 @@
 // Copyright (c) 2017 Uber Technologies, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import React, { useCallback, useId } from 'react';
+import React, { useCallback, useId, useRef } from 'react';
 import { Tooltip } from 'antd';
 import { IoAlert, IoGitNetwork, IoCloudUploadOutline, IoArrowForward, IoSearch } from 'react-icons/io5';
 import { RECORDED_TREE, VisibleTree } from './generateRowStates';
@@ -171,6 +171,8 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
     onChildrenToggled(span.spanID);
   }, [onChildrenToggled, span.spanID]);
 
+  // The arrow key whose current press toggled the children.
+  const handledArrow = useRef<string | null>(null);
   const _detailToggleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       if (e.key === 'Enter' || e.key === ' ') {
@@ -178,16 +180,27 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
         onDetailToggled(span.spanID);
         return;
       }
-      // Arrows toggle children only for the span name itself, not for a focused pill inside it,
-      // and leave modified arrows to the global shortcuts (e.g. Shift+Arrow pans) and the browser.
-      if (e.target !== e.currentTarget || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+      // Arrows toggle children only for the span name itself, not for a focused pill inside it.
+      if (e.target !== e.currentTarget) return;
+      // Holding an arrow that toggled the row sends repeats that have nothing left to toggle, so
+      // they are consumed here instead of reaching the global shortcuts and panning the timeline.
+      if (e.repeat && e.key === handledArrow.current) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      handledArrow.current = null;
+      // Leave modified arrows to the global shortcuts (e.g. Shift+Arrow pans) and the browser.
+      if (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.key === 'ArrowRight' && isParent && isCollapsed) {
         e.preventDefault();
         e.stopPropagation();
+        handledArrow.current = e.key;
         onChildrenToggled(span.spanID);
       } else if (e.key === 'ArrowLeft' && isParent && !isCollapsed) {
         e.preventDefault();
         e.stopPropagation();
+        handledArrow.current = e.key;
         onChildrenToggled(span.spanID);
       }
     },

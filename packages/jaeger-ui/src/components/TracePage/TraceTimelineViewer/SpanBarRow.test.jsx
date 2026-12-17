@@ -286,6 +286,33 @@ describe('<SpanBarRow>', () => {
     expect(parentKeyDown).toHaveBeenCalledTimes(2);
   });
 
+  it.each([
+    ['ArrowRight', true],
+    ['ArrowLeft', false],
+  ])('consumes the repeats of a held %s that toggled the children', (key, isCollapsed) => {
+    const onChildrenToggled = jest.fn();
+    const parentKeyDown = jest.fn();
+    const renderRow = collapsed => (
+      <div onKeyDown={parentKeyDown}>
+        <SpanBarRow {...defaultProps} isCollapsed={collapsed} onChildrenToggled={onChildrenToggled} />
+      </div>
+    );
+    const { rerender } = render(renderRow(isCollapsed));
+    const spanName = screen.getByRole('switch');
+    fireEvent.keyDown(spanName, { key });
+    rerender(renderRow(!isCollapsed));
+    expect(fireEvent.keyDown(spanName, { key, repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(spanName, { key, repeat: true })).toBe(false);
+    expect(onChildrenToggled).toHaveBeenCalledTimes(1);
+    expect(parentKeyDown).not.toHaveBeenCalled();
+
+    // A fresh press has nothing to toggle, so it and its repeats reach the global shortcuts.
+    fireEvent.keyDown(spanName, { key });
+    fireEvent.keyDown(spanName, { key, repeat: true });
+    expect(onChildrenToggled).toHaveBeenCalledTimes(1);
+    expect(parentKeyDown).toHaveBeenCalledTimes(2);
+  });
+
   it.each(['shiftKey', 'altKey', 'ctrlKey', 'metaKey'])(
     'leaves modified arrows (%s) to the global shortcuts without toggling children',
     modifier => {

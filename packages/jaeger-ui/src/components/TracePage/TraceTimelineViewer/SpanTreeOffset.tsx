@@ -1,7 +1,7 @@
 // Copyright (c) 2017 Uber Technologies, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
 import cx from 'classnames';
 
 import { RECORDED_TREE, VisibleTree } from './generateRowStates';
@@ -46,21 +46,33 @@ const SpanTreeOffset: React.FC<TProps> = ({
 
   const childCount = tree.childCount(span);
   const hasChildren = childCount > 0;
+  // The arrow key whose current press toggled the children.
+  const handledArrow = useRef<string | null>(null);
   const _childrenToggleKeyDown = (e: React.KeyboardEvent) => {
     if ((e.key === 'Enter' || e.key === ' ') && onClick) {
       e.preventDefault();
       onClick();
       return;
     }
+    // Holding an arrow that toggled the row sends repeats that have nothing left to toggle, so
+    // they are consumed here instead of reaching the global shortcuts and panning the timeline.
+    if (e.repeat && e.key === handledArrow.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    handledArrow.current = null;
     // Leave modified arrows to the global shortcuts (e.g. Shift+Arrow pans) and the browser.
     if (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === 'ArrowRight' && isCollapsed && onClick) {
       e.preventDefault();
       e.stopPropagation();
+      handledArrow.current = e.key;
       onClick();
     } else if (e.key === 'ArrowLeft' && !isCollapsed && onClick) {
       e.preventDefault();
       e.stopPropagation();
+      handledArrow.current = e.key;
       onClick();
     }
   };
