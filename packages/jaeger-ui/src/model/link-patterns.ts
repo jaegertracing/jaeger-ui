@@ -176,13 +176,14 @@ export function computeTraceLink(linkPatterns: ProcessedLinkPattern[], trace: IO
     .forEach(pattern => {
       const parameterValues: Record<string, any> = {};
       const allParameters = pattern.parameters.every(parameter => {
-        const { parameterName, formatFunction } = getParameterAndFormatter(parameter);
+        const { parameterName } = getParameterAndFormatter(parameter);
         const traceKV = getParameterInTrace(parameterName, trace);
 
         if (traceKV) {
           // At this point is safe to access to trace object using parameter variable because
           // we validated parameter against validKeys, this implies that parameter a keyof IOtelTrace.
-          parameterValues[parameterName] = formatFunction ? formatFunction(traceKV.value) : traceKV.value;
+          // Store the raw value; encodedStringSupplant applies the formatters.
+          parameterValues[parameterName] = traceKV.value;
 
           return true;
         }
@@ -233,7 +234,9 @@ export function computeLinks(
 
     if (typeMatches && pattern.key(item.key) && pattern.value(item.value)) {
       const parameterValues: Record<string, any> = {};
-      const allParameters = pattern.parameters.every(parameter => {
+      const allParameters = pattern.parameters.every(rawParameter => {
+        // Look up by name only; encodedStringSupplant applies any `| formatter`.
+        const { parameterName: parameter } = getParameterAndFormatter(rawParameter);
         let entry;
 
         if (parameter.startsWith('trace.')) {
