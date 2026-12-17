@@ -288,6 +288,17 @@ describe('lookback utils', () => {
       });
     });
 
+    it.each([
+      ['1 minute', '1m'],
+      ['30 seconds', '30s'],
+    ])('includes config.search.maxLookback %s when shorter than all standard options', (label, value) => {
+      const options = optionsWithinMaxLookback({ label, value });
+
+      expect(options.length).toBe(1);
+      expect(options[0].props.value).toBe(value);
+      expect(options[0].props.children).toBe(`Last ${label}`);
+    });
+
     it('uses config.search.maxLookback in place of standard option it is not equal to but is equivalent to', () => {
       const configValue = {
         label: '180 minutes is equivalent to 3 hours',

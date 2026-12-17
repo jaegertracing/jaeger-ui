@@ -122,7 +122,9 @@ export const optionsWithinMaxLookback = memoizeOne((maxLookback: ILookbackOption
   });
   const lastInRangeIndex = options.length - 1;
   const lastInRangeOption = options[lastInRangeIndex];
-  if (lastInRangeOption.label !== maxLookback.label) {
+  if (!lastInRangeOption) {
+    options.push(maxLookback);
+  } else if (lastInRangeOption.label !== maxLookback.label) {
     if (lookbackToTimestampMap.get(lastInRangeOption.value) !== minTimestamp) {
       options.push(maxLookback);
     } else {
