@@ -223,7 +223,7 @@ export function TracePageSearchBarFn(props: TracePageSearchBarProps & { forwarde
           arrow={{ pointAtCenter: true }}
           placement="bottomLeft"
           trigger={TOOLTIP_TRIGGERS}
-          overlayStyle={{ maxWidth: '600px' }} // This is a large tooltip and the default is too narrow.
+          styles={{ root: { maxWidth: '600px' } }} // This is a large tooltip and the default is too narrow.
           title={renderTooltip()}
         >
           <Button

@@ -15,7 +15,7 @@ describe('TraceIdInput', () => {
   it('renders as expected', () => {
     render(<TraceIdInput {...props} />);
 
-    // Check for the text rendered by addonBefore
+    // Check for the label rendered in the Space.Addon before the input
     expect(screen.getByText('Select by Trace ID')).toBeInTheDocument();
 
     // Check for the input element

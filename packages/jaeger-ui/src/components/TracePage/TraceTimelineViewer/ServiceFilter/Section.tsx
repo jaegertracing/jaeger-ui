@@ -65,7 +65,7 @@ export default function Section({ title, actions, help, collapsible = true, chil
             <span className="SpanFilter--sectionTitle">{title}</span>
           )}
           {help && (
-            <Tooltip title={help} trigger={TOOLTIP_TRIGGERS} overlayStyle={{ maxWidth: '420px' }}>
+            <Tooltip title={help} trigger={TOOLTIP_TRIGGERS} styles={{ root: { maxWidth: '420px' } }}>
               <button type="button" className="SpanFilter--help" aria-label={`${title} help`}>
                 <IoHelp aria-hidden />
               </button>

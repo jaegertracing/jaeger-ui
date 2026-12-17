@@ -325,7 +325,7 @@ export function MonitorATMServicesViewImpl({ search = '', navigate }: TOwnProps)
     <>
       {showNoMetricsAlert && (
         <Alert
-          message={
+          title={
             <>
               No data yet! Please see these
               <Link to={{ pathname: docsLink }} target="_blank">
