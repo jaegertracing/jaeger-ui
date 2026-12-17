@@ -5,7 +5,7 @@ import memoizeOne from 'memoize-one';
 
 import { BackendCapabilities, Config } from '../../types/config';
 import processDeprecation from './process-deprecation';
-import defaultConfig, { deprecations, mergeFields } from '../../constants/default-config';
+import defaultConfig, { deprecations, mergeFields, versionMenuItems } from '../../constants/default-config';
 
 function getUiConfig() {
   const getter = window.getJaegerUiConfig;
@@ -55,6 +55,10 @@ const getConfig = memoizeOne(function getConfig(): Config {
       rv[key] = { ...defaultConfig[key], ...embedded[key] };
     }
   });
+  // A custom menu replaces the default one, which is where version info normally lives.
+  if (embedded.menu !== defaultConfig.menu && Array.isArray(embedded.menu) && embedded.menu.length > 0) {
+    rv.menu = [...embedded.menu, { label: 'Version', items: versionMenuItems }];
+  }
   // backendCapabilities always comes from getJaegerBackendCapabilities(), overriding anything
   // that may be present in the UI config, so the backend remains authoritative.
   return { ...rv, backendCapabilities };

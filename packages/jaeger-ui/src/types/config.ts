@@ -114,7 +114,9 @@ export type Config = {
   };
 
   // menu controls the dropdown menu in the top-right corner of the UI.
-  // When populated, this element completely overrides the default menu.
+  // When populated, this element overrides the default menu and a "Version" group
+  // with the build's version information is appended to it. Set it to an empty
+  // list to hide the menu entirely.
   menu: readonly (ConfigMenuGroup | ConfigMenuItem)[];
 
   // search section controls some aspects of the Search panel.
