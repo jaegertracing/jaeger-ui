@@ -317,4 +317,31 @@ describe('<OperationTableDetails> with data', () => {
     fireEvent.click(impactHeader);
     expect(trackSortOperationsSpy).toHaveBeenCalledWith('Impact');
   });
+
+  it('builds the View traces link with encoded params, a valid lookback and a new tab target', () => {
+    const serviceName = 'orders&v2+a#1';
+    render(
+      <OperationTableDetails
+        {...props}
+        serviceName={serviceName}
+        lookback={5 * 60 * 1000}
+        data={serviceOpsMetrics}
+        loading={false}
+      />
+    );
+
+    const tableRow = screen.getAllByRole('row')[1];
+    fireEvent.mouseEnter(tableRow);
+    const link = screen.getByText('View traces').closest('a');
+
+    expect(link).toHaveAttribute('target', '_blank');
+    const href = link.getAttribute('href');
+    expect(href).not.toContain('#');
+    const params = new URLSearchParams(href.split('?')[1]);
+    expect(params.get('service')).toBe(serviceName);
+    expect(params.get('operation')).toBe(serviceOpsMetrics[0].name);
+    expect(params.get('lookback')).toBe('5m');
+    expect(params.get('end')).toBe(`${props.endTime}000`);
+    expect(params.get('start')).toBe(`${props.endTime - 5 * 60 * 1000}000`);
+  });
 });

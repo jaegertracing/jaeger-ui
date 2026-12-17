@@ -717,6 +717,24 @@ describe('<MonitorATMServicesView> URL query params', () => {
     expect(href).toContain('service=service1');
     expect(href).not.toContain('evil');
   });
+
+  it('builds the View all traces link with an encoded service name and a valid lookback', () => {
+    const serviceName = 'orders&v2+a#1';
+    useServices.mockReturnValue({ data: [serviceName], isLoading: false });
+
+    renderWithRouter(
+      <MonitorATMServicesView search={`?service=${encodeURIComponent(serviceName)}&timeframe=300000`} />
+    );
+
+    const link = screen.getByText('View all traces');
+    expect(link).toHaveAttribute('target', '_blank');
+    const href = link.getAttribute('href');
+    expect(href).not.toContain('#');
+    const params = new URLSearchParams(href.split('?')[1]);
+    expect(params.get('service')).toBe(serviceName);
+    expect(params.get('lookback')).toBe('5m');
+    expect(Number(params.get('end')) - Number(params.get('start'))).toBe(300000 * 1000);
+  });
 });
 
 describe('<MonitorATMServicesView> URL write-back', () => {
