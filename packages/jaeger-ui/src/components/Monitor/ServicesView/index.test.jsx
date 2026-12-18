@@ -744,6 +744,14 @@ describe('<MonitorATMServicesView> URL query params', () => {
       expect(link).toHaveAttribute('target', '_blank');
     }
   );
+
+  it('does not link View all traces when no service is available', () => {
+    useServices.mockReturnValue({ data: [], isLoading: false });
+    renderWithRouter(<MonitorATMServicesView />);
+
+    expect(screen.getByText(/Aggregation of all/)).toBeInTheDocument();
+    expect(screen.queryByText('View all traces')).not.toBeInTheDocument();
+  });
 });
 
 describe('<MonitorATMServicesView> URL write-back', () => {
