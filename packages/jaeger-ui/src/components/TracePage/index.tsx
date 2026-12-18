@@ -570,7 +570,7 @@ export function TracePageImpl(props: TProps) {
     view = (
       <TraceStatistics
         trace={traceData}
-        uiFindVertexKeys={spanSearchMatchIDs}
+        findMatchesIDs={spanSearchMatchIDs}
         uiFind={uiFind}
         useOtelTerms={useOtelTerms}
       />
