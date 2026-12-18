@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import '@testing-library/jest-dom';
 import { MonitorATMServicesViewImpl as MonitorATMServicesView } from '.';
-import { getLoopbackInterval, timeFrameOptions, yAxisTickFormat } from './timeFrameUtils';
+import { getLoopbackInterval, getSearchTracesUrl, timeFrameOptions, yAxisTickFormat } from './timeFrameUtils';
 import { useServices } from '../../../hooks/useTraceDiscovery';
 import { useMetricDimensions } from '../../../hooks/useMetricDimensions';
 import { useServiceMetricsQuery, useOperationMetricsQuery } from './useMetricsQuery';
@@ -1158,6 +1158,29 @@ describe('timeFrameOptions', () => {
     );
 
     expect(timeFrameOptions.map(({ value }) => value)).toEqual(expectedValues);
+  });
+});
+
+describe('getSearchTracesUrl', () => {
+  const parse = url => getSearchUrlState(new URL(url, 'http://localhost').search);
+
+  it.each(timeFrameOptions)('uses a valid lookback for $label', ({ value }) => {
+    const { lookback } = parse(getSearchTracesUrl('service1', 1000000, value));
+    expect(lookback).toBe(TIME_RANGE_OPTIONS.find(({ valueMs }) => valueMs === value).lookback);
+  });
+
+  it('keeps every param when the operation name is very long', () => {
+    const operation = 'a'.repeat(8000);
+    const {
+      service,
+      operation: op,
+      start,
+      end,
+    } = parse(getSearchTracesUrl('orders&v2', 1000000, ONE_HOUR_MS, operation));
+    expect(service).toBe('orders&v2');
+    expect(op).toBe(operation);
+    expect(start).toBe(`${1000000 - ONE_HOUR_MS}000`);
+    expect(end).toBe('1000000000');
   });
 });
 
