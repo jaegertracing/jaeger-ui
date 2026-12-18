@@ -34,6 +34,60 @@ describe('Monitor/url', () => {
     });
   });
 
+  describe('dimension filters', () => {
+    const params = { service: 'myservice', spanKind: 'server', timeframe: 3600000 };
+    const filterParams = url => new URLSearchParams(url.split('?')[1]).getAll('filter');
+
+    it('writes one filter param per dimension', () => {
+      const url = getUrl({ ...params, filters: { 'deployment.environment': 'prod', cluster: 'a:b' } });
+
+      expect(filterParams(url)).toEqual(['deployment.environment:prod', 'cluster:a:b']);
+    });
+
+    it('replaces the filter params of the current URL', () => {
+      const url = getUrl({ ...params, filters: { env: 'prod' } }, '?filter=env:dev&filter=old:x');
+
+      expect(filterParams(url)).toEqual(['env:prod']);
+    });
+
+    it('removes the filter params when no filter is selected', () => {
+      const url = getUrl({ ...params, filters: {} }, '?filter=env:dev');
+
+      expect(filterParams(url)).toEqual([]);
+    });
+
+    it('keeps the current filter params when filters are not given', () => {
+      const url = getUrl(params, '?filter=env:dev&filter=cluster:a');
+
+      expect(filterParams(url)).toEqual(['env:dev', 'cluster:a']);
+    });
+
+    it('round-trips through getUrlState', () => {
+      const filters = { 'deployment.environment': 'prod', url: 'http://x?a=1&b=2 + #' };
+      const url = getUrl({ ...params, filters });
+
+      expect(getUrlState(url.slice(url.indexOf('?'))).filters).toEqual(filters);
+    });
+
+    it('splits at the first colon and keeps the first value of a repeated name', () => {
+      expect(getUrlState('?filter=env:a:b&filter=env:c').filters).toEqual({ env: 'a:b' });
+    });
+
+    it.each(['?filter', '?filter=', '?filter=env', '?filter=:prod', '?filter=env:'])(
+      'reports an empty selection for %s',
+      search => {
+        expect(getUrlState(search)).toEqual({ filters: {} });
+      }
+    );
+
+    it('treats a name that collides with Object internals as a plain key', () => {
+      const { filters } = getUrlState('?filter=__proto__:x');
+
+      expect(Object.keys(filters)).toEqual(['__proto__']);
+      expect(Object.getPrototypeOf(filters)).toBe(Object.prototype);
+    });
+  });
+
   describe('getUrlState', () => {
     it('parses valid service, spanKind and timeframe', () => {
       expect(getUrlState('?service=myservice&spanKind=client&timeframe=3600000')).toEqual({
