@@ -52,7 +52,7 @@ import { LocationState, TNil } from '../../types';
 import { reloadBackendTrace, useTrace } from '../../hooks/useTraceLoading';
 import { isUploadedTrace } from '../SearchTracePage/useUploadedTraces';
 import filterSpans from '../../utils/filter-spans';
-import { toTraceIdHex } from '../../utils/trace-id';
+import { looksLikeTraceId, toTraceIdHex } from '../../utils/trace-id';
 import updateUiFind from '../../utils/update-ui-find';
 import TraceStatistics from './TraceStatistics/index';
 import TraceSpanView from './TraceSpanView/index';
@@ -264,7 +264,7 @@ export function TracePageImpl(props: TProps) {
   );
   const timelineScaleRef = useRef(timelineScale);
   timelineScaleRef.current = timelineScale;
-  const normalizedId = id ? toTraceIdHex(id).toLowerCase() : '';
+  const normalizedId = id ? (!isUploadedTrace(id) && looksLikeTraceId(id) ? toTraceIdHex(id).toLowerCase() : id) : '';
   const prevIdRef = useRef(normalizedId);
   const prevTraceDataRef = useRef(traceData);
   const filterSpansMemo = useRef(memoizeOne(filterSpans)).current;
