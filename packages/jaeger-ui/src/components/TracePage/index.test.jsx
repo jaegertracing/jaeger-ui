@@ -1889,6 +1889,37 @@ describe('<TracePage>', () => {
       );
       expect(updateUiFindSpy).toHaveBeenCalledTimes(1);
     });
+
+    it('resets uiFind when navigating between case-sensitive uploaded trace IDs', () => {
+      const traceA = specToTrace({ ...traceSpec, traceID: 'trace-A' });
+      const traceLower = specToTrace({ ...traceSpec, traceID: 'trace-a' });
+      useTraceMock.mockReturnValue({ data: traceA, isPending: false, isError: false, error: null });
+      updateUiFindSpy.mockClear();
+
+      const { rerender } = render(
+        <MemoryRouter>
+          <TracePage
+            {...defaultProps}
+            params={{ id: 'trace-A' }}
+            uiFind="my-service"
+            location={{ pathname: '/trace/trace-A', search: '?uiFind=my-service', state: null }}
+          />
+        </MemoryRouter>
+      );
+
+      useTraceMock.mockReturnValue({ data: traceLower, isPending: false, isError: false, error: null });
+      rerender(
+        <MemoryRouter>
+          <TracePage
+            {...defaultProps}
+            params={{ id: 'trace-a' }}
+            uiFind="my-service"
+            location={{ pathname: '/trace/trace-a', search: '?uiFind=my-service', state: null }}
+          />
+        </MemoryRouter>
+      );
+      expect(updateUiFindSpy).toHaveBeenCalledTimes(1);
+    });
   });
 });
 
