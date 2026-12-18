@@ -160,6 +160,28 @@ export function validateDurationFields(value: string | null | undefined): Valida
       };
 }
 
+const MICROSECONDS_PER_UNIT: Record<string, number> = { us: 1, ms: 1e3, s: 1e6, m: 6e7, h: 3.6e9 };
+
+// Sums the parts of a value that validateDurationFields accepted, e.g. "1h30m".
+function durationToMicroseconds(value: string): number {
+  let total = 0;
+  for (const [, amount, unit] of value.matchAll(/(\d+(?:\.\d*)?|\.\d+)\s*(us|ms|s|m|h)/g)) {
+    total += parseFloat(amount) * MICROSECONDS_PER_UNIT[unit];
+  }
+  return total;
+}
+
+export function validateDurationRange(
+  minDuration: string | null | undefined,
+  maxDuration: string | null | undefined
+): string | undefined {
+  if (!minDuration || !maxDuration) return undefined;
+  if (validateDurationFields(minDuration) || validateDurationFields(maxDuration)) return undefined;
+  return durationToMicroseconds(minDuration) > durationToMicroseconds(maxDuration)
+    ? 'Min Duration must not exceed Max Duration'
+    : undefined;
+}
+
 interface QueryParams {
   start?: string;
   end?: string;
@@ -204,6 +226,18 @@ export function applyAdjustTime(endTimestamp: number, adjustTime: string | null 
   }
   const adjustedEnd = lookbackToTimestamp(adjustTime, endTimestamp / 1000);
   return adjustedEnd;
+}
+
+// A blank date or time makes dayjs return NaN, which compares false and so is not flagged here.
+export function validateTimeRange({
+  startDate,
+  startDateTime,
+  endDate,
+  endDateTime,
+}: Partial<TimeStampParams>): string | undefined {
+  const start = dayjs(`${startDate} ${startDateTime}`, 'YYYY-MM-DD HH:mm').valueOf();
+  const end = dayjs(`${endDate} ${endDateTime}`, 'YYYY-MM-DD HH:mm').valueOf();
+  return end < start ? 'End time must not be before start time' : undefined;
 }
 
 interface ISearchFormFields {
@@ -410,6 +444,8 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
   const tz = selectedLookback === 'custom' ? new Date().toTimeString().replace(/^.*?GMT/, 'UTC') : null;
   const invalidDuration =
     validateDurationFields(formData.minDuration) || validateDurationFields(formData.maxDuration);
+  const durationRangeError = validateDurationRange(formData.minDuration, formData.maxDuration);
+  const timeRangeError = selectedLookback === 'custom' ? validateTimeRange(formData) : undefined;
 
   if (isLoadingServices && services.length === 0 && !servicesError) {
     return <LoadingIndicator />;
@@ -642,6 +678,8 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
 
         <FormItem
           key="end"
+          validateStatus={timeRangeError ? 'error' : undefined}
+          help={timeRangeError}
           label={
             <div>
               End Time{' '}
@@ -693,7 +731,11 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
         </Col>
 
         <Col className="gutter-row" span={12}>
-          <FormItem label="Max Duration">
+          <FormItem
+            label="Max Duration"
+            validateStatus={durationRangeError ? 'error' : undefined}
+            help={durationRangeError}
+          >
             <ValidatedFormField
               name="maxDuration"
               value={formData.maxDuration}
@@ -727,7 +769,14 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
       <Button
         htmlType="submit"
         className="SearchForm--submit"
-        disabled={submitting || noSelectedService || invalid || invalidDuration !== undefined}
+        disabled={
+          submitting ||
+          noSelectedService ||
+          invalid ||
+          invalidDuration !== undefined ||
+          durationRangeError !== undefined ||
+          timeRangeError !== undefined
+        }
         data-test={markers.SUBMIT_BTN}
       >
         Find Traces
