@@ -522,13 +522,15 @@ export function MonitorATMServicesViewImpl({ search = '', navigate }: TOwnProps)
           <Col span={16}>
             <p className="operations-metrics-text">
               Aggregation of all &quot;{getSelectedService()}&quot; metrics in selected timeframe.{' '}
-              <a
-                href={getSearchTracesUrl(getSelectedService(), endTime, selectedTimeFrame)}
-                target="_blank"
-                onClick={trackViewAllTraces}
-              >
-                View all traces
-              </a>
+              {currentService && (
+                <a
+                  href={getSearchTracesUrl(currentService, endTime, selectedTimeFrame)}
+                  target="_blank"
+                  onClick={trackViewAllTraces}
+                >
+                  View all traces
+                </a>
+              )}
             </p>
           </Col>
           <Col span={8} className="timeframe-selector">
