@@ -21,6 +21,7 @@ import {
   GetTraceResponseSchema,
   ServiceMetricsResponseSchema,
   OperationMetricsResponseSchema,
+  MetricDimensionsResponseSchema,
   traceIdHex,
 } from './schemas';
 import type { TracesDataWire } from './schemas';
@@ -29,7 +30,7 @@ import type { TraceSummary, ServiceSummary } from '../../types/trace-summary';
 import type { ApiError } from '../../types/api-error';
 import type { Microseconds } from '../../types/units';
 import type { TDdgModelParams } from '../../model/ddg/types';
-import type { MetricsAPIQueryParams, MetricsAPIResponse } from '../../types/metrics';
+import type { MetricDimension, MetricsAPIQueryParams, MetricsAPIResponse } from '../../types/metrics';
 
 export const DEFAULT_DEPENDENCY_LOOKBACK = 7 * 24 * 60 * 60 * 1000;
 
@@ -178,6 +179,14 @@ export class JaegerClient {
     });
     const schema = query.groupByOperation ? OperationMetricsResponseSchema : ServiceMetricsResponseSchema;
     return { ...schema.parse(data), quantile: query.quantile };
+  }
+
+  async fetchMetricDimensions(signal?: AbortSignal): Promise<MetricDimension[]> {
+    // Keeps the default deadline: the first metrics request can be waiting on this response.
+    const data = await this.fetchLegacy('metrics/dimensions', 'Failed to fetch metric dimensions', {
+      signal,
+    });
+    return MetricDimensionsResponseSchema.parse(data);
   }
 
   async fetchDependencies(
