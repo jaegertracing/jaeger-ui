@@ -4,6 +4,7 @@
 import * as trackingUtils from '../../../utils/tracking';
 import {
   CATEGORY_SEARCH_OPERATION,
+  CATEGORY_SELECT_DIMENSION,
   CATEGORY_SELECT_SERVICE,
   CATEGORY_SELECT_TIMEFRAME,
   CATEGORY_VIEW_ALL_TRACES,
@@ -13,6 +14,7 @@ import {
   trackSelectTimeframe,
   trackViewAllTraces,
   trackSearchOperation,
+  trackSelectDimension,
 } from './index.track';
 
 describe('ServicesView tracking', () => {
@@ -47,6 +49,14 @@ describe('ServicesView tracking', () => {
     const timeframe = 'some-timeframe';
     trackSelectTimeframe(timeframe);
     expect(trackEvent).toHaveBeenCalledWith(CATEGORY_SELECT_TIMEFRAME, timeframe);
+  });
+
+  it.each([
+    ['prod', 'deployment.environment:prod'],
+    ['', 'deployment.environment:All'],
+  ])('trackSelectDimension records the selection %j', (value, action) => {
+    trackSelectDimension('deployment.environment', value);
+    expect(trackEvent).toHaveBeenCalledWith(CATEGORY_SELECT_DIMENSION, action);
   });
 
   it('trackSearchOperation calls trackEvent with the match category and show action', async () => {

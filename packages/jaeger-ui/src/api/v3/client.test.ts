@@ -24,6 +24,40 @@ describe('JaegerClient', () => {
     vi.useRealTimers();
   });
 
+  describe('fetchMetricDimensions', () => {
+    const respondWith = (body: unknown) => mockFetch.mockResolvedValue({ ok: true, json: async () => body });
+
+    it('GETs /api/metrics/dimensions and returns the validated list', async () => {
+      const dimensions = [
+        { name: 'deployment.environment', displayName: 'Environment', values: ['prod', 'staging'] },
+        { name: 'free.text' },
+      ];
+      respondWith(dimensions);
+
+      await expect(client.fetchMetricDimensions()).resolves.toEqual(dimensions);
+      expect(mockFetch).toHaveBeenCalledWith('/api/metrics/dimensions', { signal: expect.any(AbortSignal) });
+    });
+
+    it.each([
+      ['a non-array body', { dimensions: [] }],
+      ['a dimension without a name', [{ values: ['prod'] }]],
+      ['an empty name', [{ name: '' }]],
+      ['non-string values', [{ name: 'env', values: [1] }]],
+    ])('rejects %s', async (_case, body) => {
+      respondWith(body);
+
+      await expect(client.fetchMetricDimensions()).rejects.toThrow(ZodError);
+    });
+
+    it.each([404, 500, 501])('rejects a %s response', async status => {
+      mockFetch.mockResolvedValue({ ok: false, status, statusText: 'Failed' });
+
+      await expect(client.fetchMetricDimensions()).rejects.toThrow(
+        `Failed to fetch metric dimensions: ${status}`
+      );
+    });
+  });
+
   describe('fetchMetrics', () => {
     const query = {
       endTs: 1_700_000_000_000,
@@ -46,6 +80,24 @@ describe('JaegerClient', () => {
         '/api/metrics/latencies?service=frontend%20%2F%3F%26%3D%2B%23&endTs=1700000000000&groupByOperation=true&lookback=3600000&quantile=0.95&ratePer=600000&spanKind=server&step=60000',
         { signal: undefined }
       );
+    });
+
+    it('sends each filter as its own query parameter', async () => {
+      mockFetch.mockResolvedValue({
+        ok: true,
+        json: async () => ({ name: 'service_call_rate', type: 'GAUGE', metrics: [] }),
+      });
+
+      await client.fetchMetrics('calls', 'frontend', {
+        ...query,
+        filter: ['deployment.environment:prod', 'k8s.cluster:us-west-1'],
+      });
+
+      const url = new URL(mockFetch.mock.calls[0][0], 'http://localhost');
+      expect(url.searchParams.getAll('filter')).toEqual([
+        'deployment.environment:prod',
+        'k8s.cluster:us-west-1',
+      ]);
     });
 
     it.each(['latencies', 'calls', 'errors'] as const)(
