@@ -1922,13 +1922,19 @@ describe('<TracePage>', () => {
   });
 
   describe('canonical trace ID redirect', () => {
-    it('preserves uiFind when canonicalizing uppercase hex or base64 trace IDs', () => {
+    it('preserves uiFind when canonicalizing uppercase hex, short hex, or base64 trace IDs', () => {
       const canonicalId = 'b36de06c5972ab071ac119c504ca07dc';
       const base64Id = 's23gbFlyqwcawRnFBMoH3A==';
+      const shortCanonicalId = '0000000000000000000000000000a1b2';
+      const cases = [
+        [canonicalId.toUpperCase(), canonicalId],
+        [base64Id, canonicalId],
+        ['a1b2', shortCanonicalId],
+      ];
 
-      for (const initialId of [canonicalId.toUpperCase(), base64Id]) {
-        const initialTrace = specToTrace({ ...traceSpec, traceID: canonicalId });
-        const canonicalTrace = specToTrace({ ...traceSpec, traceID: canonicalId });
+      for (const [initialId, targetId] of cases) {
+        const initialTrace = specToTrace({ ...traceSpec, traceID: targetId });
+        const canonicalTrace = specToTrace({ ...traceSpec, traceID: targetId });
         useTraceMock.mockReturnValue({ data: initialTrace, isPending: false, isError: false, error: null });
         updateUiFindSpy.mockClear();
 
@@ -1949,9 +1955,9 @@ describe('<TracePage>', () => {
           <MemoryRouter>
             <TracePage
               {...defaultProps}
-              params={{ id: canonicalId }}
+              params={{ id: targetId }}
               uiFind="my-service"
-              location={{ pathname: `/trace/${canonicalId}`, search: '?uiFind=my-service', state: null }}
+              location={{ pathname: `/trace/${targetId}`, search: '?uiFind=my-service', state: null }}
             />
           </MemoryRouter>
         );
@@ -1995,8 +2001,9 @@ describe('<TracePage>', () => {
     });
 
     it('resets uiFind when navigating between case-sensitive uploaded trace IDs', () => {
-      const traceA = specToTrace({ ...traceSpec, traceID: 'trace-A' });
-      const traceLower = specToTrace({ ...traceSpec, traceID: 'trace-a' });
+      const baseTrace = specToTrace(traceSpec);
+      const traceA = { ...baseTrace, traceID: 'trace-A' };
+      const traceLower = { ...baseTrace, traceID: 'trace-a' };
       useTraceMock.mockReturnValue({ data: traceA, isPending: false, isError: false, error: null });
       updateUiFindSpy.mockClear();
 
