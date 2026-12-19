@@ -94,8 +94,12 @@ vi.mock('./TraceSpanView/index', async () => {
 });
 
 vi.mock('./TraceFlamegraph/index', async () => {
-  return mockDefault(function MockTraceFlamegraph() {
-    return <div data-testid="mock-trace-flamegraph">TraceFlamegraph</div>;
+  return mockDefault(function MockTraceFlamegraph({ uiFind }) {
+    return (
+      <div data-testid="mock-trace-flamegraph" data-ui-find={uiFind}>
+        TraceFlamegraph
+      </div>
+    );
   });
 });
 
@@ -1609,6 +1613,14 @@ describe('<TracePage>', () => {
         capturedHeaderProps.onTraceViewChange(ETraceViewType.TraceFlamegraph);
       });
       expect(screen.getByTestId('mock-trace-flamegraph')).toBeInTheDocument();
+    });
+
+    it('passes the Find search to TraceFlamegraph', () => {
+      render(<TracePage {...defaultProps} uiFind="auth" />);
+      act(() => {
+        capturedHeaderProps.onTraceViewChange(ETraceViewType.TraceFlamegraph);
+      });
+      expect(screen.getByTestId('mock-trace-flamegraph')).toHaveAttribute('data-ui-find', 'auth');
     });
 
     it('renders TraceLogsView when viewType is TraceLogs and headerHeight exists', () => {

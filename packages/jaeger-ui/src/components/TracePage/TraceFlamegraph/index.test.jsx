@@ -134,6 +134,17 @@ describe('<TraceFlamegraph />', () => {
     expect(screen.queryByText('FindNearestVehicle')).not.toBeInTheDocument();
   });
 
+  it('starts with the Find search and follows it when it changes', () => {
+    const { rerender } = render(<TraceFlamegraph trace={otelTrace} uiFind="OrderVehicle" />);
+    expect(screen.getByTestId('flamegraph-search')).toHaveValue('OrderVehicle');
+    expect(screen.queryByText('FindNearestVehicle')).not.toBeInTheDocument();
+    expect(mockChart.search).toHaveBeenCalledWith('OrderVehicle');
+
+    rerender(<TraceFlamegraph trace={otelTrace} uiFind={null} />);
+    expect(screen.getByTestId('flamegraph-search')).toHaveValue('');
+    expect(screen.getByText('FindNearestVehicle')).toBeInTheDocument();
+  });
+
   it('reset button is disabled when state is clean', () => {
     render(<TraceFlamegraph trace={otelTrace} />);
     expect(screen.getByTestId('flamegraph-reset')).toBeDisabled();
