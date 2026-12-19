@@ -239,7 +239,12 @@ export function TracePageImpl(props: TProps) {
   const headerElmRef = useRef<HTMLElement | TNil>(null);
   const viewRangeRef = useRef(viewRange);
   viewRangeRef.current = viewRange;
-  const normalizedId = id ? (!isUploadedTrace(id) && looksLikeTraceId(id) ? toTraceIdHex(id).toLowerCase() : id) : '';
+  const trimmedId = id ? id.trim() : '';
+  const isBackendAlias =
+    Boolean(trimmedId) &&
+    !isUploadedTrace(id) &&
+    (/^[0-9a-fA-F]{1,32}$/.test(trimmedId) || looksLikeTraceId(trimmedId));
+  const normalizedId = id ? (isBackendAlias ? toTraceIdHex(id).toLowerCase() : id) : '';
   const prevIdRef = useRef(normalizedId);
   const prevTraceDataRef = useRef(traceData);
   const filterSpansMemo = useRef(memoizeOne(filterSpans)).current;
