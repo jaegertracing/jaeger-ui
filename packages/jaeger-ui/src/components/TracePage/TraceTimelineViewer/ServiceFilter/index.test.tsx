@@ -4,6 +4,7 @@
 import React from 'react';
 import { cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
+import { ConfigProvider } from 'antd';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 import SpanFilterButton from './index';
@@ -136,6 +137,14 @@ describe('SpanFilterButton', () => {
     );
   }
 
+  // antd runs its enter and leave motion on real timers, which jsdom does not fast-forward, so
+  // every popover and tooltip this file opens waits out an animation it never draws. The `motion`
+  // seed token turns that off for the whole subtree. It goes through RTL's `wrapper` rather than
+  // around the element so that the two tests calling `rerender` keep it.
+  const NoMotion = ({ children }: { children?: React.ReactNode }) => (
+    <ConfigProvider theme={{ token: { motion: false } }}>{children}</ConfigProvider>
+  );
+
   // A high threshold applies every edit at once; a zero threshold makes every edit wait for Apply.
   function renderButton(trace: IOtelTrace, filter = EMPTY_SPAN_FILTER, applyThreshold = 1000) {
     return render(
@@ -145,7 +154,8 @@ describe('SpanFilterButton', () => {
         filteredOutSpanCount={0}
         onChange={onChange}
         applyThreshold={applyThreshold}
-      />
+      />,
+      { wrapper: NoMotion }
     );
   }
 
@@ -384,9 +394,7 @@ describe('SpanFilterButton', () => {
       expect(document.querySelector('.ant-tooltip:not(.ant-tooltip-hidden)')).not.toBeNull()
     );
     await open();
-    await waitFor(() => expect(document.querySelector('.ant-tooltip:not(.ant-tooltip-hidden)')).toBeNull(), {
-      timeout: 3000,
-    });
+    await waitFor(() => expect(document.querySelector('.ant-tooltip:not(.ant-tooltip-hidden)')).toBeNull());
   });
 
   it('closes on Escape from a chip button whose tooltip is open', async () => {
@@ -395,9 +403,7 @@ describe('SpanFilterButton', () => {
     const verb = screen.getByRole('button', { name: 'keep, switch to hide' });
     verb.focus();
     fireEvent.keyDown(verb, { key: 'Escape' });
-    await waitFor(() => expect(document.querySelector('.ant-popover:not(.ant-popover-hidden)')).toBeNull(), {
-      timeout: 3000,
-    });
+    await waitFor(() => expect(document.querySelector('.ant-popover:not(.ant-popover-hidden)')).toBeNull());
   });
 
   it('closes on Escape from the funnel while a chip tooltip is hovered', async () => {
@@ -410,9 +416,7 @@ describe('SpanFilterButton', () => {
       expect(document.querySelector('.ant-tooltip:not(.ant-tooltip-hidden)')).not.toBeNull()
     );
     fireEvent.keyDown(funnel, { key: 'Escape' });
-    await waitFor(() => expect(document.querySelector('.ant-popover:not(.ant-popover-hidden)')).toBeNull(), {
-      timeout: 3000,
-    });
+    await waitFor(() => expect(document.querySelector('.ant-popover:not(.ant-popover-hidden)')).toBeNull());
   });
 
   it('keeps the warning above the scrolling sections and the footer below them', async () => {
