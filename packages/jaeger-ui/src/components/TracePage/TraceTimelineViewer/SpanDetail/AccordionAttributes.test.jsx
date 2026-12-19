@@ -99,6 +99,20 @@ describe('<AttributesSummary />', () => {
     expect(screen.getByText('300 items')).toBeInTheDocument();
     expect(screen.getByText('42')).toBeInTheDocument();
   });
+
+  it('shows key counts for OTLP key-value lists and item counts for arrays containing them', () => {
+    const keyValues = Object.assign(Object.create(null), { name: 'example' });
+    const data = makeAttributes([
+      { key: 'structured.object', value: keyValues },
+      { key: 'structured.multiple', value: { name: 'example', active: true } },
+      { key: 'structured.array', value: [keyValues, 42] },
+    ]);
+    render(<AttributesSummary data={data} />);
+
+    expect(screen.getByText('1 key')).toBeInTheDocument();
+    expect(screen.getByText('2 keys')).toBeInTheDocument();
+    expect(screen.getByText('2 items')).toBeInTheDocument();
+  });
 });
 
 describe('<AccordionAttributes />', () => {
