@@ -7,6 +7,7 @@ import '@testing-library/jest-dom';
 import OperationTableDetails from '.';
 import { originInitialState, serviceOpsMetrics } from '../../metrics.mock';
 import * as track from './index.track';
+import { getUrlState } from '../../../SearchTracePage/url';
 
 vi.mock('../../../../utils/prefix-url', () => mockDefault(jest.fn(url => url)));
 
@@ -316,5 +317,27 @@ describe('<OperationTableDetails> with data', () => {
     const impactHeader = screen.getByText('Impact').closest('th');
     fireEvent.click(impactHeader);
     expect(trackSortOperationsSpy).toHaveBeenCalledWith('Impact');
+  });
+
+  it('links View traces to a search for the exact service and operation in a new tab', () => {
+    render(
+      <OperationTableDetails
+        {...props}
+        serviceName="orders&v2"
+        lookback={5 * 60 * 1000}
+        data={serviceOpsMetrics}
+        loading={false}
+      />
+    );
+
+    fireEvent.mouseEnter(screen.getAllByRole('row')[1]);
+    const link = screen.getByText('View traces').closest('a');
+    const { service, operation, lookback } = getUrlState(
+      new URL(link.getAttribute('href'), 'http://localhost').search
+    );
+    expect(service).toBe('orders&v2');
+    expect(operation).toBe(serviceOpsMetrics[0].name);
+    expect(lookback).toBe('5m');
+    expect(link).toHaveAttribute('target', '_blank');
   });
 });
