@@ -13,3 +13,75 @@ SPDX-License-Identifier: Apache-2.0
 .TraceViewSettings--icon {
   font-size: 1.2rem;
 }
+
+.TraceViewSettings--popup {
+  background: var(--surface-elevated);
+  border-radius: 8px;
+  box-shadow: var(--shadow-elevated);
+}
+
+.TraceViewSettings--popup .ant-dropdown-menu {
+  box-shadow: none;
+}
+
+.TraceViewSettings--columnsSection {
+  border-top: 1px solid var(--border-component-subtle);
+  padding: 8px 12px 10px;
+  width: 260px;
+}
+
+.TraceViewSettings--columnsHeader {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.TraceViewSettings--columnsLabel {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.TraceViewSettings--columnsClear {
+  background: transparent;
+  border: none;
+  color: var(--text-link);
+  cursor: pointer;
+  font-size: 12px;
+  padding: 0;
+}
+
+.TraceViewSettings--columnsClear:hover,
+.TraceViewSettings--columnsClear:focus-visible {
+  color: var(--text-link-hover);
+  text-decoration: underline;
+}
+
+.TraceViewSettings--columnsSelect {
+  width: 100%;
+}
+
+.TraceViewSettings--columnOption {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  min-width: 210px;
+}
+
+.TraceViewSettings--columnOptionKey {
+  color: var(--text-primary);
+  font-family: monospace;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.TraceViewSettings--columnOptionCount {
+  color: var(--text-secondary);
+  flex: none;
+  font-size: 11px;
+  margin-right: 4px;
+}

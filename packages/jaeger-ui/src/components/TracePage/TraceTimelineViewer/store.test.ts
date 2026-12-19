@@ -6,7 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import DetailState from './SpanDetail/DetailState';
 import { collapseTargets } from './generateRowStates';
 import {
+  ATTRIBUTE_COLUMN_WIDTH_DEFAULT,
+  ATTRIBUTE_COLUMN_WIDTH_MAX,
+  ATTRIBUTE_COLUMN_WIDTH_MIN,
   calculateFocusedFindRowStates,
+  getEffectiveAttributeColumnWidths,
   normalizeLayoutPrefs,
   getSelectedSpanID,
   setDetailPanelMode,
@@ -76,6 +80,8 @@ describe('layout preference hydration', () => {
     expect(state.timelineBarsVisible).toBe(true);
     expect(state.detailPanelMode).toBe('inline');
     expect(state.sidePanelWidth).toBeCloseTo(0.375);
+    expect(state.attributeColumns).toEqual([]);
+    expect(state.attributeColumnWidths).toEqual({});
   });
 
   it('reads spanNameColumnWidth from localStorage', async () => {
@@ -228,6 +234,85 @@ describe('normalizeLayoutPrefs()', () => {
     });
     expect(state.spanNameColumnWidth).toBeCloseTo(0.7);
     expect(state.sidePanelWidth).toBeCloseTo(0.25);
+  });
+
+  it('uses defaultAttributeColumns from config when no columns are stored and attributeColumnsEnabled is not false', () => {
+    vi.mocked(getConfig).mockReturnValue({
+      ...defaultConfig,
+      traceTimeline: {
+        ...defaultConfig.traceTimeline,
+        defaultAttributeColumns: [' http.method ', 'customer.id', 'http.method', ''],
+      },
+    });
+    const state = normalizeLayoutPrefs({});
+    expect(state.attributeColumns).toEqual(['http.method', 'customer.id']);
+  });
+
+  it('forces attributeColumns to empty when attributeColumnsEnabled is false without altering saved prefs', async () => {
+    localStorage.setItem(
+      'jaeger.layout',
+      JSON.stringify({ state: { attributeColumns: ['http.method'] }, version: 1 })
+    );
+    vi.mocked(getConfig).mockReturnValue({
+      ...defaultConfig,
+      traceTimeline: {
+        ...defaultConfig.traceTimeline,
+        attributeColumnsEnabled: false,
+        defaultAttributeColumns: ['db.system'],
+      },
+    });
+    await useSavedLayoutPrefsStore.persist.rehydrate();
+    expect(useDisplayedLayoutStore.getState().attributeColumns).toEqual([]);
+    expect(JSON.parse(localStorage.getItem('jaeger.layout')!).state.attributeColumns).toEqual([
+      'http.method',
+    ]);
+  });
+
+  it('sanitizes stored attributeColumns and attributeColumnWidths and clamps other columns to fit', () => {
+    vi.mocked(getConfig).mockReturnValue({
+      ...defaultConfig,
+      traceTimeline: { ...defaultConfig.traceTimeline, enableSidePanel: true },
+    });
+    const state = normalizeLayoutPrefs({
+      spanNameColumnWidth: 0.5,
+      sidePanelWidth: 0.4,
+      detailPanelMode: 'sidepanel',
+      attributeColumns: [
+        'http.method',
+        '  customer.id ',
+        '',
+        '__proto__',
+        'http.method',
+        42 as unknown as string,
+      ],
+      attributeColumnWidths: {
+        'http.method': 0.9,
+        'customer.id': 0.01,
+        bad: Number.NaN,
+        '   ': 0.1,
+      },
+    });
+    expect(state.attributeColumns).toEqual(['http.method', 'customer.id']);
+    expect(state.attributeColumnWidths).toEqual({
+      'http.method': ATTRIBUTE_COLUMN_WIDTH_MAX,
+      'customer.id': ATTRIBUTE_COLUMN_WIDTH_MIN,
+    });
+    const { totalWidth } = getEffectiveAttributeColumnWidths(state);
+    expect(state.spanNameColumnWidth + state.sidePanelWidth + totalWidth).toBeLessThanOrEqual(0.95 + 1e-9);
+  });
+
+  it('scales effective attribute column widths proportionally when many columns exceed available budget', () => {
+    const cols = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7'];
+    const { widths, totalWidth } = getEffectiveAttributeColumnWidths({
+      attributeColumns: cols,
+      attributeColumnWidths: {},
+      detailPanelMode: 'sidepanel',
+      timelineBarsVisible: true,
+    });
+    // 1 - 0.15 (min name) - 0.20 (min sidepanel) - 0.05 (min timeline) = 0.60
+    expect(totalWidth).toBeCloseTo(0.6);
+    expect(Object.values(widths).reduce((sum, w) => sum + w, 0)).toBeCloseTo(0.6);
+    expect(widths.c1).toBeCloseTo(0.6 / 7);
   });
 });
 
@@ -465,6 +550,8 @@ describe('trace timeline zustand stores', () => {
       sidePanelWidth: 0.375,
       detailPanelMode: 'inline',
       timelineBarsVisible: true,
+      attributeColumns: [],
+      attributeColumnWidths: {},
     });
     useTraceTimelineStore.setState({
       traceID: null,
@@ -681,6 +768,136 @@ describe('trace timeline zustand stores', () => {
         expect(JSON.parse(localStorage.getItem('jaeger.layout')!).state).toEqual({
           detailPanelMode: 'inline',
         });
+      });
+
+      it('clamps widths when switching to sidepanel with active attributeColumns', () => {
+        useDisplayedLayoutStore.setState({
+          spanNameColumnWidth: 0.5,
+          sidePanelWidth: 0.4,
+          attributeColumns: ['a', 'b', 'c'],
+        });
+        useDisplayedLayoutStore.getState().applyDetailPanelModeToLayout('sidepanel');
+        const state = useDisplayedLayoutStore.getState();
+        expect(state.spanNameColumnWidth + state.sidePanelWidth + 0.3).toBeLessThanOrEqual(0.95 + 1e-9);
+      });
+    });
+
+    describe('setAttributeColumns and setAttributeColumnWidth', () => {
+      it('persists sanitized attributeColumns by default and skips storage when persist is false', () => {
+        useDisplayedLayoutStore
+          .getState()
+          .setAttributeColumns([' http.method ', 'customer.id', 'http.method']);
+        expect(useDisplayedLayoutStore.getState().attributeColumns).toEqual(['http.method', 'customer.id']);
+        expect(JSON.parse(localStorage.getItem('jaeger.layout')!).state.attributeColumns).toEqual([
+          'http.method',
+          'customer.id',
+        ]);
+
+        useDisplayedLayoutStore.getState().setAttributeColumns(['db.system'], { persist: false });
+        expect(useDisplayedLayoutStore.getState().attributeColumns).toEqual(['db.system']);
+        expect(JSON.parse(localStorage.getItem('jaeger.layout')!).state.attributeColumns).toEqual([
+          'http.method',
+          'customer.id',
+        ]);
+      });
+
+      it('clamps spanNameColumnWidth when adding attribute columns or re-showing timeline bars', () => {
+        useDisplayedLayoutStore.setState({ spanNameColumnWidth: 0.8, timelineBarsVisible: false });
+        useDisplayedLayoutStore.getState().setAttributeColumns(['a', 'b', 'c']);
+        // With timeline hidden in inline mode, max name width is 1 - 0.3 = 0.7
+        expect(useDisplayedLayoutStore.getState().spanNameColumnWidth).toBeCloseTo(0.7);
+
+        useDisplayedLayoutStore.getState().setTimelineBarsVisible(true);
+        // Re-showing timeline reserves MIN_TIMELINE_COLUMN_WIDTH (0.05), clamping name width to 0.65
+        expect(useDisplayedLayoutStore.getState().spanNameColumnWidth).toBeCloseTo(0.65);
+      });
+
+      it('accounts for active attributeColumns in setSpanNameColumnWidth and setSidePanelWidth', () => {
+        useDisplayedLayoutStore.setState({
+          detailPanelMode: 'sidepanel',
+          sidePanelWidth: 0.3,
+          attributeColumns: ['a', 'b'], // 2 * 0.1 = 0.2
+        });
+        useDisplayedLayoutStore.getState().setSpanNameColumnWidth(0.9);
+        // 1 - 0.3 (sidepanel) - 0.2 (attrs) - 0.05 (timeline) = 0.45
+        expect(useDisplayedLayoutStore.getState().spanNameColumnWidth).toBeCloseTo(0.45);
+
+        useDisplayedLayoutStore.getState().setSidePanelWidth(0.6);
+        // 1 - 0.45 (name) - 0.2 (attrs) - 0.05 (timeline) = 0.30
+        expect(useDisplayedLayoutStore.getState().sidePanelWidth).toBeCloseTo(0.3);
+      });
+
+      it('updates and clamps individual attribute column widths and ignores invalid keys', () => {
+        useDisplayedLayoutStore.setState({
+          spanNameColumnWidth: 0.5,
+          attributeColumns: ['a', 'b'],
+        });
+        useDisplayedLayoutStore.getState().setAttributeColumnWidth('a', 0.2);
+        expect(useDisplayedLayoutStore.getState().attributeColumnWidths.a).toBeCloseTo(0.2);
+        expect(JSON.parse(localStorage.getItem('jaeger.layout')!).state.attributeColumnWidths.a).toBeCloseTo(
+          0.2
+        );
+
+        // b's max: 1 - 0.5 (name) - 0.2 (a) - 0.05 (timeline) = 0.25
+        useDisplayedLayoutStore.getState().setAttributeColumnWidth('b', 0.39);
+        expect(useDisplayedLayoutStore.getState().attributeColumnWidths.b).toBeCloseTo(0.25);
+
+        // Min clamp
+        useDisplayedLayoutStore.getState().setAttributeColumnWidth('a', 0.01);
+        expect(useDisplayedLayoutStore.getState().attributeColumnWidths.a).toBe(ATTRIBUTE_COLUMN_WIDTH_MIN);
+        expect(ATTRIBUTE_COLUMN_WIDTH_DEFAULT).toBe(0.1);
+
+        // Invalid keys / NaN ignored
+        useDisplayedLayoutStore.getState().setAttributeColumnWidth('   ', 0.2);
+        useDisplayedLayoutStore.getState().setAttributeColumnWidth('__proto__', 0.2);
+        useDisplayedLayoutStore.getState().setAttributeColumnWidth('a', Number.NaN);
+        expect(useDisplayedLayoutStore.getState().attributeColumnWidths.a).toBe(ATTRIBUTE_COLUMN_WIDTH_MIN);
+      });
+
+      it('preserves requested resize width when active columns are proportionally scaled down', () => {
+        const sevenCols = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7'];
+        useDisplayedLayoutStore.setState({
+          detailPanelMode: 'sidepanel',
+          timelineBarsVisible: true,
+        });
+        useDisplayedLayoutStore.getState().setAttributeColumns(sevenCols);
+
+        // 7 default columns scale to 0.6 / 7 ≈ 0.085714 each; dragging c1 to 0.08 must stay 0.08 on render
+        useDisplayedLayoutStore.getState().setAttributeColumnWidth('c1', 0.08);
+        const state = useDisplayedLayoutStore.getState();
+        const effective = getEffectiveAttributeColumnWidths({
+          attributeColumns: state.attributeColumns,
+          attributeColumnWidths: state.attributeColumnWidths,
+          detailPanelMode: state.detailPanelMode,
+          timelineBarsVisible: state.timelineBarsVisible,
+        });
+        expect(effective.widths.c1).toBeCloseTo(0.08, 5);
+        expect(effective.totalWidth).toBeLessThanOrEqual(0.6 + 1e-9);
+      });
+
+      it('uses hidden-bars layout reservations when resizing attribute columns', () => {
+        // Inline + bars hidden: reserves only SPAN_NAME_COLUMN_WIDTH_MIN (0.15), not stored 0.85
+        useDisplayedLayoutStore.setState({
+          detailPanelMode: 'inline',
+          timelineBarsVisible: false,
+          spanNameColumnWidth: 0.85,
+          attributeColumns: ['a'],
+          attributeColumnWidths: { a: 0.1 },
+        });
+        useDisplayedLayoutStore.getState().setAttributeColumnWidth('a', 0.2);
+        expect(useDisplayedLayoutStore.getState().attributeColumnWidths.a).toBeCloseTo(0.2);
+
+        // Sidepanel + bars hidden: reserves spanNameColumnWidth (0.25) + SIDE_PANEL_WIDTH_MIN (0.20), not stored 0.65
+        useDisplayedLayoutStore.setState({
+          detailPanelMode: 'sidepanel',
+          timelineBarsVisible: false,
+          spanNameColumnWidth: 0.25,
+          sidePanelWidth: 0.65,
+          attributeColumns: ['a'],
+          attributeColumnWidths: { a: 0.1 },
+        });
+        useDisplayedLayoutStore.getState().setAttributeColumnWidth('a', 0.2);
+        expect(useDisplayedLayoutStore.getState().attributeColumnWidths.a).toBeCloseTo(0.2);
       });
     });
   });
@@ -1690,6 +1907,8 @@ describe('layout preference hydration with storage blocked', () => {
     expect(state.timelineBarsVisible).toBe(true);
     expect(state.detailPanelMode).toBe('inline');
     expect(state.sidePanelWidth).toBeCloseTo(0.375);
+    expect(state.attributeColumns).toEqual([]);
+    expect(state.attributeColumnWidths).toEqual({});
   });
 
   it('keeps the width setters working when writing is blocked', () => {

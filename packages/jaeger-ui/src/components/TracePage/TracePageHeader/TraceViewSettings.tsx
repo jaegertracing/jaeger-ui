@@ -2,21 +2,40 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import * as React from 'react';
-import { Button, Dropdown } from 'antd';
+import { Button, Dropdown, Select } from 'antd';
 import type { MenuProps } from 'antd';
 import { IoSettingsOutline, IoCheckmark } from 'react-icons/io5';
 
+import { useConfig } from '../../../hooks/useConfig';
+import type { IOtelSpan } from '../../../types/otel';
+import {
+  discoverTraceAttributeKeys,
+  type IAvailableAttributeKey,
+} from '../TraceTimelineViewer/attributeColumns';
 import KeyboardShortcutsHelp from './KeyboardShortcutsHelp';
 
 import './TraceViewSettings.css';
 
+const EMPTY_COLUMNS: readonly string[] = [];
+const EMPTY_AVAILABLE_KEYS: IAvailableAttributeKey[] = [];
+
 type Props = {
+  attributeColumns?: readonly string[];
   className?: string;
   detailPanelMode: 'inline' | 'sidepanel';
   enableSidePanel: boolean;
+  onAttributeColumnsChange?: (columns: readonly string[]) => void;
   onDetailPanelModeToggle: () => void;
   onTimelineToggle: () => void;
+  spans?: ReadonlyArray<IOtelSpan>;
   timelineBarsVisible: boolean;
+  useOtelTerms?: boolean;
+};
+
+type ColumnOption = {
+  value: string;
+  label: string;
+  spanCount?: number;
 };
 
 const CHECK_STYLE = { marginRight: 8, fontSize: 14 };
@@ -24,15 +43,41 @@ const CHECK_PLACEHOLDER = <span style={{ display: 'inline-block', width: 22 }} /
 
 export default function TraceViewSettings(props: Props) {
   const {
+    attributeColumns = EMPTY_COLUMNS,
     className,
     detailPanelMode,
     enableSidePanel,
+    onAttributeColumnsChange,
     onDetailPanelModeToggle,
     onTimelineToggle,
+    spans,
     timelineBarsVisible,
+    useOtelTerms = true,
   } = props;
 
+  const config = useConfig();
+  const attributeColumnsEnabled = config.traceTimeline?.attributeColumnsEnabled !== false;
+  const showAttributeColumns = attributeColumnsEnabled && Boolean(onAttributeColumnsChange);
+
   const [kbdModalVisible, setKbdModalVisible] = React.useState(false);
+  const [hasOpened, setHasOpened] = React.useState(false);
+
+  const availableKeys = React.useMemo(() => {
+    if (!showAttributeColumns || !hasOpened || !spans) {
+      return EMPTY_AVAILABLE_KEYS;
+    }
+    return discoverTraceAttributeKeys(spans, config.topTagPrefixes);
+  }, [showAttributeColumns, hasOpened, spans, config.topTagPrefixes]);
+
+  const selectOptions: ColumnOption[] = React.useMemo(
+    () =>
+      availableKeys.map(item => ({
+        value: item.key,
+        label: item.key,
+        spanCount: item.spanCount,
+      })),
+    [availableKeys]
+  );
 
   const items: MenuProps['items'] = [
     {
@@ -63,9 +108,75 @@ export default function TraceViewSettings(props: Props) {
     }
   );
 
+  const columnSectionLabel = useOtelTerms ? 'Attribute Columns' : 'Tag Columns';
+
   return (
     <>
-      <Dropdown menu={{ items }} trigger={['click']}>
+      <Dropdown
+        menu={{ items }}
+        trigger={['click']}
+        onOpenChange={open => {
+          if (open) setHasOpened(true);
+        }}
+        popupRender={
+          showAttributeColumns
+            ? originNode => (
+                <div className="TraceViewSettings--popup">
+                  {originNode}
+                  <div
+                    className="TraceViewSettings--columnsSection"
+                    onClick={e => e.stopPropagation()}
+                    onKeyDown={e => e.stopPropagation()}
+                  >
+                    <div className="TraceViewSettings--columnsHeader">
+                      <span className="TraceViewSettings--columnsLabel">{columnSectionLabel}</span>
+                      {attributeColumns.length > 0 && (
+                        <button
+                          type="button"
+                          aria-label="Clear all columns"
+                          className="TraceViewSettings--columnsClear"
+                          onClick={() => onAttributeColumnsChange?.([])}
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                    <Select<string[], ColumnOption>
+                      allowClear
+                      aria-label={columnSectionLabel}
+                      className="TraceViewSettings--columnsSelect"
+                      data-testid="attribute-columns-select"
+                      getPopupContainer={triggerNode => triggerNode.parentElement ?? document.body}
+                      maxTagCount="responsive"
+                      mode="tags"
+                      onChange={nextValues => onAttributeColumnsChange?.(nextValues)}
+                      optionRender={option => (
+                        <span className="TraceViewSettings--columnOption">
+                          <span className="TraceViewSettings--columnOptionKey">
+                            {option.data.label ?? option.data.value}
+                          </span>
+                          {typeof option.data.spanCount === 'number' && (
+                            <span className="TraceViewSettings--columnOptionCount">
+                              {option.data.spanCount}
+                            </span>
+                          )}
+                        </span>
+                      )}
+                      options={selectOptions}
+                      placeholder={useOtelTerms ? 'Add attribute column…' : 'Add tag column…'}
+                      popupMatchSelectWidth={false}
+                      showSearch={{ optionFilterProp: 'value' }}
+                      size="small"
+                      tokenSeparators={[',']}
+                      value={attributeColumns as string[]}
+                      virtual
+                    />
+                  </div>
+                </div>
+              )
+            : undefined
+        }
+      >
         <Button
           className={`TraceViewSettings ${className || ''}`}
           htmlType="button"

@@ -41,3 +41,45 @@ SPDX-License-Identifier: Apache-2.0
 .TimelineHeaderRow--sidePanelCell {
   border-left: 1px solid var(--border-strong);
 }
+
+.TimelineHeaderRow--attributeCell {
+  align-items: center;
+  border-left: 1px solid var(--border-strong);
+  gap: 0.25rem;
+  overflow: hidden;
+}
+
+.TimelineHeaderRow--attributeCell + .TimelineHeaderRow--timelineCell {
+  border-left: 1px solid var(--border-strong);
+}
+
+.TimelineHeaderRow--attributeTitle {
+  flex: 1;
+  font-size: 0.9em;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.TimelineHeaderRow--removeColumnBtn {
+  align-items: center;
+  background: transparent;
+  border: none;
+  border-radius: 3px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  font-size: 0.95em;
+  height: 1.35rem;
+  justify-content: center;
+  padding: 0;
+  width: 1.35rem;
+}
+
+.TimelineHeaderRow--removeColumnBtn:hover,
+.TimelineHeaderRow--removeColumnBtn:focus-visible {
+  background: var(--surface-component-background-hover);
+  color: var(--text-primary);
+}

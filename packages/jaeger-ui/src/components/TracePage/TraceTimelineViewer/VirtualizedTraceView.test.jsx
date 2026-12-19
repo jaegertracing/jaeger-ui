@@ -1480,6 +1480,39 @@ describe('<VirtualizedTraceView> wrapper', () => {
     act(() => rowProps(1).tabSelect(spanID, 'events'));
     expect(useTraceTimelineStore.getState().detailStates.get(spanID).selectedTabKey).toBe('events');
   });
+
+  it('forwards attributeColumns to SpanBarRow and PrunedSpanRow items', () => {
+    const attributeColumns = [{ key: 'http.method', width: 0.12 }];
+    // Hide service-beta in remove mode so pruned placeholder rows are rendered alongside normal rows
+    useTraceTimelineStore.setState({
+      spanFilter: withHiddenServices({ ...EMPTY_SPAN_FILTER, treeMode: 'remove' }, new Set(['service-beta'])),
+    });
+
+    render(
+      <MemoryRouter>
+        <VirtualizedTraceView
+          attributeColumns={attributeColumns}
+          currentViewRangeTime={[0, 1]}
+          searchMatchIDs={null}
+          nameColumnWidth={0.25}
+          scrollToFirstVisibleSpan={jest.fn()}
+          registerAccessors={jest.fn()}
+          trace={trace}
+          criticalPath={[]}
+          spanPillsEnabled={false}
+          useOtelTerms={false}
+        />
+      </MemoryRouter>
+    );
+
+    const rowProps = index =>
+      listViewPropsCapture.current.itemRenderer('key', {}, index, {}).props.children.props;
+    const prunedIndex = listViewPropsCapture.current.getIndexFromKey(`${spanID}--pruned`);
+    expect(prunedIndex).toBeGreaterThan(0);
+    expect(rowProps(0).attributeColumns).toEqual(attributeColumns);
+    expect(rowProps(prunedIndex).prunedChildrenCount).toBeGreaterThan(0);
+    expect(rowProps(prunedIndex).attributeColumns).toEqual(attributeColumns);
+  });
 });
 
 describe('buildCollapsedSearchMatchCounts()', () => {
