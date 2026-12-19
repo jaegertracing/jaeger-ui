@@ -14,7 +14,8 @@ import memoizeOne from 'memoize-one';
 import ArchiveNotifier from './ArchiveNotifier';
 import { useArchiveStore } from '../../stores/archive-store';
 import { useEmbeddedState } from '../../stores/embedded-store';
-import { useTraceTimelineStore } from './TraceTimelineViewer/store';
+import { useDisplayedLayoutStore, useTraceTimelineStore } from './TraceTimelineViewer/store';
+import { createTimelineScaleForTrace, ITimelineScale } from './TraceTimelineViewer/collapsedGaps';
 import { useLayoutSettings } from './useLayoutSettings';
 import { trackFilter, trackFocusMatches, trackNextMatch, trackPrevMatch, trackRange } from './index.track';
 import {
@@ -100,8 +101,20 @@ export function computeAdjustedRange(
   viewStart: number,
   viewEnd: number,
   startChange: number,
-  endChange: number
+  endChange: number,
+  scale?: ITimelineScale | null
 ): [number, number] {
+  if (scale) {
+    // With collapsed gaps, step by a share of the drawn timeline rather than of the trace time,
+    // so that one key press moves the view as far as it does on a linear timeline.
+    const [start, end] = computeAdjustedRange(
+      scale.toDisplay(viewStart),
+      scale.toDisplay(viewEnd),
+      startChange,
+      endChange
+    );
+    return [scale.fromDisplay(start), scale.fromDisplay(end)];
+  }
   let start = _clamp(viewStart + startChange, 0, 0.99);
   let end = _clamp(viewEnd + endChange, 0.01, 1);
   if (end - start < VIEW_MIN_RANGE) {
@@ -238,6 +251,14 @@ export function TracePageImpl(props: TProps) {
   const headerElmRef = useRef<HTMLElement | TNil>(null);
   const viewRangeRef = useRef(viewRange);
   viewRangeRef.current = viewRange;
+  // The same scale the timeline draws with, so keyboard pan and zoom step by what is drawn.
+  const collapseGapsEnabled = useDisplayedLayoutStore(s => s.collapseGapsEnabled);
+  const timelineScale = useMemo(
+    () => (collapseGapsEnabled && traceData ? createTimelineScaleForTrace(traceData) : null),
+    [collapseGapsEnabled, traceData]
+  );
+  const timelineScaleRef = useRef(timelineScale);
+  timelineScaleRef.current = timelineScale;
   const prevIdRef = useRef(id);
   const filterSpansMemo = useRef(memoizeOne(filterSpans)).current;
   // The text matches of the views without their own search. They draw the whole trace, so the
@@ -311,7 +332,13 @@ export function TracePageImpl(props: TProps) {
   const adjustViewRange = useCallback(
     (startChange: number, endChange: number, trackSrc: string) => {
       const [viewStart, viewEnd] = viewRangeRef.current.time.current;
-      const [start, end] = computeAdjustedRange(viewStart, viewEnd, startChange, endChange);
+      const [start, end] = computeAdjustedRange(
+        viewStart,
+        viewEnd,
+        startChange,
+        endChange,
+        timelineScaleRef.current
+      );
       updateViewRangeTime(start, end, trackSrc);
     },
     [updateViewRangeTime]
