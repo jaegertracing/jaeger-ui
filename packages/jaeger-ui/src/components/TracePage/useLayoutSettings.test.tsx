@@ -463,4 +463,34 @@ describe('useLayoutSettings', () => {
     expect(useDisplayedLayoutStore.getState().spanNameColumnWidth).toBeCloseTo(0.8);
     expect(localStorage.getItem('jaeger.layout')).toBe(saved);
   });
+
+  it('restores narrowed widths when leaving temporary URL attributeColumns with nonempty saved columns', () => {
+    useDisplayedLayoutStore.getState().setAttributeColumns(['a']);
+    useDisplayedLayoutStore.getState().setSpanNameColumnWidth(0.8);
+    const { result } = renderLayout(['/trace/one?columns=a,b,c']);
+
+    expect(useDisplayedLayoutStore.getState().spanNameColumnWidth).toBeCloseTo(0.65);
+
+    act(() => result.current.navigate('/trace/two'));
+    expect(useDisplayedLayoutStore.getState().attributeColumns).toEqual(['a']);
+    expect(useDisplayedLayoutStore.getState().spanNameColumnWidth).toBeCloseTo(0.8);
+  });
+
+  it('clamps restored widths to the destination layout if side panel was enabled during temporary columns', () => {
+    useDisplayedLayoutStore.getState().setSpanNameColumnWidth(0.8);
+    const { result } = renderLayout(['/trace/one?columns=a,b,c']);
+
+    expect(useDisplayedLayoutStore.getState().spanNameColumnWidth).toBeCloseTo(0.65);
+
+    // User enables side panel (saved sidePanelWidth defaults to 0.375)
+    act(() => result.current.settings.setDetailPanelMode('sidepanel'));
+    expect(useDisplayedLayoutStore.getState().detailPanelMode).toBe('sidepanel');
+
+    // Removing ?columns= must clamp restored inline name width (0.8) to leave MIN_TIMELINE_COLUMN_WIDTH (0.05)
+    act(() => result.current.navigate('/trace/two?sidebar=sidepanel'));
+    const { spanNameColumnWidth, sidePanelWidth } = useDisplayedLayoutStore.getState();
+    expect(sidePanelWidth).toBeCloseTo(0.375);
+    expect(spanNameColumnWidth).toBeCloseTo(0.575);
+    expect(spanNameColumnWidth + sidePanelWidth).toBeLessThanOrEqual(0.95 + 1e-9);
+  });
 });

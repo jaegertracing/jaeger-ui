@@ -853,6 +853,52 @@ describe('trace timeline zustand stores', () => {
         useDisplayedLayoutStore.getState().setAttributeColumnWidth('a', Number.NaN);
         expect(useDisplayedLayoutStore.getState().attributeColumnWidths.a).toBe(ATTRIBUTE_COLUMN_WIDTH_MIN);
       });
+
+      it('preserves requested resize width when active columns are proportionally scaled down', () => {
+        const sevenCols = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7'];
+        useDisplayedLayoutStore.setState({
+          detailPanelMode: 'sidepanel',
+          timelineBarsVisible: true,
+        });
+        useDisplayedLayoutStore.getState().setAttributeColumns(sevenCols);
+
+        // 7 default columns scale to 0.6 / 7 ≈ 0.085714 each; dragging c1 to 0.08 must stay 0.08 on render
+        useDisplayedLayoutStore.getState().setAttributeColumnWidth('c1', 0.08);
+        const state = useDisplayedLayoutStore.getState();
+        const effective = getEffectiveAttributeColumnWidths({
+          attributeColumns: state.attributeColumns,
+          attributeColumnWidths: state.attributeColumnWidths,
+          detailPanelMode: state.detailPanelMode,
+          timelineBarsVisible: state.timelineBarsVisible,
+        });
+        expect(effective.widths.c1).toBeCloseTo(0.08, 5);
+        expect(effective.totalWidth).toBeLessThanOrEqual(0.6 + 1e-9);
+      });
+
+      it('uses hidden-bars layout reservations when resizing attribute columns', () => {
+        // Inline + bars hidden: reserves only SPAN_NAME_COLUMN_WIDTH_MIN (0.15), not stored 0.85
+        useDisplayedLayoutStore.setState({
+          detailPanelMode: 'inline',
+          timelineBarsVisible: false,
+          spanNameColumnWidth: 0.85,
+          attributeColumns: ['a'],
+          attributeColumnWidths: { a: 0.1 },
+        });
+        useDisplayedLayoutStore.getState().setAttributeColumnWidth('a', 0.2);
+        expect(useDisplayedLayoutStore.getState().attributeColumnWidths.a).toBeCloseTo(0.2);
+
+        // Sidepanel + bars hidden: reserves spanNameColumnWidth (0.25) + SIDE_PANEL_WIDTH_MIN (0.20), not stored 0.65
+        useDisplayedLayoutStore.setState({
+          detailPanelMode: 'sidepanel',
+          timelineBarsVisible: false,
+          spanNameColumnWidth: 0.25,
+          sidePanelWidth: 0.65,
+          attributeColumns: ['a'],
+          attributeColumnWidths: { a: 0.1 },
+        });
+        useDisplayedLayoutStore.getState().setAttributeColumnWidth('a', 0.2);
+        expect(useDisplayedLayoutStore.getState().attributeColumnWidths.a).toBeCloseTo(0.2);
+      });
     });
   });
 

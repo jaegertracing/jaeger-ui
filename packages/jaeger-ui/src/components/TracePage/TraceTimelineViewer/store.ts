@@ -18,6 +18,7 @@ export {
 } from './store.constants';
 
 export {
+  clampWidthsForAttributeColumns,
   getEffectiveAttributeColumnWidths,
   normalizeLayoutPrefs,
   sanitizeAttributeColumns,

@@ -109,7 +109,7 @@ function getMaxNameColumnWidth(opts: {
   return Math.max(SPAN_NAME_COLUMN_WIDTH_MIN, Math.min(SPAN_NAME_COLUMN_WIDTH_MAX, availableWidth));
 }
 
-function clampWidthsForAttributeColumns(opts: {
+export function clampWidthsForAttributeColumns(opts: {
   spanNameColumnWidth: number;
   sidePanelWidth: number;
   detailPanelMode: SpanDetailPanelMode;
@@ -118,9 +118,6 @@ function clampWidthsForAttributeColumns(opts: {
 }): { spanNameColumnWidth: number; sidePanelWidth: number } {
   let { spanNameColumnWidth, sidePanelWidth } = opts;
   const { detailPanelMode, timelineBarsVisible, totalAttrWidth } = opts;
-  if (totalAttrWidth === 0) {
-    return { spanNameColumnWidth, sidePanelWidth };
-  }
   if (detailPanelMode === 'sidepanel') {
     const maxSidePanel = timelineBarsVisible
       ? 1 - SPAN_NAME_COLUMN_WIDTH_MIN - totalAttrWidth - MIN_TIMELINE_COLUMN_WIDTH
@@ -511,32 +508,62 @@ export const useDisplayedLayoutStore = create<DisplayedLayoutStore>()((set, get)
       attributeColumnWidths,
     } = get();
 
-    const otherColumns = attributeColumns.filter(col => col !== trimmedKey);
-    const { totalWidth: otherAttrWidth } = getEffectiveAttributeColumnWidths({
-      attributeColumns: otherColumns,
+    const currentEffective = getEffectiveAttributeColumnWidths({
+      attributeColumns,
       attributeColumnWidths,
       detailPanelMode,
       timelineBarsVisible,
     });
+    const currentKeyWidth = currentEffective.widths[trimmedKey] ?? 0;
+    const otherAttrWidth = currentEffective.totalWidth - currentKeyWidth;
 
-    const reservedWidth =
-      spanNameColumnWidth +
-      otherAttrWidth +
-      (detailPanelMode === 'sidepanel' ? sidePanelWidth : 0) +
-      (timelineBarsVisible ? MIN_TIMELINE_COLUMN_WIDTH : 0);
+    let reservedWidth: number;
+    if (timelineBarsVisible) {
+      reservedWidth =
+        spanNameColumnWidth +
+        otherAttrWidth +
+        (detailPanelMode === 'sidepanel' ? sidePanelWidth : 0) +
+        MIN_TIMELINE_COLUMN_WIDTH;
+    } else if (detailPanelMode === 'sidepanel') {
+      reservedWidth = spanNameColumnWidth + otherAttrWidth + SIDE_PANEL_WIDTH_MIN;
+    } else {
+      reservedWidth = SPAN_NAME_COLUMN_WIDTH_MIN + otherAttrWidth;
+    }
+
     const maxWidth = Math.max(
       ATTRIBUTE_COLUMN_WIDTH_MIN,
       Math.min(ATTRIBUTE_COLUMN_WIDTH_MAX, 1 - reservedWidth)
     );
     const clampedWidth = Math.min(Math.max(width, ATTRIBUTE_COLUMN_WIDTH_MIN), maxWidth);
 
-    const savedWidths = useSavedLayoutPrefsStore.getState().attributeColumnWidths ?? {};
-    useSavedLayoutPrefsStore.setState({
-      attributeColumnWidths: { ...savedWidths, [trimmedKey]: clampedWidth },
+    const nextWidths: Record<string, number> = { ...attributeColumnWidths, [trimmedKey]: clampedWidth };
+    const nextSavedWidths: Record<string, number> = {
+      ...useSavedLayoutPrefsStore.getState().attributeColumnWidths,
+      [trimmedKey]: clampedWidth,
+    };
+
+    // If active columns were proportionally scaled down to fit the mode budget, snapshot the
+    // siblings' effective widths too so the next render does not rescale the requested width.
+    const nextEffective = getEffectiveAttributeColumnWidths({
+      attributeColumns,
+      attributeColumnWidths: nextWidths,
+      detailPanelMode,
+      timelineBarsVisible,
     });
-    set({
-      attributeColumnWidths: { ...attributeColumnWidths, [trimmedKey]: clampedWidth },
-    });
+    if (
+      attributeColumns.includes(trimmedKey) &&
+      Math.abs((nextEffective.widths[trimmedKey] ?? clampedWidth) - clampedWidth) > 1e-9
+    ) {
+      for (const col of attributeColumns) {
+        if (col !== trimmedKey && Object.hasOwn(currentEffective.widths, col)) {
+          nextWidths[col] = currentEffective.widths[col];
+          nextSavedWidths[col] = currentEffective.widths[col];
+        }
+      }
+    }
+
+    useSavedLayoutPrefsStore.setState({ attributeColumnWidths: nextSavedWidths });
+    set({ attributeColumnWidths: nextWidths });
   },
 }));
 

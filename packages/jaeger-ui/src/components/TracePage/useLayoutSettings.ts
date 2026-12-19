@@ -7,6 +7,8 @@ import { useNavigate, type Location } from 'react-router-dom';
 import type { SpanDetailPanelMode } from '../../types/config';
 import getConfig from '../../utils/config/get-config';
 import {
+  clampWidthsForAttributeColumns,
+  getEffectiveAttributeColumnWidths,
   normalizeLayoutPrefs,
   sanitizeAttributeColumns,
   setDetailPanelMode as applyDetailPanelMode,
@@ -106,21 +108,36 @@ export function useLayoutSettings(
     const savedSideWidth = initialSaved.sidePanelWidth;
     return () => {
       const saved = useSavedLayoutPrefsStore.getState();
+      const displayed = useDisplayedLayoutStore.getState();
       const savedCols =
         normalizeLayoutPrefs({ attributeColumns: saved.attributeColumns }).attributeColumns ??
         EMPTY_ATTRIBUTE_COLUMNS;
-      if (savedCols.length === 0) {
-        const updates: { spanNameColumnWidth?: number; sidePanelWidth?: number } = {};
-        if (saved.spanNameColumnWidth === savedNameWidth) {
-          updates.spanNameColumnWidth = spanNameColumnWidth;
-        }
-        if (saved.sidePanelWidth === savedSideWidth) {
-          updates.sidePanelWidth = sidePanelWidth;
-        }
-        if (Object.keys(updates).length > 0) {
-          useDisplayedLayoutStore.setState(updates);
-        }
+      const restoreName = saved.spanNameColumnWidth === savedNameWidth;
+      const restoreSide = saved.sidePanelWidth === savedSideWidth;
+      if (!restoreName && !restoreSide) return;
+
+      const { totalWidth: savedAttrWidth } = getEffectiveAttributeColumnWidths({
+        attributeColumns: savedCols,
+        attributeColumnWidths: displayed.attributeColumnWidths,
+        detailPanelMode: displayed.detailPanelMode,
+        timelineBarsVisible: displayed.timelineBarsVisible,
+      });
+      const clamped = clampWidthsForAttributeColumns({
+        spanNameColumnWidth: restoreName ? spanNameColumnWidth : displayed.spanNameColumnWidth,
+        sidePanelWidth: restoreSide ? sidePanelWidth : displayed.sidePanelWidth,
+        detailPanelMode: displayed.detailPanelMode,
+        timelineBarsVisible: displayed.timelineBarsVisible,
+        totalAttrWidth: savedAttrWidth,
+      });
+
+      const updates: { spanNameColumnWidth?: number; sidePanelWidth?: number } = {};
+      if (restoreName) {
+        updates.spanNameColumnWidth = clamped.spanNameColumnWidth;
       }
+      if (restoreSide) {
+        updates.sidePanelWidth = clamped.sidePanelWidth;
+      }
+      useDisplayedLayoutStore.setState(updates);
     };
   }, [temporaryAttributeColumns]);
 
