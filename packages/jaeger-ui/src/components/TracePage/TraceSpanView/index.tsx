@@ -13,6 +13,7 @@ import { formatDisplayTime, formatDuration, formatDurationCompact } from '../../
 import prefixUrl from '../../../utils/prefix-url';
 import { getTargetEmptyOrBlank } from '../../../utils/config/get-target';
 import SearchableSelect from '../../common/SearchableSelect';
+import { stringifyAttributeValue } from '../../../utils/filter-spans';
 
 type FilterType = 'serviceName' | 'operationName';
 
@@ -29,47 +30,55 @@ export default function TraceSpanView(props: Props) {
     operationName: [],
   });
 
-  const { serviceNamesList, operationNamesList, serviceToOperationsMap, maxDuration } = useMemo(() => {
-    const serviceNamesSet = new Set<string>();
-    const operationNamesSet = new Set<string>();
-    const serviceToOperationsMap = new Map<string, Set<string>>();
+  const [attributeColumns, setAttributeColumns] = useState<string[]>([]);
 
-    for (const span of props.trace.spans) {
-      const serviceName = span.resource.serviceName;
-      serviceNamesSet.add(serviceName);
-      operationNamesSet.add(span.name);
+  const { serviceNamesList, operationNamesList, serviceToOperationsMap, maxDuration, attributeKeys } =
+    useMemo(() => {
+      const serviceNamesSet = new Set<string>();
+      const operationNamesSet = new Set<string>();
+      const serviceToOperationsMap = new Map<string, Set<string>>();
+      const attributeKeysSet = new Set<string>();
 
-      if (!serviceToOperationsMap.has(serviceName)) {
-        serviceToOperationsMap.set(serviceName, new Set<string>());
+      for (const span of props.trace.spans) {
+        const serviceName = span.resource.serviceName;
+        for (const key of span.attributes.keys()) {
+          attributeKeysSet.add(key);
+        }
+        serviceNamesSet.add(serviceName);
+        operationNamesSet.add(span.name);
+
+        if (!serviceToOperationsMap.has(serviceName)) {
+          serviceToOperationsMap.set(serviceName, new Set<string>());
+        }
+        serviceToOperationsMap.get(serviceName)!.add(span.name);
       }
-      serviceToOperationsMap.get(serviceName)!.add(span.name);
-    }
 
-    // Sort alphabetically for better UX
-    const serviceNamesList = [...serviceNamesSet].sort();
-    const operationNamesList = [...operationNamesSet].sort();
+      // Sort alphabetically for better UX
+      const serviceNamesList = [...serviceNamesSet].sort();
+      const operationNamesList = [...operationNamesSet].sort();
 
-    // Convert operation sets to sorted arrays
-    const sortedServiceToOperationsMap = new Map<string, string[]>();
-    serviceToOperationsMap.forEach((operations, serviceName) => {
-      sortedServiceToOperationsMap.set(serviceName, [...operations].sort());
-    });
+      // Convert operation sets to sorted arrays
+      const sortedServiceToOperationsMap = new Map<string, string[]>();
+      serviceToOperationsMap.forEach((operations, serviceName) => {
+        sortedServiceToOperationsMap.set(serviceName, [...operations].sort());
+      });
 
-    // Compute max duration once for the entire trace
-    let maxDuration = 1;
-    for (const span of props.trace.spans) {
-      if (span.duration > maxDuration) {
-        maxDuration = span.duration;
+      // Compute max duration once for the entire trace
+      let maxDuration = 1;
+      for (const span of props.trace.spans) {
+        if (span.duration > maxDuration) {
+          maxDuration = span.duration;
+        }
       }
-    }
 
-    return {
-      serviceNamesList,
-      operationNamesList,
-      serviceToOperationsMap: sortedServiceToOperationsMap,
-      maxDuration,
-    };
-  }, [props.trace.spans]);
+      return {
+        serviceNamesList,
+        operationNamesList,
+        serviceToOperationsMap: sortedServiceToOperationsMap,
+        maxDuration,
+        attributeKeys: [...attributeKeysSet].sort(),
+      };
+    }, [props.trace.spans]);
 
   const filteredData = useMemo(() => {
     if (filters.serviceName.length === 0 && filters.operationName.length === 0) {
@@ -115,6 +124,16 @@ export default function TraceSpanView(props: Props) {
       [filterType]: selectedValues,
     }));
   }
+
+  function attributeText(span: IOtelSpan, key: string): string {
+    const value = span.attributes.getValue(key);
+    return value === undefined ? '' : stringifyAttributeValue(value);
+  }
+
+  // Only keep columns whose key exists in this trace, so a stale selection
+  // (e.g. after navigating to another trace) does not render empty columns.
+  const attributeKeySet = new Set(attributeKeys);
+  const visibleAttributeColumns = attributeColumns.filter(key => attributeKeySet.has(key));
 
   const columns: ColumnProps<IOtelSpan>[] = [
     {
@@ -195,6 +214,13 @@ export default function TraceSpanView(props: Props) {
         );
       },
     },
+    ...visibleAttributeColumns.map((key): ColumnProps<IOtelSpan> => ({
+      key: `attribute:${key}`,
+      title: key,
+      className: 'span-attribute-column',
+      sorter: (a, b) => attributeText(a, key).localeCompare(attributeText(b, key)),
+      render: (_, span) => attributeText(span, key),
+    })),
   ];
 
   return (
@@ -268,6 +294,31 @@ export default function TraceSpanView(props: Props) {
                 </Select.Option>
               );
             })}
+          </SearchableSelect>
+        </Form.Item>
+        <Form.Item
+          label="Columns"
+          labelCol={{ flex: '0 0 auto' }}
+          wrapperCol={{ flex: '1 1 auto' }}
+          style={{ flex: '1 1 300px', maxWidth: '400px', marginBottom: 0 }}
+          className="attributeColumnsDD"
+        >
+          <SearchableSelect
+            allowClear
+            mode="multiple"
+            style={{ width: '100%' }}
+            maxTagCount={2}
+            value={visibleAttributeColumns}
+            maxTagPlaceholder={`+ ${visibleAttributeColumns.length - 2} Selected`}
+            placeholder="Add attribute columns"
+            onChange={(entry: string[]) => setAttributeColumns(entry)}
+            data-testid="select-columns"
+          >
+            {attributeKeys.map(key => (
+              <Select.Option value={key} key={key}>
+                {key}{' '}
+              </Select.Option>
+            ))}
           </SearchableSelect>
         </Form.Item>
         <Form.Item className="reset-filter" style={{ flex: '0 0 auto', marginBottom: 0 }}>
