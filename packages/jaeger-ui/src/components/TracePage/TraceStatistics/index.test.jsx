@@ -103,7 +103,7 @@ describe('<TraceStatistics>', () => {
 
     await waitFor(() => {
       const cell = screen.getByText('service1').closest('td');
-      expect(cell).toHaveStyle({ background: 'rgb(255,243,215)' });
+      expect(cell).toHaveStyle({ background: 'var(--trace-emphasis-highlight)' });
     });
 
     rerender(
@@ -112,7 +112,7 @@ describe('<TraceStatistics>', () => {
 
     await waitFor(() => {
       const cell = screen.getByText('service1').closest('td');
-      expect(cell).not.toHaveStyle({ background: 'rgb(255,243,215)' });
+      expect(cell).not.toHaveStyle({ background: 'var(--trace-emphasis-highlight)' });
     });
   });
 
@@ -347,9 +347,9 @@ describe('searchInTable', () => {
 
     const result = searchInTable(rowsWithSubgroup, matched);
     expect(result).toHaveLength(3);
-    expect(result[0].searchColor).toBe('rgb(255,243,215)');
-    expect(result[1].searchColor).toBe('rgb(255,243,215)');
-    expect(result[2].searchColor).toBe('rgb(248,248,248)');
+    expect(result[0].searchColor).toBe('var(--trace-emphasis-highlight)');
+    expect(result[1].searchColor).toBe('var(--trace-emphasis-highlight)');
+    expect(result[2].searchColor).toBe('var(--surface-tertiary)');
   });
 
   it('does not cascade highlight to unrelated top-level rows when a service is named "none"', () => {
@@ -368,7 +368,7 @@ describe('searchInTable', () => {
     const matched = deriveMatchedGroups(trace, new Set(['0000000000000001']), 'Service Name', null, false);
 
     const result = searchInTable(rows, matched);
-    expect(result[0].searchColor).toBe('rgb(255,243,215)');
+    expect(result[0].searchColor).toBe('var(--trace-emphasis-highlight)');
     expect(result[1].searchColor).toBe('transparent');
   });
 
@@ -383,8 +383,8 @@ describe('searchInTable', () => {
       rows,
       deriveMatchedGroups(emptyTrace, undefined, 'Service Name', null, false)
     );
-    expect(result[0].searchColor).toBe('rgb(248,248,248)');
-    expect(result[1].searchColor).toBe('rgb(248,248,248)');
+    expect(result[0].searchColor).toBe('var(--surface-tertiary)');
+    expect(result[1].searchColor).toBe('var(--surface-tertiary)');
   });
 
   it('treats a null findMatchesIDs the same as undefined, not as a Set to iterate', () => {
