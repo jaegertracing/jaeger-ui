@@ -10,8 +10,23 @@ import { queryClient } from '../query/app-query-client';
 import { FetchedTrace } from '../types';
 import type { IOtelTrace } from '../types/otel';
 import { toTraceIdHex } from '../utils/trace-id';
+import { isUploadedTrace } from '../components/SearchTracePage/useUploadedTraces';
 
 const TRACE_QUERY_KEY = (id: string) => ['trace', id] as const;
+
+/**
+ * Cache a trace fetched under an alias of its ID under the canonical one as well, so a later
+ * request for the canonical ID is a hit.
+ *
+ * An uploaded trace is left alone: FileLoader owns that entry and the rest of the UI reports the
+ * trace as an upload, so replacing its data with the backend's would show one trace's data while
+ * the trace page still withholds the reload action an upload has no use for. The fetch itself
+ * cannot be prevented from here — it may already have been in flight when the upload arrived.
+ */
+function cacheCanonicalCopy(requestedId: string, otel: IOtelTrace): void {
+  if (otel.traceID === requestedId || isUploadedTrace(otel.traceID)) return;
+  queryClient.setQueryData(TRACE_QUERY_KEY(otel.traceID), otel);
+}
 
 export function getCachedTrace(id: string): IOtelTrace | undefined {
   return queryClient.getQueryData<IOtelTrace>(TRACE_QUERY_KEY(id));
@@ -44,9 +59,7 @@ export function useTrace(traceId: string): UseQueryResult<IOtelTrace> {
       if (!otel) {
         throw new Error('Invalid trace data received.');
       }
-      if (otel.traceID !== traceId) {
-        queryClient.setQueryData(TRACE_QUERY_KEY(otel.traceID), otel);
-      }
+      cacheCanonicalCopy(traceId, otel);
       return otel;
     },
     staleTime: Infinity,
@@ -67,9 +80,7 @@ export function useTraces(ids: string[]): Map<string, FetchedTrace> {
         if (!otel) {
           throw new Error('Invalid trace data received.');
         }
-        if (otel.traceID !== id) {
-          queryClient.setQueryData(TRACE_QUERY_KEY(otel.traceID), otel);
-        }
+        cacheCanonicalCopy(id, otel);
         return otel;
       },
       staleTime: Infinity,
