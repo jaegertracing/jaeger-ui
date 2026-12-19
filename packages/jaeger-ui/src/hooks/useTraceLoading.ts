@@ -1,7 +1,7 @@
 // Copyright (c) 2026 The Jaeger Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useMemo } from 'react';
+import { useCallback } from 'react';
 import { useQuery, useQueries, UseQueryResult } from '@tanstack/react-query';
 import { jaegerClient } from '../api/v3/client';
 import { transformOtelTrace } from '../api/v3/parser';
@@ -58,7 +58,33 @@ export function useTrace(traceId: string): UseQueryResult<IOtelTrace> {
 // UseQueryResult<IOtelTrace>. Callers (TraceDiff, DDG) still expect FetchedTrace, so align
 // both hooks to return UseQueryResult<IOtelTrace> once those callers are migrated.
 export function useTraces(ids: string[]): Map<string, FetchedTrace> {
-  const results = useQueries({
+  // combine re-runs only when a query result changes or the combine function changes, so the
+  // Map keeps its identity across renders where nothing changed. Key the function on the ids by
+  // value, because callers may pass a new array on every render.
+  const idsKey = JSON.stringify(ids);
+  const combine = useCallback(
+    (results: UseQueryResult<IOtelTrace>[]) =>
+      new Map(
+        ids.map((id, i) => {
+          const r = results[i];
+          if (!r || r.isPending) {
+            return [id, { id, state: fetchedState.LOADING }] as [string, FetchedTrace];
+          }
+          if (r.data) {
+            return [id, { id, data: r.data, state: fetchedState.DONE }] as [string, FetchedTrace];
+          }
+          if (r.isError) {
+            return [id, { id, state: fetchedState.ERROR, error: r.error as any }] as [string, FetchedTrace];
+          }
+          return [id, { id }] as [string, FetchedTrace];
+        })
+      ),
+    // ids is represented by idsKey, which changes exactly when ids does
+    // oxlint-disable-next-line react/exhaustive-deps
+    [idsKey]
+  );
+
+  return useQueries({
     queries: ids.map(id => ({
       queryKey: TRACE_QUERY_KEY(id),
       queryFn: async ({ signal }) => {
@@ -75,30 +101,6 @@ export function useTraces(ids: string[]): Map<string, FetchedTrace> {
       staleTime: Infinity,
       structuralSharing: false,
     })),
+    combine,
   });
-
-  // useQueries returns a new array reference every render. Key the memo on the stable
-  // signals for each result: the data object reference (stable when unchanged), the
-  // error reference, and the status string. This avoids rebuilding the Map on renders
-  // where no query result actually changed.
-  return useMemo(
-    () =>
-      new Map(
-        ids.map((id, i) => {
-          const r = results[i];
-          if (!r || r.isPending) {
-            return [id, { id, state: fetchedState.LOADING }] as [string, FetchedTrace];
-          }
-          if (r.data) {
-            return [id, { id, data: r.data, state: fetchedState.DONE }] as [string, FetchedTrace];
-          }
-          if (r.isError) {
-            return [id, { id, state: fetchedState.ERROR, error: r.error as any }] as [string, FetchedTrace];
-          }
-          return [id, { id }] as [string, FetchedTrace];
-        })
-      ),
-    // oxlint-disable-next-line react/exhaustive-deps
-    [...ids, ...results.map(r => r.status), ...results.map(r => r.data), ...results.map(r => r.error)]
-  );
 }
