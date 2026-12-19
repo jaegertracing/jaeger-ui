@@ -327,10 +327,6 @@ export default function TraceStatistics(props: Props) {
     setPopupContent(content);
   };
 
-  const onClickOption = (hasSubgroupValue: boolean, name: string) => {
-    if (valueNameSelector1 === 'sql.query' && hasSubgroupValue) togglePopup(name);
-  };
-
   const onCellFunction = (record: ITableSpan) => {
     const backgroundColor =
       uiFind && record.searchColor !== 'transparent' ? record.searchColor : record.colorToPercent;
@@ -341,11 +337,13 @@ export default function TraceStatistics(props: Props) {
 
   const columns: ColumnProps<ITableSpan>[] = columnsArray.map(val => {
     const renderFunction = (cell: string, row: ITableSpan) => {
-      if (val.attribute === 'name')
+      if (val.attribute === 'name') {
+        const isSql =
+          row.hasSubgroupValue && (row.isDetail ? valueNameSelector2 : valueNameSelector1) === 'sql.query';
         return (
           <span
-            role="button"
-            onClick={() => onClickOption(row.hasSubgroupValue, row.name)}
+            role={isSql ? 'button' : undefined}
+            onClick={isSql ? () => togglePopup(row.name) : undefined}
             style={{
               borderLeft: `4px solid ${row.color || `transparent`}`,
               padding: '7px 0px 7px 10px',
@@ -355,6 +353,7 @@ export default function TraceStatistics(props: Props) {
             {cell}
           </span>
         );
+      }
       return `${cell}${val.suffix}`;
     };
     const ele = {
