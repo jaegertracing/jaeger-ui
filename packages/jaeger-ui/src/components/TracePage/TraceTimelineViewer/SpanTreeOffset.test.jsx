@@ -6,6 +6,12 @@ import { render, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
 import SpanTreeOffset from './SpanTreeOffset';
+import colorGenerator from '../../../utils/color-generator';
+
+const mockUseSpanColorGroup = vi.hoisted(() => vi.fn());
+vi.mock('../../../hooks/useSpanColorGroup', () => ({ useSpanColorGroup: mockUseSpanColorGroup }));
+const byServiceName = span => span.resource.serviceName;
+const bySpanID = span => `group-${span.spanID}`;
 
 describe('SpanTreeOffset', () => {
   const ownSpanID = 'ownSpanID';
@@ -46,6 +52,20 @@ describe('SpanTreeOffset', () => {
       color: '#000000',
       span: ownSpan,
     };
+    mockUseSpanColorGroup.mockReturnValue(byServiceName);
+  });
+
+  it('colors the indent guides and the horizontal line by the configured color group', () => {
+    mockUseSpanColorGroup.mockReturnValue(bySpanID);
+    const { container } = render(<SpanTreeOffset {...props} />);
+    const rootGuide = container.querySelector(`[data-testid="indent-guide-${rootSpanID}"]`);
+    const parentGuide = container.querySelector(`[data-testid="indent-guide-${parentSpanID}"]`);
+    const parentColor = colorGenerator.getColorByKey(bySpanID(parentSpan));
+    expect(rootGuide.style.color).toBe(colorGenerator.getColorByKey(bySpanID(rootSpan)));
+    expect(parentGuide.style.color).toBe(parentColor);
+    expect(
+      container.querySelector('.SpanTreeOffset--horizontalLine').style.getPropertyValue('--span-line-color')
+    ).toBe(parentColor);
   });
 
   describe('.SpanTreeOffset--indentGuide', () => {

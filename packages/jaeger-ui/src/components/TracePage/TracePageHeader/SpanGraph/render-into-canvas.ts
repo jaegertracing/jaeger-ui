@@ -14,9 +14,9 @@ export const MAX_ITEM_HEIGHT = 6;
 
 export default function renderIntoCanvas(
   canvas: HTMLCanvasElement,
-  items: { valueWidth: number; valueOffset: number; serviceName: string }[],
+  items: { valueWidth: number; valueOffset: number; colorKey: string }[],
   totalValueWidth: number,
-  getFillColor: (serviceName: string) => [number, number, number],
+  getFillColor: (colorKey: string) => [number, number, number],
   backgroundColor: string = DEFAULT_BG_COLOR
 ) {
   const fillCache: Map<string, string | TNil> = new Map();
@@ -34,16 +34,16 @@ export default function renderIntoCanvas(
   ctx.fillStyle = backgroundColor;
   ctx.fillRect(0, 0, cWidth, cHeight);
   for (let i = 0; i < items.length; i++) {
-    const { valueWidth, valueOffset, serviceName } = items[i];
+    const { valueWidth, valueOffset, colorKey } = items[i];
     const x = (valueOffset / totalValueWidth) * cWidth;
     let width = (valueWidth / totalValueWidth) * cWidth;
     if (width < MIN_ITEM_WIDTH) {
       width = MIN_ITEM_WIDTH;
     }
-    let fillStyle = fillCache.get(serviceName);
+    let fillStyle = fillCache.get(colorKey);
     if (!fillStyle) {
-      fillStyle = `rgba(${getFillColor(serviceName).concat(ITEM_ALPHA).join()})`;
-      fillCache.set(serviceName, fillStyle);
+      fillStyle = `rgba(${getFillColor(colorKey).concat(ITEM_ALPHA).join()})`;
+      fillCache.set(colorKey, fillStyle);
     }
     ctx.fillStyle = fillStyle;
     ctx.fillRect(x, i * itemYChange, width, itemHeight);

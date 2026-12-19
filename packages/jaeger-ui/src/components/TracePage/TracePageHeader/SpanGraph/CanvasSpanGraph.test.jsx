@@ -13,7 +13,7 @@ import colorGenerator from '../../../../utils/color-generator';
 vi.mock('./render-into-canvas');
 
 describe('<CanvasSpanGraph />', () => {
-  const items = [{ valueWidth: 1, valueOffset: 1, serviceName: 'service-name-0' }];
+  const items = [{ valueWidth: 1, valueOffset: 1, colorKey: 'service-name-0' }];
   const props = {
     items: [],
     valueWidth: 4000,
