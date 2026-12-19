@@ -58,7 +58,7 @@ SPDX-License-Identifier: Apache-2.0
 }
 
 .SearchTracePage--iconBtn:hover {
-  background: var(--interactive-primary-subtle);
+  background: var(--interactive-primary-light);
   border-color: var(--border-strong);
   color: var(--text-primary);
 }
@@ -88,7 +88,7 @@ SPDX-License-Identifier: Apache-2.0
 }
 
 .SearchTracePage--collapseBtn:hover {
-  background: var(--interactive-primary-subtle);
+  background: var(--interactive-primary-light);
   border-color: var(--border-strong);
   color: var(--text-primary);
 }
