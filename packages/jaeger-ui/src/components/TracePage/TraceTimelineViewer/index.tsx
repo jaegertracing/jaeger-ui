@@ -28,6 +28,7 @@ import { useSpanPillsEnabled } from './spanPills';
 import useFocusSpan from './useFocusSpan';
 import useTimelineSearch from './useTimelineSearch';
 import VirtualizedTraceView from './VirtualizedTraceView';
+import { createTimelineScaleForTrace } from './collapsedGaps';
 import { merge as mergeShortcuts } from '../keyboard-shortcuts';
 import { Accessors } from '../ScrollManager';
 import { TOnSearchResults, TUpdateViewRangeTimeFunction, IViewRange, ViewRangeTimeUpdate } from '../types';
@@ -91,8 +92,14 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
   const sidePanelWidth = useDisplayedLayoutStore(s => s.sidePanelWidth);
   const spanNameColumnWidth = useDisplayedLayoutStore(s => s.spanNameColumnWidth);
   const timelineBarsVisible = useDisplayedLayoutStore(s => s.timelineBarsVisible);
+  const collapseGapsEnabled = useDisplayedLayoutStore(s => s.collapseGapsEnabled);
   const zustandSetSpanNameColumnWidth = useDisplayedLayoutStore(s => s.setSpanNameColumnWidth);
   const zustandSetSidePanelWidth = useDisplayedLayoutStore(s => s.setSidePanelWidth);
+
+  const timelineScale = useMemo(
+    () => (collapseGapsEnabled ? createTimelineScaleForTrace(trace) : null),
+    [collapseGapsEnabled, trace]
+  );
 
   const detailStates = useTraceTimelineStore(s => s.detailStates);
   const selectedSpanID = detailPanelMode === 'sidepanel' ? getSelectedSpanID(detailStates) : null;
@@ -242,6 +249,7 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
       sidePanelWidth={effectiveSidePanelWidth}
       sidePanelTitle={sidePanelTitle}
       timelineBarsVisible={timelineBarsVisible}
+      timelineScale={timelineScale}
       viewRangeTime={viewRange.time}
       updateNextViewRangeTime={updateNextViewRangeTime}
       updateViewRangeTime={updateViewRangeTime}
@@ -258,6 +266,7 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
       currentViewRangeTime={viewRange.time.current}
       nameColumnWidth={nameColumnWidth}
       // TracePage pads this view down by the page header, so a change of its height moves the list.
+      timelineScale={timelineScale}
       listTopOffsetKey={pageHeaderHeight}
       spanPillsEnabled={spanPillsEnabled}
     />

@@ -7,6 +7,7 @@ import '@testing-library/jest-dom';
 
 import TraceViewSettings from './TraceViewSettings';
 import track from './KeyboardShortcutsHelp.track';
+import { useDisplayedLayoutStore } from '../TraceTimelineViewer/store';
 
 vi.mock('./KeyboardShortcutsHelp.track');
 vi.mock('../keyboard-mappings', () => mockDefault({}));
@@ -62,6 +63,37 @@ describe('<TraceViewSettings>', () => {
     await userEvent.click(screen.getByRole('button', { name: /trace view settings/i }));
     await userEvent.click(await screen.findByText('Show Span in Sidebar'));
     expect(defaultProps.onDetailPanelModeToggle).toHaveBeenCalledTimes(1);
+  });
+
+  describe('Collapse Empty Gaps', () => {
+    beforeEach(() => {
+      useDisplayedLayoutStore.setState({ collapseGapsEnabled: false });
+    });
+
+    function collapseGapsItem() {
+      return screen.getByText('Collapse Empty Gaps').closest('[role="menuitem"]');
+    }
+
+    it('is unchecked by default and checked while on', async () => {
+      const { unmount } = render(<TraceViewSettings {...defaultProps} />);
+      await userEvent.click(screen.getByRole('button', { name: /trace view settings/i }));
+      await screen.findByText('Collapse Empty Gaps');
+      expect(collapseGapsItem().querySelector('svg')).toBeNull();
+      unmount();
+
+      useDisplayedLayoutStore.setState({ collapseGapsEnabled: true });
+      render(<TraceViewSettings {...defaultProps} />);
+      await userEvent.click(screen.getByRole('button', { name: /trace view settings/i }));
+      await screen.findByText('Collapse Empty Gaps');
+      expect(collapseGapsItem().querySelector('svg')).not.toBeNull();
+    });
+
+    it('toggles the preference when clicked', async () => {
+      render(<TraceViewSettings {...defaultProps} />);
+      await userEvent.click(screen.getByRole('button', { name: /trace view settings/i }));
+      await userEvent.click(await screen.findByText('Collapse Empty Gaps'));
+      expect(useDisplayedLayoutStore.getState().collapseGapsEnabled).toBe(true);
+    });
   });
 
   it('always shows "Keyboard Shortcuts" in the dropdown', async () => {
