@@ -239,6 +239,7 @@ export default function SpanDetail(props: SpanDetailProps) {
                 openedItems={eventsState.openedItems}
                 onItemToggle={eventItem => eventItemToggle(span.spanID, eventItem)}
                 timestamp={traceStartTime}
+                spanStartTime={span.startTime}
                 currentViewRangeTime={currentViewRangeTime}
                 traceDuration={traceDuration}
                 useOtelTerms={useOtelTerms}
