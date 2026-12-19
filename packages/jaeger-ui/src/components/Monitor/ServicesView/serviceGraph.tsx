@@ -125,7 +125,7 @@ export function calculateYDomain(data: MetricDataPoint[]): number[] {
 
   data.forEach(point => {
     Object.entries(point).forEach(([key, value]) => {
-      if (key !== 'x' && value !== null) {
+      if (key !== 'x' && value !== null && Number.isFinite(value)) {
         min = Math.min(min, value);
         max = Math.max(max, value);
       }
@@ -133,14 +133,19 @@ export function calculateYDomain(data: MetricDataPoint[]): number[] {
   });
 
   if (min === Infinity || max === -Infinity) return [0, 1];
+  if (min === 0 && max === 0) return [0, 1];
 
   const range = max - min;
-  const padding = range * 0.1;
-  min = Math.max(0, min - padding);
+  const padding = (range === 0 ? Math.abs(min) : range) * 0.1;
+  min = min >= 0 ? Math.max(0, min - padding) : min - padding;
   max += padding;
 
-  const magnitude = Math.floor(Math.log10(max - min));
+  const span = max - min;
+  if (!(span > 0)) return [min, min + 1];
+
+  const magnitude = Math.floor(Math.log10(span));
   const roundTo = 10 ** (magnitude - 1);
+  if (!Number.isFinite(roundTo) || roundTo === 0) return [min, max];
 
   return [Math.floor(min / roundTo) * roundTo, Math.ceil(max / roundTo) * roundTo];
 }

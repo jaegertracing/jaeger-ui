@@ -5,7 +5,7 @@
 import React from 'react';
 import { render, screen, cleanup } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import { Legend, Tooltip, XAxis } from 'recharts';
+import { Legend, Tooltip, XAxis, YAxis } from 'recharts';
 import ServiceGraph, {
   tickFormat,
   Placeholder,
@@ -607,6 +607,60 @@ describe('ServiceGraphImpl helper functions', () => {
 
     it('handles data with only null values', () => {
       expect(calculateYDomain([{ x: 1, y: null }])).toEqual([0, 1]);
+    });
+
+    it('handles all-zero series without returning NaN', () => {
+      expect(
+        calculateYDomain([
+          { x: 1, 0.95: 0 },
+          { x: 2, 0.95: 0 },
+        ])
+      ).toEqual([0, 1]);
+    });
+
+    it('handles single-point and constant non-zero series without returning NaN', () => {
+      for (const constantSeries of [
+        [{ x: 1, 0.95: 5 }],
+        [
+          { x: 1, 0.95: 5 },
+          { x: 2, 0.95: 5 },
+        ],
+        [{ x: 1, 0.95: 0.004 }],
+      ]) {
+        const domain = calculateYDomain(constantSeries);
+        const value = constantSeries[0]['0.95'];
+        expect(domain[0]).toBeLessThan(value);
+        expect(domain[1]).toBeGreaterThan(value);
+        expect(domain.every(Number.isFinite)).toBe(true);
+      }
+    });
+
+    it('ignores non-finite values safely', () => {
+      expect(calculateYDomain([{ x: 1, 0.95: Number.NaN }])).toEqual([0, 1]);
+    });
+
+    it('uses finite YAxis domain and ticks when ServiceGraph receives all-zero or constant metrics', () => {
+      for (const yValues of [
+        [0, 0],
+        [5, 5],
+      ]) {
+        const flatMetrics = {
+          quantile: 0.95,
+          metricPoints: yValues.map((y, index) => ({ x: 1000 * (index + 1), y })),
+        };
+        const rendered = ServiceGraphImpl({
+          ...defaultProps,
+          loading: false,
+          metricsData: flatMetrics,
+        });
+        const yAxisProps = rendered.props.children.props.children.props.children.find(
+          child => child.type === YAxis
+        ).props;
+        expect(yAxisProps.domain).toHaveLength(2);
+        expect(yAxisProps.domain.every(Number.isFinite)).toBe(true);
+        expect(yAxisProps.domain[1]).toBeGreaterThan(yAxisProps.domain[0]);
+        expect(yAxisProps.ticks.every(Number.isFinite)).toBe(true);
+      }
     });
 
     it('calculates domain with padding', () => {
