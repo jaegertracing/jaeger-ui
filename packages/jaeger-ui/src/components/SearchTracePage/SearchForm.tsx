@@ -2,7 +2,7 @@
 // Copyright (c) 2017 Uber Technologies, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { Input, Button, Tooltip, Select, Row, Col, Form, Switch } from 'antd';
 import logfmtParser from 'logfmt/lib/logfmt_parser';
 import { stringify as logfmtStringify } from 'logfmt/lib/stringify';
@@ -355,7 +355,8 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
   const currentService = formData.service;
   const {
     data: spanNamesData,
-    isLoading: isLoadingSpanNames,
+    isFetching: isFetchingSpanNames,
+    isSuccess: isSpanNamesSuccess,
     error: spanNamesError,
   } = useSpanNames(
     currentService && currentService !== '-' && currentService !== ALL_SERVICES ? currentService : null
@@ -373,15 +374,58 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
     return store.getBool(ADJUST_TIME_ENABLED_KEY, Boolean(searchAdjustEndTime));
   });
 
+  const [pendingServiceChange, setPendingServiceChange] = useState<{
+    service: string;
+    operation: string;
+  } | null>(null);
+  const isOperationValidationPending = pendingServiceChange !== null;
+
   const handleChange = useCallback((fieldData: Partial<ISearchFormFields>) => {
-    setFormData(prev => {
-      const nextFormData = { ...prev, ...fieldData };
-      if (fieldData.service) {
-        nextFormData.operation = ALL_OPERATIONS;
-      }
-      return nextFormData;
-    });
+    setFormData(prev => ({ ...prev, ...fieldData }));
   }, []);
+
+  const { operation } = formData;
+  const handleServiceChange = useCallback(
+    (service: string) => {
+      if (service === '-' || service === ALL_SERVICES) {
+        setPendingServiceChange(null);
+        handleChange({ service, operation: ALL_OPERATIONS });
+        return;
+      }
+      setPendingServiceChange(operation && operation !== ALL_OPERATIONS ? { service, operation } : null);
+      handleChange({ service });
+    },
+    [operation, handleChange]
+  );
+
+  const handleOperationChange = useCallback(
+    (operation: string) => {
+      setPendingServiceChange(null);
+      handleChange({ operation });
+    },
+    [handleChange]
+  );
+
+  useEffect(() => {
+    if (
+      !pendingServiceChange ||
+      pendingServiceChange.service !== currentService ||
+      isFetchingSpanNames ||
+      (!spanNamesError && !isSpanNamesSuccess)
+    ) {
+      return;
+    }
+    const operation = pendingServiceChange.operation;
+    handleOperationChange(spanNamesError || !spanNames.includes(operation) ? ALL_OPERATIONS : operation);
+  }, [
+    currentService,
+    handleOperationChange,
+    isFetchingSpanNames,
+    isSpanNamesSuccess,
+    pendingServiceChange,
+    spanNames,
+    spanNamesError,
+  ]);
 
   const handleAdjustTimeToggle = useCallback((checked: boolean) => {
     setAdjustTimeEnabled(checked);
@@ -391,15 +435,27 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
   const handleSubmit = useCallback(
     (e: React.FormEvent<HTMLFormElement>) => {
       e.preventDefault();
+      if (isOperationValidationPending) {
+        return;
+      }
       const fields = formData as ISearchFormFields;
       const url = submitFormHandler(fields, searchAdjustEndTime, adjustTimeEnabled);
       clearUploadedTraces();
       navigate(url);
     },
-    [formData, searchAdjustEndTime, adjustTimeEnabled, submitFormHandler, navigate, clearUploadedTraces]
+    [
+      formData,
+      searchAdjustEndTime,
+      adjustTimeEnabled,
+      submitFormHandler,
+      navigate,
+      clearUploadedTraces,
+      isOperationValidationPending,
+    ]
   );
 
   const handleReset = useCallback(() => {
+    setPendingServiceChange(null);
     setFormData(prev =>
       defaultFormData({ service: prev.service }, searchConfig?.defaultLookback, allowAllServices)
     );
@@ -432,7 +488,7 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
           placeholder="Select A Service"
           disabled={submitting}
           loading={isLoadingServices}
-          onChange={(value: string) => handleChange({ service: value })}
+          onChange={handleServiceChange}
         >
           {allowAllServices && (
             <Option key={ALL_SERVICES} value={ALL_SERVICES}>
@@ -472,10 +528,10 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
           data-testid="operation"
           value={formData.operation}
           disabled={submitting || noSelectedService}
-          loading={isLoadingSpanNames}
+          loading={isFetchingSpanNames}
           placeholder={useOtelTerms ? 'Select A Span Name' : 'Select An Operation'}
           allowCustomValue
-          onChange={(value: string) => handleChange({ operation: value })}
+          onChange={handleOperationChange}
         >
           <Option key={ALL_OPERATIONS} value={ALL_OPERATIONS}>
             {useOtelTerms ? 'All Span Names' : 'All Operations'}
@@ -727,7 +783,13 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
       <Button
         htmlType="submit"
         className="SearchForm--submit"
-        disabled={submitting || noSelectedService || invalid || invalidDuration !== undefined}
+        disabled={
+          submitting ||
+          isOperationValidationPending ||
+          noSelectedService ||
+          invalid ||
+          invalidDuration !== undefined
+        }
         data-test={markers.SUBMIT_BTN}
       >
         Find Traces
