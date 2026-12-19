@@ -38,8 +38,8 @@ const defaultConfig: Config = {
           url: 'https://medium.com/jaegertracing/',
         },
         {
-          label: 'Twitter',
-          url: 'https://twitter.com/JaegerTracing',
+          label: 'X (Twitter)',
+          url: 'https://x.com/JaegerTracing',
         },
         {
           label: 'Discussions / Q&A',
