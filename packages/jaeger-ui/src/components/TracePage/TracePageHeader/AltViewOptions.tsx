@@ -51,15 +51,20 @@ export default function AltViewOptions(props: Props) {
     onTraceViewChange(item);
   };
 
-  const dropdownItems: { key: string; label: React.ReactNode; disabled?: boolean }[] = MENU_ITEMS.filter(
-    item => item.viewType !== viewType
-  ).map(item => ({
+  // The handler lives on the item, not on the nested anchor: rc-menu calls the
+  // item's onClick for both mouse clicks and Enter on a focused item, and never
+  // synthesizes a click on the label, so an anchor-only handler meant Enter
+  // did nothing. The Trace JSON items below are real links with hrefs, so they
+  // keep working without an item onClick.
+  const dropdownItems: {
+    key: string;
+    label: React.ReactNode;
+    disabled?: boolean;
+    onClick?: () => void;
+  }[] = MENU_ITEMS.filter(item => item.viewType !== viewType).map(item => ({
     key: item.viewType,
-    label: (
-      <a onClick={() => handleSelectView(item.viewType)} role="button">
-        {item.label}
-      </a>
-    ),
+    label: <a role="button">{item.label}</a>,
+    onClick: () => handleSelectView(item.viewType),
   }));
   if (!disableJsonView) {
     const traceIdHex = toTraceIdHex(traceID);
@@ -121,11 +126,20 @@ export default function AltViewOptions(props: Props) {
     );
     // A legacy Jaeger JSON upload has no OTLP document to write, so the item is hidden for it.
     if (!uploaded || isOtlpDocument(uploadedRaw)) {
+      // downloadTrace reads downloadingRef, but only when the item is
+      // activated, never while rendering; the menu never calls it during
+      // render, so the refs warning below does not apply.
+      // oxlint-disable-next-line react/refs
       dropdownItems.push({
         key: 'trace-json-download',
         disabled: downloading,
+        // Same as the view items: the handler is on the item so Enter works.
+        // rc-menu ignores mouse clicks on a disabled item, and a second
+        // activation of any kind is stopped by the downloadingRef guard in
+        // downloadTrace itself.
+        onClick: downloadTrace,
         label: (
-          <a onClick={downloadTrace} role="button" aria-disabled={downloading}>
+          <a role="button" aria-disabled={downloading}>
             {downloading ? 'Downloading Trace…' : 'Download Trace (OTLP JSON)'}
           </a>
         ),
@@ -136,7 +150,12 @@ export default function AltViewOptions(props: Props) {
   const currentItem = MENU_ITEMS.find(item => item.viewType === viewType);
   const dropdownText = currentItem ? currentItem.label : 'Alternate Views';
   return (
-    <Dropdown menu={{ items: dropdownItems }} trigger={['click']}>
+    // autoFocus moves focus into the menu (its root, role="menu") when the
+    // dropdown opens, so the global shortcut guard in TracePage engages and
+    // arrow keys navigate the menu instead of resizing the minimap. This is
+    // Ant Design's own mechanism for it, so it focuses this dropdown's menu
+    // rather than an item in some other, already-closed dropdown's portal.
+    <Dropdown menu={{ items: dropdownItems }} trigger={['click']} autoFocus>
       <Button className="AltViewOptions">
         {`${dropdownText} `}
         <IoChevronDown />

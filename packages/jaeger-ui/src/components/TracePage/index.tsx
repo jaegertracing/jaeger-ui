@@ -134,6 +134,16 @@ export const shortcutConfig: { [name: string]: [number, number] } = {
 export function makeShortcutCallbacks(adjRange: (start: number, end: number) => void): ShortcutCallbacks {
   function getHandler([startChange, endChange]: [number, number]): CombokeysHandler {
     return function combokeyHandler(event: React.KeyboardEvent<HTMLElement>) {
+      // The view selector is an Ant Design Dropdown, which contains no form
+      // field, so Combokeys' default stopCallback does not skip it. Without
+      // this guard, arrow keys pressed while the menu is open reach the
+      // global shortcuts and zoom/pan the minimap instead of navigating
+      // the menu. Bail out while focus is inside any menu and let the
+      // menu's own keyboard navigation take over.
+      const target = event.target as Element | null;
+      if (target && typeof target.closest === 'function' && target.closest('[role="menu"]')) {
+        return;
+      }
       event.preventDefault();
       adjRange(startChange, endChange);
     };
