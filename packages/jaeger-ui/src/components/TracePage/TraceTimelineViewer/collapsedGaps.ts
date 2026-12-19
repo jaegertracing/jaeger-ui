@@ -8,9 +8,9 @@ import { Microseconds } from '../../../types/units';
 const COLLAPSED_GAP_WIDTH = 0.02;
 // Collapsed gaps together never take more than this share of the timeline width.
 const MAX_TOTAL_COLLAPSED_WIDTH = 0.5;
-// Gaps closer together than this share of the visible width are drawn as one marker, so a trace
-// with thousands of gaps still draws at most a few hundred markers in each row.
-const MIN_MARKER_SPACING = 0.005;
+// A gap drawn narrower than this share of the visible width gets no marker, so a trace with
+// thousands of gaps still draws at most 500 markers in each row. Zooming in widens the gaps.
+const MIN_MARKER_WIDTH = 0.002;
 
 /** The part of a span that the gap search reads. */
 interface ITimeRange {
@@ -153,8 +153,8 @@ export interface ICollapsedGapLayout {
 }
 
 /**
- * Lays out the collapsed gaps that are visible in the zoomed view range. Gaps that would be drawn
- * almost touching are merged into one marker that reports their total duration.
+ * Lays out the collapsed gaps that are visible in the zoomed view range. Each marker covers only
+ * its own gap, never the spans between gaps, and gaps too narrow to see get no marker.
  */
 export function getCollapsedGapLayout(
   scale: ITimelineScale | null | undefined,
@@ -174,14 +174,9 @@ export function getCollapsedGapLayout(
     const right = Math.min(gapRight, 1);
     if (right <= left) return;
     // A gap is drawn at an even rate, so a view that shows part of it reports only that part.
+    if (right - left < MIN_MARKER_WIDTH) return;
     const duration = gap.duration * ((right - left) / (gapRight - gapLeft));
-    const last = layout[layout.length - 1];
-    if (last && left - (last.left + last.width) < MIN_MARKER_SPACING) {
-      last.width = right - last.left;
-      last.duration += duration;
-    } else {
-      layout.push({ left, width: right - left, duration });
-    }
+    layout.push({ left, width: right - left, duration });
   });
   return layout;
 }

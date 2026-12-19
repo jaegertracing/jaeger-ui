@@ -138,16 +138,38 @@ describe('getCollapsedGapLayout with an empty view', () => {
 });
 
 describe('getCollapsedGapLayout with many gaps', () => {
-  it('merges gaps that would be drawn almost touching into a bounded number of markers', () => {
+  it('draws each marker over its own idle gap only, never over the spans between gaps', () => {
+    // 101 one-millisecond spans a second apart: 100 gaps qualify.
+    const spans = Array.from({ length: 101 }, (_, i) => span(i * 1e6, i * 1e6 + 1000));
+    const trace = { spans, startTime: 0, endTime: 100 * 1e6 + 1000 };
+    const scale = createTimelineScaleForTrace(trace)!;
+    expect(scale.gaps).toHaveLength(100);
+    const layout = getCollapsedGapLayout(scale, 0, 1);
+    expect(layout).toHaveLength(100);
+    layout.forEach((marker, i) => {
+      const gap = scale.gaps[i];
+      expect(marker.left).toBeCloseTo(scale.toDisplay(gap.start));
+      expect(marker.left + marker.width).toBeCloseTo(scale.toDisplay(gap.end));
+      expect(marker.duration).toBeCloseTo(gap.duration);
+    });
+    const covered = layout.reduce((sum, marker) => sum + marker.width, 0);
+    expect(covered).toBeCloseTo(0.5);
+  });
+
+  it('skips markers too thin to see, which bounds the markers in a row', () => {
     // 10,000 one-microsecond spans a second apart: 9,999 gaps qualify.
     const spans = Array.from({ length: 10_000 }, (_, i) => span(i * 1e6, i * 1e6 + 1));
     const trace = { spans, startTime: 0, endTime: 9_999 * 1e6 + 1 };
     const scale = createTimelineScaleForTrace(trace)!;
     expect(scale.gaps).toHaveLength(9_999);
-    const layout = getCollapsedGapLayout(scale, 0, 1);
-    expect(layout.length).toBeLessThanOrEqual(200);
-    const total = layout.reduce((sum, gap) => sum + gap.duration, 0);
-    expect(total).toBe(9_999 * (1e6 - 1));
+    expect(getCollapsedGapLayout(scale, 0, 1)).toEqual([]);
+    // Zoomed in to a hundredth of the timeline, the gaps there are wide enough to draw.
+    const viewStart = scale.fromDisplay(0.5);
+    const viewEnd = scale.fromDisplay(0.51);
+    const layout = getCollapsedGapLayout(scale, viewStart, viewEnd);
+    expect(layout.length).toBeGreaterThan(0);
+    expect(layout.length).toBeLessThanOrEqual(500);
+    layout.forEach(marker => expect(marker.width).toBeGreaterThanOrEqual(0.002));
   });
 });
 

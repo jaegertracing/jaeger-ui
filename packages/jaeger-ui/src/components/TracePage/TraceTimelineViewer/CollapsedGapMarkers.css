@@ -7,7 +7,6 @@ SPDX-License-Identifier: Apache-2.0
   position: absolute;
   top: 0;
   bottom: 0;
-  min-width: 4px;
   pointer-events: none;
   background: repeating-linear-gradient(
     135deg,
