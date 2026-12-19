@@ -12,10 +12,11 @@ import SpanBar from './SpanBar';
 import { makeAttributes } from '../../../model/attributes';
 import { GEN_AI_REQUEST_MODEL } from '../../../utils/genai/attributes';
 
-vi.mock('./SpanTreeOffset', () => ({
-  default: jest.fn(({ span, isCollapsed, onClick }) => (
+vi.mock('./SpanTreeOffset', async importOriginal => ({
+  ...(await importOriginal()),
+  default: jest.fn(({ isCollapsed, onClick }) => (
     <div data-testid="span-tree-offset" onClick={onClick}>
-      SpanTreeOffset: {span.spanID} - {isCollapsed ? 'collapsed' : 'expanded'}
+      SpanTreeOffset: {isCollapsed ? 'collapsed' : 'expanded'}
     </div>
   )),
 }));
@@ -882,7 +883,10 @@ describe('<SpanBarRow>', () => {
 
     it('draws the indent guides from the lifted tree', () => {
       render(<SpanBarRow {...defaultProps} tree={liftedTree} />);
-      expect(SpanTreeOffset.mock.lastCall[0].tree).toBe(liftedTree);
+      // The recorded span has a child; the lifted tree reports none and draws the row as a root.
+      expect(SpanTreeOffset.mock.lastCall[0]).toEqual(
+        expect.objectContaining({ ancestors: [], childCount: 0 })
+      );
     });
 
     it('marks a lifted row with the connector glyph and names the hidden spans on hover', async () => {

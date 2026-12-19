@@ -1,7 +1,7 @@
 // Copyright (c) 2017 Uber Technologies, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import React, { useCallback, useId, useRef } from 'react';
+import React, { useCallback, useId, useMemo, useRef } from 'react';
 import { Tooltip } from 'antd';
 import { IoAlert, IoGitNetwork, IoCloudUploadOutline, IoArrowForward, IoSearch } from 'react-icons/io5';
 import { RECORDED_TREE, VisibleTree } from './generateRowStates';
@@ -9,7 +9,7 @@ import LazyTooltip from './LazyTooltip';
 import ReferencesButton from './ReferencesButton';
 import TimelineRow from './TimelineRow';
 import { formatDurationCompact, ViewedBoundsFunctionType } from './utils';
-import SpanTreeOffset from './SpanTreeOffset';
+import SpanTreeOffset, { getAncestorGuides } from './SpanTreeOffset';
 import SpanBar from './SpanBar';
 import { SpanDecorationIcon } from './SpanDecorationIcon';
 import Ticks from './Ticks';
@@ -207,6 +207,7 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
     },
     [onDetailToggled, onChildrenToggled, span.spanID, isParent, isCollapsed]
   );
+  const ancestorGuides = useMemo(() => getAncestorGuides(span, tree), [span, tree]);
   const pills = spanPillsEnabled ? getSpanPillsForSpan(span) : [];
   const decoration = getSpanDecorationIcon(span);
   const label = formatDurationCompact(duration);
@@ -249,8 +250,8 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
         <div className={`span-name-wrapper ${isSearchMatch ? 'is-search-match' : ''}`}>
           <SpanTreeOffset
             isCollapsed={isCollapsed}
-            span={span}
-            tree={tree}
+            childCount={tree.childCount(span)}
+            ancestors={ancestorGuides}
             onClick={isParent ? _childrenToggle : undefined}
             color={color}
             // The badge is not focusable, so the toggle, which is, announces the badge as its description.
