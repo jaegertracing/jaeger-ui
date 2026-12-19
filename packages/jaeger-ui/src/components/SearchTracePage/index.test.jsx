@@ -534,6 +534,8 @@ describe('<SearchTracePage> handleTracesLoaded and diffCohort', () => {
     queryClient.setQueryData(['uploadedRawTraces'], [{ traceID: 'uploaded-1' }]);
     queryClient.setQueryData(['trace', 'uploaded-1'], { traceID: 'uploaded-1' });
     queryClient.setQueryData(['trace', 'backend-1'], { traceID: 'backend-1' });
+    useTraceDiffStore.getState().addTraceToCohort(summary);
+    useTraceDiffStore.getState().addTraceToCohort({ traceID: 'backend-1' });
 
     const { result } = renderHook(() => useClearUploadedTraces(), {
       wrapper: ({ children }) => <AllProvider>{children}</AllProvider>,
@@ -548,5 +550,6 @@ describe('<SearchTracePage> handleTracesLoaded and diffCohort', () => {
     expect(queryClient.getQueryData(['uploadedRawTraces'])).toEqual([]);
     expect(queryClient.getQueryData(['trace', 'uploaded-1'])).toBeUndefined();
     expect(queryClient.getQueryData(['trace', 'backend-1'])).toBeDefined();
+    expect(useTraceDiffStore.getState().cohort).toEqual(['backend-1']);
   });
 });
