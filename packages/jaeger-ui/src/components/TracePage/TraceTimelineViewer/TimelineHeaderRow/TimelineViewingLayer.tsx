@@ -156,8 +156,12 @@ function TimelineViewingLayer(props: TimelineViewingLayerProps) {
   const handleReframeDragEnd = React.useCallback(
     ({ manager, value }: DraggingUpdate) => {
       const { anchor, shift } = getAnchorAndShift(value);
-      const [start, end] = shift < anchor ? [shift, anchor] : [anchor, shift];
       manager.resetBounds();
+      if (anchor === shift) {
+        propsRef.current.updateNextViewRangeTime({ reframe: undefined });
+        return;
+      }
+      const [start, end] = shift < anchor ? [shift, anchor] : [anchor, shift];
       propsRef.current.updateViewRangeTime(start, end, 'timeline-header');
     },
     [getAnchorAndShift]

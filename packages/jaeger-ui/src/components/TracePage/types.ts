@@ -8,10 +8,12 @@ interface ITimeCursorUpdate {
 }
 
 interface ITimeReframeUpdate {
-  reframe: {
-    anchor: number;
-    shift: number;
-  };
+  reframe:
+    | {
+        anchor: number;
+        shift: number;
+      }
+    | TNil;
 }
 
 interface ITimeShiftEndUpdate {
@@ -33,10 +35,12 @@ export type ViewRangeTimeUpdate =
 export interface IViewRangeTime {
   current: [number, number];
   cursor?: number | TNil;
-  reframe?: {
-    anchor: number;
-    shift: number;
-  };
+  reframe?:
+    | {
+        anchor: number;
+        shift: number;
+      }
+    | TNil;
   shiftEnd?: number;
   shiftStart?: number;
 }

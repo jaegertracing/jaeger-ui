@@ -192,6 +192,16 @@ describe('<TimelineViewingLayer>', () => {
       );
     });
 
+    it('ignores clicks without a drag and clears the reframe state', () => {
+      const manager = { resetBounds: vi.fn() };
+      render(<TimelineViewingLayer {...props} />);
+      getDragger().triggerDragEnd(0.5, manager);
+
+      expect(manager.resetBounds).toHaveBeenCalled();
+      expect(props.updateViewRangeTime).not.toHaveBeenCalled();
+      expect(props.updateNextViewRangeTime).toHaveBeenCalledWith({ reframe: undefined });
+    });
+
     it('resets draggable bounds when boundsInvalidator changes', () => {
       const { rerender } = render(<TimelineViewingLayer {...props} />);
       const dragger = getDragger();
