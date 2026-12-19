@@ -993,6 +993,97 @@ describe('SearchForm onChange handlers', () => {
     await waitFor(() => expect(SearchableSelect.values.operation).toBe(ALL_OPERATIONS));
   });
 
+  it.each([ALL_SERVICES, '-'])('resets the operation immediately when switching to %s', async service => {
+    renderForm(<SearchForm {...defaultProps} initialValues={{ service: 'svcA', operation: 'A' }} />);
+
+    await act(async () => {
+      SearchableSelect.onChangeFns.service(service);
+    });
+
+    expect(SearchableSelect.values.service).toBe(service);
+    expect(SearchableSelect.values.operation).toBe(ALL_OPERATIONS);
+  });
+
+  it('resets the carried operation after a span-name fetch fails', async () => {
+    let svcBResult = { data: undefined, isFetching: true, isSuccess: false, error: null };
+    useSpanNames.mockImplementation(service =>
+      service === 'svcB'
+        ? svcBResult
+        : {
+            data: [{ name: 'A', spanKind: 'server' }],
+            isFetching: false,
+            isSuccess: true,
+            error: null,
+          }
+    );
+
+    const form = () => <SearchForm {...defaultProps} initialValues={{ service: 'svcA', operation: 'A' }} />;
+    const { rerender } = renderForm(form());
+
+    await act(async () => {
+      SearchableSelect.onChangeFns.service('svcB');
+    });
+    expect(SearchableSelect.values.operation).toBe('A');
+
+    svcBResult = { ...svcBResult, isFetching: false, error: new Error('Span names unavailable') };
+    rerender(wrapForm(form()));
+
+    await waitFor(() => expect(SearchableSelect.values.operation).toBe(ALL_OPERATIONS));
+  });
+
+  it('blocks a carried operation from being submitted while span names are loading', async () => {
+    let svcBResult = { data: undefined, isFetching: true, isSuccess: false, error: null };
+    useSpanNames.mockImplementation(service =>
+      service === 'svcB'
+        ? svcBResult
+        : { data: [{ name: 'A', spanKind: 'server' }], isFetching: false, isSuccess: true, error: null }
+    );
+
+    function CurrentSearch() {
+      return <output data-testid="current-search">{useLocation().search}</output>;
+    }
+    const initialSearch = '?service=svcA&operation=A&limit=500&lookback=2h';
+    const form = () => (
+      <MemoryRouter initialEntries={['/search' + initialSearch]}>
+        <SearchFormWithLocation />
+        <CurrentSearch />
+      </MemoryRouter>
+    );
+    const { container, rerender } = render(form());
+    const previousSearch = localStorage.getItem('lastSearch');
+
+    await act(async () => {
+      SearchableSelect.onChangeFns.service('svcB');
+    });
+    expect(SearchableSelect.values.operation).toBe('A');
+    const submit = screen.getByRole('button', { name: 'Find Traces' });
+    expect(submit).toBeDisabled();
+    fireEvent.click(submit);
+    fireEvent.submit(container.querySelector('form'));
+    expect(screen.getByTestId('current-search')).toHaveTextContent(initialSearch);
+    expect(localStorage.getItem('lastSearch')).toBe(previousSearch);
+
+    svcBResult = {
+      data: [{ name: 'C', spanKind: 'server' }],
+      isFetching: false,
+      isSuccess: true,
+      error: null,
+    };
+    rerender(form());
+    await waitFor(() => expect(submit).toBeEnabled());
+    expect(SearchableSelect.values.operation).toBe(ALL_OPERATIONS);
+    fireEvent.click(submit);
+    await waitFor(() => {
+      const search = queryString.parse(screen.getByTestId('current-search').textContent);
+      expect(search.service).toBe('svcB');
+      expect(search.operation).toBeUndefined();
+      expect(JSON.parse(localStorage.getItem('lastSearch'))).toEqual({
+        service: 'svcB',
+        operation: ALL_OPERATIONS,
+      });
+    });
+  });
+
   it('keeps an operation explicitly selected while span names are refetching', async () => {
     let svcBResult = {
       data: [{ name: 'A', spanKind: 'server' }],
