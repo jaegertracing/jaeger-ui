@@ -3,6 +3,7 @@
 
 import * as React from 'react';
 import memoize from 'lru-memoize';
+import escapeRegExp from 'lodash/escapeRegExp';
 
 type TIsHighlightGroupFn = (index: number) => boolean;
 
@@ -69,13 +70,15 @@ class MatchHighlighter {
       this.matchers = [];
       return;
     }
+    // The query is user input, so it must be escaped to be matched literally.
     const tx = query.toLowerCase();
-    const initialCap = `${tx[0].toUpperCase()}${tx.slice(1)}`;
-    const letters = tx.split('');
-    const startsWith = `^(${tx})`;
+    const escapedTx = escapeRegExp(tx);
+    const initialCap = escapeRegExp(`${tx[0].toUpperCase()}${tx.slice(1)}`);
+    const letters = tx.split('').map(letter => escapeRegExp(letter));
+    const startsWith = `^(${escapedTx})`;
     const wordStartsWith = `(\\b${letters.map(letterClass).join('')}|${initialCap})`;
     const acronymLetters = letters.map(letter => wordBreak(letter)).join(ANY_LAZY);
-    const constains = `(${tx})`;
+    const constains = `(${escapedTx})`;
     const anyLetters = letters.map(letter => `(${letter})`).join(ANY_LAZY);
 
     // given the query "eg", the following regular expressions will be created:
