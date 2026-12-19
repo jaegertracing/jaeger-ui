@@ -6,7 +6,7 @@ vi.mock('./process-deprecation');
 
 import getConfig from './get-config';
 import processDeprecation from './process-deprecation';
-import defaultConfig, { deprecations, mergeFields } from '../../constants/default-config';
+import defaultConfig, { deprecations, mergeFields, versionMenuItems } from '../../constants/default-config';
 
 describe('getConfig()', () => {
   const warnFn = jest.fn();
@@ -161,6 +161,19 @@ describe('getConfig()', () => {
         defaultDetailPanelMode: 'inline',
       });
       expect(getConfig().traceTimeline.enableSidePanel).toBe(true);
+    });
+
+    it('appends the version group to a custom menu', () => {
+      const customMenu = [{ label: 'Runbook', url: 'https://example.com/runbook' }];
+      embedded = { menu: customMenu };
+
+      expect(getConfig().menu).toEqual([...customMenu, { label: 'Version', items: versionMenuItems }]);
+    });
+
+    it('keeps an empty menu empty', () => {
+      embedded = { menu: [] };
+
+      expect(getConfig().menu).toEqual([]);
     });
 
     describe('overwriting precedence and merging', () => {
