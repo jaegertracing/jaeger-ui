@@ -28,7 +28,8 @@ export default function useTimelineSearch(
   uiFind: string | TNil,
   spans: ReadonlyArray<IOtelSpan>,
   filteredOutSpanIDs: ReadonlySet<string>,
-  onSearchResults: TOnSearchResults
+  onSearchResults: TOnSearchResults,
+  focusedSpanIDs?: ReadonlySet<string>
 ): Set<string> | TNil {
   // A filter change keeps the text matches, so only the filtered-out spans are taken out again.
   const filterSpansMemo = useMemo(() => memoizeOne(filterSpans), []);
@@ -42,9 +43,20 @@ export default function useTimelineSearch(
     };
   }, [uiFind, spans, filteredOutSpanIDs, filterSpansMemo]);
 
-  useEffect(() => {
-    onSearchResults(search.searchMatchIDs, search.filteredOutSearchMatchCount);
-  }, [search, onSearchResults]);
+  const focusedMatches = useMemo(() => {
+    const { searchMatchIDs } = search;
+    if (!focusedSpanIDs || !searchMatchIDs) return searchMatchIDs;
+    return new Set([...searchMatchIDs].filter(id => focusedSpanIDs.has(id)));
+  }, [search, focusedSpanIDs]);
 
-  return search.searchMatchIDs;
+  useEffect(() => {
+    const { searchMatchIDs, filteredOutSearchMatchCount } = search;
+    if (focusedMatches === searchMatchIDs) {
+      onSearchResults(searchMatchIDs, filteredOutSearchMatchCount);
+    } else {
+      onSearchResults(focusedMatches, filteredOutSearchMatchCount, searchMatchIDs);
+    }
+  }, [search, focusedMatches, onSearchResults]);
+
+  return focusedMatches;
 }

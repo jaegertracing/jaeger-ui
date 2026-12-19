@@ -6,6 +6,7 @@ import { IoAlert } from 'react-icons/io5';
 
 import SpanTreeOffset from './SpanTreeOffset';
 import TimelineRow from './TimelineRow';
+import type { VisibleTree } from './generateRowStates';
 import { IOtelSpan } from '../../../types/otel';
 
 import './PrunedSpanRow.css';
@@ -16,6 +17,7 @@ type PrunedSpanRowProps = {
   prunedErrorCount: number;
   nameColumnWidth: number;
   timelineBarsVisible: boolean;
+  tree: VisibleTree;
 };
 
 // Gray color for the pruned placeholder dot (not tied to any service).
@@ -27,6 +29,7 @@ export default function PrunedSpanRow({
   prunedErrorCount,
   nameColumnWidth,
   timelineBarsVisible,
+  tree,
 }: PrunedSpanRowProps) {
   const spanWord = prunedChildrenCount === 1 ? 'span' : 'spans';
   const errorSuffix =
@@ -60,7 +63,7 @@ export default function PrunedSpanRow({
     <TimelineRow className="span-row PrunedSpanRow">
       <TimelineRow.Cell className="span-name-column" width={nameColumnWidth}>
         <div className="span-name-wrapper">
-          <SpanTreeOffset span={fakeSpan} color={PRUNED_DOT_COLOR} />
+          <SpanTreeOffset span={fakeSpan} color={PRUNED_DOT_COLOR} tree={tree} />
           <span className="span-name PrunedSpanRow--name">
             <span className="span-svc-name">
               {prunedErrorCount > 0 && (
