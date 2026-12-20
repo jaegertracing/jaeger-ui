@@ -44,9 +44,10 @@ const TABLE_MIN_GUTTER_PX = 16;
 
 interface TraceFlamegraphProps {
   trace: IOtelTrace | null;
+  uiFind?: string | null;
 }
 
-const TraceFlamegraph = ({ trace }: TraceFlamegraphProps) => {
+const TraceFlamegraph = ({ trace, uiFind }: TraceFlamegraphProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<ReturnType<typeof flamegraph> | null>(null);
@@ -61,7 +62,7 @@ const TraceFlamegraph = ({ trace }: TraceFlamegraphProps) => {
   // Lower bound for the table fraction, derived from the (fixed) first column's width so the
   // resizer can't shrink the table narrower than the Service & Operation column.
   const [tableMinFraction, setTableMinFraction] = useState(0.2);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(uiFind ?? '');
   const [selectedItem, setSelectedItem] = useState<string | null>(null);
   const [chartZoomed, setChartZoomed] = useState(false);
   const [collapsedSelection, setCollapsedSelection] = useState<{
@@ -81,6 +82,12 @@ const TraceFlamegraph = ({ trace }: TraceFlamegraphProps) => {
   const isDirty = searchQuery !== '' || selectedItem !== null || chartZoomed || collapsedRoot !== null;
   const showChart = viewMode === 'flamegraph' || viewMode === 'both';
   const showTable = viewMode === 'table' || viewMode === 'both';
+
+  // Pick up the page-level Find search, including when it changes while this view is open.
+  // The local search box can still refine it afterwards.
+  useEffect(() => {
+    setSearchQuery(uiFind ?? '');
+  }, [uiFind]);
 
   useEffect(() => {
     if (!showChart) {

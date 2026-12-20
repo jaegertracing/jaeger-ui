@@ -134,6 +134,30 @@ describe('<TraceFlamegraph />', () => {
     expect(screen.queryByText('FindNearestVehicle')).not.toBeInTheDocument();
   });
 
+  it('applies the page Find search on open', () => {
+    render(<TraceFlamegraph trace={otelTrace} uiFind="OrderVehicle" />);
+    expect(screen.getByTestId('flamegraph-search')).toHaveValue('OrderVehicle');
+    expect(mockChart.search).toHaveBeenCalledWith('OrderVehicle');
+    expect(screen.getByText('OrderVehicle')).toBeInTheDocument();
+    expect(screen.queryByText('FindNearestVehicle')).not.toBeInTheDocument();
+  });
+
+  it('updates the search when the page Find search changes', () => {
+    const { rerender } = render(<TraceFlamegraph trace={otelTrace} uiFind="OrderVehicle" />);
+    rerender(<TraceFlamegraph trace={otelTrace} uiFind="FindNearestVehicle" />);
+    expect(screen.getByTestId('flamegraph-search')).toHaveValue('FindNearestVehicle');
+    expect(mockChart.search).toHaveBeenLastCalledWith('FindNearestVehicle');
+  });
+
+  it('allows refining the Find search in its own search box', () => {
+    render(<TraceFlamegraph trace={otelTrace} uiFind="load" />);
+    const searchInput = screen.getByTestId('flamegraph-search');
+    expect(searchInput).toHaveValue('load');
+    fireEvent.change(searchInput, { target: { value: 'OrderVehicle' } });
+    expect(searchInput).toHaveValue('OrderVehicle');
+    expect(mockChart.search).toHaveBeenLastCalledWith('OrderVehicle');
+  });
+
   it('reset button is disabled when state is clean', () => {
     render(<TraceFlamegraph trace={otelTrace} />);
     expect(screen.getByTestId('flamegraph-reset')).toBeDisabled();
