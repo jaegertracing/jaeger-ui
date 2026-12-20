@@ -107,7 +107,7 @@ The screenshots are of the prototype. It keeps the letter buttons that this RFC 
 
 A trace with one service is the exception. With operations hidden it is a single node, so the view shows operations for it. This is the heuristics layer of the priority stack defined in [RFC 0007](./0007-layout-settings-priority-stack.md) [\[1\]](./0007-layout-settings-priority-stack.md): a choice in the URL wins over the heuristic, and the heuristic wins over the saved preference.
 
-The cost of this default is that a user who relied on seeing operations at once now needs one click to get them. The click lasts for the page and its URL. Keeping the choice for other traces needs the "Set as my default" control that [RFC 0007](./0007-layout-settings-priority-stack.md) plans and that does not exist yet.
+The cost of this default is that a user who relied on seeing operations at once now needs one click to get them. Whether the click is also kept for other traces follows [RFC 0007](./0007-layout-settings-priority-stack.md): a toggle saves its value until the "Set as my default" control of that RFC exists, and after that only the control saves it.
 
 ### Merging repeated services
 
@@ -182,7 +182,7 @@ One "Display" button at the top left of the graph replaces the letter buttons an
 
 "Call order" adds a numbered badge to each node. The nodes are numbered by the start time of the earliest span of each. The badge is an element of the node, which Plexus renders as HTML, so it needs no change to Plexus. "Auto" direction is left to right for a tree and top down when repeated services are merged, which are the directions that opened largest in the prototype.
 
-Every option of the Trace Graph view is a URL parameter in the trace page's URL helpers (`TracePage/url`), and the view writes every option that differs from its default into the URL, so that a link carries the sender's choices. An option that is absent from the link takes the recipient's value. The value of an option is resolved through the priority stack of [RFC 0007](./0007-layout-settings-priority-stack.md): the URL, then the heuristic, then the value saved in `localStorage`.
+Every option of the Trace Graph view is a URL parameter in the trace page's URL helpers (`TracePage/url`), and an option that the user changes is written to the URL as RFC 0007 requires of a toggle, also when the new value equals the default, so that a link carries the sender's choices. An option that the sender never changed is absent from the link and takes the recipient's value. The value of an option is resolved through the priority stack of [RFC 0007](./0007-layout-settings-priority-stack.md): the URL, then the heuristic, then the value saved in `localStorage`.
 
 ### Architecture
 
