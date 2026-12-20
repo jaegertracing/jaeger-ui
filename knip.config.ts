@@ -8,11 +8,10 @@ const config: KnipConfig = {
     '.': {
       entry: ['scripts/**/*.{js,ts,cjs}'],
       ignore: [
-        // The RFC 0009 prototype is a standalone mock served by its own run.sh; it is checked in
-        // for reference and is not part of any package.
-        'docs/rfc/0009/prototype/**',
-        // Generates the synthetic trace in the figures of RFC 0010; run by hand, imported by nothing.
-        'docs/rfc/0010/gen-trace.cjs',
+        // Code next to an RFC is reference material for the RFC (a prototype, a generator of
+        // figure data).
+        // It is run by hand and no package imports it.
+        'docs/rfc/**',
       ],
       ignoreDependencies: [
         // Optional native bindings for @napi-rs; installed as optionalDependencies and
