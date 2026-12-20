@@ -44,9 +44,11 @@ const TABLE_MIN_GUTTER_PX = 16;
 
 interface TraceFlamegraphProps {
   trace: IOtelTrace | null;
+  // The spans the trace page's Find matched.
+  findMatchesIDs?: Set<string> | null;
 }
 
-const TraceFlamegraph = ({ trace }: TraceFlamegraphProps) => {
+const TraceFlamegraph = ({ trace, findMatchesIDs }: TraceFlamegraphProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<ReturnType<typeof flamegraph> | null>(null);
@@ -77,6 +79,19 @@ const TraceFlamegraph = ({ trace }: TraceFlamegraphProps) => {
   const tableData = useMemo(() => (trace ? generateTableData(trace) : []), [trace]);
   const maxSelf = useMemo(() => Math.max(...tableData.map(r => r.self), 1), [tableData]);
   const maxTotal = useMemo(() => Math.max(...tableData.map(r => r.total), 1), [tableData]);
+  // Find also matches attributes, events and span IDs, which the names here do not show, so the
+  // nodes of its matched spans are highlighted rather than nodes whose name contains its text.
+  const findNames = useMemo(
+    () =>
+      trace && findMatchesIDs
+        ? new Set(
+            trace.spans
+              .filter(span => findMatchesIDs.has(span.spanID))
+              .map(span => `${span.resource.serviceName}: ${span.name}`)
+          )
+        : null,
+    [trace, findMatchesIDs]
+  );
 
   const isDirty = searchQuery !== '' || selectedItem !== null || chartZoomed || collapsedRoot !== null;
   const showChart = viewMode === 'flamegraph' || viewMode === 'both';
@@ -139,8 +154,9 @@ const TraceFlamegraph = ({ trace }: TraceFlamegraphProps) => {
         const dur = formatDuration(duration as Microseconds);
         return `${d.data.name} (${pct}%, ${dur})`;
       })
-      .setSearchMatch((d: any, term: string) => {
+      .setSearchMatch((d: any, term: string | ReadonlySet<string>) => {
         if (!term || !d?.data?.name) return false;
+        if (typeof term !== 'string') return term.has(d.data.name);
         return d.data.name.toLowerCase().includes(term.toLowerCase());
       });
 
@@ -199,7 +215,7 @@ const TraceFlamegraph = ({ trace }: TraceFlamegraphProps) => {
   }, [tableWidth, showChart, flameData]);
 
   useEffect(() => {
-    const query = selectedItem || searchQuery;
+    const query = selectedItem || searchQuery || findNames;
     searchActiveRef.current = Boolean(query);
     if (!chartRef.current) return;
     if (query) {
@@ -207,7 +223,7 @@ const TraceFlamegraph = ({ trace }: TraceFlamegraphProps) => {
     } else {
       chartRef.current.clear();
     }
-  }, [searchQuery, selectedItem, viewMode, flameData, tableWidth]);
+  }, [searchQuery, selectedItem, findNames, viewMode, flameData, tableWidth]);
 
   // Keep the resizer's minimum tied to the fixed first column's width, recomputing on layout
   // changes (mode switch, data change, window resize). Without this the table could be dragged
@@ -318,6 +334,7 @@ const TraceFlamegraph = ({ trace }: TraceFlamegraphProps) => {
             <FlamegraphTable
               data={tableData}
               searchQuery={searchQuery}
+              findNames={findNames}
               selectedItem={selectedItem}
               onRowClick={handleRowClick}
               maxSelf={maxSelf}
