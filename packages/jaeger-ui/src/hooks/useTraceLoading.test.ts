@@ -108,6 +108,21 @@ describe('populateTraceCache', () => {
     populateTraceCache(otelTrace2);
     expect(getCachedTrace(otelTrace.traceID)).toBe(otelTrace2);
   });
+
+  it('keeps an upload past the default gcTime, even over a backend copy cached before', () => {
+    vi.useFakeTimers();
+    try {
+      // A backend copy of the same ID, created with the default 5 minute gcTime.
+      appQueryClient.setQueryData(['trace', otelTrace.traceID], otelTrace);
+      const upload = specToTrace({ ...traceSpec, spans: [{ spanID: '0000000000000004', name: 'op-D' }] });
+      populateTraceCache(upload);
+      vi.advanceTimersByTime(10 * 60 * 1000);
+      expect(getCachedTrace(otelTrace.traceID)).toBe(upload);
+    } finally {
+      vi.useRealTimers();
+      appQueryClient.setQueryDefaults(['trace', otelTrace.traceID], {});
+    }
+  });
 });
 
 describe('useTrace', () => {
