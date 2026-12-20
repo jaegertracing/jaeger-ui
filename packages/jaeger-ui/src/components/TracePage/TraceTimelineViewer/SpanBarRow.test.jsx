@@ -141,11 +141,224 @@ describe('<SpanBarRow>', () => {
     expect(defaultProps.onDetailToggled).toHaveBeenCalledWith(spanID);
   });
 
+  it.each(['shiftKey', 'altKey', 'ctrlKey', 'metaKey'])(
+    'triggers onDetailToggled when Enter or Space is pressed with %s on span name',
+    modifier => {
+      const onDetailToggled = jest.fn();
+      render(<SpanBarRow {...defaultProps} onDetailToggled={onDetailToggled} />);
+      const spanName = screen.getByRole('switch');
+      fireEvent.keyDown(spanName, { key: 'Enter', [modifier]: true });
+      fireEvent.keyDown(spanName, { key: ' ', [modifier]: true });
+      expect(onDetailToggled).toHaveBeenCalledTimes(2);
+      expect(onDetailToggled).toHaveBeenCalledWith(spanID);
+    }
+  );
+
+  it('does not toggle children when an arrow is pressed on a focused span pill', () => {
+    const onChildrenToggled = jest.fn();
+    const parentKeyDown = jest.fn();
+    render(
+      <div onKeyDown={parentKeyDown}>
+        <SpanBarRow
+          {...defaultProps}
+          isCollapsed
+          onChildrenToggled={onChildrenToggled}
+          spanPillsEnabled
+          span={{
+            ...defaultProps.span,
+            attributes: makeAttributes([{ key: 'http.status_code', value: '200' }]),
+          }}
+        />
+      </div>,
+      { wrapper: SpanPillActionsProvider }
+    );
+    const pill = screen.getByLabelText('http.status_code: 200');
+    fireEvent.keyDown(pill, { key: 'ArrowRight' });
+    expect(onChildrenToggled).not.toHaveBeenCalled();
+    expect(parentKeyDown).toHaveBeenCalledTimes(1);
+  });
+
   it('does not trigger onDetailToggled for other keys on span name', () => {
     render(<SpanBarRow {...defaultProps} />);
     const spanName = screen.getByRole('switch');
     fireEvent.keyDown(spanName, { key: 'Tab' });
     expect(defaultProps.onDetailToggled).not.toHaveBeenCalled();
+  });
+
+  it('triggers onChildrenToggled and stops propagation when ArrowRight is pressed on a collapsed parent span', () => {
+    const onChildrenToggled = jest.fn();
+    const parentKeyDown = jest.fn();
+    const props = {
+      ...defaultProps,
+      isCollapsed: true,
+      span: { ...defaultProps.span, hasChildren: true },
+      onChildrenToggled,
+    };
+    render(
+      <div onKeyDown={parentKeyDown}>
+        <SpanBarRow {...props} />
+      </div>
+    );
+    const spanName = screen.getByRole('switch');
+    fireEvent.keyDown(spanName, { key: 'ArrowRight' });
+    expect(onChildrenToggled).toHaveBeenCalledWith(defaultProps.span.spanID);
+    expect(parentKeyDown).not.toHaveBeenCalled();
+  });
+
+  it('triggers onChildrenToggled and stops propagation when ArrowLeft is pressed on an expanded parent span', () => {
+    const onChildrenToggled = jest.fn();
+    const parentKeyDown = jest.fn();
+    const props = {
+      ...defaultProps,
+      isCollapsed: false,
+      span: { ...defaultProps.span, hasChildren: true },
+      onChildrenToggled,
+    };
+    render(
+      <div onKeyDown={parentKeyDown}>
+        <SpanBarRow {...props} />
+      </div>
+    );
+    const spanName = screen.getByRole('switch');
+    fireEvent.keyDown(spanName, { key: 'ArrowLeft' });
+    expect(onChildrenToggled).toHaveBeenCalledWith(defaultProps.span.spanID);
+    expect(parentKeyDown).not.toHaveBeenCalled();
+  });
+
+  it('does not trigger onChildrenToggled or stop propagation when ArrowRight is pressed on an expanded parent span', () => {
+    const onChildrenToggled = jest.fn();
+    const parentKeyDown = jest.fn();
+    const props = {
+      ...defaultProps,
+      isCollapsed: false,
+      span: { ...defaultProps.span, hasChildren: true },
+      onChildrenToggled,
+    };
+    render(
+      <div onKeyDown={parentKeyDown}>
+        <SpanBarRow {...props} />
+      </div>
+    );
+    const spanName = screen.getByRole('switch');
+    fireEvent.keyDown(spanName, { key: 'ArrowRight' });
+    expect(onChildrenToggled).not.toHaveBeenCalled();
+    expect(parentKeyDown).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not trigger onChildrenToggled or stop propagation when ArrowLeft is pressed on a collapsed parent span', () => {
+    const onChildrenToggled = jest.fn();
+    const parentKeyDown = jest.fn();
+    const props = {
+      ...defaultProps,
+      isCollapsed: true,
+      span: { ...defaultProps.span, hasChildren: true },
+      onChildrenToggled,
+    };
+    render(
+      <div onKeyDown={parentKeyDown}>
+        <SpanBarRow {...props} />
+      </div>
+    );
+    const spanName = screen.getByRole('switch');
+    fireEvent.keyDown(spanName, { key: 'ArrowLeft' });
+    expect(onChildrenToggled).not.toHaveBeenCalled();
+    expect(parentKeyDown).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not trigger onChildrenToggled or stop propagation when arrows are pressed on a leaf span', () => {
+    const onChildrenToggled = jest.fn();
+    const parentKeyDown = jest.fn();
+    const props = {
+      ...defaultProps,
+      isCollapsed: true,
+      span: { ...defaultProps.span, hasChildren: false, childSpans: [] },
+      onChildrenToggled,
+    };
+    render(
+      <div onKeyDown={parentKeyDown}>
+        <SpanBarRow {...props} />
+      </div>
+    );
+    const spanName = screen.getByRole('switch');
+    fireEvent.keyDown(spanName, { key: 'ArrowRight' });
+    fireEvent.keyDown(spanName, { key: 'ArrowLeft' });
+    expect(onChildrenToggled).not.toHaveBeenCalled();
+    expect(parentKeyDown).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['ArrowRight', true],
+    ['ArrowLeft', false],
+  ])('consumes the repeats of a held %s that toggled the children', (key, isCollapsed) => {
+    const onChildrenToggled = jest.fn();
+    const parentKeyDown = jest.fn();
+    const renderRow = collapsed => (
+      <div onKeyDown={parentKeyDown}>
+        <SpanBarRow {...defaultProps} isCollapsed={collapsed} onChildrenToggled={onChildrenToggled} />
+      </div>
+    );
+    const { rerender } = render(renderRow(isCollapsed));
+    const spanName = screen.getByRole('switch');
+    fireEvent.keyDown(spanName, { key });
+    rerender(renderRow(!isCollapsed));
+    expect(fireEvent.keyDown(spanName, { key, repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(spanName, { key, repeat: true })).toBe(false);
+    expect(onChildrenToggled).toHaveBeenCalledTimes(1);
+    expect(parentKeyDown).not.toHaveBeenCalled();
+
+    // Another key pressed while the arrow is held does not end the arrow's press.
+    fireEvent.keyDown(spanName, { key: 'Control' });
+    parentKeyDown.mockClear();
+    expect(fireEvent.keyDown(spanName, { key, repeat: true })).toBe(false);
+    expect(parentKeyDown).not.toHaveBeenCalled();
+
+    // A modifier added while the arrow is held leaves the repeats to the global shortcuts until
+    // it is released.
+    expect(fireEvent.keyDown(spanName, { key, repeat: true, shiftKey: true })).toBe(true);
+    expect(parentKeyDown).toHaveBeenCalledTimes(1);
+    expect(fireEvent.keyDown(spanName, { key, repeat: true })).toBe(false);
+    expect(parentKeyDown).toHaveBeenCalledTimes(1);
+    parentKeyDown.mockClear();
+
+    // A fresh press has nothing to toggle, so it and its repeats reach the global shortcuts.
+    fireEvent.keyDown(spanName, { key });
+    fireEvent.keyDown(spanName, { key, repeat: true });
+    expect(onChildrenToggled).toHaveBeenCalledTimes(1);
+    expect(parentKeyDown).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['shiftKey', 'altKey', 'ctrlKey', 'metaKey'])(
+    'leaves modified arrows (%s) to the global shortcuts without toggling children',
+    modifier => {
+      const onChildrenToggled = jest.fn();
+      const parentKeyDown = jest.fn();
+      const collapsed = { ...defaultProps, isCollapsed: true, onChildrenToggled };
+      const expanded = { ...collapsed, isCollapsed: false };
+      const { rerender } = render(
+        <div onKeyDown={parentKeyDown}>
+          <SpanBarRow {...collapsed} span={{ ...defaultProps.span, hasChildren: true }} />
+        </div>
+      );
+      expect(fireEvent.keyDown(screen.getByRole('switch'), { key: 'ArrowRight', [modifier]: true })).toBe(
+        true
+      );
+      rerender(
+        <div onKeyDown={parentKeyDown}>
+          <SpanBarRow {...expanded} span={{ ...defaultProps.span, hasChildren: true }} />
+        </div>
+      );
+      expect(fireEvent.keyDown(screen.getByRole('switch'), { key: 'ArrowLeft', [modifier]: true })).toBe(
+        true
+      );
+      expect(onChildrenToggled).not.toHaveBeenCalled();
+      expect(parentKeyDown).toHaveBeenCalledTimes(2);
+    }
+  );
+
+  it('preserves visible text in accessible name without overriding via aria-label', () => {
+    render(<SpanBarRow {...defaultProps} />);
+    const spanName = screen.getByRole('switch');
+    expect(spanName).not.toHaveAttribute('aria-label');
   });
 
   it('triggers onChildrenToggled when SpanTreeOffset is clicked', () => {
@@ -351,7 +564,7 @@ describe('<SpanBarRow>', () => {
     });
 
     describe('description of the child-count toggle', () => {
-      const getToggle = () => screen.getByRole('switch', { name: 'Expand or collapse child spans' });
+      const getToggle = () => screen.getByRole('button', { name: /^(Expand|Collapse) child spans$/ });
       let renderMockSpanTreeOffset;
 
       // These tests read the toggle, so they render the SpanTreeOffset component in place of its mock.
