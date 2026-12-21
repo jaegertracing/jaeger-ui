@@ -2000,6 +2000,14 @@ describe('<TracePage>', () => {
       expect(updateUiFindSpy).toHaveBeenCalledTimes(1);
     });
 
+    const restoreUploadedSummaries = previousUploaded => {
+      if (previousUploaded === undefined) {
+        queryClient.removeQueries({ queryKey: ['uploadedSummaries'], exact: true });
+      } else {
+        queryClient.setQueryData(['uploadedSummaries'], previousUploaded);
+      }
+    };
+
     it('resets uiFind when navigating between case-sensitive uploaded trace IDs', () => {
       const baseTrace = specToTrace(traceSpec);
       const traceLower = { ...baseTrace, traceID: 'a1b2' };
@@ -2034,7 +2042,7 @@ describe('<TracePage>', () => {
         );
         expect(updateUiFindSpy).toHaveBeenCalledTimes(1);
       } finally {
-        queryClient.setQueryData(['uploadedSummaries'], previousUploaded);
+        restoreUploadedSummaries(previousUploaded);
       }
     });
 
@@ -2073,7 +2081,7 @@ describe('<TracePage>', () => {
         );
         expect(updateUiFindSpy).toHaveBeenCalledTimes(1);
       } finally {
-        queryClient.setQueryData(['uploadedSummaries'], previousUploaded);
+        restoreUploadedSummaries(previousUploaded);
       }
     });
   });
