@@ -1120,28 +1120,34 @@ describe('<VirtualizedTraceViewImpl>', () => {
     }
 
     it('positions bars linearly and draws no gaps without a scale', () => {
-      render(<VirtualizedTraceViewImpl {...mockProps} currentViewRangeTime={[0, 1]} />);
-      const { getViewedBounds, collapsedGaps } = barRowProps();
+      const { container } = render(<VirtualizedTraceViewImpl {...mockProps} currentViewRangeTime={[0, 1]} />);
+      const { getViewedBounds, showCollapsedGaps } = barRowProps();
       const { startTime, duration } = trace;
       expect(getViewedBounds(startTime + duration / 2, trace.endTime).start).toBeCloseTo(0.5);
-      expect(collapsedGaps).toEqual([]);
+      expect(showCollapsedGaps).toBe(false);
+      const list = container.querySelector('.VirtualizedTraceView--spans');
+      expect(list.style.getPropertyValue('--collapsed-gap-mask')).toBe('');
     });
 
-    it('positions bars through the scale and draws its gaps in each row', () => {
+    it('positions bars through the scale and draws its gaps in each row through one shared mask', () => {
       const scale = {
         gaps: [{ start: 0.2, end: 0.8, duration: 123 }],
         toDisplay: fraction => fraction * fraction,
         fromDisplay: position => Math.sqrt(position),
       };
-      render(<VirtualizedTraceViewImpl {...mockProps} currentViewRangeTime={[0, 1]} timelineScale={scale} />);
-      const { getViewedBounds, collapsedGaps } = barRowProps();
+      const { container } = render(
+        <VirtualizedTraceViewImpl {...mockProps} currentViewRangeTime={[0, 1]} timelineScale={scale} />
+      );
+      const { getViewedBounds, showCollapsedGaps } = barRowProps();
       const { startTime, duration } = trace;
       // The test scale squares the trace fraction, so the middle of the trace is drawn at 25%.
       expect(getViewedBounds(startTime + duration / 2, trace.endTime).start).toBeCloseTo(0.25);
-      expect(collapsedGaps).toHaveLength(1);
-      expect(collapsedGaps[0].left).toBeCloseTo(0.04);
-      expect(collapsedGaps[0].width).toBeCloseTo(0.6);
-      expect(collapsedGaps[0].duration).toBe(123);
+      expect(showCollapsedGaps).toBe(true);
+      // The gap runs from 0.2² = 4% to 0.8² = 64% of the drawn timeline.
+      const list = container.querySelector('.VirtualizedTraceView--spans');
+      expect(list.style.getPropertyValue('--collapsed-gap-mask')).toBe(
+        'linear-gradient(to right, transparent 4%, #000 4%, #000 64%, transparent 64%)'
+      );
     });
   });
 

@@ -29,7 +29,7 @@ import {
   isKindProducer,
   spanContainsErredSpan,
 } from './utils';
-import { getCollapsedGapLayout, type ITimelineScale } from './collapsedGaps';
+import { getCollapsedGapLayout, getCollapsedGapMask, type ITimelineScale } from './collapsedGaps';
 import { Accessors } from '../ScrollManager';
 import { parseUiFind, TExtractUiFindFromStateReturn } from '../../common/UiFindInput';
 import getLinks from '../../../model/link-patterns';
@@ -123,9 +123,9 @@ const memoizedViewBoundsFunc = memoizeOne(
     nextScale === lastScale && _isEqual(nextRange, lastRange)
 );
 const memoizedGetCssClasses = memoizeOne(getCssClasses, _isEqual);
-const memoizedGapLayout = memoizeOne(
+const memoizedGapMask = memoizeOne(
   (scale: ITimelineScale | null | undefined, [viewStart, viewEnd]: [number, number]) =>
-    getCollapsedGapLayout(scale, viewStart, viewEnd)
+    getCollapsedGapMask(getCollapsedGapLayout(scale, viewStart, viewEnd))
 );
 // export for tests
 export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceViewImpl(
@@ -344,7 +344,6 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
         useOtelTerms,
         spanPillsEnabled,
         timelineScale,
-        currentViewRangeTime,
       } = propsRef.current;
       // to avert flow error
       if (!trace) {
@@ -432,7 +431,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
             showServiceName={showServiceName}
             useOtelTerms={useOtelTerms}
             tree={tree}
-            collapsedGaps={memoizedGapLayout(timelineScale, currentViewRangeTime)}
+            showCollapsedGaps={Boolean(timelineScale)}
           />
         </div>
       );
@@ -566,8 +565,16 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
     }
   }, [shouldScrollToFirstUiFindMatch, scrollToFirstVisibleSpan, clearShouldScrollToFirstUiFindMatch]);
 
+  // The rows draw the collapsed gaps through this one mask, so a row adds one element for all of
+  // them rather than one per gap.
+  const { timelineScale, currentViewRangeTime } = props;
+  const gapMaskStyle = timelineScale
+    ? ({
+        '--collapsed-gap-mask': memoizedGapMask(timelineScale, currentViewRangeTime),
+      } as React.CSSProperties)
+    : undefined;
   return (
-    <div className="VirtualizedTraceView--spans">
+    <div className="VirtualizedTraceView--spans" style={gapMaskStyle}>
       <ListView
         ref={setListView}
         dataLength={getRows().length}

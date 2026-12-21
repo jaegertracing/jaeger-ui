@@ -3,7 +3,8 @@ Copyright (c) 2026 The Jaeger Authors.
 SPDX-License-Identifier: Apache-2.0
 */
 
-.CollapsedGapMarker {
+.CollapsedGapMarker,
+.CollapsedGapBands {
   position: absolute;
   top: 0;
   bottom: 0;
@@ -15,8 +16,18 @@ SPDX-License-Identifier: Apache-2.0
     var(--surface-primary) 3px,
     var(--surface-primary) 6px
   );
+}
+
+.CollapsedGapMarker {
   border-left: 1px dashed var(--border-strongest);
   border-right: 1px dashed var(--border-strongest);
+}
+
+/* The bands of a span row: one element per row, masked to the gaps in the view. */
+.CollapsedGapBands {
+  left: 0;
+  right: 0;
+  mask-image: var(--collapsed-gap-mask);
 }
 
 /* The label sits in the top strip of the header, above the vertically centered tick labels, so

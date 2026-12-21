@@ -211,6 +211,25 @@ export function getCollapsedGapLayout(
   return layout;
 }
 
+// A mask that shows nothing, for a view with no gap to draw.
+const EMPTY_GAP_MASK = 'linear-gradient(transparent, transparent)';
+
+const percent = (fraction: number) => `${+(fraction * 100).toFixed(4)}%`;
+
+/**
+ * Builds a CSS mask image that is opaque over the laid-out gaps and transparent elsewhere. Every
+ * row draws its gaps as one element with this mask, rather than one element per gap.
+ */
+export function getCollapsedGapMask(layout: ReadonlyArray<ICollapsedGapLayout>): string {
+  if (!layout.length) return EMPTY_GAP_MASK;
+  const stops = layout.map(({ left, width }) => {
+    const l = percent(left);
+    const r = percent(left + width);
+    return `transparent ${l}, #000 ${l}, #000 ${r}, transparent ${r}`;
+  });
+  return `linear-gradient(to right, ${stops.join(', ')})`;
+}
+
 /**
  * Labels evenly spaced ticks on the collapsed timeline. A tick before the first collapsed gap is
  * labelled with its offset from the trace start, as on the linear timeline. A tick after a gap is

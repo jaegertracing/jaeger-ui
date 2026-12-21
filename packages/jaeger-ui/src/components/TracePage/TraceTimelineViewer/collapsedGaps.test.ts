@@ -6,6 +6,7 @@ import {
   createTimelineScaleForTrace,
   findCollapsibleGaps,
   getCollapsedGapLayout,
+  getCollapsedGapMask,
   getCollapsedTickLabels,
 } from './collapsedGaps';
 
@@ -239,6 +240,23 @@ describe('gap lookups in a narrow view', () => {
       getCollapsedTickLabels(scale, viewStart, viewEnd, duration, 5)
     );
     expect(counter.reads).toBeLessThan(200);
+  });
+});
+
+describe('getCollapsedGapMask', () => {
+  it('masks out everything when no gap is drawn', () => {
+    expect(getCollapsedGapMask([])).toBe('linear-gradient(transparent, transparent)');
+  });
+
+  it('shows only the gaps, with hard edges', () => {
+    const mask = getCollapsedGapMask([
+      { left: 0.1, width: 0.02, duration: 1 },
+      { left: 1 / 3, width: 0.1, duration: 1 },
+    ]);
+    expect(mask).toBe(
+      'linear-gradient(to right, transparent 10%, #000 10%, #000 12%, transparent 12%, ' +
+        'transparent 33.3333%, #000 33.3333%, #000 43.3333%, transparent 43.3333%)'
+    );
   });
 });
 
