@@ -84,6 +84,37 @@ describe('createTimelineScale', () => {
   });
 });
 
+describe('createTimelineScale with gaps that barely qualify', () => {
+  const ms = 1000;
+  // 100 one-millisecond spans; 25 of the 99 gaps between them last 101ms, the others 99ms. Only
+  // the 101ms gaps are longer than the 100ms that all spans cover, but at 2% of the width each
+  // they would be drawn wider than they are.
+  const spans: { startTime: number; endTime: number }[] = [];
+  let time = 0;
+  for (let i = 0; i < 100; i++) {
+    spans.push(span(time, time + ms));
+    time += ms + (i % 4 === 0 ? 101 : 99) * ms;
+  }
+  const end = spans[spans.length - 1].endTime;
+
+  it('keeps the timeline linear when collapsing would widen every gap', () => {
+    expect(findCollapsibleGaps(spans)).toHaveLength(25);
+    expect(createTimelineScaleForTrace({ spans, startTime: 0, endTime: end })).toBeNull();
+  });
+
+  it('collapses only the gaps that get narrower', () => {
+    // Moving the last 50 spans an hour later turns one 99ms gap into an hour, which is narrowed;
+    // the 101ms gaps still stay linear.
+    const withLongGap = spans.map((s, i) => (i < 50 ? s : span(s.startTime + HOUR, s.endTime + HOUR)));
+    expect(findCollapsibleGaps(withLongGap)).toHaveLength(26);
+    const scale = createTimelineScaleForTrace({ spans: withLongGap, startTime: 0, endTime: end + HOUR })!;
+    expect(scale.gaps).toHaveLength(1);
+    expect(scale.gaps[0].duration).toBe(HOUR + 99 * ms);
+    const { start, end: gapEnd } = scale.gaps[0];
+    expect(scale.toDisplay(gapEnd) - scale.toDisplay(start)).toBeLessThan(gapEnd - start);
+  });
+});
+
 describe('getCollapsedGapLayout', () => {
   it('returns no gaps without a scale', () => {
     expect(getCollapsedGapLayout(null, 0, 1)).toEqual([]);

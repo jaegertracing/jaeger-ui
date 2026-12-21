@@ -106,18 +106,32 @@ export function createTimelineScale(
   const duration = traceEnd - traceStart;
   if (!gaps.length || duration <= 0) return null;
 
-  const gapWidth = Math.min(COLLAPSED_GAP_WIDTH, MAX_TOTAL_COLLAPSED_WIDTH / gaps.length);
-  const hiddenFraction = gaps.reduce((sum, gap) => sum + (gap.end - gap.start), 0) / duration;
-  // The width, in trace fractions, of the timeline once the gaps are collapsed; each gap takes
-  // `gapWidth` of it.
-  const total = (1 - hiddenFraction) / (1 - gaps.length * gapWidth);
-  const collapsed = gapWidth * total;
+  // A gap that is not longer than the width it would be drawn at would widen when collapsed and
+  // squeeze the spans, so it stays linear. Leaving gaps out changes the width of the others, so
+  // the search repeats until every gap left gets narrower.
+  let kept = gaps;
+  let gapWidth: number;
+  let total: number;
+  let collapsed: number;
+  for (;;) {
+    gapWidth = Math.min(COLLAPSED_GAP_WIDTH, MAX_TOTAL_COLLAPSED_WIDTH / kept.length);
+    const hiddenFraction = kept.reduce((sum, gap) => sum + (gap.end - gap.start), 0) / duration;
+    // The width, in trace fractions, of the timeline once the gaps are collapsed; each gap takes
+    // `gapWidth` of it.
+    total = (1 - hiddenFraction) / (1 - kept.length * gapWidth);
+    collapsed = gapWidth * total;
+    const minLength = collapsed * duration;
+    const longer = kept.filter(gap => gap.end - gap.start > minLength);
+    if (longer.length === kept.length) break;
+    if (!longer.length) return null;
+    kept = longer;
+  }
 
   const xs = [0];
   const ys = [0];
   const gapFractions: ITimelineScale['gaps'][number][] = [];
   let shift = 0;
-  gaps.forEach(gap => {
+  kept.forEach(gap => {
     const start = (gap.start - traceStart) / duration;
     const end = (gap.end - traceStart) / duration;
     gapFractions.push({ start, end, duration: gap.end - gap.start });
