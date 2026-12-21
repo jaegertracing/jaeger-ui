@@ -224,6 +224,27 @@ describe('<TraceSpanView>', () => {
       expect(cells.length).toBeGreaterThan(7);
     });
 
+    it('sorts numeric attribute values as numbers', () => {
+      const values = ['10', '9', '100'];
+      const spans = values.map((value, i) => {
+        const span = Object.create(trace.spans[i]);
+        Object.defineProperty(span, 'attributes', {
+          value: { keys: () => ['count'], getValue: () => value },
+        });
+        return span;
+      });
+      const numericTrace = Object.create(trace);
+      Object.defineProperty(numericTrace, 'spans', { value: spans });
+      const { container } = render(<TraceSpanView {...defaultProps} trace={numericTrace} />);
+      fireEvent.change(screen.getByTestId('select-columns'), { target: { value: 'count' } });
+      fireEvent.click(within(container.querySelector('thead')).getByText('count'));
+
+      const cells = Array.from(container.querySelectorAll('tbody tr.ant-table-row')).map(
+        row => row.querySelectorAll('td')[5].textContent
+      );
+      expect(cells).toEqual(['9', '10', '100']);
+    });
+
     it('keeps the chosen column when the filters are reset', () => {
       const { container } = render(<TraceSpanView {...defaultProps} />);
       fireEvent.change(screen.getByTestId('select-columns'), { target: { value: 'error' } });

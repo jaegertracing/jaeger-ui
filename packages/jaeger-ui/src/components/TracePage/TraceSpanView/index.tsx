@@ -218,7 +218,8 @@ export default function TraceSpanView(props: Props) {
       key: `attribute:${key}`,
       title: key,
       className: 'span-attribute-column',
-      sorter: (a, b) => attributeText(a, key).localeCompare(attributeText(b, key)),
+      sorter: (a, b) =>
+        attributeText(a, key).localeCompare(attributeText(b, key), undefined, { numeric: true }),
       render: (_, span) => attributeText(span, key),
     })),
   ];
