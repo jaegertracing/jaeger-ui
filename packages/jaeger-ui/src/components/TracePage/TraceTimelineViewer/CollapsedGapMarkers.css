@@ -18,9 +18,12 @@ SPDX-License-Identifier: Apache-2.0
   );
 }
 
+/* The edges are drawn inside the marker, so that a marker is never wider than its gap and never
+   spills over the spans next to it; borders would make it at least 2px wide. */
 .CollapsedGapMarker {
-  border-left: 1px dashed var(--border-strongest);
-  border-right: 1px dashed var(--border-strongest);
+  box-shadow:
+    inset 1px 0 var(--border-strongest),
+    inset -1px 0 var(--border-strongest);
 }
 
 /* The bands of a span row: one element per row, masked to the gaps in the view. */
