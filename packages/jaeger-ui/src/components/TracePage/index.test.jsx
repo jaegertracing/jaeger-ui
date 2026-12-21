@@ -1454,6 +1454,22 @@ describe('<TracePage>', () => {
       expect(scale.toDisplay(end)).toBeCloseTo(0.505);
     });
 
+    it('zooms out to exactly the whole trace', () => {
+      // Without snapping, the inverse of this scale maps the end of the timeline to 1.0000000000000002.
+      const step = 1_000_465;
+      const roundingScale = createTimelineScaleForTrace({
+        spans: [
+          { startTime: 0, endTime: 1000 },
+          { startTime: step + 7, endTime: step + 1006 },
+        ],
+        startTime: 0,
+        endTime: step + 1006,
+      });
+      expect(computeAdjustedRange(0.2, 1, ...shortcutConfig.zoomOut, roundingScale)[1]).toBe(1);
+      expect(computeAdjustedRange(0, 0.8, ...shortcutConfig.zoomOut, roundingScale)[0]).toBe(0);
+      expect(computeAdjustedRange(0, 1, ...shortcutConfig.zoomOutFast, roundingScale)).toEqual([0, 1]);
+    });
+
     it('keeps the linear behavior without a scale', () => {
       expect(computeAdjustedRange(0, 1, ...shortcutConfig.zoomIn, null)).toEqual([0.005, 0.995]);
     });

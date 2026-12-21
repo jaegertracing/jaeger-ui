@@ -113,7 +113,11 @@ export function computeAdjustedRange(
       startChange,
       endChange
     );
-    return [scale.fromDisplay(start), scale.fromDisplay(end)];
+    // The scale's inverse can be off by a rounding error, and a view that ends a hair past the
+    // trace end would count as a selection, so the timeline's own ends map to the trace's exactly.
+    const toTrace = (position: number) =>
+      position <= 0 ? 0 : position >= 1 ? 1 : scale.fromDisplay(position);
+    return [toTrace(start), toTrace(end)];
   }
   let start = _clamp(viewStart + startChange, 0, 0.99);
   let end = _clamp(viewEnd + endChange, 0.01, 1);
