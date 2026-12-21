@@ -28,7 +28,7 @@ import { useSpanPillsEnabled } from './spanPills';
 import useFocusSpan from './useFocusSpan';
 import useTimelineSearch from './useTimelineSearch';
 import VirtualizedTraceView from './VirtualizedTraceView';
-import { createTimelineScaleForTrace } from './collapsedGaps';
+import type { ITimelineScale } from './collapsedGaps';
 import { merge as mergeShortcuts } from '../keyboard-shortcuts';
 import { Accessors } from '../ScrollManager';
 import { TOnSearchResults, TUpdateViewRangeTimeFunction, IViewRange, ViewRangeTimeUpdate } from '../types';
@@ -58,6 +58,8 @@ type TProps = {
   updateNextViewRangeTime: (update: ViewRangeTimeUpdate) => void;
   updateViewRangeTime: TUpdateViewRangeTimeFunction;
   viewRange: IViewRange;
+  // The scale that draws collapsed gaps narrower, built once by the page; null keeps the timeline linear.
+  timelineScale?: ITimelineScale | null;
   useOtelTerms: boolean;
 };
 
@@ -77,6 +79,7 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
     viewRange,
     pageHeaderHeight,
     trace,
+    timelineScale = null,
     spanFilterNode,
     useOtelTerms,
     uiFind,
@@ -92,14 +95,8 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
   const sidePanelWidth = useDisplayedLayoutStore(s => s.sidePanelWidth);
   const spanNameColumnWidth = useDisplayedLayoutStore(s => s.spanNameColumnWidth);
   const timelineBarsVisible = useDisplayedLayoutStore(s => s.timelineBarsVisible);
-  const collapseGapsEnabled = useDisplayedLayoutStore(s => s.collapseGapsEnabled);
   const zustandSetSpanNameColumnWidth = useDisplayedLayoutStore(s => s.setSpanNameColumnWidth);
   const zustandSetSidePanelWidth = useDisplayedLayoutStore(s => s.setSidePanelWidth);
-
-  const timelineScale = useMemo(
-    () => (collapseGapsEnabled ? createTimelineScaleForTrace(trace) : null),
-    [collapseGapsEnabled, trace]
-  );
 
   const detailStates = useTraceTimelineStore(s => s.detailStates);
   const selectedSpanID = detailPanelMode === 'sidepanel' ? getSelectedSpanID(detailStates) : null;

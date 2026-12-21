@@ -251,7 +251,7 @@ export function TracePageImpl(props: TProps) {
   const headerElmRef = useRef<HTMLElement | TNil>(null);
   const viewRangeRef = useRef(viewRange);
   viewRangeRef.current = viewRange;
-  // The same scale the timeline draws with, so keyboard pan and zoom step by what is drawn.
+  // The one scale for collapsed gaps, shared by the timeline and by keyboard pan and zoom.
   const collapseGapsEnabled = useDisplayedLayoutStore(s => s.collapseGapsEnabled);
   const timelineScale = useMemo(
     () => (collapseGapsEnabled && traceData ? createTimelineScaleForTrace(traceData) : null),
@@ -558,6 +558,7 @@ export function TracePageImpl(props: TProps) {
         onSearchResults={searchReporters.timeline}
         pageHeaderHeight={headerHeight}
         trace={traceData}
+        timelineScale={timelineScale}
         filterTrace={filterTrace}
         criticalPath={criticalPath}
         spanFilterNode={spanFilterNode}
@@ -577,6 +578,7 @@ export function TracePageImpl(props: TProps) {
         onSearchResults={searchReporters.genAI}
         pageHeaderHeight={headerHeight}
         trace={traceData}
+        timelineScale={timelineScale}
         filterTrace={filterTrace}
         criticalPath={criticalPath}
         spanFilterNode={spanFilterNode}

@@ -48,6 +48,7 @@ let renderedViewTypes = [];
 let renderedResultCounts = [];
 let capturedArchiveNotifierProps = {};
 let capturedGraphProps = {};
+let capturedTimelineViewerProps = {};
 let capturedStatisticsProps = {};
 
 let capturedSpanPillActions = null;
@@ -55,12 +56,9 @@ let capturedSpanPillActions = null;
 vi.mock('./TraceTimelineViewer', async () => {
   const { SpanPillActionsContext } = await import('./TraceTimelineViewer/spanPillActions');
   const { default: useTimelineSearch } = await import('./TraceTimelineViewer/useTimelineSearch');
-  return mockDefault(function MockTraceTimelineViewer({
-    uiFind,
-    trace,
-    filteredOutSpanIDs,
-    onSearchResults,
-  }) {
+  return mockDefault(function MockTraceTimelineViewer(props) {
+    capturedTimelineViewerProps = props;
+    const { uiFind, trace, filteredOutSpanIDs, onSearchResults } = props;
     capturedSpanPillActions = React.useContext(SpanPillActionsContext);
     // The timeline's own search, so that the header count follows the view as it does in the app.
     useTimelineSearch(uiFind, trace.spans, filteredOutSpanIDs, onSearchResults);
@@ -983,6 +981,9 @@ describe('<TracePage>', () => {
     });
     useTraceMock.mockReturnValue({ data: sparseTrace, isPending: false, isError: false, error: null });
     mockDisplayedLayoutStore.collapseGapsEnabled = true;
+    // The page renders the timeline only once it has measured its header.
+    const clientHeightSpy = jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
+    capturedTimelineViewerProps = {};
     try {
       render(<TracePage {...defaultProps} />);
       const shortcutCallbacks = mergeShortcuts.mock.calls[0][0];
@@ -992,7 +993,12 @@ describe('<TracePage>', () => {
       // Both spans stay in view; the linear step would give [0.005, 0.995] and hide them.
       expect(start).toBeLessThan(10_000 / duration);
       expect(end).toBeGreaterThan(3_600_000_000 / duration);
+      // The timeline draws with the same scale that the keys step by, built once for the page.
+      const { timelineScale } = capturedTimelineViewerProps;
+      expect(timelineScale).not.toBeNull();
+      expect(timelineScale.toDisplay(start)).toBeCloseTo(0.005);
     } finally {
+      clientHeightSpy.mockRestore();
       delete mockDisplayedLayoutStore.collapseGapsEnabled;
     }
   });
