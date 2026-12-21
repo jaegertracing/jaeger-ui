@@ -265,11 +265,14 @@ export function TracePageImpl(props: TProps) {
   const timelineScaleRef = useRef(timelineScale);
   timelineScaleRef.current = timelineScale;
   const trimmedId = id ? id.trim() : '';
+  const isUploaded = Boolean(id && isUploadedTrace(id));
   const isBackendAlias =
     Boolean(trimmedId) &&
-    !isUploadedTrace(id) &&
+    !isUploaded &&
     (/^[0-9a-fA-F]{1,32}$/.test(trimmedId) || looksLikeTraceId(trimmedId));
-  const normalizedId = id ? (isBackendAlias ? toTraceIdHex(id).toLowerCase() : id) : '';
+  const normalizedId = id
+    ? `${isUploaded ? 'uploaded' : 'backend'}:${isBackendAlias ? toTraceIdHex(id).toLowerCase() : id}`
+    : '';
   const prevIdRef = useRef(normalizedId);
   const prevTraceDataRef = useRef(traceData);
   const filterSpansMemo = useRef(memoizeOne(filterSpans)).current;
