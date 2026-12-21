@@ -204,6 +204,44 @@ describe('getCollapsedGapLayout with many gaps', () => {
   });
 });
 
+describe('gap lookups in a narrow view', () => {
+  // 10,000 one-microsecond spans a second apart, zoomed in to 0.5% of the timeline at its middle.
+  const spans = Array.from({ length: 10_000 }, (_, i) => span(i * 1e6, i * 1e6 + 1));
+  const scale = createTimelineScaleForTrace({ spans, startTime: 0, endTime: 9_999 * 1e6 + 1 })!;
+  const viewStart = scale.fromDisplay(0.5);
+  const viewEnd = scale.fromDisplay(0.505);
+
+  // The same scale, counting how many of its gaps are read.
+  function countingScale() {
+    const counter = { reads: 0 };
+    const gaps = new Proxy(scale.gaps, {
+      get(target, key, receiver) {
+        if (typeof key === 'string' && /^\d+$/.test(key)) counter.reads++;
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    return { scale: { ...scale, gaps }, counter };
+  }
+
+  it('lays out only the gaps near the view', () => {
+    const { scale: counted, counter } = countingScale();
+    expect(getCollapsedGapLayout(counted, viewStart, viewEnd)).toEqual(
+      getCollapsedGapLayout(scale, viewStart, viewEnd)
+    );
+    expect(scale.gaps).toHaveLength(9_999);
+    expect(counter.reads).toBeLessThan(200);
+  });
+
+  it('labels the ticks without scanning every gap', () => {
+    const { scale: counted, counter } = countingScale();
+    const duration = 9_999 * 1e6 + 1;
+    expect(getCollapsedTickLabels(counted, viewStart, viewEnd, duration, 5)).toEqual(
+      getCollapsedTickLabels(scale, viewStart, viewEnd, duration, 5)
+    );
+    expect(counter.reads).toBeLessThan(200);
+  });
+});
+
 describe('getCollapsedTickLabels', () => {
   // A 40ms request, a callback 2h later and an email 45m after that, as in the screenshots of the PR.
   const ms = 1000;

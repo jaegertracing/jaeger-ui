@@ -166,6 +166,19 @@ export interface ICollapsedGapLayout {
   duration: number;
 }
 
+// The index of the first gap that ends after `fraction`, or the number of gaps when none does.
+// The gaps are sorted and never overlap, so their ends are sorted too.
+function firstGapEndingAfter(gaps: ITimelineScale['gaps'], fraction: number): number {
+  let lo = 0;
+  let hi = gaps.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (gaps[mid].end > fraction) hi = mid;
+    else lo = mid + 1;
+  }
+  return lo;
+}
+
 /**
  * Lays out the collapsed gaps that are visible in the zoomed view range. Each marker covers only
  * its own gap, never the spans between gaps, and gaps too narrow to see get no marker.
@@ -181,17 +194,20 @@ export function getCollapsedGapLayout(
   // A click without a drag can leave a view with no width, which has no room for a marker.
   if (!(displayWindow > 0)) return [];
   const layout: ICollapsedGapLayout[] = [];
-  scale.gaps.forEach(gap => {
+  // Only the gaps that overlap the view are laid out, so a narrow zoom does not scan them all.
+  for (let i = firstGapEndingAfter(scale.gaps, viewStart); i < scale.gaps.length; i++) {
+    const gap = scale.gaps[i];
+    if (gap.start >= viewEnd) break;
     const gapLeft = (scale.toDisplay(gap.start) - displayStart) / displayWindow;
     const gapRight = (scale.toDisplay(gap.end) - displayStart) / displayWindow;
     const left = Math.max(gapLeft, 0);
     const right = Math.min(gapRight, 1);
-    if (right <= left) return;
-    // A gap is drawn at an even rate, so a view that shows part of it reports only that part.
-    if (right - left < MIN_MARKER_WIDTH) return;
-    const duration = gap.duration * ((right - left) / (gapRight - gapLeft));
-    layout.push({ left, width: right - left, duration });
-  });
+    if (right - left >= MIN_MARKER_WIDTH) {
+      // A gap is drawn at an even rate, so a view that shows part of it reports only that part.
+      const duration = gap.duration * ((right - left) / (gapRight - gapLeft));
+      layout.push({ left, width: right - left, duration });
+    }
+  }
   return layout;
 }
 
@@ -217,16 +233,12 @@ export function getCollapsedTickLabels(
   const displayWindow = scale.toDisplay(viewEnd) - displayStart;
   const ticks = Array.from({ length: numTicks }, (_, i) => {
     const fraction = scale.fromDisplay(displayStart + (i / (numTicks - 1)) * displayWindow);
-    const inGap = scale.gaps.some(gap => fraction > gap.start && fraction < gap.end);
-    // The gaps are sorted, so the last one that ends at or before the tick is the one it follows.
-    let segmentStart = 0;
-    let afterGap = false;
-    scale.gaps.forEach(gap => {
-      if (gap.end <= fraction) {
-        segmentStart = gap.end;
-        afterGap = true;
-      }
-    });
+    // The first gap that ends after the tick may contain it; the gap before that one is the last
+    // that ends at or before the tick, which is the one the tick follows.
+    const next = firstGapEndingAfter(scale.gaps, fraction);
+    const inGap = next < scale.gaps.length && scale.gaps[next].start < fraction;
+    const afterGap = next > 0;
+    const segmentStart = afterGap ? scale.gaps[next - 1].end : 0;
     return { inGap, afterGap, offset: (fraction - segmentStart) * duration };
   });
 
