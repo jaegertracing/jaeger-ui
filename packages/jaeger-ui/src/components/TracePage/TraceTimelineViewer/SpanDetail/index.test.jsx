@@ -583,6 +583,16 @@ describe('<SpanDetail>', () => {
       expect(idsLineOf(parent).textContent).toBe(' 00000000000000a1');
     });
 
+    it('shows and copies the original ID of a duplicate span', () => {
+      const [parent] = specToTrace(parentAndChildSpec).spans;
+      const duplicate = { ...parent, spanID: `${parent.spanID}_1`, originalSpanID: parent.spanID };
+      render(<SpanDetail {...props} span={duplicate} />);
+
+      expect(screen.queryByText(duplicate.spanID)).not.toBeInTheDocument();
+      fireEvent.click(screen.getByText(parent.spanID));
+      expect(copiedTexts).toEqual([parent.spanID]);
+    });
+
     it('copies the full ID on a click on its value, and has no other button', () => {
       const [parent, child] = specToTrace(parentAndChildSpec).spans;
       const line = within(idsLineOf(child));

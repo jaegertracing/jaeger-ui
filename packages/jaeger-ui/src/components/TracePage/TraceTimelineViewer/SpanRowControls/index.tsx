@@ -9,6 +9,7 @@ import copy from 'copy-to-clipboard';
 import cx from 'classnames';
 
 import { IOtelSpan } from '../../../../types/otel';
+import { getSpanDeepLink } from '../../url';
 import { useTraceTimelineStore } from '../store';
 import { trackChildrenToggle } from '../store.track';
 
@@ -51,9 +52,7 @@ export const SpanRowControls: React.FC<SpanRowControlsProps> = ({ span, hasVisib
       label: 'Copy deep link',
       onClick: async ({ domEvent }) => {
         domEvent.stopPropagation();
-        const deepLink = new URL(window.location.href);
-        deepLink.searchParams.set('uiFind', span.spanID);
-        await copyValue(deepLink.href, 'Deep link');
+        await copyValue(getSpanDeepLink(span.spanID), 'Deep link');
       },
     },
     {

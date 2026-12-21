@@ -137,6 +137,19 @@ describe('<SpanTitle>', () => {
       expect(await screen.findByRole('tooltip')).toHaveTextContent('Copy deep link to this span');
     });
 
+    it('preserves the query and hash and uses the internal ID for a duplicate span', async () => {
+      const duplicate = { ...root, spanID: 'span-1_2', originalSpanID: 'span-1' };
+      window.history.replaceState({}, '', '/trace/trace-1?svcFilter=service-x&uiFind=other#details');
+      render(<SpanTitle span={duplicate} focusSpan={focusSpan} filteredOutSpanIDs={NO_SPAN_IDS} />);
+
+      fireEvent.click(deepLinkButton());
+      await waitFor(() =>
+        expect(copy).toHaveBeenCalledWith(
+          `${window.location.origin}/trace/trace-1?svcFilter=service-x&uiFind=span-1_2#details`
+        )
+      );
+    });
+
     it('copies the URL of the page with the span ID as the uiFind parameter', async () => {
       window.history.pushState({}, '', '/trace/abcdef0123456789abcdef0123456789?uiFind=other');
       render(<SpanTitle span={child} focusSpan={focusSpan} filteredOutSpanIDs={NO_SPAN_IDS} />);
