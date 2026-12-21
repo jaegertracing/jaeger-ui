@@ -41,7 +41,9 @@ SPDX-License-Identifier: Apache-2.0
 }
 
 .Page--assistantLoadFailure {
-  flex: 0 0 26rem;
+  flex: 0 1 26rem;
+  min-width: 0;
+  max-width: 100%;
   align-self: flex-start;
   position: sticky;
   top: var(--nav-height);
