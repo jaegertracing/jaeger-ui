@@ -358,6 +358,21 @@ describe('<TimelineHeaderRow>', () => {
       expect(screen.queryByRole('note')).not.toBeInTheDocument();
     });
 
+    it('draws the page tear under the cursor guide and the drag selection', () => {
+      render(
+        <TimelineHeaderRow
+          {...props}
+          duration={1010}
+          viewRangeTime={{ current: [0, 1] }}
+          timelineScale={scale}
+        />
+      );
+      const tear = screen.getByTestId('collapsed-gap');
+      const viewingLayer = screen.getByTestId('timeline-viewing-layer');
+      // Later siblings paint on top, so the viewing layer must come after the tear.
+      expect(tear.compareDocumentPosition(viewingLayer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
     it('draws no page tear without a scale', () => {
       render(<TimelineHeaderRow {...props} />);
       expect(screen.queryByTestId('collapsed-gap')).not.toBeInTheDocument();

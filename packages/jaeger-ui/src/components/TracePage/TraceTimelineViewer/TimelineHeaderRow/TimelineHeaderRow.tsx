@@ -113,6 +113,9 @@ export default function TimelineHeaderRow(props: TimelineHeaderRowProps) {
       </TimelineRow.Cell>
       {timelineBarsVisible && (
         <TimelineRow.Cell width={timelineColumnWidth}>
+          {/* The page tears are drawn first, so that the cursor guide and the drag selection, and
+              a tick label that runs into a tear, stay on top of them. */}
+          <CollapsedGapMarkers gaps={collapsedGaps} hiddenGaps={hiddenGaps} showLabels />
           <TimelineViewingLayer
             boundsInvalidator={nameColumnWidth}
             updateNextViewRangeTime={updateNextViewRangeTime}
@@ -120,8 +123,6 @@ export default function TimelineHeaderRow(props: TimelineHeaderRowProps) {
             viewRangeTime={viewRangeTime}
             timelineScale={timelineScale}
           />
-          {/* The page tears are drawn first, so that a tick label that runs into one stays on top. */}
-          <CollapsedGapMarkers gaps={collapsedGaps} hiddenGaps={hiddenGaps} showLabels />
           <Ticks
             numTicks={numTicks}
             startTime={startTime}
