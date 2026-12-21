@@ -325,6 +325,39 @@ describe('<TimelineHeaderRow>', () => {
       expect(screen.getByTestId('collapsed-gap')).toHaveTextContent('980μs skipped');
     });
 
+    it('says how many gaps are too narrow for a marker, so the collapsed timeline never looks linear', () => {
+      // 300 one-microsecond spans a second apart: at full view each of the 299 gaps is drawn
+      // narrower than a marker, so none gets one.
+      const spans = Array.from({ length: 300 }, (_, i) => ({ startTime: i * 1e6, endTime: i * 1e6 + 1 }));
+      const duration = 299 * 1e6 + 1;
+      const manyGaps = createTimelineScaleForTrace({ spans, startTime: 0, endTime: duration });
+      const { rerender } = render(
+        <TimelineHeaderRow
+          {...props}
+          duration={duration}
+          viewRangeTime={{ current: [0, 1] }}
+          timelineScale={manyGaps}
+        />
+      );
+      expect(screen.queryByTestId('collapsed-gap')).not.toBeInTheDocument();
+      expect(screen.getByRole('note')).toHaveTextContent(
+        '+299 gaps too narrow to draw, 4m 59s skipped; zoom in to see them'
+      );
+
+      // Zoomed in to a few of them, they are wide enough for markers and the note goes away.
+      const viewEnd = manyGaps.fromDisplay(0.01);
+      rerender(
+        <TimelineHeaderRow
+          {...props}
+          duration={duration}
+          viewRangeTime={{ current: [0, viewEnd] }}
+          timelineScale={manyGaps}
+        />
+      );
+      expect(screen.getAllByTestId('collapsed-gap').length).toBeGreaterThan(0);
+      expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    });
+
     it('draws no page tear without a scale', () => {
       render(<TimelineHeaderRow {...props} />);
       expect(screen.queryByTestId('collapsed-gap')).not.toBeInTheDocument();

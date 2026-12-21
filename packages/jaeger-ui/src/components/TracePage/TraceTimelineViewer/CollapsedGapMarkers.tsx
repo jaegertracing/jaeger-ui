@@ -5,7 +5,7 @@ import * as React from 'react';
 
 import { formatDuration } from '../../../utils/date';
 import { Microseconds } from '../../../types/units';
-import type { ICollapsedGapLayout } from './collapsedGaps';
+import type { ICollapsedGapLayout, IHiddenGaps } from './collapsedGaps';
 
 import './CollapsedGapMarkers.css';
 
@@ -15,6 +15,8 @@ const LABEL_SPACING_PX = 4;
 type Props = {
   gaps: ReadonlyArray<ICollapsedGapLayout>;
   showLabels?: boolean;
+  // The gaps in the view that are too narrow for a marker, which a note in the corner counts.
+  hiddenGaps?: IHiddenGaps;
 };
 
 /**
@@ -33,7 +35,7 @@ function hideOverlappingLabels(labels: ReadonlyArray<HTMLElement | null>) {
 }
 
 /** Draws a page tear where the timeline skips a gap in which no span was running. */
-export default function CollapsedGapMarkers({ gaps, showLabels = false }: Props) {
+export default function CollapsedGapMarkers({ gaps, showLabels = false, hiddenGaps }: Props) {
   const labelsRef = React.useRef<(HTMLSpanElement | null)[]>([]);
 
   React.useLayoutEffect(() => {
@@ -48,9 +50,16 @@ export default function CollapsedGapMarkers({ gaps, showLabels = false }: Props)
     return () => observer.disconnect();
   }, [gaps, showLabels]);
 
-  if (!gaps.length) return null;
+  const hiddenCount = hiddenGaps?.count ?? 0;
+  if (!gaps.length && !hiddenCount) return null;
   return (
     <>
+      {hiddenCount > 0 && (
+        <span className="CollapsedGapMarkers--hidden" role="note" data-testid="collapsed-gaps-hidden">
+          {`+${hiddenCount} ${hiddenCount === 1 ? 'gap' : 'gaps'} too narrow to draw, `}
+          {`${formatDuration(hiddenGaps!.duration as Microseconds)} skipped; zoom in to see them`}
+        </span>
+      )}
       {gaps.map((gap, i) => {
         const skipped = `${formatDuration(gap.duration as Microseconds)} skipped`;
         return (

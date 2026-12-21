@@ -8,7 +8,12 @@ import TimelineCollapser from './TimelineCollapser';
 import TimelineViewingLayer from './TimelineViewingLayer';
 import Ticks from '../Ticks';
 import CollapsedGapMarkers from '../CollapsedGapMarkers';
-import { getCollapsedGapLayout, getCollapsedTickLabels, type ITimelineScale } from '../collapsedGaps';
+import {
+  getCollapsedGapLayout,
+  getCollapsedTickLabels,
+  getHiddenCollapsedGaps,
+  type ITimelineScale,
+} from '../collapsedGaps';
 import TimelineRow from '../TimelineRow';
 import { TUpdateViewRangeTimeFunction, IViewRangeTime, ViewRangeTimeUpdate } from '../../types';
 import { IOtelSpan } from '../../../../types/otel';
@@ -87,6 +92,10 @@ export default function TimelineHeaderRow(props: TimelineHeaderRowProps) {
     () => getCollapsedGapLayout(timelineScale, viewStart, viewEnd),
     [timelineScale, viewStart, viewEnd]
   );
+  const hiddenGaps = React.useMemo(
+    () => getHiddenCollapsedGaps(timelineScale, viewStart, viewEnd),
+    [timelineScale, viewStart, viewEnd]
+  );
   const timelineColumnWidth = 1 - nameColumnWidth - (sidePanelVisible ? sidePanelWidth : 0);
   return (
     <TimelineRow className="TimelineHeaderRow">
@@ -112,7 +121,7 @@ export default function TimelineHeaderRow(props: TimelineHeaderRowProps) {
             timelineScale={timelineScale}
           />
           {/* The page tears are drawn first, so that a tick label that runs into one stays on top. */}
-          <CollapsedGapMarkers gaps={collapsedGaps} showLabels />
+          <CollapsedGapMarkers gaps={collapsedGaps} hiddenGaps={hiddenGaps} showLabels />
           <Ticks
             numTicks={numTicks}
             startTime={startTime}

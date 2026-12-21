@@ -18,6 +18,15 @@ describe('<CollapsedGapMarkers>', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('notes the gaps too narrow for a marker, even when no marker is drawn', () => {
+    const { rerender } = render(<CollapsedGapMarkers gaps={[]} hiddenGaps={{ count: 1, duration: 1500 }} />);
+    expect(screen.getByRole('note')).toHaveTextContent(
+      '+1 gap too narrow to draw, 1.5ms skipped; zoom in to see them'
+    );
+    rerender(<CollapsedGapMarkers gaps={gaps} hiddenGaps={{ count: 0, duration: 0 }} />);
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+  });
+
   it('places a marker over each gap', () => {
     render(<CollapsedGapMarkers gaps={gaps} />);
     const markers = screen.getAllByTestId('collapsed-gap');

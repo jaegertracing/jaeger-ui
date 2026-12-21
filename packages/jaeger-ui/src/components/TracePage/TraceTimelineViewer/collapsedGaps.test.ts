@@ -8,6 +8,7 @@ import {
   getCollapsedGapLayout,
   getCollapsedGapMask,
   getCollapsedTickLabels,
+  getHiddenCollapsedGaps,
 } from './collapsedGaps';
 
 const span = (startTime: number, endTime: number) => ({ startTime, endTime });
@@ -240,6 +241,26 @@ describe('gap lookups in a narrow view', () => {
       getCollapsedTickLabels(scale, viewStart, viewEnd, duration, 5)
     );
     expect(counter.reads).toBeLessThan(200);
+  });
+});
+
+describe('getHiddenCollapsedGaps', () => {
+  it('counts nothing without a scale', () => {
+    expect(getHiddenCollapsedGaps(null, 0, 1)).toEqual({ count: 0, duration: 0 });
+  });
+
+  it('counts the gaps that get no marker, so markers and hidden gaps add up to all gaps', () => {
+    // 10,000 one-microsecond spans a second apart: every one of the 9,999 gaps is too narrow.
+    const spans = Array.from({ length: 10_000 }, (_, i) => span(i * 1e6, i * 1e6 + 1));
+    const scale = createTimelineScaleForTrace({ spans, startTime: 0, endTime: 9_999 * 1e6 + 1 })!;
+    expect(getHiddenCollapsedGaps(scale, 0, 1)).toEqual({ count: 9_999, duration: 9_999 * (1e6 - 1) });
+    const viewStart = scale.fromDisplay(0.5);
+    const viewEnd = scale.fromDisplay(0.51);
+    const shown = getCollapsedGapLayout(scale, viewStart, viewEnd).length;
+    const { count } = getHiddenCollapsedGaps(scale, viewStart, viewEnd);
+    expect(shown).toBeGreaterThan(0);
+    const visible = scale.gaps.filter(gap => gap.end > viewStart && gap.start < viewEnd).length;
+    expect(shown + count).toBe(visible);
   });
 });
 

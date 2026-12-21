@@ -45,3 +45,19 @@ SPDX-License-Identifier: Apache-2.0
   background: var(--surface-primary);
   border-radius: 2px;
 }
+
+/* Says how many gaps in the view are too narrow for a marker, while the timeline is still
+   collapsed there. It sits in the bottom right corner of the header, below the tick labels. */
+.CollapsedGapMarkers--hidden {
+  position: absolute;
+  right: 2px;
+  bottom: 1px;
+  line-height: 1.2;
+  padding: 0 0.25rem;
+  white-space: nowrap;
+  font-size: 0.7em;
+  color: var(--text-secondary);
+  background: var(--surface-primary);
+  border: 1px dashed var(--border-strongest);
+  border-radius: 2px;
+}
