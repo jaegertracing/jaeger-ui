@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import React from 'react';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { ConfigProvider } from 'antd';
+import { render as renderUI, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import copy from 'copy-to-clipboard';
@@ -16,6 +17,15 @@ import { classifySpan } from '../../../../../utils/genai/detect';
 import { makeOtelSpan } from '../../../../../utils/test/makeOtelSpan';
 
 vi.mock('copy-to-clipboard');
+
+// The tests exercise real selects and tooltips. Skip generating their CSS in jsdom.
+function render(ui: React.ReactElement) {
+  return renderUI(ui, { wrapper: TestTheme });
+}
+
+function TestTheme({ children }: React.PropsWithChildren) {
+  return <ConfigProvider theme={{ zeroRuntime: true }}>{children}</ConfigProvider>;
+}
 
 // genAIKind is always attribute-derived in production (OtelSpanFacade computes it via
 // classifySpan, never set independently) - deriving it here the same way keeps these
