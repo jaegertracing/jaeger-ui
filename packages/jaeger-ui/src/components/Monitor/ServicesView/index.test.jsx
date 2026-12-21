@@ -7,11 +7,12 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import '@testing-library/jest-dom';
 import { MonitorATMServicesViewImpl as MonitorATMServicesView } from '.';
-import { getLoopbackInterval, timeFrameOptions, yAxisTickFormat } from './timeFrameUtils';
+import { getLoopbackInterval, getSearchTracesUrl, timeFrameOptions, yAxisTickFormat } from './timeFrameUtils';
 import { useServices } from '../../../hooks/useTraceDiscovery';
 import { useMetricDimensions } from '../../../hooks/useMetricDimensions';
 import { useServiceMetricsQuery, useOperationMetricsQuery } from './useMetricsQuery';
 import { ONE_HOUR_MS, TIME_RANGE_OPTIONS } from '../../../utils/time-range-options';
+import { getUrlState as getSearchUrlState } from '../../SearchTracePage/url';
 import store from '../../../utils/storage';
 import {
   serviceMetrics,
@@ -724,6 +725,33 @@ describe('<MonitorATMServicesView> URL query params', () => {
     expect(href).toContain('service=service1');
     expect(href).not.toContain('evil');
   });
+
+  it.each(['orders&v2', 'a+b', 'svc#1'])(
+    'links View all traces to a search for %s in a new tab',
+    serviceName => {
+      useServices.mockReturnValue({ data: ['service1', serviceName], isLoading: false });
+      renderWithRouter(
+        <MonitorATMServicesView search={`?service=${encodeURIComponent(serviceName)}&timeframe=300000`} />
+      );
+
+      const link = screen.getByText('View all traces');
+      const { service, lookback, start, end } = getSearchUrlState(
+        new URL(link.getAttribute('href'), 'http://localhost').search
+      );
+      expect(service).toBe(serviceName);
+      expect(lookback).toBe('5m');
+      expect(Number(end) - Number(start)).toBe(300000 * 1000);
+      expect(link).toHaveAttribute('target', '_blank');
+    }
+  );
+
+  it('does not link View all traces when no service is available', () => {
+    useServices.mockReturnValue({ data: [], isLoading: false });
+    renderWithRouter(<MonitorATMServicesView />);
+
+    expect(screen.getByText(/Aggregation of all/)).toBeInTheDocument();
+    expect(screen.queryByText('View all traces')).not.toBeInTheDocument();
+  });
 });
 
 describe('<MonitorATMServicesView> URL write-back', () => {
@@ -1138,6 +1166,29 @@ describe('timeFrameOptions', () => {
     );
 
     expect(timeFrameOptions.map(({ value }) => value)).toEqual(expectedValues);
+  });
+});
+
+describe('getSearchTracesUrl', () => {
+  const parse = url => getSearchUrlState(new URL(url, 'http://localhost').search);
+
+  it.each(timeFrameOptions)('uses a valid lookback for $label', ({ value }) => {
+    const { lookback } = parse(getSearchTracesUrl('service1', 1000000, value));
+    expect(lookback).toBe(TIME_RANGE_OPTIONS.find(({ valueMs }) => valueMs === value).lookback);
+  });
+
+  it('keeps every param when the operation name is very long', () => {
+    const operation = 'a'.repeat(8000);
+    const {
+      service,
+      operation: op,
+      start,
+      end,
+    } = parse(getSearchTracesUrl('orders&v2', 1000000, ONE_HOUR_MS, operation));
+    expect(service).toBe('orders&v2');
+    expect(op).toBe(operation);
+    expect(start).toBe(`${1000000 - ONE_HOUR_MS}000`);
+    expect(end).toBe('1000000000');
   });
 });
 
