@@ -19,13 +19,13 @@ describe('derivationByName', () => {
 
 describe('a derivations.json that this module cannot read', () => {
   afterEach(() => {
-    vi.doUnmock('./derivations.json');
+    vi.doUnmock('./synced/derivations.json');
     vi.resetModules();
   });
 
   async function importWithDerivation(derivation: object) {
     vi.resetModules();
-    vi.doMock('./derivations.json', () => ({ default: { derivations: [derivation] } }));
+    vi.doMock('./synced/derivations.json', () => ({ default: { derivations: [derivation] } }));
     return import('./derivations');
   }
 
