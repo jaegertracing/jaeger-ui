@@ -57,7 +57,8 @@ describe('service-hop fixtures', () => {
     const visits = splitIntoVisits(trace);
     expect(visitsInFixtureForm(visits)).toEqual(expected.nodes);
 
-    // The paths and links derivations have no consumer in the UI, and no implementation.
+    // The paths of a fixture are not checked, because the UI has no code that computes paths. The
+    // links of a fixture are checked in hop-graph.test.ts.
     for (const [graphName, expectedGraph] of Object.entries(expected.graphs ?? {})) {
       const mergedNodes = mergeVisits(visits, derivationByName(graphName));
       expect(mergedNodesInFixtureForm(mergedNodes)).toEqual(expectedGraph);

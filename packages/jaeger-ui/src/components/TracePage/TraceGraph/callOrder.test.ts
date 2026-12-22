@@ -6,16 +6,21 @@ import { getCallOrderNumbers, visitNodeSortKey, spanNodeSortKey, visitDepths } f
 import { traceOfSpans } from './levelsTestTrace';
 import { buildVisitNodeGraph } from './visitNodeGraph';
 import { derivationByName } from '../../../model/service-hops/derivations';
-import { mergeVisits } from '../../../model/service-hops/merged-nodes';
+import { buildHopGraph } from '../../../model/service-hops/hop-graph';
 import { splitIntoVisits } from '../../../model/service-hops/visits';
 import type { IOtelTrace } from '../../../types/otel';
 
 // The services of the nodes of the Service level in the order in which the graph lists them, and the number
 // of each service in the call order.
-function serviceLevelCallOrder(trace: IOtelTrace) {
+function serviceLevelCallOrder(trace: IOtelTrace, combineRepeatedNodes = false) {
   const derivation = derivationByName('graph-by-service');
   const visits = splitIntoVisits(trace);
-  const { vertices } = buildVisitNodeGraph(trace, visits, mergeVisits(visits, derivation), derivation);
+  const { vertices } = buildVisitNodeGraph(
+    trace,
+    visits,
+    buildHopGraph(visits, derivation, { combineRepeatedNodes }),
+    derivation
+  );
   const depthOfVisit = visitDepths(visits);
   const numbers = getCallOrderNumbers(vertices, vertex => visitNodeSortKey(vertex, visits, depthOfVisit));
   return {
@@ -121,6 +126,35 @@ describe('the call order of the Service level', () => {
     );
 
     expect(numberOfService).toEqual({ frontend: 1, cart: 2, inventory: 3, billing: 4 });
+  });
+
+  it('numbers a combined node by the earliest of its visits on every call path', () => {
+    const { listedServices, numberOfService } = serviceLevelCallOrder(
+      traceOfSpans([
+        { id: 'f1', service: 'frontend', name: 'GET /', kind: 'server', start: 0, end: 100 },
+        { id: 'c1', parent: 'f1', service: 'cart', name: 'GET /cart', kind: 'server', start: 10, end: 60 },
+        { id: 'b1', parent: 'c1', service: 'billing', name: 'charge', kind: 'server', start: 20, end: 50 },
+        { id: 'e1', parent: 'b1', service: 'ledger', name: 'post', kind: 'server', start: 28, end: 29 },
+        { id: 'd1', parent: 'b1', service: 'inventory', name: 'count', kind: 'server', start: 30, end: 40 },
+        // The call of billing back to frontend starts after the first visit to frontend.
+        {
+          id: 'f2',
+          parent: 'b1',
+          service: 'frontend',
+          name: 'GET /user',
+          kind: 'server',
+          start: 42,
+          end: 48,
+        },
+        { id: 'a1', parent: 'f1', service: 'auth', name: 'check', kind: 'server', start: 25, end: 38 },
+        // auth calls inventory before billing does, on a call path that the graph lists later.
+        { id: 'd2', parent: 'a1', service: 'inventory', name: 'count', kind: 'server', start: 26, end: 27 },
+      ]),
+      true
+    );
+
+    expect(listedServices).toEqual(['frontend', 'cart', 'billing', 'ledger', 'inventory', 'auth']);
+    expect(numberOfService).toEqual({ frontend: 1, cart: 2, billing: 3, auth: 4, inventory: 5, ledger: 6 });
   });
 });
 

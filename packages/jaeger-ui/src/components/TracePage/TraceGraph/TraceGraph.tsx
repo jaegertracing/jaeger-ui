@@ -13,14 +13,14 @@ import type { TLayoutOptions } from '@jaegertracing/plexus/lib/LayoutManager/typ
 import { getCallOrderNumbers, visitNodeSortKey, spanNodeSortKey, visitDepths } from './callOrder';
 import { CALL_ORDER_BADGE_NODE_PROPS, CallOrderBadge, getCallOrderBadgeRenderer } from './CallOrderBadge';
 import { getVisitNodeRenderer, VisitNodeLegend, renderVisitNodeBorder } from './VisitNode';
-import { buildVisitNodeGraph, type TVisitNodeVertex } from './visitNodeGraph';
+import { buildVisitNodeGraph, hopStatisticsLabel, type TVisitNodeVertex } from './visitNodeGraph';
 import { getNodeRenderer, getNodeFindEmphasisRenderer, renderNodeVectorBorder, getHelpTable } from './OpNode';
 import { EDetailLevel, EGraphSpacing, type TVisitNodeLevel } from './options';
 import TraceGraphDisplayOptions from './TraceGraphDisplayOptions';
 import { TSumSpan } from './types';
 import { useTraceGraphOptions } from './useTraceGraphOptions';
 import { graphDerivationOfKey } from '../../../model/service-hops/derivations';
-import { mergeVisits } from '../../../model/service-hops/merged-nodes';
+import { buildHopGraph } from '../../../model/service-hops/hop-graph';
 import { splitIntoVisits } from '../../../model/service-hops/visits';
 import { TDenseSpanMembers } from '../../../model/trace-dag/types';
 import TDagPlexusVertex from '../../../model/trace-dag/types/TDagPlexusVertex';
@@ -79,6 +79,20 @@ export function setOnEdgePath(layoutEdge: TLayoutEdge<any>): TAnyProps {
   };
 }
 
+// The class owns the look of the label, and the label of an edge with a failed hop is red like its edge.
+// Plexus draws every label again when `setOnEdge` is another function, so the function is declared once,
+// outside the component.
+export function setOnEdgeLabel(layoutEdge: TLayoutEdge<any>): TAnyProps {
+  return { className: cx('TraceGraph--edgeLabel', { 'is-error': layoutEdge.edge.hasError }) };
+}
+
+const EDGE_LABELS_LAYER = {
+  key: 'edge-labels',
+  edges: true as const,
+  layerType: 'html' as const,
+  setOnEdge: setOnEdgeLabel,
+};
+
 // The marker divides its size by the zoom scale, so that the arrowhead keeps its size on screen
 // beside an edge whose width does not scale either. In a browser that rejects `context-stroke`,
 // which is the color of the edge, the arrowhead keeps the fill of the `.TraceGraph--dag marker *`
@@ -109,7 +123,12 @@ function renderArrowhead(
   );
 }
 
-const getHelpContent = (detailLevel: EDetailLevel, showCallOrder: boolean, useOtelTerms: boolean) => {
+const getHelpContent = (
+  detailLevel: EDetailLevel,
+  showCallOrder: boolean,
+  hasEdgeLabels: boolean,
+  useOtelTerms: boolean
+) => {
   const isSpanLevel = detailLevel === EDetailLevel.Span;
   return (
     <div className="TraceGraph--help-content" data-testid="help-content">
@@ -122,6 +141,12 @@ const getHelpContent = (detailLevel: EDetailLevel, showCallOrder: boolean, useOt
         <div className="TraceGraph--callOrderLegend">
           <CallOrderBadge callOrderNumber={1} />
           The number of the node in the order in which the nodes were first called
+        </div>
+      )}
+      {hasEdgeLabels && (
+        <div className="TraceGraph--edgeLabelLegend">
+          <span className="TraceGraph--edgeLabel is-error">{hopStatisticsLabel({ hops: 3, errors: 1 })}</span>
+          Calls on the edge, and how many of them failed
         </div>
       )}
       <div>
@@ -168,6 +193,7 @@ type TLevelGraphProps<T> = {
   vertices: TVertex<T>[];
   // The Span level sets no hasError, so none of its edges is red.
   edges: TEdge<{ isNonBlocking: boolean; hasError?: boolean }>[];
+  hasEdgeLabels: boolean;
   renderNode: (vertex: TVertex<T>) => React.ReactNode;
   renderBorder: (layoutVertex: TLayoutVertex<T>) => React.ReactNode;
   uiFindVertexKeys: Set<TVertexKey> | null;
@@ -182,6 +208,7 @@ function LevelGraph<T>({
   graphKey,
   vertices,
   edges,
+  hasEdgeLabels,
   renderNode,
   renderBorder,
   uiFindVertexKeys,
@@ -233,6 +260,9 @@ function LevelGraph<T>({
           measurable: true,
           renderNode,
         },
+        // Plexus computes the midpoint of every edge for this layer, so a graph without labels has no such
+        // layer.
+        ...(hasEdgeLabels ? [EDGE_LABELS_LAYER] : []),
         // The badges are a layer of their own, because Digraph reads the vertices only when it mounts and
         // reads the layers on every render: the badges appear without a new layout or a new opening zoom.
         ...(renderCallOrderBadge
@@ -286,15 +316,20 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
   const [showHelp, setShowHelp] = React.useState(false);
 
   const visits = React.useMemo(() => splitIntoVisits(trace), [trace]);
-  // The heuristic needs the number of these nodes whatever the options are, and the Service level without
-  // the split draws them, so they are computed once for each trace.
-  const serviceLevelNodes = React.useMemo(() => mergeVisits(visits, SERVICE_LEVEL_DERIVATION), [visits]);
+  // The heuristic needs the number of the merged nodes of this graph whatever the options are, and the
+  // Service level without the split draws the graph, so it is computed once for each trace.
+  const serviceLevelGraph = React.useMemo(
+    () => buildHopGraph(visits, SERVICE_LEVEL_DERIVATION, { combineRepeatedNodes: false }),
+    [visits]
+  );
   const heuristics = React.useMemo(
-    () => (serviceLevelNodes.length === 1 ? { detailLevel: EDetailLevel.Span } : {}),
-    [serviceLevelNodes]
+    () => (serviceLevelGraph.nodes.length === 1 ? { detailLevel: EDetailLevel.Span } : {}),
+    [serviceLevelGraph]
   );
   const { options, setOption, urlOverridesSavedOptions, saveUrlOptions } = useTraceGraphOptions(heuristics);
-  const { detailLevel, splitByInstance, colorBy, showCallOrder, spacing } = options;
+  const { detailLevel, splitByInstance, combineRepeatedNodes, colorBy, showCallOrder, spacing } = options;
+  // The option has no effect at the Span level, whose nodes are not based on visits.
+  const isCombinedGraph = detailLevel !== EDetailLevel.Span && combineRepeatedNodes;
 
   // A manager lays out with the spacing that it was created with, so a change of the spacing creates
   // another manager.
@@ -317,10 +352,24 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
   const visitNodeGraph = React.useMemo(() => {
     if (detailLevel === EDetailLevel.Span) return null;
     const derivation = graphDerivation(detailLevel, splitByInstance);
-    const mergedNodes =
-      derivation === SERVICE_LEVEL_DERIVATION ? serviceLevelNodes : mergeVisits(visits, derivation);
-    return buildVisitNodeGraph(trace, visits, mergedNodes, derivation);
-  }, [detailLevel, splitByInstance, trace, visits, serviceLevelNodes]);
+    const graph =
+      derivation === SERVICE_LEVEL_DERIVATION && !isCombinedGraph
+        ? serviceLevelGraph
+        : buildHopGraph(visits, derivation, { combineRepeatedNodes: isCombinedGraph });
+    // Only an edge into a combined node has a label, because the count of a merged node is the number of
+    // hops on its one edge.
+    return buildVisitNodeGraph(
+      trace,
+      visits,
+      graph,
+      derivation,
+      isCombinedGraph ? hopStatisticsLabel : undefined
+    );
+  }, [detailLevel, splitByInstance, isCombinedGraph, trace, visits, serviceLevelGraph]);
+  const hasEdgeLabels = React.useMemo(
+    () => visitNodeGraph !== null && visitNodeGraph.edges.some(edge => edge.label !== undefined),
+    [visitNodeGraph]
+  );
   const uiFindVertexKeys = React.useMemo(() => {
     if (!uiFind) return null;
     return spanGraph
@@ -357,6 +406,7 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
           graphKey={`${detailLevel}/${spacing}`}
           vertices={spanGraph.vertices}
           edges={spanGraph.edges}
+          hasEdgeLabels={false}
           renderNode={cacheAs(`trace-graph/nodes/render/${colorBy}`, getNodeRenderer(colorBy, useOtelTerms))}
           renderBorder={renderNodeVectorBorder}
           uiFindVertexKeys={uiFindVertexKeys}
@@ -365,9 +415,10 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
         />
       ) : (
         <LevelGraph<TVisitNodeVertex>
-          graphKey={`${detailLevel}/${splitByInstance}/${spacing}`}
+          graphKey={`${detailLevel}/${splitByInstance}/${isCombinedGraph}/${spacing}`}
           vertices={visitNodeGraph!.vertices}
           edges={visitNodeGraph!.edges}
+          hasEdgeLabels={hasEdgeLabels}
           renderNode={cacheAs(`trace-graph/visit-nodes/render/${colorBy}`, getVisitNodeRenderer(colorBy))}
           renderBorder={renderVisitNodeBorder}
           uiFindVertexKeys={uiFindVertexKeys}
@@ -399,7 +450,7 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
               </a>
             }
           >
-            {getHelpContent(detailLevel, showCallOrder, useOtelTerms)}
+            {getHelpContent(detailLevel, showCallOrder, hasEdgeLabels, useOtelTerms)}
           </Card>
         )}
       </div>
