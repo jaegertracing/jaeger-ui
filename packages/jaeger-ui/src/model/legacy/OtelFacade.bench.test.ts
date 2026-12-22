@@ -30,6 +30,8 @@ describe('OtelFacade Benchmarks', () => {
       tags: [{ key: 'span.kind', value: 'server' }],
       references:
         i > 0 ? [{ refType: 'CHILD_OF', spanID: `span-${i - 1}`, traceID: 'test-trace', span: null }] : [],
+      isStartTimeRepaired: false,
+      isServiceNameRepaired: false,
       depth: i,
       hasChildren: true,
       process: { serviceName: 'test-service', tags: [] },

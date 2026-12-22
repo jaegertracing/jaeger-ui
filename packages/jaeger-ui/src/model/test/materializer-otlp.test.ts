@@ -226,6 +226,26 @@ describe('OTLP trace contract materializer', () => {
     ).toEqual([[spanIDForWire('a'), spanIDForWire('c')], [spanIDForWire('b')]]);
   });
 
+  it('renders a span that omits its service name in a resource without service.name', () => {
+    const wire = specToWireOTLP({
+      ...spec,
+      resourceAttributes: [{ key: 'deployment.environment', value: 'test' }],
+      spans: [
+        { spanID: 'a', name: 'a' },
+        { spanID: 'b', name: 'b', isServiceNameOmitted: true },
+      ],
+    });
+    expect(() => validateTracesData(wire)).not.toThrow();
+
+    expect(wire.resourceSpans!.map(group => group.resource!.attributes)).toEqual([
+      [
+        { key: 'service.name', value: { stringValue: 'serviceName' } },
+        { key: 'deployment.environment', value: { stringValue: 'test' } },
+      ],
+      [{ key: 'deployment.environment', value: { stringValue: 'test' } }],
+    ]);
+  });
+
   it.each([
     { timing: { startTime: -1 }, field: 'startTime' },
     { timing: { startTime: 1.5 }, field: 'startTime' },

@@ -32,7 +32,8 @@ export function _getTracePageHeaderPartsImpl(spans: ReadonlyArray<Span>): TraceP
 
   return {
     serviceName: candidateSpan.process.serviceName,
-    operationName: candidateSpan.operationName,
+    // The header names an unnamed span as OtelSpanFacade does, so that the trace and its span agree.
+    operationName: candidateSpan.operationName || 'no-name',
   };
 }
 
