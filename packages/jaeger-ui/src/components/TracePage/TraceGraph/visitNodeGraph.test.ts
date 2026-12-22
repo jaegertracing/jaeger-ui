@@ -69,13 +69,13 @@ describe('buildVisitNodeGraph', () => {
 
     it('has an edge from the parent of each node, non-blocking when every hop on it is a message', () => {
       expect(graph.edges).toEqual([
-        { from: '0', to: '1', isNonBlocking: false },
-        { from: '0', to: '2', isNonBlocking: false },
+        { from: '0', to: '1', isNonBlocking: false, hasError: false },
+        { from: '0', to: '2', isNonBlocking: false, hasError: false },
         // The callee reported no spans, and the caller span is a PRODUCER span.
-        { from: '0', to: '3', isNonBlocking: true },
+        { from: '0', to: '3', isNonBlocking: true, hasError: false },
         // One hop to worker is a message and the other is a synchronous call.
-        { from: '0', to: '4', isNonBlocking: false },
-        { from: '0', to: '5', isNonBlocking: true },
+        { from: '0', to: '4', isNonBlocking: false, hasError: false },
+        { from: '0', to: '5', isNonBlocking: true, hasError: false },
       ]);
     });
 
@@ -104,8 +104,8 @@ describe('buildVisitNodeGraph', () => {
     ]);
     // Each endpoint of worker has an edge of its own: the message, and then the synchronous call.
     expect(graph.edges.filter(edge => edge.to === '5' || edge.to === '6')).toEqual([
-      { from: '0', to: '5', isNonBlocking: true },
-      { from: '0', to: '6', isNonBlocking: false },
+      { from: '0', to: '5', isNonBlocking: true, hasError: false },
+      { from: '0', to: '6', isNonBlocking: false, hasError: false },
     ]);
   });
 
@@ -140,6 +140,124 @@ describe('buildVisitNodeGraph', () => {
     expect(identitiesOf(graph)).toEqual([
       { key: '0', service: 'unknown-service', instance: undefined, endpoint: 'no-name', count: 1 },
     ]);
+  });
+
+  describe('failed visits', () => {
+    // The number of failed visits of each node, and whether the edge into the node has a failed hop.
+    function failuresOf(graph: TVisitNodeGraph) {
+      return graph.vertices.map(({ key, data: { service, count, errors } }) => ({
+        service,
+        count,
+        errors,
+        hasErrorOnEdge: graph.edges.find(edge => edge.to === key)?.hasError,
+      }));
+    }
+
+    it('counts the failed visits of a node, and marks the edge on which one of two hops failed', () => {
+      const trace = traceOfSpans([
+        { id: 'f1', service: 'frontend', name: 'GET /', kind: 'server', start: 0, end: 100 },
+        { id: 'c1', parent: 'f1', service: 'cart', name: 'GET /cart', kind: 'server', start: 10, end: 20 },
+        {
+          id: 'c2',
+          parent: 'f1',
+          service: 'cart',
+          name: 'GET /cart',
+          kind: 'server',
+          start: 30,
+          end: 40,
+          hasError: true,
+        },
+        { id: 'b1', parent: 'f1', service: 'billing', name: 'charge', kind: 'server', start: 50, end: 60 },
+      ]);
+
+      expect(failuresOf(graphOf(trace, 'graph-by-service'))).toEqual([
+        { service: 'frontend', count: 1, errors: 0, hasErrorOnEdge: undefined },
+        { service: 'cart', count: 2, errors: 1, hasErrorOnEdge: true },
+        { service: 'billing', count: 1, errors: 0, hasErrorOnEdge: false },
+      ]);
+    });
+
+    it('counts a visit whose CLIENT or PRODUCER caller span failed, whatever the callee reports', () => {
+      const trace = traceOfSpans([
+        { id: 'f1', service: 'frontend', name: 'GET /', kind: 'server', start: 0, end: 100 },
+        // The callee reports no spans.
+        {
+          id: 'f2',
+          parent: 'f1',
+          service: 'frontend',
+          name: 'SELECT',
+          kind: 'client',
+          start: 10,
+          end: 20,
+          attributes: { 'db.system': 'postgresql' },
+          hasError: true,
+        },
+        // The callee completed the call without an error.
+        {
+          id: 'f3',
+          parent: 'f1',
+          service: 'frontend',
+          name: 'reserve',
+          kind: 'client',
+          start: 30,
+          end: 40,
+          hasError: true,
+        },
+        { id: 'e1', parent: 'f3', service: 'inventory', name: 'reserve', kind: 'server', start: 31, end: 39 },
+        {
+          id: 'f4',
+          parent: 'f1',
+          service: 'frontend',
+          name: 'publish',
+          kind: 'producer',
+          start: 50,
+          end: 55,
+          hasError: true,
+        },
+        { id: 'd1', parent: 'f4', service: 'mailer', name: 'mail', kind: 'consumer', start: 60, end: 70 },
+        // A caller span that is not a CLIENT or PRODUCER span fails no visit.
+        {
+          id: 'f5',
+          parent: 'f1',
+          service: 'frontend',
+          name: 'audit',
+          kind: 'internal',
+          start: 80,
+          end: 90,
+          hasError: true,
+        },
+        { id: 'a1', parent: 'f5', service: 'audit-log', name: 'append', kind: 'server', start: 81, end: 89 },
+      ]);
+
+      const graph = graphOf(trace, 'graph-by-service');
+
+      expect(failuresOf(graph)).toEqual([
+        { service: 'frontend', count: 1, errors: 0, hasErrorOnEdge: undefined },
+        { service: 'postgresql', count: 1, errors: 1, hasErrorOnEdge: true },
+        { service: 'inventory', count: 1, errors: 1, hasErrorOnEdge: true },
+        { service: 'mailer', count: 1, errors: 1, hasErrorOnEdge: true },
+        { service: 'audit-log', count: 1, errors: 0, hasErrorOnEdge: false },
+      ]);
+      expect(graph.vertices[1].data.isSynthetic).toBe(true);
+      // The failed message keeps its dash.
+      expect(graph.edges.find(edge => edge.to === '3')).toMatchObject({
+        isNonBlocking: true,
+        hasError: true,
+      });
+    });
+
+    it('counts a failed visit that has no caller, which has no edge', () => {
+      const trace = traceOfSpans([
+        { id: 'f1', service: 'frontend', name: 'GET /', kind: 'server', start: 0, end: 10, hasError: true },
+      ]);
+
+      const graph = graphOf(trace, 'graph-by-service');
+
+      expect(failuresOf(graph)).toEqual([
+        { service: 'frontend', count: 1, errors: 1, hasErrorOnEdge: undefined },
+      ]);
+      expect(graph.edges).toEqual([]);
+    });
   });
 
   it('gives a zero share to a node of a trace without a duration', () => {

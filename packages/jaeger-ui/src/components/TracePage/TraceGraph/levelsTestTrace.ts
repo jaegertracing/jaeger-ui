@@ -1,7 +1,7 @@
 // Copyright (c) 2026 The Jaeger Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-import { spanKindWire, wireOTLPToTrace } from '../../../model/test/materializer-otlp';
+import { spanKindWire, statusCodeWire, wireOTLPToTrace } from '../../../model/test/materializer-otlp';
 import type { IOtelTrace } from '../../../types/otel';
 
 type TSpanSpec = {
@@ -16,6 +16,8 @@ type TSpanSpec = {
   start: number;
   end: number;
   attributes?: Record<string, string>;
+  // True for a span with the status ERROR.
+  hasError?: boolean;
 };
 
 const TRACE_ID = '4f5f97da5b4bd9a0ebeddfc55c8f3afe';
@@ -47,6 +49,7 @@ export function traceOfSpans(spans: TSpanSpec[]): IOtelTrace {
               startTimeUnixNano: String(TRACE_START_NANOS + BigInt(span.start) * 1000000n),
               endTimeUnixNano: String(TRACE_START_NANOS + BigInt(span.end) * 1000000n),
               attributes: toWireAttributes(span.attributes ?? {}),
+              status: span.hasError ? { code: statusCodeWire.error } : {},
             },
           ],
         },

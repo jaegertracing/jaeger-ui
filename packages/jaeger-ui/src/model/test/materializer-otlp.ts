@@ -15,7 +15,7 @@ export const spanKindWire = {
   consumer: 5,
 } as const;
 
-const statusCodeWire = { unset: 0, ok: 1, error: 2 } as const;
+export const statusCodeWire = { unset: 0, ok: 1, error: 2 } as const;
 
 /** Convert readable span IDs in test specs to stable, valid OTLP span IDs. */
 export function spanIDForWire(spanID: string): string {

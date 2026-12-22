@@ -203,6 +203,18 @@ describe('<TraceGraph>', () => {
     expect(setOnEdgePath({ edge: edge2 })).toEqual({});
   });
 
+  it.each([
+    ['an edge with a failed hop', { isNonBlocking: false, hasError: true }, { className: 'is-error' }],
+    [
+      'an edge of messages with a failed hop',
+      { isNonBlocking: true, hasError: true },
+      { strokeDasharray: 4, className: 'is-error' },
+    ],
+    ['an edge without a failed hop', { isNonBlocking: false, hasError: false }, {}],
+  ])('returns the class and the dash of %s', (_description, edgeData, expected) => {
+    expect(setOnEdgePath({ edge: { from: 0, to: 1, ...edgeData } })).toEqual(expected);
+  });
+
   it('asks the layout for curved edges', () => {
     render(<TraceGraph {...props} />);
     expect(LayoutManager).toHaveBeenCalledWith(expect.objectContaining({ splines: 'true' }));
@@ -679,7 +691,7 @@ describe('<TraceGraph>', () => {
         const help = screen.getByTestId('help-content');
         expect(
           Array.from(help.querySelectorAll('.TraceGraph--legendText'), text => text.textContent)
-        ).toEqual(['Call', 'Messages only']);
+        ).toEqual(['Call', 'Messages only', 'Failed']);
         expect(help.lastElementChild).toHaveTextContent(
           'Self time of a node is the sum of the self times of its visits. The self time of a visit is its ' +
             'duration minus the time during which it waits for the visits that it calls.'
