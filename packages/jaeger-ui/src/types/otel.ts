@@ -66,6 +66,9 @@ export interface IAttributes {
 export interface IResource {
   attributes: IAttributes; // includes service.name, etc.
   serviceName: string; // convenience: attributes.getValue('service.name')
+  // True when the received span named no service and the loader set `serviceName` to
+  // 'unknown-service'. A span that was received with that service name has false here.
+  isServiceNameRepaired: boolean;
 }
 
 /** The name that an IScope carries when the span has no instrumentation scope, or a scope with no name. */
@@ -104,6 +107,9 @@ export interface IOtelSpan {
 
   // Naming & Classification
   name: string;
+  // True when the received span had no name, or an empty one, and the loader set `name` to
+  // 'no-name'. A span that was received with the name 'no-name' has false here.
+  isNameRepaired: boolean;
   kind: SpanKind;
   // undefined when classifySpan() does not count the span as a GenAI span.
   genAIKind?: GenAISpanKind;
@@ -112,6 +118,11 @@ export interface IOtelSpan {
   startTime: Microseconds;
   endTime: Microseconds;
   duration: Microseconds;
+  // The start and end time in nanoseconds since the Unix epoch. An OTLP span gives the received
+  // values, and 0n for a time that the payload lacks; a legacy Jaeger JSON span gives its whole
+  // microseconds times 1000, and 0n for a start time that is not a positive finite number.
+  startTimeUnixNano: bigint;
+  endTimeUnixNano: bigint;
 
   // W3C trace context
   traceState?: string;

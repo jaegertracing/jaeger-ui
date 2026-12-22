@@ -510,6 +510,79 @@ export function runTraceContractSuite(pipeline) {
       expect(result.startTime).toBe(0);
     });
 
+    it('gives the start and end time of a span in nanoseconds', () => {
+      const result = pipeline.parse(
+        trace({ spanID: rootSpanID, name: rootOperationName, startTime: 1000, duration: 500 })
+      );
+
+      expect(result.spans[0].startTimeUnixNano).toBe(1_000_000n);
+      expect(result.spans[0].endTimeUnixNano).toBe(1_500_000n);
+    });
+
+    it.each([0, undefined])(
+      'gives 0n as the start time in nanoseconds of a span whose start time is %s',
+      missingStartTime => {
+        const result = pipeline.parse(
+          trace(
+            { spanID: rootSpanID, name: rootOperationName, startTime: 1000, duration: 500 },
+            {
+              spanID: 'child',
+              name: 'childOp',
+              parentSpanID: rootSpanID,
+              startTime: missingStartTime,
+              duration: 200,
+            }
+          )
+        );
+
+        const child = result.spanMap.get(id('child'));
+        expect(child.startTime).toBe(1000);
+        expect(child.startTimeUnixNano).toBe(0n);
+        expect(child.endTimeUnixNano).toBe(200_000n);
+      }
+    );
+
+    it('names a span whose name is empty no-name and marks it, and leaves a named span unmarked', () => {
+      const result = pipeline.parse(
+        trace(
+          { spanID: rootSpanID, name: '' },
+          { spanID: 'named', name: 'operation', parentSpanID: rootSpanID }
+        )
+      );
+
+      const unnamed = result.spanMap.get(id(rootSpanID));
+      expect(unnamed.name).toBe('no-name');
+      expect(unnamed.isNameRepaired).toBe(true);
+      expect(result.spanMap.get(id('named')).isNameRepaired).toBe(false);
+    });
+
+    it('names a trace whose root span has an empty name after the service and no-name', () => {
+      const result = pipeline.parse(
+        trace(
+          { spanID: rootSpanID, name: '' },
+          { spanID: 'named', name: 'operation', parentSpanID: rootSpanID }
+        )
+      );
+
+      expect(result.traceName).toBe('serviceName: no-name');
+    });
+
+    it('marks a span that names no service and leaves a span with a service unmarked', () => {
+      const result = pipeline.parse(
+        trace(
+          { spanID: rootSpanID, name: rootOperationName },
+          { spanID: 'child', name: 'childOp', parentSpanID: rootSpanID, isServiceNameOmitted: true }
+        )
+      );
+
+      const root = result.spanMap.get(id(rootSpanID)).resource;
+      expect(root.serviceName).toBe('serviceName');
+      expect(root.isServiceNameRepaired).toBe(false);
+      const child = result.spanMap.get(id('child')).resource;
+      expect(child.serviceName).toBe('unknown-service');
+      expect(child.isServiceNameRepaired).toBe(true);
+    });
+
     it('should detect orphan spans when parent span is missing', () => {
       const traceData = trace(...spans, rootSpanWithMissingRef);
 

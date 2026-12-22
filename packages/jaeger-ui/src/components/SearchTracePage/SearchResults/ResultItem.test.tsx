@@ -2,7 +2,7 @@
 // Copyright (c) 2017 Uber Technologies, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import React from 'react';
+import * as React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { MemoryRouter, createMemoryRouter, RouterProvider, useLocation } from 'react-router-dom';
@@ -14,18 +14,21 @@ import { specToTrace } from '../../../model/test/materializer-otlp';
 import { traceToTraceSummary } from '../../../model/trace-summary';
 import * as tracking from './index.track';
 import getConfig from '../../../utils/config/get-config';
+import defaultConfig from '../../../constants/default-config';
+import type { TraceSummary } from '../../../types/trace-summary';
+import type { Microseconds } from '../../../types/units';
 
 vi.mock('../../../utils/config/get-config', () => mockDefault(vi.fn(() => ({}))));
 
 // Helper function to wrap component with Router
-const renderWithRouter = ui => {
+const renderWithRouter = (ui: React.ReactElement) => {
   return render(ui, { wrapper: MemoryRouter });
 };
 
-let traceSummary;
+let traceSummary: TraceSummary;
 
 beforeEach(() => {
-  getConfig.mockReturnValue({});
+  vi.mocked(getConfig).mockReturnValue({ ...defaultConfig });
   const trace = specToTrace({
     traceID: '0123456789abcdef0123456789abcdef',
     serviceName: 'frontend',
@@ -47,9 +50,9 @@ beforeEach(() => {
 it.each([
   ['12h', '3:04:05 pm'],
   ['24h', '15:04:05'],
-])('renders the complete start time in %s format', (timeFormat, expected) => {
-  getConfig.mockReturnValue({ timeFormat });
-  const startTime = new Date(2026, 9, 15, 15, 4, 5).getTime() * 1000;
+] as const)('renders the complete start time in %s format', (timeFormat, expected) => {
+  vi.mocked(getConfig).mockReturnValue({ ...defaultConfig, timeFormat });
+  const startTime = (new Date(2026, 9, 15, 15, 4, 5).getTime() * 1000) as Microseconds;
   const { container } = renderWithRouter(
     <ResultItem
       traceSummary={{ ...traceSummary, startTime }}
@@ -103,7 +106,7 @@ it('<ResultItem /> should render error icon on ServiceTags that have an error sp
   const targetService = traceSummary.services[0];
 
   // Mark the first service as having errors.
-  const summaryWithError = {
+  const summaryWithError: TraceSummary = {
     ...traceSummary,
     errorSpanCount: 1,
     services: traceSummary.services.map((s, i) => (i === 0 ? { ...s, errorSpanCount: 1 } : s)),
@@ -122,11 +125,11 @@ it('<ResultItem /> should render error icon on ServiceTags that have an error sp
 
   const serviceTagsContainer = screen.getByTestId(markers.SERVICE_TAGS);
   const errorTag = Array.from(serviceTagsContainer.querySelectorAll('li > .ServicePills--tag')).find(tag =>
-    tag.textContent.includes(targetService.name)
+    tag.textContent?.includes(targetService.name)
   );
 
   expect(errorTag).toBeDefined();
-  expect(errorTag.querySelector('.ServicePills--errorIcon')).toBeInTheDocument();
+  expect(errorTag!.querySelector('.ServicePills--errorIcon')).toBeInTheDocument();
 });
 
 it('passes router state to destination route when linkTo is a TracePageLink', async () => {
@@ -200,7 +203,7 @@ it.each([
   fireEvent.mouseEnter(screen.getByText('Incomplete'));
   const tooltip = await screen.findByRole('tooltip');
   expect(tooltip).toHaveTextContent('3 spans have missing parent spans.');
-  expect(tooltip.textContent.includes('reloading the trace')).toBe(hasReloadSuggestion);
+  expect(tooltip.textContent?.includes('reloading the trace')).toBe(hasReloadSuggestion);
 });
 
 it('does not render Uploaded tag when isUploaded is false', () => {
@@ -219,7 +222,7 @@ it('does not render Uploaded tag when isUploaded is false', () => {
 });
 
 it('calls trackConversions on click', () => {
-  const spy = jest.spyOn(tracking, 'trackConversions');
+  const spy = vi.spyOn(tracking, 'trackConversions');
   renderWithRouter(
     <ResultItem
       traceSummary={traceSummary}
@@ -236,7 +239,7 @@ it('calls trackConversions on click', () => {
 });
 
 it('<ResultItem /> hides span tag when spanCount is undefined', () => {
-  const summary = {
+  const summary: TraceSummary = {
     ...traceSummary,
     spanCount: undefined,
     errorSpanCount: undefined,
