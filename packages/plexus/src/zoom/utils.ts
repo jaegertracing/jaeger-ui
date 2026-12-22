@@ -9,15 +9,17 @@ const SCALE_MARGIN = 0.05;
 
 export const DEFAULT_SCALE_EXTENT: [typeof SCALE_MIN, typeof SCALE_MAX] = [SCALE_MIN, SCALE_MAX];
 
-// How a graph is fitted into the view when it opens and when the user resets the zoom.
+// How a graph is fitted into the view when it opens and when the user resets the zoom, and how far the
+// user can zoom out and pan.
 export type TZoomFitOptions = {
-  // The fitted graph takes 95% of the width of the view, and of its height above `bottomMargin`, divided
-  // by fitDivisor.
+  // The fitted graph is the largest that fits in the view above `bottomMargin`, less a margin, with the
+  // width and the height each divided by fitDivisor.
   fitDivisor: number;
   // The opening scale is the fitted scale limited to [openingScaleMin, openingScaleMax].
   openingScaleMin: number;
   openingScaleMax: number;
-  // Height in px at the bottom of the view that the fitted graph is kept out of.
+  // Height in px at the bottom of the view that the graph stays out of when it opens and at its smallest
+  // scale. The pan limits use the center of the view above it.
   bottomMargin: number;
 };
 
@@ -66,6 +68,19 @@ function getOpeningScale(
   return boundValue(fitOptions.openingScaleMin, fitOptions.openingScaleMax, fittedScale);
 }
 
+function opensAboveFittedScale(
+  width: number,
+  height: number,
+  viewWidth: number,
+  viewHeight: number,
+  fitOptions: TZoomFitOptions
+) {
+  return (
+    getOpeningScale(width, height, viewWidth, viewHeight, fitOptions) >
+    getFittedScale(width, height, viewWidth, viewHeight, fitOptions)
+  );
+}
+
 // The smallest scale the user can reach is the smaller of the fitted and the opening scale. A graph that
 // opens above its fitted scale can be zoomed out to the whole graph, and a graph that opens below it
 // cannot be zoomed out further than it opens.
@@ -98,8 +113,8 @@ function getCenteredTransform(
 }
 
 // The opening transform. The graph is centered in the view above the bottom margin. When the opening
-// scale is above the fitted scale, the graph starts at its top or left edge on an axis on which it does
-// not fit.
+// scale is above the fitted scale, the view shows the top or the left edge of the graph on an axis on
+// which the graph does not fit.
 export function getOpeningTransform(
   width: number,
   height: number,
@@ -107,15 +122,13 @@ export function getOpeningTransform(
   viewHeight: number,
   fitOptions: TZoomFitOptions
 ) {
-  const fittedScale = getFittedScale(width, height, viewWidth, viewHeight, fitOptions);
   const scale = getOpeningScale(width, height, viewWidth, viewHeight, fitOptions);
-  const centered = getCenteredTransform(scale, width, height, viewWidth, viewHeight, fitOptions);
-  const opensAboveFittedScale = scale > fittedScale;
-  if (!opensAboveFittedScale) {
-    return centered;
+  const centeredTransform = getCenteredTransform(scale, width, height, viewWidth, viewHeight, fitOptions);
+  if (!opensAboveFittedScale(width, height, viewWidth, viewHeight, fitOptions)) {
+    return centeredTransform;
   }
-  const x = scale * width > viewWidth ? 0 : centered.x;
-  const y = scale * height > viewHeight - fitOptions.bottomMargin ? 0 : centered.y;
+  const x = scale * width > viewWidth ? 0 : centeredTransform.x;
+  const y = scale * height > viewHeight - fitOptions.bottomMargin ? 0 : centeredTransform.y;
   return zoomIdentity.translate(x, y).scale(scale);
 }
 
@@ -130,21 +143,25 @@ export function constrainZoom(
   const { k: tk, x: tx, y: ty } = transform;
   const [scaleMin] = getScaleExtent(width, height, viewWidth, viewHeight, fitOptions);
   const k = Math.max(tk, scaleMin);
-  const opensAboveFittedScale = getOpeningScale(width, height, viewWidth, viewHeight, fitOptions) > scaleMin;
-  let x: number;
-  let y: number;
-  if (opensAboveFittedScale && k === scaleMin) {
-    // A zoom step keeps the point at the center of the view in place, so a graph that opened at its top
-    // or left edge would reach its fitted scale with a part outside the view. The fitted graph is
-    // centered instead, so that the smallest scale shows the whole graph.
-    ({ x, y } = getCenteredTransform(k, width, height, viewWidth, viewHeight, fitOptions));
-  } else {
-    // The graph covers the center of the view above the bottom margin. A graph that is centered there
-    // is within these limits whatever its size, so a zoom step that leaves its scale unchanged does
-    // not move it.
-    const fitHeight = viewHeight - fitOptions.bottomMargin;
-    x = boundValue(-width * k + viewWidth * 0.5, viewWidth * 0.5, tx);
-    y = boundValue(-height * k + fitHeight * 0.5, fitHeight * 0.5, ty);
+  const fitHeight = viewHeight - fitOptions.bottomMargin;
+  // The limits keep a part of the graph over the center of the view above the bottom margin. A graph
+  // that is centered there is within these limits whatever its size, so a zoom step that leaves its
+  // scale unchanged does not move it.
+  let x = boundValue(-width * k + viewWidth * 0.5, viewWidth * 0.5, tx);
+  let y = boundValue(-height * k + fitHeight * 0.5, fitHeight * 0.5, ty);
+  if (k === scaleMin && opensAboveFittedScale(width, height, viewWidth, viewHeight, fitOptions)) {
+    // A zoom step keeps the point at the center of the view in place, so when the view shows the top or
+    // the left edge of the graph on an axis on which the graph does not fit, the graph would reach its
+    // smallest scale with a part outside the view. The graph is centered instead on each axis on which
+    // it fits at the smallest scale. On an axis on which it does not fit even then, the pan limits
+    // apply, so that the user can reach both ends of the graph.
+    const centeredTransform = getCenteredTransform(k, width, height, viewWidth, viewHeight, fitOptions);
+    if (k * width <= viewWidth) {
+      x = centeredTransform.x;
+    }
+    if (k * height <= fitHeight) {
+      y = centeredTransform.y;
+    }
   }
   if (k !== tk || x !== tx || y !== ty) {
     return zoomIdentity.translate(x, y).scale(k);

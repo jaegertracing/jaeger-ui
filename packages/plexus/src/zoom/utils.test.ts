@@ -279,6 +279,28 @@ describe('zoom/utils', () => {
       expect(constrained.y).toBeCloseTo(168.333);
     });
 
+    it('lets the user pan a graph that is too wide for the smallest scale', () => {
+      const fitOptions = {
+        ...DEFAULT_ZOOM_FIT_OPTIONS,
+        fitDivisor: 1,
+        openingScaleMin: 0.6,
+        bottomMargin: 100,
+      };
+      // fitted scale = 0.95 * 1000 / 40000 = 0.02375, which the smallest scale raises to 0.03
+      // scaled size = 1200 by 12, in a view of 1000 by 500 above the margin
+      // minX = -1200 + 1000 / 2 = -700; maxX = 1000 / 2 = 500; y = (500 - 12) / 2
+      const transformAtLeftEdge = zoomIdentity.translate(0, 0).scale(0.03);
+      const constrainedAtLeftEdge = constrainZoom(transformAtLeftEdge, 40000, 400, 1000, 600, fitOptions);
+      expect(constrainedAtLeftEdge.k).toBe(0.03);
+      expect(constrainedAtLeftEdge.x).toBe(0);
+      expect(constrainedAtLeftEdge.y).toBe(244);
+
+      const transformAtRightEdge = zoomIdentity.translate(-200, 0).scale(0.03);
+      const constrainedAtRightEdge = constrainZoom(transformAtRightEdge, 40000, 400, 1000, 600, fitOptions);
+      expect(constrainedAtRightEdge.x).toBe(-200);
+      expect(constrainedAtRightEdge.y).toBe(244);
+    });
+
     it('limits y to the center of the view above the bottom margin', () => {
       const fitOptions = { ...DEFAULT_ZOOM_FIT_OPTIONS, bottomMargin: 100 };
       const k = 4;

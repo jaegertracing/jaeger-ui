@@ -39,7 +39,7 @@ type Props = {
 
 const { classNameIsSmall, scaleOpacity, scaleStrokeOpacity } = Digraph.propsFactories;
 
-// The distance in px from the bottom of the graph to the bottom of the minimap. It must match the
+// The distance in px from the bottom of the view to the bottom of the minimap. It must match the
 // `bottom: 1rem` of `.u-miniMap` in `common/utils.css`, at a root font size of 16px.
 export const MINIMAP_BOTTOM_OFFSET_PX = 16;
 

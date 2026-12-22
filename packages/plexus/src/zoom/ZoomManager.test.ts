@@ -83,7 +83,7 @@ describe('ZoomManager', () => {
     expect(y + k * graphSize.height).toBeLessThanOrEqual(viewSize.height - bottomMargin);
   });
 
-  it('leaves a graph that opens at the cap where it opened on a zoom-out step', () => {
+  it('does not move a graph that opened at the cap on a zoom-out step', () => {
     const zoomManager = openGraph(
       { height: 30, width: 100 },
       { height: 600, width: 1000 },
