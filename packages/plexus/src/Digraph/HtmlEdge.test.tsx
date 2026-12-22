@@ -7,10 +7,9 @@ import { zoomIdentity } from 'd3-zoom';
 
 import HtmlEdge from './HtmlEdge';
 import { TLayoutEdge } from '../types';
-import { TAnyProps, TRenderEdgeFn, TRendererUtils } from './types';
+import { TAnyProps, TRendererUtils } from './types';
 
 type TOptionalProps = {
-  renderEdge?: TRenderEdgeFn<{}>;
   setOnEdge?: TAnyProps;
 };
 
@@ -110,22 +109,5 @@ describe('HtmlEdge', () => {
     expect(element.style.color).toBe('');
     expect(element.style.border).toBe('');
     expect(element.style.position).toBe('absolute');
-  });
-
-  it('draws the result of renderEdge in place of the label', () => {
-    const layoutEdge = makeLayoutEdge('a', 'b', '42');
-    const renderEdge = vi.fn(() => <em>custom</em>);
-    const { container } = renderHtmlEdge(layoutEdge, { renderEdge });
-    const element = getElement(container);
-    expect(renderEdge).toHaveBeenCalledWith(layoutEdge, renderUtils);
-    expect(element.querySelector('em')!.textContent).toBe('custom');
-    expect(element.textContent).toBe('custom');
-    expect(element.style.background).toBe('');
-    expect(parseFloat(element.style.left)).toBeCloseTo(30, 5);
-  });
-
-  it('draws no element when renderEdge returns nothing', () => {
-    const { container } = renderHtmlEdge(makeLayoutEdge('a', 'b', '42'), { renderEdge: () => null });
-    expect(container.firstChild).toBeNull();
   });
 });

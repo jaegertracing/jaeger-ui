@@ -17,7 +17,7 @@ type TProps<T = {}, U = {}> = Omit<
 };
 
 const HtmlEdgesLayer = <T = {}, U = {}>(props: TProps<T, U>) => {
-  const { getClassName, graphState, renderEdge, setOnEdge } = props;
+  const { getClassName, graphState, setOnEdge } = props;
   const { layoutEdges, renderUtils } = graphState;
 
   if (!layoutEdges) {
@@ -29,7 +29,6 @@ const HtmlEdgesLayer = <T = {}, U = {}>(props: TProps<T, U>) => {
       <HtmlEdges
         getClassName={getClassName}
         layoutEdges={layoutEdges}
-        renderEdge={renderEdge}
         renderUtils={renderUtils}
         setOnEdge={setOnEdge}
       />

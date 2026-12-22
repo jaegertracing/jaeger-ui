@@ -27,8 +27,13 @@ function getCubicPoint(
   end: [number, number],
   t: number
 ): [number, number] {
-  const s = 1 - t;
-  const weights = [s * s * s, 3 * s * s * t, 3 * s * t * t, t * t * t];
+  const oneMinusT = 1 - t;
+  const weights = [
+    oneMinusT * oneMinusT * oneMinusT,
+    3 * oneMinusT * oneMinusT * t,
+    3 * oneMinusT * t * t,
+    t * t * t,
+  ];
   return [
     weights[0] * start[0] + weights[1] * control1[0] + weights[2] * control2[0] + weights[3] * end[0],
     weights[0] * start[1] + weights[1] * control1[1] + weights[2] * control2[1] + weights[3] * end[1],
@@ -76,6 +81,6 @@ export function getPathMidpoint(points: [number, number][]): [number, number] {
     }
     lengthToMidpoint -= pieceLengths[i];
   }
-  // Only a path of no length gets here, and all of its points are the same point.
+  // Only a path that draws nothing gets here.
   return pieceEnds[0];
 }

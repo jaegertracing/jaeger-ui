@@ -74,11 +74,6 @@ export type TRenderNodeFn<T = Record<string, unknown>> = (
   utils: TRendererUtils
 ) => React.ReactNode;
 
-export type TRenderEdgeFn<U = Record<string, unknown>> = (
-  edge: TLayoutEdge<U>,
-  utils: TRendererUtils
-) => React.ReactNode;
-
 type TRenderMeasurableNodeFn<T = Record<string, unknown>> = (
   vertex: TVertex<T>,
   utils: TRendererUtils,
@@ -135,12 +130,12 @@ export type TStandaloneEdgesLayer<T = Record<string, unknown>, U = Record<string
         layerType: Extract<TLayerType, 'svg'>;
         defs?: TNonEmptyArray<TDefEntry<T, U>>;
       }
-    // An HTML edges layer draws one element per edge, centered on the midpoint of the edge's path.
-    // Without `renderEdge` the element is the label of the edge, in a box; an edge without a label
-    // draws nothing.
+    // An HTML edges layer draws the label of each edge in a box, centered on the midpoint of the
+    // edge's path. It draws no path, so it takes no markers.
     | {
         layerType: Extract<TLayerType, 'html'>;
-        renderEdge?: TRenderEdgeFn<U>;
+        markerEndId?: undefined;
+        markerStartId?: undefined;
       }
   );
 

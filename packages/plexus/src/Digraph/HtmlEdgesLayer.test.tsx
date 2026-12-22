@@ -58,17 +58,16 @@ describe('HtmlEdgesLayer', () => {
     expect(labels).toEqual(['3', '8']);
   });
 
-  it('passes renderEdge and setOnEdge to each edge', () => {
+  it('passes setOnEdge to each edge', () => {
     const { container } = render(
       <HtmlEdgesLayer
         getClassName={getClassName}
         graphState={createGraphState(layoutEdges)}
-        renderEdge={layoutEdge => `${layoutEdge.edge.from}-${layoutEdge.edge.to}`}
         setOnEdge={{ className: 'view-edge' }}
       />
     );
     const texts = Array.from(container.querySelectorAll('.view-edge')).map(element => element.textContent);
-    expect(texts).toEqual(['a-b', 'b-c', 'c-d']);
+    expect(texts).toEqual(['3', '8']);
   });
 
   it('applies the zoom transform of the graph when it is a standalone layer', () => {

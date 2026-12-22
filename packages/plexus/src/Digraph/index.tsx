@@ -229,14 +229,13 @@ function Digraph<T = unknown, U = unknown>(props: TDigraphProps<T, U>) {
         }
       }
       if (layer.edges) {
-        if (layer.layerType === 'html') {
+        if (layer.layerType === ELayerType.Html) {
           return layoutPhase === ELayoutPhase.Done ? (
             <HtmlEdgesLayer
               key={key}
               standalone
               getClassName={getClassName}
               graphState={graphState}
-              renderEdge={layer.renderEdge}
               setOnContainer={setOnContainer}
               setOnEdge={layer.setOnEdge}
             />
