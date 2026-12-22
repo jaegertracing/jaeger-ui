@@ -97,7 +97,7 @@ function Digraph<T = unknown, U = unknown>(props: TDigraphProps<T, U>) {
       zoomTransform: zoomIdentity,
     };
 
-    if (Array.isArray(edges) && edges.length && Array.isArray(vertices) && vertices.length) {
+    if (Array.isArray(vertices) && vertices.length) {
       initialState.layoutPhase = ELayoutPhase.CalcSizes;
       initialState.edges = edges;
       initialState.vertices = vertices;

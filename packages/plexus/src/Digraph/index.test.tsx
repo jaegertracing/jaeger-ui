@@ -135,6 +135,55 @@ describe('Digraph', () => {
     });
   });
 
+  it.each([
+    {
+      description: 'one vertex',
+      edgelessVertices: vertices.slice(0, 1),
+      expectedTransforms: ['translate(0px,0px)'],
+    },
+    {
+      description: 'two unconnected vertices',
+      edgelessVertices: vertices,
+      expectedTransforms: ['translate(0px,0px)', 'translate(20px,0px)'],
+    },
+  ])(
+    'lays out and renders $description when there are no edges',
+    async ({ edgelessVertices, expectedTransforms }) => {
+      const { layoutManager, resolveLayout } = createPendingLayoutManager();
+      const noEdges: TEdge[] = [];
+      const { container } = render(
+        <Digraph
+          edges={noEdges}
+          layers={[renderEdgeLayer, createMeasurableLayer()]}
+          layoutManager={layoutManager as unknown as LayoutManager}
+          measurableNodesKey="nodes"
+          vertices={edgelessVertices}
+        />
+      );
+
+      await waitFor(() => {
+        expect(layoutManager.getLayout).toHaveBeenCalledWith(
+          noEdges,
+          edgelessVertices.map(vertex => ({ height: 10, vertex, width: 10 }))
+        );
+      });
+      await act(async () =>
+        resolveLayout({
+          ...completedLayout,
+          edges: [],
+          vertices: completedLayout.vertices.slice(0, edgelessVertices.length),
+        })
+      );
+
+      const nodes = Array.from(
+        container.querySelectorAll<HTMLElement>('.plexus-Digraph--MeasurableHtmlNode')
+      );
+      expect(nodes.map(node => node.style.transform)).toEqual(expectedTransforms);
+      expect(nodes.filter(node => node.style.visibility === 'hidden')).toEqual([]);
+      expect(container.querySelectorAll('.plexus-Digraph--SvgEdge')).toHaveLength(0);
+    }
+  );
+
   it('rejects measurements from a layer other than the configured one', () => {
     const layoutManager = createLayoutManager();
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
