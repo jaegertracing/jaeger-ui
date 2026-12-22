@@ -223,6 +223,14 @@ function convertSpans(data: TracesDataWire): ConvertedSpanData {
         }
         const duration = durationMicros(span.startTimeUnixNano ?? '0', span.endTimeUnixNano);
         const endTime = toSafeMicroseconds(BigInt(startTime) + BigInt(duration), 'end timestamp');
+        // Surface timing that was repaired rather than reported, so a clamped or
+        // synthesized duration never looks like a measured one.
+        const timingWarnings: string[] = [];
+        if (!span.endTimeUnixNano) {
+          timingWarnings.push('Span has no end time; duration set to 0');
+        } else if (hasUsableStartTime && BigInt(span.endTimeUnixNano) < BigInt(span.startTimeUnixNano!)) {
+          timingWarnings.push('Span end time is before its start time; duration clamped to 0');
+        }
         const eventTimesToRepair: IEvent[] = [];
         const events = (span.events ?? []).map(event => {
           const timestamp = nanoToMicros(event.timeUnixNano);
@@ -296,6 +304,7 @@ function convertSpans(data: TracesDataWire): ConvertedSpanData {
                 : []),
             ...attributesInfo.warnings,
             ...droppedCountWarnings(span),
+            ...timingWarnings,
           ],
         };
         spans.push(convertedSpan);
@@ -350,6 +359,7 @@ function repairMissingStartTime(
   span.startTime = startTime;
   span.duration = duration as Microseconds;
   span.endTime = toSafeMicroseconds(BigInt(startTime) + BigInt(duration), 'repaired end timestamp');
+  span.warnings = [...(span.warnings ?? []), 'Span start time is missing or 0; start time was inferred'];
 
   for (const event of spanData.eventsWithoutTimestamp.get(span) ?? []) event.timestamp = startTime;
   span.events.sort((left, right) => left.timestamp - right.timestamp);

@@ -206,7 +206,10 @@ describe('transformOtelTrace', () => {
     expect(trace.rootSpans).toEqual([root]);
     expect(root.startTime).toBe(4000);
     expect(root.duration).toBe(5000);
-    expect(root.warnings).toEqual([`Cyclic parent reference to ${CYCLE_B_ID} removed`]);
+    expect(root.warnings).toEqual([
+      `Cyclic parent reference to ${CYCLE_B_ID} removed`,
+      'Span start time is missing or 0; start time was inferred',
+    ]);
     expect(trace.spanMap.get(CYCLE_B_ID)!.startTime).toBe(4000);
     expect(trace.spanMap.get(CHILD_ID)!.relativeStartTime).toBe(0);
     expect(trace.startTime).toBe(4000);
@@ -546,6 +549,24 @@ describe('transformOtelTrace', () => {
       'Dropped links: 2',
     ]);
     expect(trace.spanMap.get(CHILD_ID)!.warnings).toEqual([]);
+  });
+
+  it('warns when the OTLP parser repairs span timing', () => {
+    const trace = transformOtelTrace(
+      traces([
+        makeSpan({ spanId: ROOT_ID, startTimeUnixNano: '2000000', endTimeUnixNano: '1000000' }),
+        makeSpan({ spanId: CHILD_ID, parentSpanId: ROOT_ID, endTimeUnixNano: undefined }),
+        makeSpan({ spanId: GRANDCHILD_ID, parentSpanId: CHILD_ID, startTimeUnixNano: undefined }),
+      ])
+    )!;
+
+    expect(trace.spanMap.get(ROOT_ID)!.warnings).toEqual([
+      'Span end time is before its start time; duration clamped to 0',
+    ]);
+    expect(trace.spanMap.get(CHILD_ID)!.warnings).toEqual(['Span has no end time; duration set to 0']);
+    expect(trace.spanMap.get(GRANDCHILD_ID)!.warnings).toEqual([
+      'Span start time is missing or 0; start time was inferred',
+    ]);
   });
 
   it('uses explicit fallbacks for missing names and unknown span kinds', () => {
