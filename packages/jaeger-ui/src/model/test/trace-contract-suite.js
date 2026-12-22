@@ -556,7 +556,7 @@ export function runTraceContractSuite(pipeline) {
       expect(result.spanMap.get(id('named')).isNameRepaired).toBe(false);
     });
 
-    it('names a trace whose root span has an empty name after the service and no-name', () => {
+    it('names and titles a trace whose root span has an empty name after the service and no-name', () => {
       const result = pipeline.parse(
         trace(
           { spanID: rootSpanID, name: '' },
@@ -565,6 +565,7 @@ export function runTraceContractSuite(pipeline) {
       );
 
       expect(result.traceName).toBe('serviceName: no-name');
+      expect(result.tracePageTitle).toBe('no-name (serviceName)');
     });
 
     it('marks a span that names no service and leaves a span with a service unmarked', () => {
