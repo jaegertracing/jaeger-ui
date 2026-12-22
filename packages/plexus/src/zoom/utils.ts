@@ -37,7 +37,8 @@ function boundValue(min: number, max: number, value: number) {
   return value > max ? max : value;
 }
 
-// The scale at which the whole graph is in view.
+// The scale at which the whole graph is in view, or the smallest scale that Plexus allows when the graph
+// does not fit at that scale.
 function getFittedScale(
   width: number,
   height: number,
@@ -82,8 +83,9 @@ function opensAboveFittedScale(
 }
 
 // The smallest scale the user can reach is the smaller of the fitted and the opening scale. A graph that
-// opens above its fitted scale can be zoomed out to the whole graph, and a graph that opens below it
-// cannot be zoomed out further than it opens.
+// opens above its fitted scale can be zoomed out to its fitted scale, which shows the whole graph unless
+// the graph does not fit at the smallest scale that Plexus allows. A graph that opens below its fitted
+// scale cannot be zoomed out further than it opens.
 export function getScaleExtent(
   width: number,
   height: number,
