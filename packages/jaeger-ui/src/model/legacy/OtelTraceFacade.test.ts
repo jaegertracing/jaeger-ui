@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import OtelTraceFacade from './OtelTraceFacade';
-import { Trace, Span, Process } from '../types/trace';
-import { IOtelTrace } from '../types/otel';
+import { Trace, Span, Process } from './types';
+import { IOtelTrace } from '../../types/otel';
 
 describe('OtelTraceFacade', () => {
   const mockProcess: Process = {

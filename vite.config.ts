@@ -150,8 +150,7 @@ export default defineConfig({
         {
           patterns: [
             {
-              regex:
-                '(^|/)(transform-trace-data|types/trace|OtelTraceFacade|OtelSpanFacade|materializer-legacy)(\\.[jt]sx?)?$',
+              regex: '(^|/)legacy(/|$)',
               message:
                 'This module belongs to the legacy Jaeger trace model, which is being removed. Use the types in types/otel, and build test traces with specToTrace(). See https://github.com/jaegertracing/jaeger-ui/issues/4761.',
             },
@@ -202,17 +201,7 @@ export default defineConfig({
         files: [
           'packages/jaeger-ui/src/components/SearchTracePage/FileLoader.tsx',
           'packages/jaeger-ui/src/components/SearchTracePage/FileLoader.test.jsx',
-          'packages/jaeger-ui/src/model/OtelFacade.bench.test.ts',
-          'packages/jaeger-ui/src/model/OtelSpanFacade.ts',
-          'packages/jaeger-ui/src/model/OtelSpanFacade.test.ts',
-          'packages/jaeger-ui/src/model/OtelTraceFacade.ts',
-          'packages/jaeger-ui/src/model/OtelTraceFacade.test.ts',
-          'packages/jaeger-ui/src/model/span.ts',
-          'packages/jaeger-ui/src/model/test/materializer-legacy.ts',
-          'packages/jaeger-ui/src/model/test/materializer-legacy.test.ts',
-          'packages/jaeger-ui/src/model/trace-display-helpers.ts',
-          'packages/jaeger-ui/src/model/transform-trace-data.ts',
-          'packages/jaeger-ui/src/model/transform-trace-data.test.ts',
+          'packages/jaeger-ui/src/model/legacy/**',
         ],
         rules: {
           'no-restricted-imports': 'off',

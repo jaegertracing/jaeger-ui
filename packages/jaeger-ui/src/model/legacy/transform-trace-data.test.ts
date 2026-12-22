@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import transformTraceData from './transform-trace-data';
-import { SpanData, SpanReference, TraceData } from '../types/trace';
+import { SpanData, SpanReference, TraceData } from './types';
 import { specToWireLegacy } from './test/materializer-legacy';
-import { runTraceContractSuite } from './test/trace-contract-suite';
+import { runTraceContractSuite } from '../test/trace-contract-suite';
 
 describe('transformTraceData()', () => {
   const startTime = 1586160015434000;

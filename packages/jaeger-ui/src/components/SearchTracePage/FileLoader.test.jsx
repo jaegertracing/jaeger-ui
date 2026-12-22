@@ -9,8 +9,8 @@ vi.mock('../../utils/readJsonFile', () => ({
   default: jest.fn(),
 }));
 
-vi.mock('../../model/transform-trace-data', () => ({
-  default: jest.fn(),
+vi.mock('../../model/legacy', () => ({
+  legacyTraceToOtel: jest.fn(),
 }));
 
 vi.mock('../../model/trace-summary', () => ({
@@ -49,7 +49,7 @@ vi.mock('antd', async () => {
 
 import FileLoader, { loadTracesFromFile } from './FileLoader';
 import readJsonFile from '../../utils/readJsonFile';
-import transformTraceData from '../../model/transform-trace-data';
+import { legacyTraceToOtel } from '../../model/legacy';
 import { traceToTraceSummary } from '../../model/trace-summary';
 import { populateTraceCache } from '../../hooks/useTraceLoading';
 import * as otelParser from '../../api/v3/parser';
@@ -71,7 +71,7 @@ const makeOtlpDocument = traceId => ({
 
 beforeEach(() => {
   readJsonFile.mockClear();
-  transformTraceData.mockClear();
+  legacyTraceToOtel.mockClear();
   traceToTraceSummary.mockClear();
   populateTraceCache.mockClear();
   global.mockBeforeUpload = null;
@@ -95,7 +95,7 @@ describe('loadTracesFromFile', () => {
     expect(result).toEqual({ summaries: [summary], rawTraces: [good], errorCount: 1 });
     expect(populateTraceCache).toHaveBeenCalledTimes(1);
     expect(populateTraceCache).toHaveBeenCalledWith(expect.objectContaining({ traceID: summary.traceID }));
-    expect(transformTraceData).not.toHaveBeenCalled();
+    expect(legacyTraceToOtel).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -121,7 +121,7 @@ describe('loadTracesFromFile', () => {
     });
     expect(populateTraceCache).toHaveBeenCalledTimes(1);
     expect(populateTraceCache).toHaveBeenCalledWith(expect.objectContaining({ traceID: summary.traceID }));
-    expect(transformTraceData).not.toHaveBeenCalled();
+    expect(legacyTraceToOtel).not.toHaveBeenCalled();
   });
 
   it('returns summaries and raw traces for a valid { data: [...] } file', async () => {
@@ -130,12 +130,12 @@ describe('loadTracesFromFile', () => {
     const summary = { traceID: 'abc', traceName: 'svc: op' };
 
     readJsonFile.mockResolvedValue({ data: [rawTrace] });
-    transformTraceData.mockReturnValue({ asOtelTrace: () => otelTrace });
+    legacyTraceToOtel.mockReturnValue(otelTrace);
     traceToTraceSummary.mockReturnValue(summary);
 
     const result = await loadTracesFromFile(makeFile());
 
-    expect(transformTraceData).toHaveBeenCalledWith(rawTrace);
+    expect(legacyTraceToOtel).toHaveBeenCalledWith(rawTrace);
     expect(populateTraceCache).toHaveBeenCalledWith(otelTrace);
     expect(traceToTraceSummary).toHaveBeenCalledWith(otelTrace);
     expect(result).toEqual({ summaries: [summary], rawTraces: [rawTrace], errorCount: 0 });
@@ -147,12 +147,12 @@ describe('loadTracesFromFile', () => {
     const summary = { traceID: 'abc', traceName: 'svc: op' };
 
     readJsonFile.mockResolvedValue([rawTrace]);
-    transformTraceData.mockReturnValue({ asOtelTrace: () => otelTrace });
+    legacyTraceToOtel.mockReturnValue(otelTrace);
     traceToTraceSummary.mockReturnValue(summary);
 
     const result = await loadTracesFromFile(makeFile());
 
-    expect(transformTraceData).toHaveBeenCalledWith(rawTrace);
+    expect(legacyTraceToOtel).toHaveBeenCalledWith(rawTrace);
     expect(result).toEqual({ summaries: [summary], rawTraces: [rawTrace], errorCount: 0 });
   });
 
@@ -162,12 +162,12 @@ describe('loadTracesFromFile', () => {
     const summary = { traceID: 'abc', traceName: 'svc: op' };
 
     readJsonFile.mockResolvedValue({ data: rawTrace });
-    transformTraceData.mockReturnValue({ asOtelTrace: () => otelTrace });
+    legacyTraceToOtel.mockReturnValue(otelTrace);
     traceToTraceSummary.mockReturnValue(summary);
 
     const result = await loadTracesFromFile(makeFile());
 
-    expect(transformTraceData).toHaveBeenCalledWith(rawTrace);
+    expect(legacyTraceToOtel).toHaveBeenCalledWith(rawTrace);
     expect(result).toEqual({ summaries: [summary], rawTraces: [rawTrace], errorCount: 0 });
   });
 
@@ -177,19 +177,19 @@ describe('loadTracesFromFile', () => {
     const summary = { traceID: 'abc', traceName: 'svc: op' };
 
     readJsonFile.mockResolvedValue(rawTrace);
-    transformTraceData.mockReturnValue({ asOtelTrace: () => otelTrace });
+    legacyTraceToOtel.mockReturnValue(otelTrace);
     traceToTraceSummary.mockReturnValue(summary);
 
     const result = await loadTracesFromFile(makeFile());
 
-    expect(transformTraceData).toHaveBeenCalledWith(rawTrace);
+    expect(legacyTraceToOtel).toHaveBeenCalledWith(rawTrace);
     expect(result).toEqual({ summaries: [summary], rawTraces: [rawTrace], errorCount: 0 });
   });
 
   it('counts traces where transformTraceData returns null as errors', async () => {
     const rawTrace = { traceID: 'bad' };
     readJsonFile.mockResolvedValue({ data: [rawTrace] });
-    transformTraceData.mockReturnValue(null);
+    legacyTraceToOtel.mockReturnValue(null);
 
     const result = await loadTracesFromFile(makeFile());
 
@@ -203,11 +203,11 @@ describe('loadTracesFromFile', () => {
     const summary = { traceID: 'good', traceName: 'svc: op' };
 
     readJsonFile.mockResolvedValue({ data: [badTrace, goodTrace] });
-    transformTraceData
+    legacyTraceToOtel
       .mockImplementationOnce(() => {
         throw new Error('transform failed');
       })
-      .mockReturnValueOnce({ asOtelTrace: () => otelTrace });
+      .mockReturnValueOnce(otelTrace);
     traceToTraceSummary.mockReturnValue(summary);
 
     const result = await loadTracesFromFile(makeFile());
@@ -255,7 +255,7 @@ describe('<FileLoader />', () => {
     const summary = { traceID: 'abc', traceName: 'svc: op' };
 
     readJsonFile.mockResolvedValue({ data: [rawTrace] });
-    transformTraceData.mockReturnValue({ asOtelTrace: () => otelTrace });
+    legacyTraceToOtel.mockReturnValue(otelTrace);
     traceToTraceSummary.mockReturnValue(summary);
 
     render(<FileLoader onTracesLoaded={mockOnTracesLoaded} />);
@@ -270,7 +270,7 @@ describe('<FileLoader />', () => {
   it('shows error message when traces fail to parse', async () => {
     const { message } = await import('antd');
     readJsonFile.mockResolvedValue({ data: [{ traceID: 'bad' }, { traceID: 'bad2' }] });
-    transformTraceData.mockImplementation(() => {
+    legacyTraceToOtel.mockImplementation(() => {
       throw new Error('fail');
     });
 
@@ -325,7 +325,7 @@ describe('<FileLoader />', () => {
       endTimeUnixNano: '2000',
     });
     readJsonFile.mockResolvedValue([invalid, { traceID: 'bad' }]);
-    transformTraceData.mockReturnValueOnce(null);
+    legacyTraceToOtel.mockReturnValueOnce(null);
 
     render(<FileLoader onTracesLoaded={mockOnTracesLoaded} />);
     await act(async () => {
@@ -417,7 +417,7 @@ describe('<FileLoader />', () => {
   it('each beforeUpload call processes only its own file (no N² duplication)', async () => {
     const rawTrace = { traceID: 'a', spans: [] };
     readJsonFile.mockResolvedValue({ data: [rawTrace] });
-    transformTraceData.mockReturnValue({ asOtelTrace: () => ({ traceID: 'a' }) });
+    legacyTraceToOtel.mockReturnValue({ traceID: 'a' });
     traceToTraceSummary.mockReturnValue({ traceID: 'a' });
 
     render(<FileLoader onTracesLoaded={mockOnTracesLoaded} />);

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import OtelTraceFacade from './OtelTraceFacade';
-import { Trace } from '../types/trace';
-import { IOtelTrace } from '../types/otel';
+import { Trace } from './types';
+import { IOtelTrace } from '../../types/otel';
 
 describe('OtelFacade Benchmarks', () => {
   const numSpans = 10000;

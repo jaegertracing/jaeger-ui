@@ -5,7 +5,7 @@
  * All timestamps are in microseconds
  */
 
-import { IOtelTrace } from './otel';
+import { IOtelTrace } from '../../types/otel';
 
 type KeyValuePair<ValueType = string> = {
   key: string;

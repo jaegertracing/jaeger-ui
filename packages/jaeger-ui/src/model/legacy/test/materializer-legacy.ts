@@ -1,8 +1,8 @@
 // Copyright (c) 2026 The Jaeger Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-import { Process, SpanData, SpanReference, TraceData } from '../../types/trace';
-import { ITraceSpec } from './trace-contract-spec';
+import { Process, SpanData, SpanReference, TraceData } from '../types';
+import { ITraceSpec } from '../../test/trace-contract-spec';
 
 /** Renders a trace spec as the legacy /api/traces JSON that transformTraceData() reads. */
 export function specToWireLegacy({

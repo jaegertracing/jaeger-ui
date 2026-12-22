@@ -1,7 +1,7 @@
 // Copyright (c) 2025 The Jaeger Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-import { Span } from '../types/trace';
+import { Span } from './types';
 import {
   IOtelSpan,
   IAttribute,
@@ -16,9 +16,9 @@ import {
   IResource,
   IScope,
   UNKNOWN_SCOPE_NAME,
-} from '../types/otel';
-import { classifySpan } from '../utils/genai/detect';
-import { makeAttributes } from './attributes';
+} from '../../types/otel';
+import { classifySpan } from '../../utils/genai/detect';
+import { makeAttributes } from '../attributes';
 import { getParentSpanID, getNonParentReferences } from './span';
 
 // A "field tag" is a tag of a legacy span from which the facade computes a field of the span.
