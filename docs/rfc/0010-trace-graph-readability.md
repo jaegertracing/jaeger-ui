@@ -123,7 +123,7 @@ The view opens at the Service level, with the same topology as today: when servi
 
 The "Split by instance" option adds the service instance to the node key at the Service and Endpoint levels, as [RFC 0023](https://github.com/jaegertracing/jaeger/blob/267798734/docs/rfc/0023-service-hops.md) defines it. It is off by default. With the option on, the first line of a node shows the instance ID after the service name, so that two nodes of one service can be told apart. A node whose visits report no instance ID shows the service name alone.
 
-The milestones of this RFC do not change the Span level, which is today's graph and uses `DenseTrace`. [RFC 0023](https://github.com/jaegertracing/jaeger/blob/267798734/docs/rfc/0023-service-hops.md) removes the heuristics of `DenseTrace` when the Trace Diff view also moves to the hop module, which is not a milestone of this RFC.
+The milestones of this RFC do not change the nodes of the Span level or what a node shows: they are those of today's graph, which uses `DenseTrace`. The options that do not depend on the level of detail, which are "Color by", "Call order" and "Spacing", apply at the Span level as at the other levels. [RFC 0023](https://github.com/jaegertracing/jaeger/blob/267798734/docs/rfc/0023-service-hops.md) removes the heuristics of `DenseTrace` when the Trace Diff view also moves to the hop module, which is not a milestone of this RFC.
 
 ![The synthetic trace at the level of services: 41 nodes at 99% zoom, every label readable](./0010/service-level.png)
 
@@ -197,18 +197,18 @@ The opening zoom fits the whole graph in the view, with a margin at the bottom f
 One "Display" button at the top left of the graph replaces the letter buttons and opens a popover. The popover is the "Layout" popover of the Deep Dependency Graph (`DeepDependencies/Header/LayoutSettings`), made into a shared component that takes a list of option groups. The groups have one order, Nodes, Color by, Annotations, Layout, and each view shows only the groups that it has options for.
 
 ```
-┌ Display ───────────────────────────────────────────────┐
-│ NODES         ◉ Services   ○ Endpoints   ○ Spans        │
-│               ☐ Split by instance                      │
-│               ☐ Combine repeated nodes                 │
-│ COLOR BY      ◉ Service   ○ Time   ○ Self time         │
-│ ANNOTATIONS   ☐ Call order                             │
-│ LAYOUT        ◉ Auto   ○ Left to right   ○ Top down    │
-│               ◉ Compact   ○ Comfortable                │
-└────────────────────────────────────────────────────────┘
+┌ Display ─────────────────────────────────────────────────────────┐
+│ NODES         ◉ Services   ○ Endpoints   ○ Spans                 │
+│               ☐ Split by instance (?)                            │
+│               ☐ Combine repeated nodes (?)                       │
+│ COLOR BY      ◉ Service   ○ Time   ○ Self time                   │
+│ ANNOTATIONS   ☐ Call order (?)                                   │
+│ LAYOUT        Direction (?)  ◉ Auto  ○ Left to right  ○ Top down │
+│               Spacing (?)    ◉ Compact  ○ Comfortable            │
+└──────────────────────────────────────────────────────────────────┘
 ```
 
-An option in the popover is a short name. An option whose name does not explain it has a "?" icon beside the name, and the explanation is the tooltip of that icon, shown when the pointer is over the icon or the icon has the keyboard focus. A group of radio buttons shows the names of its values, and when the group needs an explanation, its "?" icon follows the last value. The popover holds no paragraph of explanation, so that it stays short as views add options.
+An option in the popover is a short name. An option whose name does not explain it has a "?" icon beside the name, and the explanation is the tooltip of that icon, shown when the pointer is over the icon or the icon has the keyboard focus. A radio option that needs an explanation shows its name and its "?" icon before its values, as "Direction" and "Spacing" do. A radio option whose values explain themselves, such as the level of detail or the coloring, shows only its values. The popover holds no paragraph of explanation, so that it stays short as views add options.
 
 | Group | Trace Graph | Deep Dependency Graph |
 | --- | --- | --- |
@@ -240,7 +240,7 @@ The benchmark of the reference implementation of [RFC 0023](https://github.com/j
 3. The opening zoom fits the graph and is limited to the range from 60% to 100%. The user can always zoom out to the whole graph.
 4. Where a visit starts, which visits are merged, and the count, time, self time and failures of a merged node are those of [RFC 0023](https://github.com/jaegertracing/jaeger/blob/267798734/docs/rfc/0023-service-hops.md). The hop module is the only code in the Trace Graph view that decides them, it reads its node keys from the derivations file of that RFC, and it passes the fixtures of that RFC. It also builds the combined graph, whose statistics this RFC defines.
 5. At the Service and Endpoint levels a failed visit is marked on top of every coloring mode and is not a mode of its own.
-6. The milestones of this RFC do not change the Span level.
+6. The milestones of this RFC do not change the nodes of the Span level or their statistics. "Color by", "Call order" and "Spacing" apply at every level.
 7. Plexus changes only in the opening zoom and in edge labels. Everything else uses hooks that Plexus already has.
 8. All display options are in one popover component shared with the Deep Dependency Graph. The state of the Trace Graph options follows the priority stack of [RFC 0007](./0007-layout-settings-priority-stack.md).
 9. Colors come from the design tokens in `components/common/vars.css` and work in the dark theme.
