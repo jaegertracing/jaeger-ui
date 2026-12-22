@@ -6,7 +6,7 @@ import { validateTracesData, type TracesDataWire } from '../../api/v3/schemas';
 import type { IOtelTrace } from '../../types/otel';
 import type { ISpecAttribute, ITraceSpec } from './trace-contract-spec';
 
-const spanKindWire = {
+export const spanKindWire = {
   unspecified: 0,
   internal: 1,
   server: 2,
