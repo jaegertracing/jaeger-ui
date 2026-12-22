@@ -3,11 +3,12 @@
 
 import _isEqual from 'lodash/isEqual';
 
-import getConfig from '../utils/config/get-config';
-import { getTraceEmoji, getTraceName, getTracePageTitle } from './trace-display-helpers';
-import { Span, SpanData, SpanReference, Trace, TraceData } from '../types/trace';
-import { IOtelTrace } from '../types/otel';
-import { deduplicateAttributes, orderAttributes } from './trace-attributes';
+import getConfig from '../../utils/config/get-config';
+import { getTraceEmoji } from '../trace-display-helpers';
+import { getTraceName, getTracePageTitle } from './trace-name';
+import { Span, SpanData, SpanReference, Trace, TraceData } from './types';
+import { IOtelTrace } from '../../types/otel';
+import { deduplicateAttributes, orderAttributes } from '../trace-attributes';
 
 import OtelTraceFacade from './OtelTraceFacade';
 import { getParentSpanID, getNonParentReferences } from './span';

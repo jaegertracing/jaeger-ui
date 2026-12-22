@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import OtelSpanFacade from './OtelSpanFacade';
-import { evaluateSpanFilter, type ISpanFilter } from '../components/TracePage/spanFilter';
-import { Span, Process } from '../types/trace';
-import { SpanKind, StatusCode } from '../types/otel';
+import { evaluateSpanFilter, type ISpanFilter } from '../../components/TracePage/spanFilter';
+import { Span, Process } from './types';
+import { SpanKind, StatusCode } from '../../types/otel';
 
 // A legacy trace file is not validated on upload, so a tag value can have a type that the
 // legacy span type does not allow.
