@@ -5,12 +5,13 @@ import '@testing-library/jest-dom';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { LayoutManager } from '@jaegertracing/plexus';
-import TraceGraph, { setOnEdgePath } from './TraceGraph';
+import { LayoutManager, MINIMAP_MAX_LENGTH_PX } from '@jaegertracing/plexus';
+import TraceGraph, { MINIMAP_BOTTOM_OFFSET_PX, setOnEdgePath } from './TraceGraph';
 import { MODE_SERVICE, MODE_TIME, MODE_SELFTIME } from './OpNode';
 import { loadTestTrace } from '../testTrace';
 
-vi.mock('@jaegertracing/plexus', () => {
+vi.mock('@jaegertracing/plexus', async () => {
+  const { MINIMAP_MAX_LENGTH_PX } = await vi.importActual('@jaegertracing/plexus');
   const DEFAULT_MODE = 'service';
 
   const MockDigraph = ({ children, layers, ...props }) => {
@@ -65,6 +66,7 @@ vi.mock('@jaegertracing/plexus', () => {
     Digraph: MockDigraph,
     LayoutManager: MockLayoutManager,
     cacheAs: mockCacheAs,
+    MINIMAP_MAX_LENGTH_PX,
   };
 });
 
@@ -91,8 +93,11 @@ describe('<TraceGraph>', () => {
   it('opens the graph filling the view, at 100% or smaller, above the minimap', () => {
     render(<TraceGraph {...props} />);
     const zoomFitOptions = JSON.parse(screen.getByTestId('mock-digraph').dataset.zoomFitOptions);
-    // The bottom margin is the 1rem offset of the minimap (16px) plus its largest height (80px).
-    expect(zoomFitOptions).toEqual({ fitDivisor: 1, openingScaleMax: 1, bottomMargin: 96 });
+    expect(zoomFitOptions).toEqual({
+      fitDivisor: 1,
+      openingScaleMax: 1,
+      bottomMargin: MINIMAP_BOTTOM_OFFSET_PX + MINIMAP_MAX_LENGTH_PX,
+    });
   });
 
   it('switches node mode when clicking mode buttons', async () => {

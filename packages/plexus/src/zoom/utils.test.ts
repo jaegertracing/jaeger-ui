@@ -251,12 +251,44 @@ describe('zoom/utils', () => {
     it('lets k go below the floor, down to the fitted scale', () => {
       const fitOptions = { ...DEFAULT_ZOOM_FIT_OPTIONS, openingScaleMin: 0.6 };
       // fitted scale = 0.95 * 500 / 1.5 / 1000 = 0.3166...
-      const belowFloor = zoomIdentity.translate(100, 100).scale(0.5);
-      expect(constrainZoom(belowFloor, 1000, 1000, viewWidth, viewHeight, fitOptions)).toBe(belowFloor);
+      const transformBelowFloor = zoomIdentity.translate(100, 100).scale(0.5);
+      expect(constrainZoom(transformBelowFloor, 1000, 1000, viewWidth, viewHeight, fitOptions)).toBe(
+        transformBelowFloor
+      );
 
-      const belowFitted = zoomIdentity.translate(100, 100).scale(0.1);
-      const constrained = constrainZoom(belowFitted, 1000, 1000, viewWidth, viewHeight, fitOptions);
+      const transformBelowFittedScale = zoomIdentity.translate(100, 100).scale(0.1);
+      const constrained = constrainZoom(
+        transformBelowFittedScale,
+        1000,
+        1000,
+        viewWidth,
+        viewHeight,
+        fitOptions
+      );
       expect(constrained.k).toBeCloseTo(0.3167);
+    });
+
+    it('centers the fitted graph above the bottom margin when a graph that opens at the floor is zoomed out fully', () => {
+      const fitOptions = { ...DEFAULT_ZOOM_FIT_OPTIONS, openingScaleMin: 0.6, bottomMargin: 100 };
+      // fitted scale = 0.95 * 500 / 1.5 / 1000 = 0.3166...; scaled size = 316.66... by 63.33...
+      // x = (500 - 316.66...) / 2; y = (500 - 100 - 63.33...) / 2
+      const transform = zoomIdentity.translate(-100, 300).scale(0.1);
+      const constrained = constrainZoom(transform, 1000, 200, viewWidth, viewHeight, fitOptions);
+      expect(constrained.k).toBeCloseTo(0.3167);
+      expect(constrained.x).toBeCloseTo(91.667);
+      expect(constrained.y).toBeCloseTo(168.333);
+    });
+
+    it('limits y to the center of the view above the bottom margin', () => {
+      const fitOptions = { ...DEFAULT_ZOOM_FIT_OPTIONS, bottomMargin: 100 };
+      const k = 4;
+      // minY = -100 * 4 + (500 - 100) / 2 = -200
+      // maxY = (500 - 100) / 2 = 200
+      const transform = zoomIdentity.translate(100, 300).scale(k);
+      expect(constrainZoom(transform, width, height, viewWidth, viewHeight, fitOptions).y).toBe(200);
+
+      const transform2 = zoomIdentity.translate(100, -300).scale(k);
+      expect(constrainZoom(transform2, width, height, viewWidth, viewHeight, fitOptions).y).toBe(-200);
     });
   });
 

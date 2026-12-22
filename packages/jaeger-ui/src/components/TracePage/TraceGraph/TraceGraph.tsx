@@ -5,7 +5,7 @@ import * as React from 'react';
 import { Card, Button, Tooltip } from 'antd';
 import { IoClose, IoHelpCircleOutline } from 'react-icons/io5';
 import cx from 'classnames';
-import { Digraph, LayoutManager, cacheAs } from '@jaegertracing/plexus';
+import { Digraph, LayoutManager, cacheAs, MINIMAP_MAX_LENGTH_PX } from '@jaegertracing/plexus';
 
 import {
   getNodeRenderer,
@@ -39,16 +39,15 @@ type Props = {
 
 const { classNameIsSmall, scaleOpacity, scaleStrokeOpacity } = Digraph.propsFactories;
 
-// The height in px from the bottom of the graph to the top of the minimap and the zoom buttons. It must
-// match the `bottom: 1rem` of `.u-miniMap` in `common/utils.css`, at a root font size of 16px, plus the
-// largest height of the minimap, `LENGTH_TARGET_PX` (80) in the `MiniMap` component of Plexus.
-const MINIMAP_AREA_HEIGHT = 16 + 80;
+// The distance in px from the bottom of the graph to the bottom of the minimap. It must match the
+// `bottom: 1rem` of `.u-miniMap` in `common/utils.css`, at a root font size of 16px.
+export const MINIMAP_BOTTOM_OFFSET_PX = 16;
 
 // The graph opens at its natural size or smaller, and clear of the minimap and the zoom buttons.
 const ZOOM_FIT_OPTIONS = {
   fitDivisor: 1,
   openingScaleMax: 1,
-  bottomMargin: MINIMAP_AREA_HEIGHT,
+  bottomMargin: MINIMAP_BOTTOM_OFFSET_PX + MINIMAP_MAX_LENGTH_PX,
 };
 
 export function setOnEdgePath(e: any) {

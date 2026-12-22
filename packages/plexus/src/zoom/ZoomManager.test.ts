@@ -64,6 +64,38 @@ describe('ZoomManager', () => {
     expect(zoomManager.getTransform().k).toBeCloseTo(0.475);
   });
 
+  it('shows the whole graph above the bottom margin after zooming out fully from the floor', () => {
+    const graphSize = { height: 400, width: 2000 };
+    const viewSize = { height: 600, width: 1000 };
+    const bottomMargin = 100;
+    const zoomManager = openGraph(graphSize, viewSize, { fitDivisor: 1, openingScaleMin: 0.6, bottomMargin });
+
+    // The second step reaches the fitted scale of 0.475, and the third cannot go below it.
+    zoomManager.zoomOut();
+    zoomManager.zoomOut();
+    zoomManager.zoomOut();
+
+    const { k, x, y } = zoomManager.getTransform();
+    expect(k).toBeCloseTo(0.475);
+    expect(x).toBeGreaterThanOrEqual(0);
+    expect(x + k * graphSize.width).toBeLessThanOrEqual(viewSize.width);
+    expect(y).toBeGreaterThanOrEqual(0);
+    expect(y + k * graphSize.height).toBeLessThanOrEqual(viewSize.height - bottomMargin);
+  });
+
+  it('leaves a graph that opens at the cap where it opened on a zoom-out step', () => {
+    const zoomManager = openGraph(
+      { height: 30, width: 100 },
+      { height: 600, width: 1000 },
+      { fitDivisor: 1, openingScaleMax: 1, bottomMargin: 96 }
+    );
+    // x = (1000 - 100) / 2; y = (600 - 96 - 30) / 2
+    expect(zoomManager.getTransform()).toMatchObject({ k: 1, x: 450, y: 237 });
+
+    zoomManager.zoomOut();
+    expect(zoomManager.getTransform()).toMatchObject({ k: 1, x: 450, y: 237 });
+  });
+
   it('resets the zoom to the opening transform', () => {
     const zoomManager = openGraph(
       { height: 100, width: 100 },

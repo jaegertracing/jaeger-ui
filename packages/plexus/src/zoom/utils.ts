@@ -11,12 +11,13 @@ export const DEFAULT_SCALE_EXTENT: [typeof SCALE_MIN, typeof SCALE_MAX] = [SCALE
 
 // How a graph is fitted into the view when it opens and when the user resets the zoom.
 export type TZoomFitOptions = {
-  // The fitted graph takes 1/fitDivisor of the width and height of the view.
+  // The fitted graph takes 95% of the width of the view, and of its height above `bottomMargin`, divided
+  // by fitDivisor.
   fitDivisor: number;
   // The opening scale is the fitted scale limited to [openingScaleMin, openingScaleMax].
   openingScaleMin: number;
   openingScaleMax: number;
-  // Height in px at the bottom of the view that the graph is not fitted into.
+  // Height in px at the bottom of the view that the fitted graph is kept out of.
   bottomMargin: number;
 };
 
@@ -82,9 +83,23 @@ export function getScaleExtent(
   return [scaleMin, SCALE_MAX];
 }
 
+// The transform that centers the graph, at the given scale, in the view above the bottom margin.
+function getCenteredTransform(
+  scale: number,
+  width: number,
+  height: number,
+  viewWidth: number,
+  viewHeight: number,
+  fitOptions: TZoomFitOptions
+) {
+  const x = (viewWidth - scale * width) / 2;
+  const y = (viewHeight - fitOptions.bottomMargin - scale * height) / 2;
+  return zoomIdentity.translate(x, y).scale(scale);
+}
+
 // The opening transform. The graph is centered in the view above the bottom margin. When the opening
-// scale is above the fitted scale, an axis on which the graph does not fit starts at the top or left edge
-// of the graph instead, because the roots of a graph are laid out there.
+// scale is above the fitted scale, the graph starts at its top or left edge on an axis on which it does
+// not fit.
 export function getOpeningTransform(
   width: number,
   height: number,
@@ -94,12 +109,13 @@ export function getOpeningTransform(
 ) {
   const fittedScale = getFittedScale(width, height, viewWidth, viewHeight, fitOptions);
   const scale = getOpeningScale(width, height, viewWidth, viewHeight, fitOptions);
-  const isAboveFittedScale = scale > fittedScale;
-  const scaledHeight = scale * height;
-  const scaledWidth = scale * width;
-  const fitHeight = viewHeight - fitOptions.bottomMargin;
-  const x = isAboveFittedScale && scaledWidth > viewWidth ? 0 : (viewWidth - scaledWidth) / 2;
-  const y = isAboveFittedScale && scaledHeight > fitHeight ? 0 : (fitHeight - scaledHeight) / 2;
+  const centered = getCenteredTransform(scale, width, height, viewWidth, viewHeight, fitOptions);
+  const opensAboveFittedScale = scale > fittedScale;
+  if (!opensAboveFittedScale) {
+    return centered;
+  }
+  const x = scale * width > viewWidth ? 0 : centered.x;
+  const y = scale * height > viewHeight - fitOptions.bottomMargin ? 0 : centered.y;
   return zoomIdentity.translate(x, y).scale(scale);
 }
 
@@ -114,8 +130,22 @@ export function constrainZoom(
   const { k: tk, x: tx, y: ty } = transform;
   const [scaleMin] = getScaleExtent(width, height, viewWidth, viewHeight, fitOptions);
   const k = Math.max(tk, scaleMin);
-  const x = boundValue(-width * k + viewWidth * 0.5, viewWidth * 0.5, tx);
-  const y = boundValue(-height * k + viewHeight * 0.5, viewHeight * 0.5, ty);
+  const opensAboveFittedScale = getOpeningScale(width, height, viewWidth, viewHeight, fitOptions) > scaleMin;
+  let x: number;
+  let y: number;
+  if (opensAboveFittedScale && k === scaleMin) {
+    // A zoom step keeps the point at the center of the view in place, so a graph that opened at its top
+    // or left edge would reach its fitted scale with a part outside the view. The fitted graph is
+    // centered instead, so that the smallest scale shows the whole graph.
+    ({ x, y } = getCenteredTransform(k, width, height, viewWidth, viewHeight, fitOptions));
+  } else {
+    // The graph covers the center of the view above the bottom margin. A graph that is centered there
+    // is within these limits whatever its size, so a zoom step that leaves its scale unchanged does
+    // not move it.
+    const fitHeight = viewHeight - fitOptions.bottomMargin;
+    x = boundValue(-width * k + viewWidth * 0.5, viewWidth * 0.5, tx);
+    y = boundValue(-height * k + fitHeight * 0.5, fitHeight * 0.5, ty);
+  }
   if (k !== tk || x !== tx || y !== ty) {
     return zoomIdentity.translate(x, y).scale(k);
   }
