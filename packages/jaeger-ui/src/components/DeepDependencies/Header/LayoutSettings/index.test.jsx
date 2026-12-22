@@ -152,6 +152,15 @@ describe('LayoutSettings', () => {
     const popoverProps = mockPopover.mock.calls[0][0];
     expect(popoverProps.arrow).toEqual({ pointAtCenter: true });
     expect(popoverProps.placement).toBe('bottomLeft');
-    expect(popoverProps.title).toBe('Layout settings');
+    expect(popoverProps.title).toBe('Display');
+  });
+
+  it('shows its options under the heading "Nodes" and shows no other group', () => {
+    render(<LayoutSettings {...props} />);
+
+    expect(screen.getByText('Nodes')).not.toBeNull();
+    expect(screen.queryByText('Color by')).toBeNull();
+    expect(screen.queryByText('Annotations')).toBeNull();
+    expect(screen.queryByText('Layout')).toBeNull();
   });
 });
