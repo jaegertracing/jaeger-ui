@@ -5,7 +5,7 @@ import '@testing-library/jest-dom';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { LayoutManager } from '@jaegertracing/plexus';
+import { Digraph, LayoutManager } from '@jaegertracing/plexus';
 import TraceGraph, { setOnEdgePath } from './TraceGraph';
 import { MODE_SERVICE, MODE_TIME, MODE_SELFTIME } from './OpNode';
 import { loadTestTrace } from '../testTrace';
@@ -13,7 +13,7 @@ import { loadTestTrace } from '../testTrace';
 vi.mock('@jaegertracing/plexus', () => {
   const DEFAULT_MODE = 'service';
 
-  const MockDigraph = ({ children, layers, ...props }) => {
+  const MockDigraph = jest.fn(({ children, layers, ...props }) => {
     const nodeLayer = layers.find(layer => layer.key === 'nodes');
     const mode = nodeLayer?.renderNode?.toString().includes('trace-graph/nodes/render/')
       ? nodeLayer.renderNode.toString().match(/trace-graph\/nodes\/render\/([^)]+)/)[1]
@@ -35,7 +35,7 @@ vi.mock('@jaegertracing/plexus', () => {
         {children}
       </div>
     );
-  };
+  });
 
   MockDigraph.propsFactories = {
     classNameIsSmall: () => ({ className: 'is-small' }),
@@ -183,6 +183,56 @@ describe('<TraceGraph>', () => {
 
     const edge2 = { from: 0, to: 1, isNonBlocking: false };
     expect(setOnEdgePath(edge2)).toEqual({});
+  });
+
+  it('asks the layout for curved edges', () => {
+    render(<TraceGraph {...props} />);
+    expect(LayoutManager).toHaveBeenCalledWith(expect.objectContaining({ splines: 'true' }));
+  });
+
+  describe('arrowhead', () => {
+    // Renders the marker that the edges layer names as the end of each edge, at the given zoom scale.
+    function renderEdgeEndMarker(zoomScale) {
+      render(<TraceGraph {...props} />);
+      const edgesLayer = Digraph.mock.lastCall[0].layers.find(layer => layer.edges);
+      const markerDef = edgesLayer.defs.find(def => def.localId === edgesLayer.markerEndId);
+      const { container } = render(
+        <svg>
+          <defs>{markerDef.renderEntry({ zoomTransform: { k: zoomScale } }, null, 'marker-id')}</defs>
+        </svg>
+      );
+      return container.querySelector('marker');
+    }
+
+    it.each([
+      { zoomScale: 0.25, markerWidth: '40', markerHeight: '28' },
+      { zoomScale: 1, markerWidth: '10', markerHeight: '7' },
+      { zoomScale: 4, markerWidth: '2.5', markerHeight: '1.75' },
+    ])(
+      'is 10 by 7 px on screen at a zoom scale of $zoomScale',
+      ({ zoomScale, markerWidth, markerHeight }) => {
+        const marker = renderEdgeEndMarker(zoomScale);
+        expect(marker).toHaveAttribute('id', 'marker-id');
+        expect(marker).toHaveAttribute('markerUnits', 'userSpaceOnUse');
+        expect(marker).toHaveAttribute('markerWidth', markerWidth);
+        expect(marker).toHaveAttribute('markerHeight', markerHeight);
+        expect(marker).toHaveAttribute('viewBox', '0 0 10 7');
+      }
+    );
+
+    it('is a triangle whose tip is the end of its edge and points along it', () => {
+      const marker = renderEdgeEndMarker(1);
+      expect(marker.querySelector('path')).toHaveAttribute('d', 'M0,0 L0,7 L10,3.5 z');
+      expect(marker).toHaveAttribute('refX', '10');
+      expect(marker).toHaveAttribute('refY', '3.5');
+      expect(marker).toHaveAttribute('orient', 'auto');
+    });
+
+    it('takes the color of its edge and has no outline', () => {
+      const arrowhead = renderEdgeEndMarker(1).querySelector('path');
+      expect(arrowhead.style.fill).toBe('context-stroke');
+      expect(arrowhead.style.stroke).toBe('none');
+    });
   });
 
   describe('onSearchResults', () => {
