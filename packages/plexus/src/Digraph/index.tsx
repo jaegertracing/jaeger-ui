@@ -3,6 +3,7 @@
 
 import * as React from 'react';
 
+import HtmlEdgesLayer from './HtmlEdgesLayer';
 import HtmlLayersGroup from './HtmlLayersGroup';
 import MeasurableNodesLayer from './MeasurableNodesLayer';
 import NodesLayer from './NodesLayer';
@@ -228,6 +229,19 @@ function Digraph<T = unknown, U = unknown>(props: TDigraphProps<T, U>) {
         }
       }
       if (layer.edges) {
+        if (layer.layerType === 'html') {
+          return layoutPhase === ELayoutPhase.Done ? (
+            <HtmlEdgesLayer
+              key={key}
+              standalone
+              getClassName={getClassName}
+              graphState={graphState}
+              renderEdge={layer.renderEdge}
+              setOnContainer={setOnContainer}
+              setOnEdge={layer.setOnEdge}
+            />
+          ) : null;
+        }
         const { defs, markerEndId, markerStartId, setOnEdge } = layer;
         return layoutPhase === ELayoutPhase.Done ? (
           <SvgEdgesLayer

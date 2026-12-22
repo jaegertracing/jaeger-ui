@@ -28,6 +28,12 @@ const renderEdgeLayer: TLayer = {
   layerType: 'svg',
 };
 
+const renderEdgeLabelLayer: TLayer = {
+  edges: true,
+  key: 'edge-labels',
+  layerType: 'html',
+};
+
 const createMeasurableLayer = (key = 'nodes') =>
   ({
     key,
@@ -474,6 +480,68 @@ describe('Digraph', () => {
       expect(setContentSize).not.toHaveBeenCalled();
     } finally {
       setContentSize.mockRestore();
+    }
+  });
+
+  it('moves and scales an edge label with its edge when the graph is zoomed', async () => {
+    const { layoutManager, resolveLayout } = createPendingLayoutManager();
+    const setElement = vi.spyOn(ZoomManager.prototype, 'setElement');
+    const labelledEdges: TEdge[] = [{ from: 'a', to: 'b', label: '7' }];
+
+    try {
+      const { container } = render(
+        <Digraph
+          edges={labelledEdges}
+          layers={[renderEdgeLayer, createMeasurableLayer(), renderEdgeLabelLayer]}
+          layoutManager={layoutManager as unknown as LayoutManager}
+          measurableNodesKey="nodes"
+          vertices={vertices}
+          zoom
+        />
+      );
+      const zoomManager = setElement.mock.instances[0] as ZoomManager;
+      await waitFor(() => expect(layoutManager.getLayout).toHaveBeenCalledTimes(1));
+      expect(container.querySelector('.plexus-Digraph--HtmlEdgesLayer')).toBeNull();
+
+      await act(async () =>
+        resolveLayout({
+          ...completedLayout,
+          edges: [
+            {
+              edge: labelledEdges[0],
+              pathPoints: [
+                [0, 0],
+                [5, 0],
+                [15, 0],
+                [20, 0],
+              ],
+            },
+          ],
+        })
+      );
+
+      const getLabelLayer = () => container.querySelector<HTMLElement>('.plexus-Digraph--HtmlEdgesLayer')!;
+      const getEdgeTransform = () =>
+        container
+          .querySelector('.plexus-Digraph--SvgEdgesLayer')!
+          .closest('g[transform]')!
+          .getAttribute('transform');
+      await waitFor(() => expect(getLabelLayer()).not.toBeNull());
+      expect(getLabelLayer().querySelector('.plexus-Digraph--HtmlEdge')!.textContent).toBe('7');
+      // The label layer comes after the nodes layer, so labels are drawn above nodes.
+      expect(getLabelLayer().previousElementSibling!.className).toContain('MeasurableNodesLayer');
+
+      const transformBeforeZoom = getLabelLayer().style.transform;
+      act(() => zoomManager.zoomIn());
+      const { x, y, k } = zoomManager.getTransform();
+
+      expect(getLabelLayer().style.transform).not.toBe(transformBeforeZoom);
+      expect(getLabelLayer().style.transform).toBe(
+        `translate(${x.toFixed()}px, ${y.toFixed()}px) scale(${k})`
+      );
+      expect(getEdgeTransform()).toBe(`translate(${x.toFixed()},${y.toFixed()}) scale(${k})`);
+    } finally {
+      setElement.mockRestore();
     }
   });
 });

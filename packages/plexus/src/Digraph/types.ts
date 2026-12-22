@@ -74,6 +74,11 @@ export type TRenderNodeFn<T = Record<string, unknown>> = (
   utils: TRendererUtils
 ) => React.ReactNode;
 
+export type TRenderEdgeFn<U = Record<string, unknown>> = (
+  edge: TLayoutEdge<U>,
+  utils: TRendererUtils
+) => React.ReactNode;
+
 type TRenderMeasurableNodeFn<T = Record<string, unknown>> = (
   vertex: TVertex<T>,
   utils: TRendererUtils,
@@ -124,10 +129,20 @@ type TEdgesLayer<T = Record<string, unknown>, U = Record<string, unknown>> = TKe
 export type TStandaloneEdgesLayer<T = Record<string, unknown>, U = Record<string, unknown>> = TEdgesLayer<
   T,
   U
-> & {
-  defs?: TNonEmptyArray<TDefEntry<T, U>>;
-  layerType: Extract<TLayerType, 'svg'>;
-};
+> &
+  (
+    | {
+        layerType: Extract<TLayerType, 'svg'>;
+        defs?: TNonEmptyArray<TDefEntry<T, U>>;
+      }
+    // An HTML edges layer draws one element per edge, centered on the midpoint of the edge's path.
+    // Without `renderEdge` the element is the label of the edge, in a box; an edge without a label
+    // draws nothing.
+    | {
+        layerType: Extract<TLayerType, 'html'>;
+        renderEdge?: TRenderEdgeFn<U>;
+      }
+  );
 
 export type THtmlLayersGroup<T = Record<string, unknown>, U = Record<string, unknown>> = TKeyed &
   TSetOnContainer<T, U> & {
