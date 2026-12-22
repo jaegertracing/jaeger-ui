@@ -738,7 +738,7 @@ layers={[
 ]}
 ```
 
-When `setOnEdge` sets no `className`, the label is drawn in a box with a thin border in the CSS system colors `Canvas` and `CanvasText`. When `setOnEdge` sets a `className`, that class owns the background, border, color and padding of the box.
+When `setOnEdge` sets no `className`, the label is drawn in a box with a thin border in the CSS system colors `Canvas` and `CanvasText`. Those colors follow the `color-scheme` of the page, so on a page that themes itself without declaring `color-scheme` the box stays light. When `setOnEdge` sets a `className`, that class owns the background, border, color and padding of the box.
 
 | Name      | Type and description                                                          |
 | :-------- | :---------------------------------------------------------------------------- |

@@ -3,7 +3,7 @@
 
 import React from 'react';
 import { act, render, waitFor } from '@testing-library/react';
-import { vi } from 'vitest';
+import { assertType, vi } from 'vitest';
 import Digraph from './index';
 import { TLayer } from './types';
 import LayoutManager from '../LayoutManager';
@@ -543,5 +543,14 @@ describe('Digraph', () => {
     } finally {
       setElement.mockRestore();
     }
+  });
+
+  // `pnpm run tsc-lint` runs this test: `assertType` does nothing at run time.
+  it('takes markers on an SVG edges layer and rejects them on an HTML edges layer', () => {
+    assertType<TLayer>({ edges: true, key: 'e', layerType: 'svg', markerEndId: 'a', markerStartId: 'b' });
+    // @ts-expect-error An HTML edges layer draws no path, so it takes no end marker.
+    assertType<TLayer>({ edges: true, key: 'e', layerType: 'html', markerEndId: 'a' });
+    // @ts-expect-error An HTML edges layer draws no path, so it takes no start marker.
+    assertType<TLayer>({ edges: true, key: 'e', layerType: 'html', markerStartId: 'b' });
   });
 });

@@ -23,7 +23,9 @@ const CENTERED_STYLE: React.CSSProperties = {
   width: 'max-content',
 };
 
-// System colors follow the `color-scheme` of the page. A view with its own theme sets a class.
+// System colors follow the `color-scheme` of the page. On a page that themes itself without
+// declaring `color-scheme` the box stays light, so such a view gives the label a class through
+// `setOnEdge`.
 const DEFAULT_LABEL_STYLE: React.CSSProperties = {
   background: 'Canvas',
   border: '1px solid GrayText',
