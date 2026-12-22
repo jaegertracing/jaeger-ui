@@ -148,6 +148,19 @@ describe('zoom/utils', () => {
       expect(transform.x).toBe(380);
       expect(transform.y).toBe(0);
     });
+
+    it('opens the graph inside a view that is shorter than the bottom margin', () => {
+      const fitOptions = { ...DEFAULT_ZOOM_FIT_OPTIONS, fitDivisor: 1, openingScaleMax: 1, bottomMargin: 96 };
+      const viewHeight = 50;
+      // The view has no height above the margin, so the graph is fitted into the whole view.
+      // fitted scale = min(0.95 * 500 / 100, 0.95 * 50 / 100) = 0.475; y = (50 - 47.5) / 2
+      const transform = getOpeningTransform(100, 100, 500, viewHeight, fitOptions);
+      expect(transform.k).toBeCloseTo(0.475);
+      expect(transform.x).toBeCloseTo(226.25);
+      expect(transform.y).toBeCloseTo(1.25);
+      expect(transform.y + transform.k * 100).toBeLessThanOrEqual(viewHeight);
+      expect(constrainZoom(transform, 100, 100, 500, viewHeight, fitOptions)).toBe(transform);
+    });
   });
 
   describe('constrainZoom', () => {

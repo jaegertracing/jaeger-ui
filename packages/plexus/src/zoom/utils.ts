@@ -19,7 +19,8 @@ export type TZoomFitOptions = {
   openingScaleMin: number;
   openingScaleMax: number;
   // Height in px at the bottom of the view that the graph stays out of when it opens and at its smallest
-  // scale. The pan limits use the center of the view above it.
+  // scale. The pan limits use the center of the view above it. It applies only to a view that is taller
+  // than it.
   bottomMargin: number;
 };
 
@@ -37,6 +38,14 @@ function boundValue(min: number, max: number, value: number) {
   return value > max ? max : value;
 }
 
+// The height of the view that the graph is fitted into and centered in. A view that is not taller than
+// the bottom margin has no height above it, and a graph placed there would be outside the view, so the
+// margin is ignored for such a view.
+function getFitHeight(viewHeight: number, fitOptions: TZoomFitOptions) {
+  const { bottomMargin } = fitOptions;
+  return viewHeight > bottomMargin ? viewHeight - bottomMargin : viewHeight;
+}
+
 // The scale at which the whole graph is in view, or the smallest scale that Plexus allows when the graph
 // does not fit at that scale.
 function getFittedScale(
@@ -46,12 +55,12 @@ function getFittedScale(
   viewHeight: number,
   fitOptions: TZoomFitOptions
 ) {
-  const { fitDivisor, bottomMargin } = fitOptions;
+  const { fitDivisor } = fitOptions;
   return Math.max(
     SCALE_MIN,
     Math.min(
       ((1 - SCALE_MARGIN) * viewWidth) / fitDivisor / width,
-      ((1 - SCALE_MARGIN) * (viewHeight - bottomMargin)) / fitDivisor / height,
+      ((1 - SCALE_MARGIN) * getFitHeight(viewHeight, fitOptions)) / fitDivisor / height,
       SCALE_MAX
     )
   );
@@ -110,7 +119,7 @@ function getCenteredTransform(
   fitOptions: TZoomFitOptions
 ) {
   const x = (viewWidth - scale * width) / 2;
-  const y = (viewHeight - fitOptions.bottomMargin - scale * height) / 2;
+  const y = (getFitHeight(viewHeight, fitOptions) - scale * height) / 2;
   return zoomIdentity.translate(x, y).scale(scale);
 }
 
@@ -130,7 +139,7 @@ export function getOpeningTransform(
     return centeredTransform;
   }
   const x = scale * width > viewWidth ? 0 : centeredTransform.x;
-  const y = scale * height > viewHeight - fitOptions.bottomMargin ? 0 : centeredTransform.y;
+  const y = scale * height > getFitHeight(viewHeight, fitOptions) ? 0 : centeredTransform.y;
   return zoomIdentity.translate(x, y).scale(scale);
 }
 
@@ -145,7 +154,7 @@ export function constrainZoom(
   const { k: tk, x: tx, y: ty } = transform;
   const [scaleMin] = getScaleExtent(width, height, viewWidth, viewHeight, fitOptions);
   const k = Math.max(tk, scaleMin);
-  const fitHeight = viewHeight - fitOptions.bottomMargin;
+  const fitHeight = getFitHeight(viewHeight, fitOptions);
   // The limits keep a part of the graph over the center of the view above the bottom margin. A graph
   // that is centered there is within these limits whatever its size, so a zoom step that leaves its
   // scale unchanged does not move it.
