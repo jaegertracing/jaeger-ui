@@ -141,9 +141,11 @@ function toAttributes(attributes: ReadonlyArray<KeyValueWire> | undefined): IAtt
   );
 }
 
-function serviceNameOf(attributes: IAttributes): string {
+function toResource(attributes: IAttributes): IResource {
   const serviceName = attributes.getValue('service.name');
-  return typeof serviceName === 'string' ? serviceName : 'unknown-service';
+  return typeof serviceName === 'string'
+    ? { attributes, serviceName, isServiceNameRepaired: false }
+    : { attributes, serviceName: 'unknown-service', isServiceNameRepaired: true };
 }
 
 /**
@@ -199,11 +201,7 @@ function convertSpans(data: TracesDataWire): ConvertedSpanData {
   let earliestStartTime: Microseconds | undefined;
 
   for (const resourceSpans of data.resourceSpans ?? []) {
-    const resourceAttributes = toAttributes(resourceSpans.resource?.attributes);
-    const resource: IResource = {
-      attributes: resourceAttributes,
-      serviceName: serviceNameOf(resourceAttributes),
-    };
+    const resource = toResource(toAttributes(resourceSpans.resource?.attributes));
 
     for (const scopeSpans of resourceSpans.scopeSpans ?? []) {
       const scope: IScope = {
@@ -262,12 +260,15 @@ function convertSpans(data: TracesDataWire): ConvertedSpanData {
           originalSpanID: duplicateCount > 0 ? wireSpanID : undefined,
           parentSpanID: span.parentSpanId?.toLowerCase() || undefined,
           name: span.name || 'no-name',
+          isNameRepaired: !span.name,
           kind: toSpanKind(span.kind),
           traceState: span.traceState || undefined,
           flags: span.flags || undefined,
           startTime,
           endTime,
           duration,
+          startTimeUnixNano: BigInt(span.startTimeUnixNano || 0),
+          endTimeUnixNano: BigInt(span.endTimeUnixNano || 0),
           attributes,
           events,
           links: (span.links ?? []).map(link => ({

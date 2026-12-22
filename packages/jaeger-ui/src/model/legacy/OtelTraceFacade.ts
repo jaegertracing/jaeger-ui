@@ -1,8 +1,8 @@
 // Copyright (c) 2025 The Jaeger Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-import { Span, Trace } from '../types/trace';
-import { IOtelTrace, IOtelSpan } from '../types/otel';
+import { Span, Trace } from './types';
+import { IOtelTrace, IOtelSpan } from '../../types/otel';
 import OtelSpanFacade from './OtelSpanFacade';
 
 export default class OtelTraceFacade implements IOtelTrace {

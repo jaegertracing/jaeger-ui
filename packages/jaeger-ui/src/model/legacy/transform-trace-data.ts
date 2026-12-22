@@ -3,11 +3,12 @@
 
 import _isEqual from 'lodash/isEqual';
 
-import getConfig from '../utils/config/get-config';
-import { getTraceEmoji, getTraceName, getTracePageTitle } from './trace-display-helpers';
-import { Span, SpanData, SpanReference, Trace, TraceData } from '../types/trace';
-import { IOtelTrace } from '../types/otel';
-import { deduplicateAttributes, orderAttributes } from './trace-attributes';
+import getConfig from '../../utils/config/get-config';
+import { getTraceEmoji } from '../trace-display-helpers';
+import { getTraceName, getTracePageTitle } from './trace-name';
+import { Span, SpanData, SpanReference, Trace, TraceData } from './types';
+import { IOtelTrace } from '../../types/otel';
+import { deduplicateAttributes, orderAttributes } from '../trace-attributes';
 
 import OtelTraceFacade from './OtelTraceFacade';
 import { getParentSpanID, getNonParentReferences } from './span';
@@ -54,7 +55,10 @@ export default function transformTraceData(data: TraceData & { spans: SpanData[]
     } else {
       spanIdCounts.set(spanID, 1);
     }
-    span.process = data.processes[processID] || { serviceName: 'unknown-service' };
+    span.isStartTimeRepaired = false;
+    const definedProcess = data.processes[processID];
+    span.isServiceNameRepaired = typeof definedProcess?.serviceName !== 'string';
+    span.process = definedProcess || { serviceName: 'unknown-service' };
     span.process.tags = span.process.tags || [];
     span.tags = span.tags || [];
     span.logs = span.logs || [];
@@ -114,6 +118,7 @@ export default function transformTraceData(data: TraceData & { spans: SpanData[]
   // already-broken input.
   const repairStartTime = (span: Span, parent?: Span) => {
     if (!Number.isFinite(span.startTime) || span.startTime <= 0) {
+      span.isStartTimeRepaired = true;
       span.startTime = parent?.startTime || 0;
     }
   };
