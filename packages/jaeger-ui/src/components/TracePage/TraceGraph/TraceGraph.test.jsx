@@ -260,4 +260,11 @@ describe('<TraceGraph>', () => {
       })
     );
   });
+
+  it('passes the node and rank spacing to the layout manager', () => {
+    LayoutManager.mockClear();
+    render(<TraceGraph {...props} />);
+    expect(LayoutManager).toHaveBeenCalledTimes(1);
+    expect(LayoutManager).toHaveBeenCalledWith(expect.objectContaining({ nodesep: 0.12, ranksep: 0.5 }));
+  });
 });
