@@ -8,14 +8,16 @@
 //   pnpm run sync:service-hops [<git ref of jaegertracing/jaeger, default main>]
 //
 // It downloads the files of that ref from GitHub, replaces the copies, removes a copy whose
-// source is gone, and writes the commit that it copied from to source.json. The copies are
-// byte for byte the files of that commit, so fmt.ignorePatterns in vite.config.ts lists them.
+// source is gone, and writes the commit that it copied from to source.json. The script writes
+// all of them to the `synced` directory of the service-hops module. The directory holds no
+// hand-written file, because the formatter skips it. The copies are byte for byte the files of
+// that commit, so fmt.ignorePatterns in vite.config.ts lists the directory.
 
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const MODULE_DIR = path.resolve(import.meta.dirname, '../packages/jaeger-ui/src/model/service-hops');
-const FIXTURES_DIR = path.join(MODULE_DIR, 'fixtures');
+const SYNCED_DIR = path.resolve(import.meta.dirname, '../packages/jaeger-ui/src/model/service-hops/synced');
+const FIXTURES_DIR = path.join(SYNCED_DIR, 'fixtures');
 const REPOSITORY = 'jaegertracing/jaeger';
 const SOURCE_DIR = 'internal/servicehops';
 const FIXTURE_SUFFIXES = ['.otlp.json', '.expected.json'];
@@ -61,9 +63,9 @@ async function syncServiceHopsFromRef(ref: string): Promise<void> {
     await rm(path.join(FIXTURES_DIR, copy));
   }
   await Promise.all(fixtureFiles.map((file, i) => writeFile(path.join(FIXTURES_DIR, file), fixtures[i])));
-  await writeFile(path.join(MODULE_DIR, 'derivations.json'), derivations);
+  await writeFile(path.join(SYNCED_DIR, 'derivations.json'), derivations);
   const source = { repository: REPOSITORY, commit };
-  await writeFile(path.join(MODULE_DIR, 'source.json'), `${JSON.stringify(source, null, 2)}\n`);
+  await writeFile(path.join(SYNCED_DIR, 'source.json'), `${JSON.stringify(source, null, 2)}\n`);
   console.log(
     `Copied derivations.json and ${fixtureFiles.length} fixture files from ${REPOSITORY}@${commit}`
   );

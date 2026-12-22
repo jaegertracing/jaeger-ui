@@ -11,7 +11,7 @@ import { splitIntoVisits } from './visits';
 
 // The fixtures are copies of the generated files of the jaeger repository
 // (internal/servicehops/fixtures), refreshed by `pnpm run sync:service-hops`.
-const FIXTURES_DIR = path.join(import.meta.dirname, 'fixtures');
+const FIXTURES_DIR = path.join(import.meta.dirname, 'synced/fixtures');
 
 const fixtureNames = readdirSync(FIXTURES_DIR)
   .filter(file => file.endsWith('.otlp.json'))

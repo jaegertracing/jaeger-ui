@@ -1,7 +1,7 @@
 // Copyright (c) 2026 The Jaeger Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-import derivationsFile from './derivations.json';
+import derivationsFile from './synced/derivations.json';
 import type { IVisit } from './visits';
 
 // Each key field has the name of the field of IVisit that holds the value of the key field.
