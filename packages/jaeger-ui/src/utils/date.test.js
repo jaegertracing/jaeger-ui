@@ -243,6 +243,14 @@ describe('formatRelativeDate', () => {
     input.setDate(currentDate.getDate() - 4);
     expect(formatRelativeDate(input)).toBe('Aug 15');
   });
+  it('Displays YESTERDAY across the new year boundary', () => {
+    jest.setSystemTime(new Date(2024, 0, 1, 10, 30));
+    expect(formatRelativeDate(new Date(2023, 11, 31, 23, 0))).toBe('Yesterday');
+  });
+  it('Keeps the year for older dates from the previous year', () => {
+    jest.setSystemTime(new Date(2024, 0, 1, 10, 30));
+    expect(formatRelativeDate(new Date(2023, 11, 30, 23, 0))).toBe('Dec 30, 2023');
+  });
 });
 
 describe('format microseconds', () => {
