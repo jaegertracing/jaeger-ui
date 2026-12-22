@@ -4,11 +4,12 @@
 import { zoomIdentity } from 'd3-zoom';
 import {
   getScaleExtent,
-  fitWithinContainer,
+  getOpeningTransform,
   constrainZoom,
   getZoomStyle,
   getZoomAttr,
   DEFAULT_SCALE_EXTENT,
+  DEFAULT_ZOOM_FIT_OPTIONS,
 } from './utils';
 
 describe('zoom/utils', () => {
@@ -20,7 +21,7 @@ describe('zoom/utils', () => {
       const viewHeight = 500;
       // getFittedScale = Math.max(0.03, Math.min(0.95 * 500 / 1.5 / 100, 0.95 * 500 / 1.5 / 100, 10))
       // 0.95 * 500 / 150 = 475 / 150 = 3.1666...
-      const [min, max] = getScaleExtent(width, height, viewWidth, viewHeight);
+      const [min, max] = getScaleExtent(width, height, viewWidth, viewHeight, DEFAULT_ZOOM_FIT_OPTIONS);
       expect(min).toBeCloseTo(3.1666);
       expect(max).toBe(10);
     });
@@ -33,7 +34,7 @@ describe('zoom/utils', () => {
       // getFittedScale = Math.max(0.03, Math.min(0.95 * 100 / 1.5 / 10000, ...))
       // 0.95 * 100 / 15000 = 95 / 15000 = 0.00633...
       // Math.max(0.03, 0.00633) = 0.03
-      const [min, max] = getScaleExtent(width, height, viewWidth, viewHeight);
+      const [min, max] = getScaleExtent(width, height, viewWidth, viewHeight, DEFAULT_ZOOM_FIT_OPTIONS);
       expect(min).toBe(DEFAULT_SCALE_EXTENT[0]);
       expect(max).toBe(DEFAULT_SCALE_EXTENT[1]);
     });
@@ -46,13 +47,44 @@ describe('zoom/utils', () => {
       // getFittedScale = Math.max(0.03, Math.min(0.95 * 1000 / 1.5 / 1, ..., 10))
       // 0.95 * 1000 / 1.5 = 950 / 1.5 = 633.33...
       // Math.min(633.33, 633.33, 10) = 10
-      const [min, max] = getScaleExtent(width, height, viewWidth, viewHeight);
+      const [min, max] = getScaleExtent(width, height, viewWidth, viewHeight, DEFAULT_ZOOM_FIT_OPTIONS);
       expect(min).toBe(DEFAULT_SCALE_EXTENT[1]);
       expect(max).toBe(DEFAULT_SCALE_EXTENT[1]);
     });
+
+    it('fits the graph with the divisor of the options', () => {
+      // fitted scale = 0.95 * 500 / 1 / 1000 = 0.475, and 0.3166... with the default divisor of 1.5
+      const [min] = getScaleExtent(1000, 1000, 500, 500, { ...DEFAULT_ZOOM_FIT_OPTIONS, fitDivisor: 1 });
+      expect(min).toBeCloseTo(0.475);
+    });
+
+    it('fits the graph into the height above the bottom margin', () => {
+      // fitted scale = 0.95 * (600 - 100) / 1.5 / 1000 = 0.3166..., and 0.38 without the margin
+      const [min] = getScaleExtent(1000, 1000, 1000, 600, { ...DEFAULT_ZOOM_FIT_OPTIONS, bottomMargin: 100 });
+      expect(min).toBeCloseTo(0.3167);
+    });
+
+    it('stops at the opening scale for a graph that opens at the cap', () => {
+      // fitted scale = 0.95 * 500 / 1.5 / 100 = 3.1666..., which the cap limits to 1
+      const [min, max] = getScaleExtent(100, 100, 500, 500, {
+        ...DEFAULT_ZOOM_FIT_OPTIONS,
+        openingScaleMax: 1,
+      });
+      expect(min).toBe(1);
+      expect(max).toBe(10);
+    });
+
+    it('reaches the fitted scale for a graph that opens at the floor', () => {
+      // fitted scale = 0.95 * 500 / 1.5 / 1000 = 0.3166..., which the floor raises to 0.6
+      const [min] = getScaleExtent(1000, 1000, 500, 500, {
+        ...DEFAULT_ZOOM_FIT_OPTIONS,
+        openingScaleMin: 0.6,
+      });
+      expect(min).toBeCloseTo(0.3167);
+    });
   });
 
-  describe('fitWithinContainer', () => {
+  describe('getOpeningTransform', () => {
     it('returns a zoom transform that centers content', () => {
       const width = 100;
       const height = 100;
@@ -61,10 +93,60 @@ describe('zoom/utils', () => {
       // getFittedScale = 3.1666...
       // scaledWidth = 316.66...
       // x = (500 - 316.66...) / 2 = 183.33 / 2 = 91.66...
-      const transform = fitWithinContainer(width, height, viewWidth, viewHeight);
+      const transform = getOpeningTransform(width, height, viewWidth, viewHeight, DEFAULT_ZOOM_FIT_OPTIONS);
       expect(transform.k).toBeCloseTo(3.1666);
       expect(transform.x).toBeCloseTo(91.666);
       expect(transform.y).toBeCloseTo(91.666);
+    });
+
+    it('centers a graph that the default options cannot fit at the smallest scale', () => {
+      // fitted scale = 0.03, the smallest scale; scaled size = 300; x = y = (100 - 300) / 2
+      const transform = getOpeningTransform(10000, 10000, 100, 100, DEFAULT_ZOOM_FIT_OPTIONS);
+      expect(transform.k).toBe(0.03);
+      expect(transform.x).toBe(-100);
+      expect(transform.y).toBe(-100);
+    });
+
+    it('opens a small graph at the cap, centered above the bottom margin', () => {
+      const fitOptions = { ...DEFAULT_ZOOM_FIT_OPTIONS, openingScaleMax: 1, bottomMargin: 100 };
+      // x = (500 - 100) / 2; y = (600 - 100 - 100) / 2
+      const transform = getOpeningTransform(100, 100, 500, 600, fitOptions);
+      expect(transform.k).toBe(1);
+      expect(transform.x).toBe(200);
+      expect(transform.y).toBe(200);
+    });
+
+    it('opens at the fitted scale between the limits', () => {
+      const fitOptions = {
+        fitDivisor: 1,
+        openingScaleMin: 0.6,
+        openingScaleMax: 1,
+        bottomMargin: 100,
+      };
+      // fitted scale = min(0.95 * 1000 / 1000, 0.95 * (600 - 100) / 500) = 0.95
+      // x = (1000 - 950) / 2; y = (500 - 475) / 2
+      const transform = getOpeningTransform(1000, 500, 1000, 600, fitOptions);
+      expect(transform.k).toBeCloseTo(0.95);
+      expect(transform.x).toBeCloseTo(25);
+      expect(transform.y).toBeCloseTo(12.5);
+    });
+
+    it('opens at the floor from the left edge of a graph that is too wide', () => {
+      const fitOptions = { ...DEFAULT_ZOOM_FIT_OPTIONS, openingScaleMin: 0.6, bottomMargin: 100 };
+      // scaled size = 1200 by 240, in a view of 1000 by 500 above the margin; y = (500 - 240) / 2
+      const transform = getOpeningTransform(2000, 400, 1000, 600, fitOptions);
+      expect(transform.k).toBe(0.6);
+      expect(transform.x).toBe(0);
+      expect(transform.y).toBe(130);
+    });
+
+    it('opens at the floor from the top edge of a graph that is too tall', () => {
+      const fitOptions = { ...DEFAULT_ZOOM_FIT_OPTIONS, openingScaleMin: 0.6, bottomMargin: 100 };
+      // scaled size = 240 by 1200, in a view of 1000 by 500 above the margin; x = (1000 - 240) / 2
+      const transform = getOpeningTransform(400, 2000, 1000, 600, fitOptions);
+      expect(transform.k).toBe(0.6);
+      expect(transform.x).toBe(380);
+      expect(transform.y).toBe(0);
     });
   });
 
@@ -79,7 +161,14 @@ describe('zoom/utils', () => {
 
     it('returns the same transform if within bounds', () => {
       const transform = zoomIdentity.translate(100, 100).scale(4);
-      const constrained = constrainZoom(transform, width, height, viewWidth, viewHeight);
+      const constrained = constrainZoom(
+        transform,
+        width,
+        height,
+        viewWidth,
+        viewHeight,
+        DEFAULT_ZOOM_FIT_OPTIONS
+      );
       expect(constrained.x).toBe(transform.x);
       expect(constrained.y).toBe(transform.y);
       expect(constrained.k).toBe(transform.k);
@@ -87,7 +176,14 @@ describe('zoom/utils', () => {
 
     it('adjusts k if below fitted scale', () => {
       const transform = zoomIdentity.translate(100, 100).scale(1);
-      const constrained = constrainZoom(transform, width, height, viewWidth, viewHeight);
+      const constrained = constrainZoom(
+        transform,
+        width,
+        height,
+        viewWidth,
+        viewHeight,
+        DEFAULT_ZOOM_FIT_OPTIONS
+      );
       expect(constrained.k).toBeCloseTo(3.1666);
     });
 
@@ -96,11 +192,25 @@ describe('zoom/utils', () => {
       // minX = -100 * 4 + 250 = -150
       // maxX = 250
       const transform = zoomIdentity.translate(300, 100).scale(k);
-      const constrained = constrainZoom(transform, width, height, viewWidth, viewHeight);
+      const constrained = constrainZoom(
+        transform,
+        width,
+        height,
+        viewWidth,
+        viewHeight,
+        DEFAULT_ZOOM_FIT_OPTIONS
+      );
       expect(constrained.x).toBe(250);
 
       const transform2 = zoomIdentity.translate(-200, 100).scale(k);
-      const constrained2 = constrainZoom(transform2, width, height, viewWidth, viewHeight);
+      const constrained2 = constrainZoom(
+        transform2,
+        width,
+        height,
+        viewWidth,
+        viewHeight,
+        DEFAULT_ZOOM_FIT_OPTIONS
+      );
       expect(constrained2.x).toBe(-150);
     });
 
@@ -109,12 +219,44 @@ describe('zoom/utils', () => {
       // minY = -100 * 4 + 250 = -150
       // maxY = 250
       const transform = zoomIdentity.translate(100, 300).scale(k);
-      const constrained = constrainZoom(transform, width, height, viewWidth, viewHeight);
+      const constrained = constrainZoom(
+        transform,
+        width,
+        height,
+        viewWidth,
+        viewHeight,
+        DEFAULT_ZOOM_FIT_OPTIONS
+      );
       expect(constrained.y).toBe(250);
 
       const transform2 = zoomIdentity.translate(100, -200).scale(k);
-      const constrained2 = constrainZoom(transform2, width, height, viewWidth, viewHeight);
+      const constrained2 = constrainZoom(
+        transform2,
+        width,
+        height,
+        viewWidth,
+        viewHeight,
+        DEFAULT_ZOOM_FIT_OPTIONS
+      );
       expect(constrained2.y).toBe(-150);
+    });
+
+    it('keeps k at the cap or above for a graph that opens at the cap', () => {
+      const fitOptions = { ...DEFAULT_ZOOM_FIT_OPTIONS, openingScaleMax: 1 };
+      const transform = zoomIdentity.translate(100, 100).scale(0.8);
+      const constrained = constrainZoom(transform, width, height, viewWidth, viewHeight, fitOptions);
+      expect(constrained.k).toBe(1);
+    });
+
+    it('lets k go below the floor, down to the fitted scale', () => {
+      const fitOptions = { ...DEFAULT_ZOOM_FIT_OPTIONS, openingScaleMin: 0.6 };
+      // fitted scale = 0.95 * 500 / 1.5 / 1000 = 0.3166...
+      const belowFloor = zoomIdentity.translate(100, 100).scale(0.5);
+      expect(constrainZoom(belowFloor, 1000, 1000, viewWidth, viewHeight, fitOptions)).toBe(belowFloor);
+
+      const belowFitted = zoomIdentity.translate(100, 100).scale(0.1);
+      const constrained = constrainZoom(belowFitted, 1000, 1000, viewWidth, viewHeight, fitOptions);
+      expect(constrained.k).toBeCloseTo(0.3167);
     });
   });
 

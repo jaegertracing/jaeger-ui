@@ -31,7 +31,12 @@ vi.mock('@jaegertracing/plexus', () => {
     }, {});
 
     return (
-      <div data-testid="mock-digraph" data-mode={mode} {...domProps}>
+      <div
+        data-testid="mock-digraph"
+        data-mode={mode}
+        data-zoom-fit-options={JSON.stringify(props.zoomFitOptions)}
+        {...domProps}
+      >
         {children}
       </div>
     );
@@ -81,6 +86,13 @@ describe('<TraceGraph>', () => {
     expect(screen.getByTestId('mock-digraph')).toBeInTheDocument();
     expect(document.querySelectorAll('.TraceGraph--menu').length).toBe(1);
     expect(screen.getAllByRole('button').length).toBe(3);
+  });
+
+  it('opens the graph filling the view, at 100% or smaller, above the minimap', () => {
+    render(<TraceGraph {...props} />);
+    const zoomFitOptions = JSON.parse(screen.getByTestId('mock-digraph').dataset.zoomFitOptions);
+    // The bottom margin is the 1rem offset of the minimap (16px) plus its largest height (80px).
+    expect(zoomFitOptions).toEqual({ fitDivisor: 1, openingScaleMax: 1, bottomMargin: 96 });
   });
 
   it('switches node mode when clicking mode buttons', async () => {

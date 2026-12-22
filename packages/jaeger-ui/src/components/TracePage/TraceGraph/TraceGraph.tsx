@@ -39,6 +39,18 @@ type Props = {
 
 const { classNameIsSmall, scaleOpacity, scaleStrokeOpacity } = Digraph.propsFactories;
 
+// The height in px from the bottom of the graph to the top of the minimap and the zoom buttons. It must
+// match the `bottom: 1rem` of `.u-miniMap` in `common/utils.css`, at a root font size of 16px, plus the
+// largest height of the minimap, `LENGTH_TARGET_PX` (80) in the `MiniMap` component of Plexus.
+const MINIMAP_AREA_HEIGHT = 16 + 80;
+
+// The graph opens at its natural size or smaller, and clear of the minimap and the zoom buttons.
+const ZOOM_FIT_OPTIONS = {
+  fitDivisor: 1,
+  openingScaleMax: 1,
+  bottomMargin: MINIMAP_AREA_HEIGHT,
+};
+
 export function setOnEdgePath(e: any) {
   return e.isNonBlocking ? { strokeDasharray: 4 } : {};
 }
@@ -156,6 +168,7 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
       <Digraph<TDagPlexusVertex<TSumSpan & TDenseSpanMembers>>
         minimap
         zoom
+        zoomFitOptions={ZOOM_FIT_OPTIONS}
         className="TraceGraph--dag"
         minimapClassName="u-miniMap"
         layoutManager={layoutManagerRef.current}

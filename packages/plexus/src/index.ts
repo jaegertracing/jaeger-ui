@@ -7,3 +7,4 @@ import LayoutManager from './LayoutManager';
 
 export default { cacheAs, Digraph, LayoutManager };
 export { cacheAs, Digraph, LayoutManager };
+export type { TZoomFitOptions } from './zoom/utils';
