@@ -130,6 +130,10 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
       totalMemory: traceGraphConfig?.layoutManagerMemory,
       useDotEdges: true,
       splines: 'polyline',
+      // The Plexus defaults spread the nodes of a trace so far apart that the graph is mostly empty
+      // space, and its nodes are too small to read when the whole graph is in view.
+      nodesep: 0.12,
+      ranksep: 0.5,
     });
   }
 
