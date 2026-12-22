@@ -186,7 +186,7 @@ describe('loadTracesFromFile', () => {
     expect(result).toEqual({ summaries: [summary], rawTraces: [rawTrace], errorCount: 0 });
   });
 
-  it('counts traces where transformTraceData returns null as errors', async () => {
+  it('counts traces where legacyTraceToOtel returns null as errors', async () => {
     const rawTrace = { traceID: 'bad' };
     readJsonFile.mockResolvedValue({ data: [rawTrace] });
     legacyTraceToOtel.mockReturnValue(null);
@@ -196,7 +196,7 @@ describe('loadTracesFromFile', () => {
     expect(result).toEqual({ summaries: [], rawTraces: [], errorCount: 1 });
   });
 
-  it('counts traces where transformTraceData throws as errors, continues with remaining traces', async () => {
+  it('counts traces where legacyTraceToOtel throws as errors, continues with remaining traces', async () => {
     const badTrace = { traceID: 'bad' };
     const goodTrace = { traceID: 'good', spans: [] };
     const otelTrace = { traceID: 'good' };
