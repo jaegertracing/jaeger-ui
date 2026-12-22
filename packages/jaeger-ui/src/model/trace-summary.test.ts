@@ -5,8 +5,9 @@ import { traceToTraceSummary } from './trace-summary';
 import { makeAttributes } from './attributes';
 import { specToTrace } from './test/materializer-otlp';
 import { StatusCode, SpanKind } from '../types/otel';
-import type { IOtelTrace, IOtelSpan, IResource } from '../types/otel';
+import type { IOtelTrace, IOtelSpan } from '../types/otel';
 import type { Microseconds } from '../types/units';
+import { makeOtelResource, makeOtelSpan } from '../utils/test/makeOtelSpan';
 
 const us = (n: number) => n as Microseconds;
 
@@ -31,8 +32,8 @@ function makeMinimalTrace(overrides: Partial<IOtelTrace> = {}): IOtelTrace {
 }
 
 function makeSpan(serviceName: string, spanID: string, statusCode: StatusCode = StatusCode.OK): IOtelSpan {
-  const resource: IResource = { serviceName, attributes: makeAttributes() };
-  return {
+  const resource = makeOtelResource(serviceName);
+  return makeOtelSpan({
     traceID: 'abc123',
     spanID,
     name: 'op',
@@ -40,6 +41,8 @@ function makeSpan(serviceName: string, spanID: string, statusCode: StatusCode = 
     startTime: us(1000),
     endTime: us(1500),
     duration: us(500),
+    startTimeUnixNano: 1_000_000n,
+    endTimeUnixNano: 1_500_000n,
     attributes: makeAttributes(),
     events: [],
     links: [],
@@ -52,7 +55,7 @@ function makeSpan(serviceName: string, spanID: string, statusCode: StatusCode = 
     relativeStartTime: us(0),
     inboundLinks: [],
     warnings: null,
-  };
+  });
 }
 
 describe('traceToTraceSummary', () => {

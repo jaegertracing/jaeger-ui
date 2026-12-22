@@ -43,6 +43,8 @@ describe('OtelSpanFacade', () => {
       { refType: 'CHILD_OF', traceID: 'trace-1', spanID: 'parent-1', span: null },
       { refType: 'FOLLOWS_FROM', traceID: 'trace-1', spanID: 'link-1', span: null },
     ],
+    isStartTimeRepaired: false,
+    isServiceNameRepaired: false,
     depth: 1,
     hasChildren: true,
     relativeStartTime: 100,
@@ -236,6 +238,51 @@ describe('OtelSpanFacade', () => {
     expect(facade.startTime).toBe(1000);
     expect(facade.endTime).toBe(1500);
     expect(facade.duration).toBe(500);
+  });
+
+  it('gives the start time plus the duration as the end time in nanoseconds', () => {
+    expect(facade.endTimeUnixNano).toBe(1_500_000n);
+  });
+
+  it('gives 0n as the start time in nanoseconds of a span that is marked as repaired', () => {
+    const span = new OtelSpanFacade({ ...mockLegacySpan, isStartTimeRepaired: true });
+    expect(span.startTime).toBe(1000);
+    expect(span.startTimeUnixNano).toBe(0n);
+    expect(span.endTimeUnixNano).toBe(500_000n);
+  });
+
+  it('truncates a fractional time and counts a duration that is not a number as zero', () => {
+    const span = new OtelSpanFacade({ ...mockLegacySpan, startTime: 1000.7, duration: NaN });
+    expect(span.startTimeUnixNano).toBe(1_000_000n);
+    expect(span.endTimeUnixNano).toBe(1_000_000n);
+  });
+
+  it.each([
+    ['has no service name', { tags: [] }],
+    ['has a service name that is not a string', { serviceName: 42, tags: [] }],
+    ['is named unknown-service', { serviceName: 'unknown-service', tags: [] }],
+  ])(
+    'names the service unknown-service and marks the resource of a marked span whose process %s',
+    (_, process) => {
+      // A legacy trace file is not validated on upload, so a process can lack a field that the
+      // Process type requires.
+      const span = new OtelSpanFacade({
+        ...mockLegacySpan,
+        process: process as unknown as Process,
+        isServiceNameRepaired: true,
+      });
+      expect(span.resource.serviceName).toBe('unknown-service');
+      expect(span.resource.isServiceNameRepaired).toBe(true);
+    }
+  );
+
+  it('leaves unmarked the resource of an unmarked span whose process is named unknown-service', () => {
+    const span = new OtelSpanFacade({
+      ...mockLegacySpan,
+      process: { serviceName: 'unknown-service', tags: [] },
+    });
+    expect(span.resource.serviceName).toBe('unknown-service');
+    expect(span.resource.isServiceNameRepaired).toBe(false);
   });
 
   it('maps attributes from tags', () => {

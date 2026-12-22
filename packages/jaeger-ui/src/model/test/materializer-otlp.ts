@@ -47,10 +47,11 @@ export function specToWireOTLP({
   const wireAttributes = (attributes: ISpecAttribute[] = []) =>
     attributes.map(attribute => ({ key: attribute.key, value: attributeValue(attribute.value) }));
 
-  // One resource per service, in order of first appearance.
-  const spansByService = new Map<string, ITraceSpec['spans']>();
+  // Each service gets one resource, in order of first appearance, and the spans that name no
+  // service share one resource, which the map stores under the key undefined.
+  const spansByService = new Map<string | undefined, ITraceSpec['spans']>();
   for (const span of spans) {
-    const spanServiceName = span.serviceName ?? serviceName;
+    const spanServiceName = span.isServiceNameOmitted ? undefined : (span.serviceName ?? serviceName);
     const serviceSpans = spansByService.get(spanServiceName);
     if (serviceSpans) serviceSpans.push(span);
     else spansByService.set(spanServiceName, [span]);
@@ -60,7 +61,9 @@ export function specToWireOTLP({
     resourceSpans: [...spansByService].map(([spanServiceName, serviceSpans]) => ({
       resource: {
         attributes: [
-          { key: 'service.name', value: { stringValue: spanServiceName } },
+          ...(spanServiceName === undefined
+            ? []
+            : [{ key: 'service.name', value: { stringValue: spanServiceName } }]),
           ...wireAttributes(resourceAttributes),
         ],
       },

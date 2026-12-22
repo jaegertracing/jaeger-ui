@@ -199,6 +199,45 @@ describe('transformTraceData()', () => {
     warn.mockRestore();
   });
 
+  it('should mark a repaired start time and set the mark to false otherwise', () => {
+    const child = { ...spans[0], startTime: 0 };
+
+    const result = transformTraceData(trace({ ...rootSpanWithoutRefs }, child))!;
+
+    expect(result.spans.map(s => [s.spanID, s.isStartTimeRepaired])).toEqual([
+      [rootSpanID, false],
+      [child.spanID, true],
+    ]);
+  });
+
+  it.each([
+    { name: 'the trace does not define the processID', processID: 'undefined-process', expected: true },
+    { name: 'the process has no serviceName', processID: 'unnamed', expected: true },
+    { name: 'the serviceName of the process is not a string', processID: 'numbered', expected: true },
+    { name: 'the process is named unknown-service', processID: 'unknown', expected: false },
+    { name: 'the process has another name', processID: 'p1', expected: false, resourceName: serviceName },
+  ])('should set isServiceNameRepaired to $expected when $name', ({ processID, expected, resourceName }) => {
+    // A legacy trace file is not validated on upload, so a process can lack a field that the
+    // Process type requires.
+    const processes = {
+      p1: { serviceName, tags: [] },
+      unnamed: { tags: [] },
+      numbered: { serviceName: 42, tags: [] },
+      unknown: { serviceName: 'unknown-service', tags: [] },
+    } as unknown as TraceData['processes'];
+
+    const result = transformTraceData({
+      traceID,
+      processes,
+      spans: [{ ...rootSpanWithoutRefs, processID }],
+    })!;
+
+    expect(result.spans[0].isServiceNameRepaired).toBe(expected);
+    const { resource } = result.asOtelTrace().spans[0];
+    expect(resource.isServiceNameRepaired).toBe(expected);
+    expect(resource.serviceName).toBe(resourceName ?? 'unknown-service');
+  });
+
   describe('asOtelTrace()', () => {
     it('should implement IOtelTrace interface and memoize the instance', () => {
       const traceData = trace(...spans, rootSpanWithoutRefs);

@@ -70,6 +70,12 @@ const FIELD_HOLDS_TAG_VALUE: ReadonlyMap<string, (span: IOtelSpan, value: unknow
   ['w3c.tracestate', (span: IOtelSpan, value: unknown) => value === span.traceState],
 ]);
 
+// An uploaded legacy trace is not validated, and BigInt() throws on a number that is not an
+// integer, so a fractional value is truncated and a missing or non-finite one counts as zero.
+function microsToNanos(microseconds: number): bigint {
+  return Number.isFinite(microseconds) ? BigInt(Math.trunc(microseconds)) * 1000n : 0n;
+}
+
 export default class OtelSpanFacade implements IOtelSpan {
   private legacySpan: Span;
   private _kind: SpanKind;
@@ -125,10 +131,11 @@ export default class OtelSpanFacade implements IOtelSpan {
       attributes: makeAttributes(), // Legacy references don't have attributes
     }));
 
-    const process = this.legacySpan.process;
+    const { process, isServiceNameRepaired } = this.legacySpan;
     this._resource = {
       attributes: makeAttributes(process ? OtelSpanFacade.toOtelAttributes(process.tags) : []),
-      serviceName: process ? process.serviceName : 'unknown-service',
+      serviceName: isServiceNameRepaired ? 'unknown-service' : process.serviceName,
+      isServiceNameRepaired,
     };
 
     this._inboundLinks = subsidiarilyReferencedBy.map(ref => ({
@@ -195,7 +202,11 @@ export default class OtelSpanFacade implements IOtelSpan {
   }
 
   get name(): string {
-    return this.legacySpan.operationName;
+    return this.legacySpan.operationName || 'no-name';
+  }
+
+  get isNameRepaired(): boolean {
+    return !this.legacySpan.operationName;
   }
 
   get kind(): SpanKind {
@@ -220,6 +231,16 @@ export default class OtelSpanFacade implements IOtelSpan {
 
   get duration(): IOtelSpan['duration'] {
     return this.legacySpan.duration as IOtelSpan['duration'];
+  }
+
+  get startTimeUnixNano(): bigint {
+    return this.legacySpan.isStartTimeRepaired ? 0n : microsToNanos(this.legacySpan.startTime);
+  }
+
+  // A legacy span has no end time of its own, so the received end time is the received start
+  // time plus the duration.
+  get endTimeUnixNano(): bigint {
+    return this.startTimeUnixNano + microsToNanos(this.legacySpan.duration);
   }
 
   get attributes(): IAttributes {

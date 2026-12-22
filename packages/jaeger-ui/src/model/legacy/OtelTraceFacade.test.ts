@@ -22,6 +22,8 @@ describe('OtelTraceFacade', () => {
     tags: [],
     logs: [],
     references: [],
+    isStartTimeRepaired: false,
+    isServiceNameRepaired: false,
     depth: 0,
     hasChildren: false,
     relativeStartTime: 0,

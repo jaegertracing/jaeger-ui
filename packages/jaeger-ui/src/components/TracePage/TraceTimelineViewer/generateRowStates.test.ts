@@ -9,6 +9,7 @@ import { wireOTLPToTrace } from '../../../model/test/materializer-otlp';
 import { IOtelSpan, SpanKind, StatusCode, UNKNOWN_SCOPE_NAME } from '../../../types/otel';
 import { makeAttributes } from '../../../model/attributes';
 import filterSpans from '../../../utils/filter-spans';
+import { makeOtelResource } from '../../../utils/test/makeOtelSpan';
 import generateRowStates, {
   collapseTargets,
   memoizedGenerateRowStates,
@@ -23,7 +24,7 @@ function makeSpan(overrides: Partial<IOtelSpan> & { spanID: string; depth: numbe
     childSpans: [],
     parentSpan: undefined,
     attributes: makeAttributes(),
-    resource: { serviceName: 'default-svc', attributes: makeAttributes() },
+    resource: makeOtelResource('default-svc'),
     kind: SpanKind.INTERNAL,
     status: { code: StatusCode.UNSET },
     instrumentationScope: { name: UNKNOWN_SCOPE_NAME },
@@ -49,24 +50,24 @@ function makeTestSpans(): IOtelSpan[] {
       spanID: 'span-0',
       depth: 0,
       hasChildren: true,
-      resource: { serviceName: 'svc-a', attributes: makeAttributes() },
+      resource: makeOtelResource('svc-a'),
     }),
     makeSpan({
       spanID: 'span-1',
       depth: 1,
       hasChildren: true,
-      resource: { serviceName: 'svc-b', attributes: makeAttributes() },
+      resource: makeOtelResource('svc-b'),
     }),
     makeSpan({
       spanID: 'span-2',
       depth: 2,
-      resource: { serviceName: 'svc-b', attributes: makeAttributes() },
+      resource: makeOtelResource('svc-b'),
       status: { code: StatusCode.ERROR },
     }),
     makeSpan({
       spanID: 'span-3',
       depth: 1,
-      resource: { serviceName: 'svc-c', attributes: makeAttributes() },
+      resource: makeOtelResource('svc-c'),
     }),
   ];
 }
@@ -511,7 +512,7 @@ describe('generateRowStates in lift mode', () => {
     const deep = makeSpan({
       spanID: 'span-4',
       depth: 3,
-      resource: { serviceName: 'svc-c', attributes: makeAttributes() },
+      resource: makeOtelResource('svc-c'),
     });
     (deep as unknown as { parentSpan: IOtelSpan }).parentSpan = leaf;
     (leaf as unknown as { childSpans: IOtelSpan[] }).childSpans = [deep];
