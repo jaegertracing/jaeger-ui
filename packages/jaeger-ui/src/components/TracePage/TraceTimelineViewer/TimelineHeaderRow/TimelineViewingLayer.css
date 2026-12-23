@@ -12,13 +12,16 @@ SPDX-License-Identifier: Apache-2.0
   top: 0;
 }
 
+/* The line continues below the header row, over the span rows. It ignores the mouse, so that the row
+   under it still gets the hover and the click. */
 .TimelineViewingLayer--cursorGuide {
   position: absolute;
   top: 0;
-  bottom: 0;
   left: 0;
   width: 1px;
+  height: 100vh;
   background-color: red;
+  pointer-events: none;
 }
 
 .TimelineViewingLayer--dragged {

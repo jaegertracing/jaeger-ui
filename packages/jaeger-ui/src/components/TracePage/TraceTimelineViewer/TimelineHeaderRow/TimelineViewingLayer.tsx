@@ -41,7 +41,7 @@ function isOutOfView(layout: TDraggingLeftLayout | TOutOfViewLayout): layout is 
  * the middle half ([0.25, 0.75]), a value of 0.25 befomes 3/8.
  * @returns {number}
  */
-function mapFromViewSubRange(viewStart: number, viewEnd: number, value: number) {
+export function mapFromViewSubRange(viewStart: number, viewEnd: number, value: number) {
   return viewStart + value * (viewEnd - viewStart);
 }
 
