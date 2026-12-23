@@ -224,8 +224,11 @@ describe('<TraceSpanView>', () => {
       expect(cells.length).toBeGreaterThan(7);
     });
 
-    it('sorts numeric attribute values as numbers', () => {
-      const values = ['10', '9', '100'];
+    it.each([
+      ['integers', ['10', '9', '100'], ['9', '10', '100']],
+      ['negatives and decimals', ['1.5', '-5', '1.25', '-10'], ['-10', '-5', '1.25', '1.5']],
+      ['numbers mixed with text and blanks', ['abc', '2', '', '-1'], ['', '-1', '2', 'abc']],
+    ])('sorts attribute values: %s', (_, values, sorted) => {
       const spans = values.map((value, i) => {
         const span = Object.create(trace.spans[i]);
         Object.defineProperty(span, 'attributes', {
@@ -242,7 +245,7 @@ describe('<TraceSpanView>', () => {
       const cells = Array.from(container.querySelectorAll('tbody tr.ant-table-row')).map(
         row => row.querySelectorAll('td')[5].textContent
       );
-      expect(cells).toEqual(['9', '10', '100']);
+      expect(cells).toEqual(sorted);
     });
 
     it('keeps the chosen column when the filters are reset', () => {

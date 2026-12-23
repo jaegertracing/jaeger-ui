@@ -24,6 +24,18 @@ type Props = {
   useOtelTerms: boolean;
 };
 
+// Orders missing values first, then numbers by value, then other text. localeCompare's
+// numeric collation alone compares digit runs, which misorders negatives and decimals.
+function compareAttributeText(a: string, b: string): number {
+  const rank = (text: string) => (text.trim() === '' ? 0 : Number.isNaN(Number(text)) ? 2 : 1);
+  const rankA = rank(a);
+  const rankB = rank(b);
+  if (rankA !== rankB) return rankA - rankB;
+  if (rankA === 1 && Number(a) !== Number(b)) return Number(a) < Number(b) ? -1 : 1;
+  // Also separates integers too large for Number to tell apart.
+  return a.localeCompare(b, undefined, { numeric: true });
+}
+
 export default function TraceSpanView(props: Props) {
   const [filters, setFilters] = useState<Record<FilterType, string[]>>({
     serviceName: [],
@@ -218,8 +230,7 @@ export default function TraceSpanView(props: Props) {
       key: `attribute:${key}`,
       title: key,
       className: 'span-attribute-column',
-      sorter: (a, b) =>
-        attributeText(a, key).localeCompare(attributeText(b, key), undefined, { numeric: true }),
+      sorter: (a, b) => compareAttributeText(attributeText(a, key), attributeText(b, key)),
       render: (_, span) => attributeText(span, key),
     })),
   ];
