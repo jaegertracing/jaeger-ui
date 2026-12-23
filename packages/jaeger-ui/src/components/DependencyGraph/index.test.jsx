@@ -372,8 +372,13 @@ describe('<DependencyGraphPage>', () => {
 
       expect(lastDAGProps.data.nodes).toHaveLength(2);
       expect(lastDAGProps.data.nodes).toEqual(expect.arrayContaining([{ key: 'A' }, { key: 'B' }]));
-      expect(lastDAGProps.data.edges).toHaveLength(1);
-      expect(lastDAGProps.data.edges).toEqual(expect.arrayContaining([{ from: 'A', to: 'B', label: '1' }]));
+      expect(lastDAGProps.data.edges).toHaveLength(2);
+      expect(lastDAGProps.data.edges).toEqual(
+        expect.arrayContaining([
+          { from: 'A', to: 'B', label: '1' },
+          { from: 'B', to: 'A', label: '1' },
+        ])
+      );
     });
 
     it('should not re-add already visited nodes (incoming)', () => {
@@ -388,8 +393,161 @@ describe('<DependencyGraphPage>', () => {
 
       expect(lastDAGProps.data.nodes).toHaveLength(2);
       expect(lastDAGProps.data.nodes).toEqual(expect.arrayContaining([{ key: 'A' }, { key: 'B' }]));
-      expect(lastDAGProps.data.edges).toHaveLength(1);
-      expect(lastDAGProps.data.edges).toEqual(expect.arrayContaining([{ from: 'A', to: 'B', label: '1' }]));
+      expect(lastDAGProps.data.edges).toHaveLength(2);
+      expect(lastDAGProps.data.edges).toEqual(
+        expect.arrayContaining([
+          { from: 'A', to: 'B', label: '1' },
+          { from: 'B', to: 'A', label: '1' },
+        ])
+      );
+    });
+
+    it('should include a reverse call back to the selected service', () => {
+      mockHook({
+        data: [
+          { parent: 'A', child: 'B', callCount: 3 },
+          { parent: 'B', child: 'A', callCount: 7 },
+        ],
+      });
+      renderPage();
+      selectServiceAndDepth('A', 1);
+
+      expect(lastDAGProps.data.nodes).toHaveLength(2);
+      expect(lastDAGProps.data.edges).toHaveLength(2);
+      expect(lastDAGProps.data.edges).toEqual(
+        expect.arrayContaining([
+          { from: 'A', to: 'B', label: '3' },
+          { from: 'B', to: 'A', label: '7' },
+        ])
+      );
+    });
+
+    it('should include calls between two neighbors of the selected service', () => {
+      mockHook({
+        data: [
+          { parent: 'A', child: 'B', callCount: 1 },
+          { parent: 'A', child: 'C', callCount: 2 },
+          { parent: 'B', child: 'C', callCount: 4 },
+        ],
+      });
+      renderPage();
+      selectServiceAndDepth('A', 1);
+
+      expect(lastDAGProps.data.nodes).toHaveLength(3);
+      expect(lastDAGProps.data.edges).toHaveLength(3);
+      expect(lastDAGProps.data.edges).toEqual(
+        expect.arrayContaining([
+          { from: 'A', to: 'B', label: '1' },
+          { from: 'A', to: 'C', label: '2' },
+          { from: 'B', to: 'C', label: '4' },
+        ])
+      );
+    });
+
+    it('should include self-loops on the selected service and on a neighbor', () => {
+      mockHook({
+        data: [
+          { parent: 'A', child: 'A', callCount: 5 },
+          { parent: 'A', child: 'B', callCount: 1 },
+          { parent: 'B', child: 'B', callCount: 9 },
+        ],
+      });
+      renderPage();
+      selectServiceAndDepth('A', 1);
+
+      expect(lastDAGProps.data.nodes).toHaveLength(2);
+      expect(lastDAGProps.data.edges).toHaveLength(3);
+      expect(lastDAGProps.data.edges).toEqual(
+        expect.arrayContaining([
+          { from: 'A', to: 'A', label: '5' },
+          { from: 'A', to: 'B', label: '1' },
+          { from: 'B', to: 'B', label: '9' },
+        ])
+      );
+    });
+
+    it('should show only the selected service at depth 0', () => {
+      mockHook({
+        data: [
+          { parent: 'A', child: 'B', callCount: 1 },
+          { parent: 'B', child: 'A', callCount: 1 },
+        ],
+      });
+      renderPage();
+      selectServiceAndDepth('A', 0);
+
+      expect(lastDAGProps.data.nodes).toEqual([{ key: 'A' }]);
+      expect(lastDAGProps.data.edges).toEqual([]);
+    });
+
+    it('should keep the self-loop of the selected service at depth 0', () => {
+      mockHook({
+        data: [
+          { parent: 'A', child: 'A', callCount: 6 },
+          { parent: 'A', child: 'B', callCount: 1 },
+        ],
+      });
+      renderPage();
+      selectServiceAndDepth('A', 0);
+
+      expect(lastDAGProps.data.nodes).toEqual([{ key: 'A' }]);
+      expect(lastDAGProps.data.edges).toEqual([{ from: 'A', to: 'A', label: '6' }]);
+    });
+
+    it('should exclude calls to services beyond the selected depth', () => {
+      mockHook({
+        data: [
+          { parent: 'A', child: 'B', callCount: 1 },
+          { parent: 'B', child: 'C', callCount: 1 },
+        ],
+      });
+      renderPage();
+      selectServiceAndDepth('A', 1);
+
+      expect(lastDAGProps.data.nodes).toHaveLength(2);
+      expect(lastDAGProps.data.nodes).toEqual(expect.arrayContaining([{ key: 'A' }, { key: 'B' }]));
+      expect(lastDAGProps.data.edges).toEqual([{ from: 'A', to: 'B', label: '1' }]);
+    });
+
+    it('should show every call among the reachable services (issue #5087)', () => {
+      mockHook({
+        data: [
+          { parent: 'frontend', child: 'checkout', callCount: 120 },
+          { parent: 'frontend', child: 'cart', callCount: 300 },
+          { parent: 'frontend', child: 'payment', callCount: 45 },
+          { parent: 'checkout', child: 'cart', callCount: 118 },
+          { parent: 'checkout', child: 'payment', callCount: 110 },
+          { parent: 'payment', child: 'checkout', callCount: 37 },
+          { parent: 'payment', child: 'fraud-check', callCount: 110 },
+          { parent: 'cart', child: 'cart', callCount: 52 },
+        ],
+      });
+      renderPage();
+      selectServiceAndDepth('checkout', 5);
+
+      expect(lastDAGProps.data.nodes).toHaveLength(5);
+      expect(lastDAGProps.data.nodes).toEqual(
+        expect.arrayContaining([
+          { key: 'frontend' },
+          { key: 'checkout' },
+          { key: 'cart' },
+          { key: 'payment' },
+          { key: 'fraud-check' },
+        ])
+      );
+      expect(lastDAGProps.data.edges).toHaveLength(8);
+      expect(lastDAGProps.data.edges).toEqual(
+        expect.arrayContaining([
+          { from: 'frontend', to: 'checkout', label: '120' },
+          { from: 'frontend', to: 'cart', label: '300' },
+          { from: 'frontend', to: 'payment', label: '45' },
+          { from: 'checkout', to: 'cart', label: '118' },
+          { from: 'checkout', to: 'payment', label: '110' },
+          { from: 'payment', to: 'checkout', label: '37' },
+          { from: 'payment', to: 'fraud-check', label: '110' },
+          { from: 'cart', to: 'cart', label: '52' },
+        ])
+      );
     });
 
     it('should ignore calls not connected to the selected service', () => {
