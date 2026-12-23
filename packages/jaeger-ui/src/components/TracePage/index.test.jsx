@@ -48,18 +48,16 @@ let renderedResultCounts = [];
 let capturedArchiveNotifierProps = {};
 let capturedGraphProps = {};
 let capturedStatisticsProps = {};
+let capturedTimelineProps = {};
 
 let capturedSpanPillActions = null;
 
 vi.mock('./TraceTimelineViewer', async () => {
   const { SpanPillActionsContext } = await import('./TraceTimelineViewer/spanPillActions');
   const { default: useTimelineSearch } = await import('./TraceTimelineViewer/useTimelineSearch');
-  return mockDefault(function MockTraceTimelineViewer({
-    uiFind,
-    trace,
-    filteredOutSpanIDs,
-    onSearchResults,
-  }) {
+  return mockDefault(function MockTraceTimelineViewer(props) {
+    const { uiFind, trace, filteredOutSpanIDs, onSearchResults } = props;
+    capturedTimelineProps = props;
     capturedSpanPillActions = React.useContext(SpanPillActionsContext);
     // The timeline's own search, so that the header count follows the view as it does in the app.
     useTimelineSearch(uiFind, trace.spans, filteredOutSpanIDs, onSearchResults);
@@ -331,6 +329,7 @@ describe('<TracePage>', () => {
     capturedArchiveNotifierProps = {};
     capturedGraphProps = {};
     capturedStatisticsProps = {};
+    capturedTimelineProps = {};
     mockTraceTimelineStore.focusUiFindMatches.mockClear();
   });
 
@@ -1577,6 +1576,20 @@ describe('<TracePage>', () => {
     it('renders TraceTimelineViewer when viewType is TraceTimelineViewer and headerHeight exists', () => {
       render(<TracePage {...defaultProps} />);
       expect(screen.getByTestId('mock-timeline-viewer')).toBeInTheDocument();
+    });
+
+    // The span list is memoized, so a new array would render it again on every mouse move.
+    it('passes the same criticalPath when the cursor moves while criticalPathEnabled is false', () => {
+      render(<TracePage {...defaultProps} criticalPathEnabled={false} />);
+      const { criticalPath } = capturedTimelineProps;
+      expect(criticalPath).toEqual([]);
+
+      act(() => {
+        capturedTimelineProps.updateNextViewRangeTime({ cursor: 0.5 });
+      });
+
+      expect(capturedTimelineProps.viewRange.time.cursor).toBe(0.5);
+      expect(capturedTimelineProps.criticalPath).toBe(criticalPath);
     });
 
     it('renders TraceGraph when viewType is TraceGraph and headerHeight exists', () => {
