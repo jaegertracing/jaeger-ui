@@ -71,6 +71,11 @@ describe('parseShotList', () => {
       'expected string, received undefined\n  → at [0].title',
     ],
     [
+      'a title of two lines',
+      [{ ...MINIMAL_SHOT, title: 'The search\nform' }],
+      'a title is one line, because a line break would end the row of its table\n  → at [0].title',
+    ],
+    [
       'a URL with an origin',
       [{ ...MINIMAL_SHOT, url: 'http://localhost/search' }],
       'must start with "/"\n  → at [0].url',

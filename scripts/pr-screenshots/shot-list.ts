@@ -67,8 +67,11 @@ export type TCaptureArea = z.infer<typeof CaptureAreaSchema>;
 const ShotSchema = z.strictObject({
   /** The stem of the names of the image files: lower-case words joined by `-`. */
   name: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
-  /** The caption of the pair in screenshots.md, and the alt text of its images. */
-  title: z.string().min(1),
+  /** The caption of the pair in screenshots.md, and the alt text of its images, on one line. */
+  title: z
+    .string()
+    .min(1)
+    .regex(/^[^\r\n]*$/, 'a title is one line, because a line break would end the row of its table'),
   /** The path and the query of the page, for example `/deep-dependencies?service=service-a`. */
   url: z.string().startsWith('/'),
   /** A shot of a state that exists on one side only names that side. */
