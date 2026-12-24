@@ -14,6 +14,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { createTimelineScale, type ITimelineScale } from './collapsedGaps';
 import { TraceTimelineViewerImpl } from './index';
 import type ListView from './ListView';
 import { useDisplayedLayoutStore, useTraceTimelineStore } from './store';
@@ -29,7 +30,6 @@ type TMockListViewProps = Pick<
 const onListRender = vi.hoisted(() => vi.fn());
 
 vi.mock('./store.track');
-vi.mock('./TimelineHeaderRow', () => mockDefault(() => null));
 // Draws every row, so that the test reads the rows from the DOM.
 vi.mock('./ListView', async () => {
   const ReactModule = await import('react');
@@ -138,7 +138,7 @@ describe('<TraceTimelineViewer> cursor over the span rows', () => {
   };
 
   // Holds the view range the way TracePage does, so that a new cursor re-renders the timeline.
-  function renderTimeline(current: [number, number] = [0, 1]) {
+  function renderTimeline(current: [number, number] = [0, 1], timelineScale: ITimelineScale | null = null) {
     const onUpdate = vi.fn();
     function Page() {
       const [time, setTime] = React.useState<IViewRangeTime>({ current });
@@ -150,6 +150,7 @@ describe('<TraceTimelineViewer> cursor over the span rows', () => {
         <TraceTimelineViewerImpl
           {...props}
           viewRange={{ time }}
+          timelineScale={timelineScale}
           updateNextViewRangeTime={updateNextViewRangeTime}
         />
       );
@@ -166,7 +167,7 @@ describe('<TraceTimelineViewer> cursor over the span rows', () => {
     const row = container.querySelectorAll('.span-row')[1];
     const timelineCell = row.querySelector('.span-view')!;
     vi.spyOn(timelineCell, 'getBoundingClientRect').mockReturnValue({ left: 200, width: 400 } as DOMRect);
-    return { onUpdate, nameCell: row.querySelector('.span-name-column')!, timelineCell };
+    return { container, onUpdate, nameCell: row.querySelector('.span-name-column')!, timelineCell };
   }
 
   afterEach(() => {
@@ -179,6 +180,14 @@ describe('<TraceTimelineViewer> cursor over the span rows', () => {
     // A quarter of the column, over the bar that the cell contains.
     fireEvent.mouseMove(timelineCell.lastElementChild!, { clientX: 300 });
     expect(onUpdate.mock.calls).toEqual([[{ cursor: 0.375 }]]);
+  });
+
+  it('draws the line under the mouse when gaps are collapsed', () => {
+    const scale = createTimelineScale(0, 1000, [{ start: 100, end: 900 }]);
+    const { container, timelineCell } = renderTimeline([0, 1], scale);
+    fireEvent.mouseMove(timelineCell, { clientX: 500 });
+    const line = container.querySelector<HTMLElement>('.TimelineViewingLayer--cursorGuide')!;
+    expect(parseFloat(line.style.left)).toBeCloseTo(75);
   });
 
   it('clears the cursor over the name column, and only when it is set', () => {

@@ -117,6 +117,13 @@ describe('<SpanBarRow>', () => {
     expect(screen.getByRole('switch')).toBeVisible();
   });
 
+  it('draws collapsed gaps as one element, however many gaps there are', () => {
+    const { rerender } = render(<SpanBarRow {...defaultProps} />);
+    expect(screen.queryByTestId('collapsed-gap-bands')).not.toBeInTheDocument();
+    rerender(<SpanBarRow {...defaultProps} showCollapsedGaps />);
+    expect(screen.getAllByTestId('collapsed-gap-bands')).toHaveLength(1);
+  });
+
   it('triggers onDetailToggled when view area is clicked', () => {
     render(<SpanBarRow {...defaultProps} />);
     const spanView = screen.getByTestId('span-bar').closest('div.span-view');
