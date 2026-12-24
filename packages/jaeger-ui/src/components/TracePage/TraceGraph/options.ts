@@ -15,6 +15,17 @@ export enum EColorBy {
   SelfTime = 'selftime',
 }
 
+// The values of the direction option: a direction from a caller to the node that it calls, or Auto, for
+// which `layoutDirectionOf()` chooses one.
+export enum EGraphDirection {
+  Auto = 'auto',
+  LeftToRight = 'left-to-right',
+  TopDown = 'top-down',
+}
+
+// A direction that a layout can have.
+export type TLayoutDirection = Exclude<EGraphDirection, EGraphDirection.Auto>;
+
 // How much space the layout leaves between the nodes.
 export enum EGraphSpacing {
   Compact = 'compact',
@@ -31,6 +42,9 @@ export type TTraceGraphOptions = {
   colorBy: EColorBy;
   // Whether each node shows its number in the order in which the nodes were first called.
   showCallOrder: boolean;
+  // The direction option applies to the Service and Endpoint levels, because RFC 0010 leaves the Span level
+  // unchanged.
+  direction: EGraphDirection;
   spacing: EGraphSpacing;
 };
 
@@ -40,8 +54,14 @@ export const DEFAULT_TRACE_GRAPH_OPTIONS: TTraceGraphOptions = {
   combineRepeatedNodes: false,
   colorBy: EColorBy.Service,
   showCallOrder: false,
+  direction: EGraphDirection.Auto,
   spacing: EGraphSpacing.Compact,
 };
+
+export function layoutDirectionOf(direction: EGraphDirection, isCombinedGraph: boolean): TLayoutDirection {
+  if (direction !== EGraphDirection.Auto) return direction;
+  return isCombinedGraph ? EGraphDirection.TopDown : EGraphDirection.LeftToRight;
+}
 
 // The levels whose nodes are visit nodes, which TVisitNodeData defines.
 export type TVisitNodeLevel = EDetailLevel.Service | EDetailLevel.Endpoint;

@@ -6,6 +6,7 @@ import {
   collectTraceGraphOptions,
   EColorBy,
   EDetailLevel,
+  EGraphDirection,
   EGraphSpacing,
   type TTraceGraphOptions,
 } from '../TraceGraph/options';
@@ -48,6 +49,7 @@ export const TRACE_GRAPH_OPTION_URL_CODECS: {
   combineRepeatedNodes: onOffUrlCodec('graphCombineRepeatedNodes'),
   colorBy: enumUrlCodec('graphColor', EColorBy),
   showCallOrder: onOffUrlCodec('graphCallOrder'),
+  direction: enumUrlCodec('graphDirection', EGraphDirection),
   spacing: enumUrlCodec('graphSpacing', EGraphSpacing),
 };
 

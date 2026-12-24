@@ -478,6 +478,27 @@ describe('<TraceGraph> with the Digraph of Plexus', () => {
     });
   });
 
+  it('changes the direction from the keyboard alone, and draws the graph again', async () => {
+    const user = userEvent.setup();
+    const { container } = renderTraceGraph(loadLevelsTestTrace(), '');
+    const nodesBefore = await findDrawnNodes(container);
+
+    await user.tab();
+    await user.keyboard('{Enter}');
+    // The stops are one for each radio group, one for each checkbox and one for each help icon. The help
+    // icon of the direction comes before its radio group.
+    for (let stop = 0; stop < 10; stop++) await user.tab();
+    expect(screen.getByRole('radio', { name: 'Auto' })).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    await user.keyboard('{ArrowDown}');
+
+    expect(screen.getByRole('radio', { name: 'Top down' })).toBeChecked();
+    const nodesAfter = await findDrawnNodes(container);
+    expect(nodesAfter.map(node => node.textContent)).toEqual(nodesBefore.map(node => node.textContent));
+    // "Left to right" is the direction of the first graph, so only "Top down" draws another one.
+    expect(nodesAfter[0]).not.toBe(nodesBefore[0]);
+  });
+
   it('puts the Display button before the graph in the graph wrapper', () => {
     const { container } = renderTraceGraph(oneServiceTrace, '');
 

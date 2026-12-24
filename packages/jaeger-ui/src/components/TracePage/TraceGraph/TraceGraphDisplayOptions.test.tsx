@@ -10,6 +10,7 @@ import {
   DEFAULT_TRACE_GRAPH_OPTIONS,
   EColorBy,
   EDetailLevel,
+  EGraphDirection,
   EGraphSpacing,
   type TTraceGraphOptions,
 } from './options';
@@ -97,12 +98,22 @@ describe('<TraceGraphDisplayOptions>', () => {
 
     expect(within(layoutGroup).getByText('Layout')).toBeInTheDocument();
     expect(within(layoutGroup).getByText('Spacing')).toBeInTheDocument();
-    expect(within(layoutGroup).getByRole('radiogroup', { name: 'Spacing' })).toBeInTheDocument();
-    expect(labelsOf(layoutGroup, 'radio')).toEqual(['Compact', 'Comfortable']);
+    const spacingGroup = within(layoutGroup).getByRole('radiogroup', { name: 'Spacing' });
+    expect(labelsOf(spacingGroup, 'radio')).toEqual(['Compact', 'Comfortable']);
     expect(within(layoutGroup).getByLabelText('Compact')).toBeChecked();
     expect(await descriptionBehindHelpIcon(layoutGroup, 'Spacing')).toBe(
       'Sets how much space the layout leaves between the nodes.'
     );
+  });
+
+  it('shows the direction before the spacing in the Layout group', async () => {
+    const { layoutGroup } = await openPopover();
+
+    expect(
+      within(layoutGroup)
+        .getAllByRole('radiogroup')
+        .map(group => group.getAttribute('aria-label'))
+    ).toEqual(['Direction', 'Spacing']);
   });
 
   it('checks the spacing of the options, and sets the spacing that the user chooses', async () => {
@@ -118,7 +129,7 @@ describe('<TraceGraphDisplayOptions>', () => {
   it('enables the spacing at the Span level', async () => {
     const { layoutGroup } = await openPopover({ detailLevel: EDetailLevel.Span });
 
-    within(layoutGroup)
+    within(within(layoutGroup).getByRole('radiogroup', { name: 'Spacing' }))
       .getAllByRole('radio')
       .forEach(radio => expect(radio).toBeEnabled());
   });
@@ -336,5 +347,60 @@ describe('<TraceGraphDisplayOptions>', () => {
     await userEvent.click(within(annotationsGroup).getByRole('checkbox', { name: 'Call order' }));
 
     expect(setOption.mock.calls).toEqual([['showCallOrder', false]]);
+  });
+
+  it('shows the direction in the Layout group, after the Annotations group, with "Auto" chosen', async () => {
+    const { layoutGroup } = await openPopover();
+
+    expect(within(layoutGroup).getByText('Layout')).toBeInTheDocument();
+    expect(within(layoutGroup).getByText('Direction')).toBeInTheDocument();
+    const directionGroup = within(layoutGroup).getByRole('radiogroup', { name: 'Direction' });
+    expect(labelsOf(directionGroup, 'radio')).toEqual(['Auto', 'Left to right', 'Top down']);
+    expect(within(layoutGroup).getByLabelText('Auto')).toBeChecked();
+  });
+
+  it('explains the direction that "Auto" chooses behind a help icon', async () => {
+    const { layoutGroup } = await openPopover();
+
+    expect(await descriptionBehindHelpIcon(layoutGroup, 'Direction')).toBe(
+      'Auto lays the graph out left to right, and top down while repeated nodes are combined.'
+    );
+  });
+
+  it('checks the direction of the options, and sets the direction that the user chooses', async () => {
+    const { setOption, layoutGroup } = await openPopover({ direction: EGraphDirection.TopDown });
+    expect(within(layoutGroup).getByLabelText('Top down')).toBeChecked();
+    expect(within(layoutGroup).getByLabelText('Auto')).not.toBeChecked();
+
+    await userEvent.click(within(layoutGroup).getByLabelText('Left to right'));
+    await userEvent.click(within(layoutGroup).getByLabelText('Auto'));
+
+    expect(setOption.mock.calls).toEqual([
+      ['direction', EGraphDirection.LeftToRight],
+      ['direction', EGraphDirection.Auto],
+    ]);
+  });
+
+  it.each([EDetailLevel.Service, EDetailLevel.Endpoint])(
+    'enables the direction at the %s level',
+    async detailLevel => {
+      const { layoutGroup } = await openPopover({ detailLevel });
+
+      within(within(layoutGroup).getByRole('radiogroup', { name: 'Direction' }))
+        .getAllByRole('radio')
+        .forEach(radio => expect(radio).toBeEnabled());
+    }
+  );
+
+  it('disables the direction at the Span level and keeps the chosen direction checked', async () => {
+    const { layoutGroup } = await openPopover({
+      detailLevel: EDetailLevel.Span,
+      direction: EGraphDirection.TopDown,
+    });
+
+    within(within(layoutGroup).getByRole('radiogroup', { name: 'Direction' }))
+      .getAllByRole('radio')
+      .forEach(radio => expect(radio).toBeDisabled());
+    expect(within(layoutGroup).getByLabelText('Top down')).toBeChecked();
   });
 });
