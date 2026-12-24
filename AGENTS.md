@@ -208,7 +208,7 @@ When a change matches an item under [Operational risk](./REVIEW.md#operational-r
 
 ### Screenshots of a visual change
 
-A PR that changes how a page looks shows it in a `## Screenshots` section of its description: an image of the page on the base of the PR ("before") beside an image of the same state on its head ("after"). Take the images with `pnpm run pr-screenshots`, and do not write a browser script for the PR:
+A PR that changes how a page looks shows it in a `## Screenshots` section of its description: an image of the page on the base of the PR ("before") beside an image of the same state on its head ("after"). A state that does not exist on the base, such as a new page or a new control, is shown with an "after" image only (`sides: ["after"]` in the shot list). Take the images with `pnpm run pr-screenshots`, and do not write a browser script for the PR:
 
 ```bash
 pnpm run pr-screenshots <shot list> <output directory> [--base <git ref, default origin/main>]
