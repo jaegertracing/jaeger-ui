@@ -12,6 +12,7 @@ import { formatDurationCompact, ViewedBoundsFunctionType } from './utils';
 import SpanTreeOffset from './SpanTreeOffset';
 import SpanBar from './SpanBar';
 import { SpanDecorationIcon } from './SpanDecorationIcon';
+import './CollapsedGapMarkers.css';
 import Ticks from './Ticks';
 
 import { TNil } from '../../../types';
@@ -62,6 +63,8 @@ type SpanBarRowProps = {
   useOtelTerms: boolean;
   // The tree the rows draw; it differs from the span tree when the filter lifts children.
   tree?: VisibleTree;
+  // Whether the timeline collapses gaps; the list's `--collapsed-gap-mask` says where they are.
+  showCollapsedGaps?: boolean;
 };
 
 // Hover text on the connector glyph and the hidden-errors badge names this many spans at most.
@@ -153,6 +156,7 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
   onChildrenToggled,
   useOtelTerms,
   tree = RECORDED_TREE,
+  showCollapsedGaps = false,
 }) => {
   const {
     duration,
@@ -394,6 +398,8 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
           onClick={_detailToggle}
         >
           <Ticks numTicks={numTicks} />
+          {/* One element per row; the list sets the mask that shows the gaps in the view. */}
+          {showCollapsedGaps && <div className="CollapsedGapBands" data-testid="collapsed-gap-bands" />}
           <SpanBar
             criticalPath={criticalPath}
             rpc={rpc}

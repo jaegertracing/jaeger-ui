@@ -7,6 +7,7 @@ import type { MenuProps } from 'antd';
 import { IoSettingsOutline, IoCheckmark } from 'react-icons/io5';
 
 import KeyboardShortcutsHelp from './KeyboardShortcutsHelp';
+import { useDisplayedLayoutStore } from '../TraceTimelineViewer/store';
 
 import './TraceViewSettings.css';
 
@@ -22,6 +23,16 @@ type Props = {
 const CHECK_STYLE = { marginRight: 8, fontSize: 14 };
 const CHECK_PLACEHOLDER = <span style={{ display: 'inline-block', width: 22 }} />;
 
+// A menu item that turns a setting on and off. The checkmark shows its state, and the role and
+// aria-checked tell it to screen readers.
+function toggleItem(checked: boolean) {
+  return {
+    icon: checked ? <IoCheckmark style={CHECK_STYLE} aria-hidden /> : CHECK_PLACEHOLDER,
+    role: 'menuitemcheckbox',
+    'aria-checked': checked,
+  };
+}
+
 export default function TraceViewSettings(props: Props) {
   const {
     className,
@@ -32,14 +43,23 @@ export default function TraceViewSettings(props: Props) {
     timelineBarsVisible,
   } = props;
 
+  const collapseGapsEnabled = useDisplayedLayoutStore(s => s.collapseGapsEnabled);
+  const toggleCollapseGaps = useDisplayedLayoutStore(s => s.toggleCollapseGaps);
+
   const [kbdModalVisible, setKbdModalVisible] = React.useState(false);
 
   const items: MenuProps['items'] = [
     {
       key: 'timeline',
-      icon: timelineBarsVisible ? <IoCheckmark style={CHECK_STYLE} /> : CHECK_PLACEHOLDER,
+      ...toggleItem(timelineBarsVisible),
       label: 'Show Timeline',
       onClick: onTimelineToggle,
+    },
+    {
+      key: 'collapse-gaps',
+      ...toggleItem(collapseGapsEnabled),
+      label: 'Collapse Empty Gaps',
+      onClick: toggleCollapseGaps,
     },
   ];
 
@@ -47,7 +67,7 @@ export default function TraceViewSettings(props: Props) {
     const isSidePanel = detailPanelMode === 'sidepanel';
     items.push({
       key: 'detail-panel-mode',
-      icon: isSidePanel ? <IoCheckmark style={CHECK_STYLE} /> : CHECK_PLACEHOLDER,
+      ...toggleItem(isSidePanel),
       label: 'Show Span in Sidebar',
       onClick: onDetailPanelModeToggle,
     });

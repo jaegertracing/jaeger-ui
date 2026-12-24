@@ -62,4 +62,13 @@ describe('<Ticks>', () => {
 
     vi.unstubAllGlobals();
   });
+
+  it('uses the given labels and leaves a tick with an empty label unlabelled', () => {
+    const { container } = render(
+      <Ticks numTicks={3} showLabels tickLabels={['0μs', '', '+10μs']} startTime={0} endTime={1000000} />
+    );
+    expect(container.querySelectorAll('.Ticks--tick')).toHaveLength(3);
+    const labels = [...container.querySelectorAll('.Ticks--tickLabel')].map(label => label.textContent);
+    expect(labels).toEqual(['0μs', '+10μs']);
+  });
 });
