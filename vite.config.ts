@@ -16,6 +16,9 @@ export default defineConfig({
       'packages/*/dist/',
       'packages/*/build/',
       'packages/jaeger-ui/index.d.ts',
+      // Files written by scripts/sync-service-hops.ts; the copies of files of the jaeger repository
+      // are kept byte for byte.
+      'packages/jaeger-ui/src/model/service-hops/synced/',
       'scripts/release-notes.py',
       'scripts/draft-release.py',
       'docs/',
@@ -144,16 +147,13 @@ export default defineConfig({
       // in parameterised tests is a false positive this rule cannot validate.
       'import/namespace': 'off',
       // The legacy Jaeger trace model is kept only for legacy JSON uploads, so no other code
-      // may start to depend on it. An override below exempts the files of the upload path. Each
-      // import still to be ported to OTLP carries `oxlint-disable-next-line no-restricted-imports`,
-      // so a search for that comment lists the remaining work.
+      // may start to depend on it. An override below exempts the files of the upload path.
       'no-restricted-imports': [
         'error',
         {
           patterns: [
             {
-              regex:
-                '(^|/)(transform-trace-data|types/trace|OtelTraceFacade|OtelSpanFacade|materializer-legacy)(\\.[jt]sx?)?$',
+              regex: '(^|/)legacy(/|$)',
               message:
                 'This module belongs to the legacy Jaeger trace model, which is being removed. Use the types in types/otel, and build test traces with specToTrace(). See https://github.com/jaegertracing/jaeger-ui/issues/4761.',
             },
@@ -204,17 +204,7 @@ export default defineConfig({
         files: [
           'packages/jaeger-ui/src/components/SearchTracePage/FileLoader.tsx',
           'packages/jaeger-ui/src/components/SearchTracePage/FileLoader.test.jsx',
-          'packages/jaeger-ui/src/model/OtelFacade.bench.test.ts',
-          'packages/jaeger-ui/src/model/OtelSpanFacade.ts',
-          'packages/jaeger-ui/src/model/OtelSpanFacade.test.ts',
-          'packages/jaeger-ui/src/model/OtelTraceFacade.ts',
-          'packages/jaeger-ui/src/model/OtelTraceFacade.test.ts',
-          'packages/jaeger-ui/src/model/span.ts',
-          'packages/jaeger-ui/src/model/test/materializer-legacy.ts',
-          'packages/jaeger-ui/src/model/test/materializer-legacy.test.ts',
-          'packages/jaeger-ui/src/model/trace-display-helpers.ts',
-          'packages/jaeger-ui/src/model/transform-trace-data.ts',
-          'packages/jaeger-ui/src/model/transform-trace-data.test.ts',
+          'packages/jaeger-ui/src/model/legacy/**',
         ],
         rules: {
           'no-restricted-imports': 'off',

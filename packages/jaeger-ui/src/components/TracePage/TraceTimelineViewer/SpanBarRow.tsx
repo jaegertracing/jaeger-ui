@@ -1,7 +1,7 @@
 // Copyright (c) 2017 Uber Technologies, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import React, { useCallback, useId } from 'react';
+import React, { useCallback, useId, useRef } from 'react';
 import { Tooltip } from 'antd';
 import { IoAlert, IoGitNetwork, IoCloudUploadOutline, IoArrowForward, IoSearch } from 'react-icons/io5';
 import { RECORDED_TREE, VisibleTree } from './generateRowStates';
@@ -57,7 +57,6 @@ type SpanBarRowProps = {
   traceStartTime: number;
   span: IOtelSpan;
   focusSpan: (spanID: string) => void;
-  traceDuration: number;
   spanPillsEnabled?: boolean;
   showServiceName?: boolean;
   useOtelTerms: boolean;
@@ -148,7 +147,6 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
   traceStartTime,
   span,
   focusSpan,
-  traceDuration,
   spanPillsEnabled,
   showServiceName = true,
   onDetailToggled,
@@ -156,23 +154,6 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
   useOtelTerms,
   tree = RECORDED_TREE,
 }) => {
-  const _detailToggle = useCallback(() => {
-    onDetailToggled(span.spanID);
-  }, [onDetailToggled, span.spanID]);
-
-  const _childrenToggle = useCallback(() => {
-    onChildrenToggled(span.spanID);
-  }, [onChildrenToggled, span.spanID]);
-
-  const _detailToggleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        onDetailToggled(span.spanID);
-      }
-    },
-    [onDetailToggled, span.spanID]
-  );
   const {
     duration,
     name: operationName,
@@ -181,6 +162,51 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
   const isParent = tree.childCount(span) > 0;
   const liftedPast = tree.liftedPast(span);
   const filteredOutErrors = tree.filteredOutErrors(span);
+
+  const _detailToggle = useCallback(() => {
+    onDetailToggled(span.spanID);
+  }, [onDetailToggled, span.spanID]);
+
+  const _childrenToggle = useCallback(() => {
+    onChildrenToggled(span.spanID);
+  }, [onChildrenToggled, span.spanID]);
+
+  // The arrow key whose current press toggled the children.
+  const handledArrow = useRef<string | null>(null);
+  const _detailToggleKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        onDetailToggled(span.spanID);
+        return;
+      }
+      // Arrows toggle children only for the span name itself, not for a focused pill inside it.
+      if (e.target !== e.currentTarget) return;
+      // A fresh press of the same arrow ends the press that toggled the children.
+      if (!e.repeat && e.key === handledArrow.current) handledArrow.current = null;
+      // Leave modified arrows to the global shortcuts (e.g. Shift+Arrow pans) and the browser.
+      if (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+      // Holding an arrow that toggled the row sends repeats that have nothing left to toggle, so
+      // they are consumed here instead of reaching the global shortcuts and panning the timeline.
+      if (e.key === handledArrow.current) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      if (e.key === 'ArrowRight' && isParent && isCollapsed) {
+        e.preventDefault();
+        e.stopPropagation();
+        handledArrow.current = e.key;
+        onChildrenToggled(span.spanID);
+      } else if (e.key === 'ArrowLeft' && isParent && !isCollapsed) {
+        e.preventDefault();
+        e.stopPropagation();
+        handledArrow.current = e.key;
+        onChildrenToggled(span.spanID);
+      }
+    },
+    [onDetailToggled, onChildrenToggled, span.spanID, isParent, isCollapsed]
+  );
   const pills = spanPillsEnabled ? getSpanPillsForSpan(span) : [];
   const decoration = getSpanDecorationIcon(span);
   const label = formatDurationCompact(duration);
@@ -380,7 +406,6 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
             hintSide={hintSide}
             traceStartTime={traceStartTime}
             span={span}
-            traceDuration={traceDuration}
             useOtelTerms={useOtelTerms}
           />
         </TimelineRow.Cell>

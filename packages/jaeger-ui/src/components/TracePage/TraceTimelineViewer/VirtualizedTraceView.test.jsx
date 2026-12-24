@@ -15,7 +15,6 @@ import { EMPTY_SPAN_FILTER, evaluateSpanFilter, withHiddenServices } from '../sp
 import { useDisplayedLayoutStore, useTraceTimelineStore } from './store';
 import * as track from './store.track';
 import VirtualizedTraceView, { DEFAULT_HEIGHTS, VirtualizedTraceViewImpl } from './VirtualizedTraceView';
-import updateUiFindSpy from '../../../utils/update-ui-find';
 import * as linkPatterns from '../../../model/link-patterns';
 import memoizedTraceCriticalPath from '../CriticalPath/index';
 import { specToTrace } from '../../../model/test/materializer-otlp';
@@ -110,7 +109,6 @@ const filteredOutIDsFor = (spans, ...services) =>
 
 vi.mock('./SpanTreeOffset');
 vi.mock('./store.track');
-vi.mock('../../../utils/update-ui-find');
 
 const { mockListViewInstance, listViewPropsCapture } = vi.hoisted(() => ({
   mockListViewInstance: {
@@ -134,7 +132,6 @@ vi.mock('./ListView', () => {
 });
 
 describe('<VirtualizedTraceViewImpl>', () => {
-  let focusUiFindMatchesMock;
   let mockProps;
   let trace;
   let criticalPath;
@@ -142,7 +139,6 @@ describe('<VirtualizedTraceViewImpl>', () => {
   beforeEach(() => {
     trace = specToTrace(baseTraceSpec);
     criticalPath = memoizedTraceCriticalPath(trace).sections;
-    focusUiFindMatchesMock = jest.fn();
 
     mockProps = {
       collapsedSpanIDs: new Set(),
@@ -151,17 +147,16 @@ describe('<VirtualizedTraceViewImpl>', () => {
       clearShouldScrollToFirstUiFindMatch: jest.fn(),
       currentViewRangeTime: [0.25, 0.75],
       detailLogItemToggle: jest.fn(),
-      detailLogsToggle: jest.fn(),
       detailProcessToggle: jest.fn(),
       detailStates: new Map(),
+      detailTabSelect: jest.fn(),
       detailTagsToggle: jest.fn(),
       detailToggle: jest.fn(),
       detailWarningsToggle: jest.fn(),
-      detailReferencesToggle: jest.fn(),
       searchMatchIDs: null,
       registerAccessors: jest.fn(),
       scrollToFirstVisibleSpan: jest.fn(),
-      focusUiFindMatches: focusUiFindMatchesMock,
+      focusSpan: jest.fn(),
       setTrace: jest.fn(),
       shouldScrollToFirstUiFindMatch: false,
       spanNameColumnWidth: 0.5,
@@ -171,10 +166,6 @@ describe('<VirtualizedTraceViewImpl>', () => {
       criticalPath,
       spanPillsEnabled: true,
       uiFind: 'uiFind',
-      navigate: jest.fn(),
-      location: {
-        search: null,
-      },
     };
 
     jest.clearAllMocks();
@@ -198,9 +189,6 @@ describe('<VirtualizedTraceViewImpl>', () => {
         spanID: newSpanID,
         depth: 1,
         childSpans: [],
-        tags: [],
-        process: trace.spans[0].process,
-        references: [],
       },
       // these two "spans" are children and should have no rows
       {
@@ -208,18 +196,12 @@ describe('<VirtualizedTraceViewImpl>', () => {
         spanID: 'child-1',
         depth: 2,
         childSpans: [],
-        tags: [],
-        process: trace.spans[0].process,
-        references: [],
       },
       {
         ...trace.spans[0],
         spanID: 'child-2',
         depth: 3,
         childSpans: [],
-        tags: [],
-        process: trace.spans[0].process,
-        references: [],
       },
       ...trace.spans.slice(1),
     ];
@@ -528,31 +510,6 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const { listViewProps } = renderAndCapture(props);
       expect(listViewProps.itemHeightGetter(1)).toBe(DEFAULT_HEIGHTS.detail);
     });
-
-    it('returns the expected height for detail rows that do have logs', () => {
-      const altTrace = specToTrace({
-        ...baseTraceSpec,
-        spans: baseTraceSpec.spans.map((s, index) =>
-          index === 0
-            ? {
-                ...s,
-                events: [
-                  {
-                    name: 'log-event',
-                    timestamp: 1100,
-                    attributes: [{ key: 'event', value: 'log-entry' }],
-                  },
-                ],
-              }
-            : s
-        ),
-      });
-
-      const { props } = expandRow(0);
-      props.trace = altTrace;
-      const { listViewProps } = renderAndCapture(props);
-      expect(listViewProps.itemHeightGetter(1)).toBe(DEFAULT_HEIGHTS.detailWithLogs);
-    });
   });
 
   describe('renderRow()', () => {
@@ -565,7 +522,6 @@ describe('<VirtualizedTraceViewImpl>', () => {
 
       const spanBarRow = rowResult.props.children;
       expect(spanBarRow.type).toBe(SpanBarRow);
-      // span is now an IOtelSpan from trace.asOtelTrace()
       expect(spanBarRow.props.span.spanID).toBe(trace.spans[1].spanID);
       expect(spanBarRow.props.isCollapsed).toBe(false);
       expect(spanBarRow.props.isDetailExpanded).toBe(false);
@@ -582,9 +538,18 @@ describe('<VirtualizedTraceViewImpl>', () => {
 
       const spanDetailRow = rowResult.props.children;
       expect(spanDetailRow.type).toBe(SpanDetailRow);
-      // span is now an IOtelSpan from trace.asOtelTrace()
       expect(spanDetailRow.props.span.spanID).toBe(trace.spans[1].spanID);
       expect(spanDetailRow.props.detailState).toBe(detailState);
+      expect(spanDetailRow.props.tabSelect).toBe(props.detailTabSelect);
+    });
+
+    it('hands the detail row the spans that the span filter hides', () => {
+      const { props } = expandRow(1);
+      const filteredOutSpanIDs = new Set([trace.spans[0].spanID]);
+      const { listViewProps } = renderAndCapture({ ...props, filteredOutSpanIDs, treeMode: 'lift' });
+      const detailRow = listViewProps.itemRenderer('key', {}, 1, {}).props.children;
+      expect(detailRow.type).toBe(SpanDetailRow);
+      expect(detailRow.props.filteredOutSpanIDs).toBe(filteredOutSpanIDs);
     });
 
     it('hands the detail row the same tree as its bar row', () => {
@@ -1069,24 +1034,15 @@ describe('<VirtualizedTraceViewImpl>', () => {
   });
 
   describe('focusSpan', () => {
-    it('calls updateUiFind and focusUiFindMatches', () => {
-      const { listViewProps } = renderAndCapture();
-      const spanName = 'span1';
+    it('gives the focusSpan function to the span rows and the detail rows', () => {
+      const { props } = expandRow(0);
+      const { listViewProps } = renderAndCapture(props);
 
-      // Get focusSpan from a rendered SpanBarRow via itemRenderer
-      const rowResult = listViewProps.itemRenderer('key', {}, 0, {});
-      const spanBarRow = rowResult.props.children;
-      const { focusSpan } = spanBarRow.props;
+      const spanBarRow = listViewProps.itemRenderer('key', {}, 0, {}).props.children;
+      const spanDetailRow = listViewProps.itemRenderer('key', {}, 1, {}).props.children;
 
-      focusSpan(spanName);
-
-      expect(updateUiFindSpy).toHaveBeenLastCalledWith({
-        navigate: mockProps.navigate,
-        location: mockProps.location,
-        uiFind: spanName,
-      });
-
-      expect(focusUiFindMatchesMock).toHaveBeenLastCalledWith(trace, spanName, false);
+      expect(spanBarRow.props.focusSpan).toBe(mockProps.focusSpan);
+      expect(spanDetailRow.props.focusSpan).toBe(mockProps.focusSpan);
     });
   });
 
@@ -1146,47 +1102,12 @@ describe('<VirtualizedTraceViewImpl>', () => {
   });
 
   describe('event handlers', () => {
-    it('handles list resize events when listView exists', () => {
+    it('handles detail measure events', () => {
       render(<VirtualizedTraceViewImpl {...mockProps} />);
       mockListViewInstance.forceUpdate.mockClear();
 
       act(() => {
-        window.dispatchEvent(new Event('jaeger:list-resize'));
-      });
-
-      expect(mockListViewInstance.forceUpdate).toHaveBeenCalled();
-    });
-
-    it('handles list resize events when listView is null', () => {
-      // Render with trace=null so ListView still renders but the component is minimal
-      render(<VirtualizedTraceViewImpl {...mockProps} />);
-      // The event handler should not throw
-      expect(() => {
-        act(() => {
-          window.dispatchEvent(new Event('jaeger:list-resize'));
-        });
-      }).not.toThrow();
-    });
-
-    it('handles detail measure events with spanID', () => {
-      render(<VirtualizedTraceViewImpl {...mockProps} />);
-      mockListViewInstance.forceUpdate.mockClear();
-
-      act(() => {
-        window.dispatchEvent(
-          new CustomEvent('jaeger:detail-measure', { detail: { spanID: 'test-span-123' } })
-        );
-      });
-
-      expect(mockListViewInstance.forceUpdate).toHaveBeenCalled();
-    });
-
-    it('handles detail measure events without spanID', () => {
-      render(<VirtualizedTraceViewImpl {...mockProps} />);
-      mockListViewInstance.forceUpdate.mockClear();
-
-      act(() => {
-        window.dispatchEvent(new CustomEvent('jaeger:detail-measure', { detail: {} }));
+        window.dispatchEvent(new Event('jaeger:detail-measure'));
       });
 
       expect(mockListViewInstance.forceUpdate).toHaveBeenCalled();
@@ -1499,7 +1420,6 @@ describe('<VirtualizedTraceView> wrapper', () => {
     'detailToggle',
     'detailTagsToggle',
     'detailProcessToggle',
-    'detailLogsToggle',
     'detailLogItemToggle',
   ];
 
@@ -1540,7 +1460,6 @@ describe('<VirtualizedTraceView> wrapper', () => {
     const detail = rowProps(1);
     act(() => detail.attributesToggle(spanID));
     act(() => detail.resourceToggle(spanID));
-    act(() => detail.eventsToggle(spanID));
     act(() => detail.eventItemToggle(spanID, logItem));
 
     const trackers = {
@@ -1548,7 +1467,6 @@ describe('<VirtualizedTraceView> wrapper', () => {
       detailToggle: track.trackDetailToggle,
       detailTagsToggle: track.trackDetailTagsToggle,
       detailProcessToggle: track.trackDetailProcessToggle,
-      detailLogsToggle: track.trackDetailLogsToggle,
       detailLogItemToggle: track.trackDetailLogItemToggle,
     };
     actionNames.forEach(name => {
@@ -1558,6 +1476,9 @@ describe('<VirtualizedTraceView> wrapper', () => {
       );
     });
     expect(track.trackDetailLogItemToggle).toHaveBeenCalledWith(spanID, logItem);
+
+    act(() => rowProps(1).tabSelect(spanID, 'events'));
+    expect(useTraceTimelineStore.getState().detailStates.get(spanID).selectedTabKey).toBe('events');
   });
 });
 
