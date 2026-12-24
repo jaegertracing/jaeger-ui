@@ -5,7 +5,7 @@ import DenseTrace from './DenseTrace';
 import { makeAttributes } from '../attributes';
 import { AttributeValue, IOtelSpan, IOtelTrace, SpanKind, StatusCode } from '../../types/otel';
 import { Microseconds } from '../../types/units';
-import { makeOtelSpan } from '../../utils/test/makeOtelSpan';
+import { makeOtelResource, makeOtelSpan } from '../../utils/test/makeOtelSpan';
 
 // ---------------------------------------------------------------------------
 // Minimal test-fixture builders
@@ -33,10 +33,9 @@ function makeSpan(
     endTime: us(100),
     parentSpanID: parentID ?? undefined,
     status: { code: StatusCode.UNSET },
-    resource: {
-      serviceName: 'svc',
+    resource: makeOtelResource('svc', {
       attributes: makeAttributes([{ key: 'service.name', value: 'svc' }]),
-    },
+    }),
     attributes: makeAttributes(attrs.map(([key, value]) => ({ key, value }))),
     ...overrides,
   });

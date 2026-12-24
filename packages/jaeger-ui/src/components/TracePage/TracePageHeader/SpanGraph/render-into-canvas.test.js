@@ -149,6 +149,55 @@ describe('renderIntoCanvas()', () => {
       renderIntoCanvas(canvas, items, totalValueWidth, getFillColor, customBg);
       expect(canvas.contexts[0].fillRectAccumulator).toEqual(expectedDrawing);
     });
+
+    it('draws visible finite bars at x=0 with MIN_ITEM_WIDTH when totalValueWidth is 0', () => {
+      const items = [
+        { valueWidth: 0, valueOffset: 0, serviceName: 'service-a' },
+        { valueWidth: 0, valueOffset: 0, serviceName: 'service-b' },
+      ];
+      const canvas = new Canvas();
+      const getFillColor = getColorFactory();
+      renderIntoCanvas(canvas, items, 0, getFillColor);
+
+      expect(getFillColor.inputOutput).toEqual([
+        { input: 'service-a', output: [0, 0, 0] },
+        { input: 'service-b', output: [1, 1, 1] },
+      ]);
+      const rects = canvas.contexts[0].fillRectAccumulator;
+      expect(rects).toHaveLength(3);
+      expect(rects[0]).toEqual(getBgFillRect(items));
+      expect(rects[1]).toEqual({
+        fillStyle: `rgba(0,0,0,${ITEM_ALPHA})`,
+        height: MAX_ITEM_HEIGHT,
+        width: MIN_ITEM_WIDTH,
+        x: 0,
+        y: 0,
+      });
+      expect(rects[2]).toEqual({
+        fillStyle: `rgba(1,1,1,${ITEM_ALPHA})`,
+        height: MAX_ITEM_HEIGHT,
+        width: MIN_ITEM_WIDTH,
+        x: 0,
+        y: MIN_TOTAL_HEIGHT / items.length,
+      });
+    });
+
+    it('draws only the background when items is empty and totalValueWidth is 0', () => {
+      const canvas = new Canvas();
+      renderIntoCanvas(canvas, [], 0, getColorFactory());
+      expect(canvas.contexts[0].fillRectAccumulator).toEqual([getBgFillRect([])]);
+    });
+
+    it('handles non-positive totalValueWidth with non-zero item metrics without NaN or Infinity', () => {
+      const items = [{ valueWidth: 10, valueOffset: 5, serviceName: 'service-a' }];
+      const canvas = new Canvas();
+      renderIntoCanvas(canvas, items, -1, getColorFactory());
+      const [, bar] = canvas.contexts[0].fillRectAccumulator;
+      expect(Number.isFinite(bar.x)).toBe(true);
+      expect(Number.isFinite(bar.width)).toBe(true);
+      expect(bar.x).toBe(0);
+      expect(bar.width).toBe(MIN_ITEM_WIDTH);
+    });
   });
 
   describe('when there are many items', () => {

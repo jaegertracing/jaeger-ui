@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { makeAttributes } from '../../../model/attributes';
 import { AttributeValue, IOtelSpan } from '../../../types/otel';
 import filterSpans from '../../../utils/filter-spans';
-import { makeOtelSpan } from '../../../utils/test/makeOtelSpan';
+import { makeOtelResource, makeOtelSpan } from '../../../utils/test/makeOtelSpan';
 import {
   attributeMatchIDs,
   decodeClause,
@@ -48,7 +48,7 @@ function makeSpan(
     spanID,
     name: `op-${spanID}`,
     attributes: makeAttributes(attributes),
-    resource: { serviceName: `service-${spanID}`, attributes: makeAttributes() },
+    resource: makeOtelResource(`service-${spanID}`),
   });
 }
 

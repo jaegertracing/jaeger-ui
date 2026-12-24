@@ -13,6 +13,7 @@ vi.mock('../../stores/embedded-store', () => ({
 }));
 
 const assistantMock = vi.hoisted(() => ({ configured: false }));
+const dockMock = vi.hoisted(() => ({ throws: false }));
 
 vi.mock('../../hooks/useJaegerAssistant', () => ({
   useJaegerAssistantConfigured: () => assistantMock.configured,
@@ -20,16 +21,21 @@ vi.mock('../../hooks/useJaegerAssistant', () => ({
 }));
 
 vi.mock('./JaegerAssistantPanel', () => ({
-  JaegerAssistantDock: () => <aside data-testid="assistant-dock" />,
+  JaegerAssistantDock: () => {
+    if (dockMock.throws) {
+      throw new Error('assistant dock failed to render');
+    }
+    return <aside data-testid="assistant-dock" />;
+  },
 }));
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { MemoryRouter } from 'react-router-dom';
 
 import { PageImpl as Page, loadJaegerAssistantDock } from './Page';
-import { JaegerAssistantProvider } from './JaegerAssistantContext';
+import { JaegerAssistantProvider, useJaegerAssistantOptional } from './JaegerAssistantContext';
 import { trackPageView } from '../../utils/tracking';
 
 const renderWithPath = (path = '/test?search=value') =>
@@ -38,6 +44,20 @@ const renderWithPath = (path = '/test?search=value') =>
       <Page />
     </MemoryRouter>
   );
+
+function AssistantPanelControls() {
+  const assistant = useJaegerAssistantOptional();
+  return (
+    <>
+      <button type="button" onClick={() => assistant?.setPanelOpen(true)}>
+        Open assistant panel
+      </button>
+      <button type="button" onClick={() => assistant?.setPanelOpen(false)}>
+        Close assistant panel
+      </button>
+    </>
+  );
+}
 
 const embeddedV0 = {
   version: 'v0',
@@ -54,6 +74,7 @@ describe('<Page>', () => {
     trackPageView.mockReset();
     useEmbeddedStateMock.mockReturnValue(null);
     assistantMock.configured = false;
+    dockMock.throws = false;
   });
 
   it('renders without exploding', () => {
@@ -119,13 +140,48 @@ describe('<Page>', () => {
       expect(screen.getByTestId('page-child')).toBeInTheDocument();
     });
 
-    it('degrades to an empty dock when the chunk fails to load', async () => {
+    it('shows a reload notice when the chunk fails to load', async () => {
       const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
       const err = new Error('chunk load failed');
       const { default: Fallback } = await loadJaegerAssistantDock(() => Promise.reject(err));
       expect(spy).toHaveBeenCalledWith('[jaeger-assistant] failed to load the assistant panel', err);
-      expect(Fallback()).toBeNull();
+      assistantMock.configured = true;
+      render(
+        <JaegerAssistantProvider>
+          <Fallback />
+          <AssistantPanelControls />
+        </JaegerAssistantProvider>
+      );
+      const notice = screen.getByText('The assistant failed to load. Reload the page to try again.');
+      expect(notice).not.toBeVisible();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Open assistant panel' }));
+      expect(notice).toBeVisible();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Close assistant panel' }));
+      expect(notice).not.toBeVisible();
       spy.mockRestore();
+    });
+
+    it('keeps page content visible when the dock throws during render', async () => {
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      assistantMock.configured = true;
+      dockMock.throws = true;
+
+      try {
+        renderWithAssistant();
+
+        await waitFor(() =>
+          expect(spy).toHaveBeenCalledWith(
+            '[jaeger-assistant] failed to render the assistant panel',
+            expect.any(Error)
+          )
+        );
+        expect(screen.getByTestId('page-child')).toBeInTheDocument();
+        expect(screen.queryByTestId('assistant-dock')).not.toBeInTheDocument();
+      } finally {
+        spy.mockRestore();
+      }
     });
   });
 

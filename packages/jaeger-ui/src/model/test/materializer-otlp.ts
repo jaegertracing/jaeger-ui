@@ -6,7 +6,7 @@ import { validateTracesData, type TracesDataWire } from '../../api/v3/schemas';
 import type { IOtelTrace } from '../../types/otel';
 import type { ISpecAttribute, ITraceSpec } from './trace-contract-spec';
 
-const spanKindWire = {
+export const spanKindWire = {
   unspecified: 0,
   internal: 1,
   server: 2,
@@ -47,20 +47,23 @@ export function specToWireOTLP({
   const wireAttributes = (attributes: ISpecAttribute[] = []) =>
     attributes.map(attribute => ({ key: attribute.key, value: attributeValue(attribute.value) }));
 
-  // One resource per service, in order of first appearance.
-  const spansByService = new Map<string, ITraceSpec['spans']>();
+  // Each service gets one resource, and the spans that name no service share one resource without
+  // service.name, with the resources in the order in which their first spans appear.
+  const resources: { serviceName?: string; spans: ITraceSpec['spans'] }[] = [];
   for (const span of spans) {
-    const spanServiceName = span.serviceName ?? serviceName;
-    const serviceSpans = spansByService.get(spanServiceName);
-    if (serviceSpans) serviceSpans.push(span);
-    else spansByService.set(spanServiceName, [span]);
+    const spanServiceName = span.isServiceNameOmitted ? undefined : (span.serviceName ?? serviceName);
+    const resource = resources.find(candidate => candidate.serviceName === spanServiceName);
+    if (resource) resource.spans.push(span);
+    else resources.push({ serviceName: spanServiceName, spans: [span] });
   }
 
   return {
-    resourceSpans: [...spansByService].map(([spanServiceName, serviceSpans]) => ({
+    resourceSpans: resources.map(({ serviceName: resourceServiceName, spans: serviceSpans }) => ({
       resource: {
         attributes: [
-          { key: 'service.name', value: { stringValue: spanServiceName } },
+          ...(resourceServiceName === undefined
+            ? []
+            : [{ key: 'service.name', value: { stringValue: resourceServiceName } }]),
           ...wireAttributes(resourceAttributes),
         ],
       },

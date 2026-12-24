@@ -7,10 +7,9 @@ import { z } from 'zod';
 import { IoDocumentAttachOutline } from 'react-icons/io5';
 
 import readJsonFile from '../../utils/readJsonFile';
-import transformTraceData from '../../model/transform-trace-data';
+import { legacyTraceToOtel } from '../../model/legacy';
 import { traceToTraceSummary } from '../../model/trace-summary';
 import { populateTraceCache } from '../../hooks/useTraceLoading';
-import type { SpanData, TraceData } from '../../types/trace';
 import type { TraceSummary } from '../../types/trace-summary';
 import { transformOtelTrace } from '../../api/v3/parser';
 import { isOtelUpload, splitOtelUpload, validateOtelUpload } from '../../utils/otel-upload';
@@ -104,16 +103,15 @@ export async function loadTracesFromFile(file: File): Promise<LoadResult> {
 
   for (const raw of legacyDocuments) {
     try {
-      // Clone before transforming: transformTraceData mutates the input in place
+      // Clone before transforming: legacyTraceToOtel mutates the input in place
       // (adds childSpans, ref.span backlinks, etc.), so we must preserve a clean copy
       // for download serialization.
       const rawClone = structuredClone(raw);
-      const traceData = transformTraceData(raw as TraceData & { spans: SpanData[] });
-      if (!traceData) {
+      const otel = legacyTraceToOtel(raw);
+      if (!otel) {
         errorCount++;
         continue;
       }
-      const otel = traceData.asOtelTrace();
       populateTraceCache(otel);
       summaries.push(traceToTraceSummary(otel));
       rawTraces.push(rawClone);
