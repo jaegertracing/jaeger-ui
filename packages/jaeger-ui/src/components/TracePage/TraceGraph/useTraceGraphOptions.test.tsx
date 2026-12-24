@@ -41,6 +41,7 @@ describe('useTraceGraphOptions', () => {
       splitByInstance: false,
       colorBy: EColorBy.Service,
       spacing: EGraphSpacing.Compact,
+      showCallOrder: false,
     });
   });
 
@@ -54,6 +55,7 @@ describe('useTraceGraphOptions', () => {
       splitByInstance: true,
       colorBy: EColorBy.Service,
       spacing: EGraphSpacing.Compact,
+      showCallOrder: false,
     });
   });
 
@@ -83,6 +85,7 @@ describe('useTraceGraphOptions', () => {
       splitByInstance: false,
       colorBy: EColorBy.SelfTime,
       spacing: EGraphSpacing.Compact,
+      showCallOrder: false,
     });
   });
 
@@ -231,6 +234,7 @@ describe('useTraceGraphOptions', () => {
         detailLevel: EDetailLevel.Endpoint,
         splitByInstance: false,
         colorBy: EColorBy.Time,
+        showCallOrder: false,
         spacing: EGraphSpacing.Compact,
       });
       expect(nextPage.current.urlOverridesSavedOptions).toBe(false);
@@ -252,5 +256,38 @@ describe('useTraceGraphOptions', () => {
     rerender();
 
     expect(result.current.options).toBe(options);
+  });
+
+  describe('the call order option', () => {
+    it('takes the saved value over the default, which is off', () => {
+      useSavedTraceGraphOptionsStore.setState({ showCallOrder: true });
+
+      const { result } = renderOptions();
+
+      expect(result.current.options.showCallOrder).toBe(true);
+    });
+
+    it('takes the URL over the saved value', () => {
+      useSavedTraceGraphOptionsStore.setState({ showCallOrder: true });
+
+      const { result } = renderOptions('?graphCallOrder=off');
+
+      expect(result.current.options.showCallOrder).toBe(false);
+    });
+
+    it('writes a change to the URL, and saves it only when the options of the URL are saved', () => {
+      const { result } = renderOptions('?uiFind=cart');
+
+      act(() => result.current.setOption('showCallOrder', true));
+
+      expect(result.current.options.showCallOrder).toBe(true);
+      expect(result.current.location.search).toBe('?uiFind=cart&graphCallOrder=on');
+      expect(useSavedTraceGraphOptionsStore.getState()).toEqual({});
+      expect(result.current.urlOverridesSavedOptions).toBe(true);
+
+      act(() => result.current.saveUrlOptions());
+
+      expect(useSavedTraceGraphOptionsStore.getState()).toEqual({ showCallOrder: true });
+    });
   });
 });

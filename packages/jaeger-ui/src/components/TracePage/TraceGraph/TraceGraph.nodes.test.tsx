@@ -3,7 +3,7 @@
 
 import '@testing-library/jest-dom';
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -264,6 +264,130 @@ describe('<TraceGraph> with the Digraph of Plexus', () => {
         expect(help.querySelectorAll('.VisitNode--legendNode.is-error')).toHaveLength(failureLegendCount);
       }
     );
+  });
+
+  describe('the call order', () => {
+    // The graph lists tokens and users, the nodes under auth, before billing. billing is called before
+    // users, and at the same instant as tokens, which is deeper.
+    const callOrderTrace = traceOfSpans([
+      { id: 'e1', service: 'gateway', name: 'GET /', kind: 'server', start: 0, end: 100 },
+      { id: 'a1', parent: 'e1', service: 'auth', name: 'check', kind: 'server', start: 5, end: 40 },
+      { id: 'a2', parent: 'a1', service: 'tokens', name: 'read', kind: 'server', start: 10, end: 15 },
+      { id: 'd1', parent: 'a1', service: 'users', name: 'find', kind: 'server', start: 20, end: 25 },
+      { id: 'b1', parent: 'e1', service: 'billing', name: 'charge', kind: 'server', start: 10, end: 40 },
+      { id: 'c1', parent: 'b1', service: 'ledger', name: 'post', kind: 'server', start: 20, end: 25 },
+    ]);
+
+    // The name and the badge of each node that is drawn. Plexus draws a badge in an element of its own,
+    // which it moves to the place of the node.
+    async function findNamesAndBadges(container: HTMLElement, nameSelector: string) {
+      const nodes = await findDrawnNodes(container);
+      const badgeAt = new Map(
+        Array.from(container.querySelectorAll('.CallOrderBadge'), badge => [
+          badge.closest<HTMLElement>('.plexus-Digraph--Node')!.style.transform,
+          badge.textContent,
+        ])
+      );
+      return nodes.map(node => [
+        node.querySelector(nameSelector)!.textContent,
+        badgeAt.get(node.style.transform),
+      ]);
+    }
+
+    async function toggleCallOrder() {
+      fireEvent.mouseEnter(screen.getByRole('button', { name: 'Display' }));
+      await userEvent.click(await screen.findByRole('checkbox', { name: 'Call order' }));
+    }
+
+    it('draws no badge while the option is off', async () => {
+      const { container } = renderTraceGraph(callOrderTrace, '?graphDetail=service');
+
+      await findDrawnNodes(container);
+
+      expect(container.querySelector('.CallOrderBadge')).not.toBeInTheDocument();
+    });
+
+    it('numbers the nodes of the Service level in the order of the calls', async () => {
+      const { container } = renderTraceGraph(callOrderTrace, '?graphDetail=service&graphCallOrder=on');
+
+      expect(await findNamesAndBadges(container, '.VisitNode--service strong')).toEqual([
+        ['gateway', '1'],
+        ['auth', '2'],
+        ['tokens', '4'],
+        ['users', '6'],
+        ['billing', '3'],
+        ['ledger', '5'],
+      ]);
+    });
+
+    it('numbers the nodes of the Span level in the order of the calls', async () => {
+      const { container } = renderTraceGraph(callOrderTrace, '?graphDetail=span&graphCallOrder=on');
+
+      expect(await findNamesAndBadges(container, '.OpNode--op')).toEqual([
+        ['GET /', '1'],
+        ['check', '2'],
+        ['read', '4'],
+        ['find', '6'],
+        ['charge', '3'],
+        ['post', '5'],
+      ]);
+    });
+
+    it('lets the pointer through the element of a badge to the node below it', async () => {
+      const { container } = renderTraceGraph(callOrderTrace, '?graphCallOrder=on');
+      await findDrawnNodes(container);
+
+      const badge = container.querySelector('.CallOrderBadge')!;
+
+      expect(badge.closest('.plexus-Digraph--Node')).toHaveStyle({ pointerEvents: 'none' });
+    });
+
+    it('adds and removes the badges on the nodes that are drawn', async () => {
+      const { container } = renderTraceGraph(callOrderTrace, '?graphDetail=service');
+      const nodes = await findDrawnNodes(container);
+
+      await toggleCallOrder();
+
+      await waitFor(() => expect(container.querySelectorAll('.CallOrderBadge')).toHaveLength(6));
+      // The same elements show that Plexus did not draw the graph again.
+      const nodesWithBadges = await findDrawnNodes(container);
+      expect(nodesWithBadges).toHaveLength(nodes.length);
+      nodesWithBadges.forEach((node, index) => expect(node).toBe(nodes[index]));
+
+      await toggleCallOrder();
+
+      await waitFor(() => expect(container.querySelector('.CallOrderBadge')).not.toBeInTheDocument());
+      nodes.forEach(node => expect(node).toBeInTheDocument());
+    });
+
+    it('turns the option on from the keyboard alone', async () => {
+      const user = userEvent.setup();
+      const { container } = renderTraceGraph(callOrderTrace, '?graphDetail=service');
+      await findDrawnNodes(container);
+
+      await user.tab();
+      await user.keyboard('{Enter}');
+      // The stops before the option are the level, the split, the help icon of the split and the coloring.
+      for (let stop = 0; stop < 5; stop++) await user.tab();
+      expect(screen.getByRole('checkbox', { name: 'Call order' })).toHaveFocus();
+      await user.keyboard(' ');
+
+      expect(screen.getByRole('checkbox', { name: 'Call order' })).toBeChecked();
+      await waitFor(() => expect(container.querySelectorAll('.CallOrderBadge')).toHaveLength(6));
+    });
+
+    it.each([
+      ['explains the badge in the help while the option is on', '?graphCallOrder=on', 1],
+      ['does not explain the badge in the help while the option is off', '', 0],
+    ])('%s', async (_description, search, legendCount) => {
+      renderTraceGraph(callOrderTrace, search);
+
+      await userEvent.click(screen.getByTestId('help-icon'));
+
+      expect(screen.getByTestId('help-content').querySelectorAll('.CallOrderBadge')).toHaveLength(
+        legendCount
+      );
+    });
   });
 
   it('puts the Display button before the graph in the graph wrapper', () => {

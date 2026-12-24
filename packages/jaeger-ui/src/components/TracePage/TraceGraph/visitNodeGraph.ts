@@ -35,6 +35,8 @@ export type TVisitNodeData = {
   // The spans that a search matches the node by: the spans of its visits, and the caller span of each
   // synthetic visit, which has no spans of its own.
   spans: ReadonlyArray<IOtelSpan>;
+  // The indexes, in the array of visits, of the visits that the node stands for.
+  visitIndexes: ReadonlyArray<number>;
 };
 
 export type TVisitNodeVertex = {
@@ -103,6 +105,7 @@ export function buildVisitNodeGraph(
         percentOfTrace: percentOf(duration, trace.duration),
         percentSelfTime: percentOf(selfTime, duration),
         spans: nodeVisits.flatMap(visit => (visit.isSynthetic ? [visit.callerSpan!] : visit.spans)),
+        visitIndexes: mergedNode.visitIndexes,
       },
     });
     if (mergedNode.parentIndex !== undefined) {

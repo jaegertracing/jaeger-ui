@@ -58,4 +58,12 @@ describe('useSavedTraceGraphOptionsStore', () => {
   ])('ignores the invalid values of %j', async (saved, expected) => {
     expect(await loadFromStorage(saved)).toEqual(expected);
   });
+
+  it.each([
+    [{ showCallOrder: true }, { showCallOrder: true }],
+    [{ showCallOrder: false }, { showCallOrder: false }],
+    [{ showCallOrder: 'on' }, {}],
+  ])('loads the call order option of %j as %j', async (saved, expected) => {
+    expect(await loadFromStorage(saved)).toEqual(expected);
+  });
 });

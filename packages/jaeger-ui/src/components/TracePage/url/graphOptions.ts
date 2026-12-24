@@ -3,41 +3,68 @@
 
 import { firstParamValue, parseOnOff, stringifyOnOff } from '.';
 import {
+  collectTraceGraphOptions,
   EColorBy,
   EDetailLevel,
   EGraphSpacing,
-  enumValueOf,
   type TTraceGraphOptions,
 } from '../TraceGraph/options';
 
-const PARAM_NAMES = {
-  detailLevel: 'graphDetail',
-  splitByInstance: 'graphSplitByInstance',
-  colorBy: 'graphColor',
-  spacing: 'graphSpacing',
-} as const satisfies Record<keyof TTraceGraphOptions, string>;
+// enumValueOf returns the member of a string enum that equals `value`, which a URL or localStorage supplies.
+function enumValueOf<T extends string>(members: Record<string, T>, value: unknown): T | undefined {
+  return Object.values(members).find(member => member === value);
+}
+
+// How the URL of the trace page carries one option.
+export type TOptionUrlCodec<T> = {
+  // The name of the URL parameter.
+  param: string;
+  // The result is undefined for a value that is not a value of the option.
+  parse(value: unknown): T | undefined;
+  // The function must not throw for a value of another type, because `readSavedOptions()` calls it with a
+  // value from localStorage to find out whether `parse` returns that value again.
+  stringify(value: T): string;
+};
+
+function enumUrlCodec<T extends string>(param: string, members: Record<string, T>): TOptionUrlCodec<T> {
+  return { param, parse: value => enumValueOf(members, value), stringify: value => value };
+}
+
+function onOffUrlCodec(param: string): TOptionUrlCodec<boolean> {
+  return {
+    param,
+    parse: value => (typeof value === 'string' ? (parseOnOff(value) ?? undefined) : undefined),
+    stringify: stringifyOnOff,
+  };
+}
+
+// The URL parser, the URL writer and the saved options take the URL form of each option from this table,
+// so an option is added by an entry here and a default in TraceGraph/options.ts.
+export const TRACE_GRAPH_OPTION_URL_CODECS: {
+  [K in keyof TTraceGraphOptions]: TOptionUrlCodec<TTraceGraphOptions[K]>;
+} = {
+  detailLevel: enumUrlCodec('graphDetail', EDetailLevel),
+  splitByInstance: onOffUrlCodec('graphSplitByInstance'),
+  colorBy: enumUrlCodec('graphColor', EColorBy),
+  showCallOrder: onOffUrlCodec('graphCallOrder'),
+  spacing: enumUrlCodec('graphSpacing', EGraphSpacing),
+};
 
 // An option is absent from the result when the URL does not set it or sets a value that is not known.
 export function parseTraceGraphOptionsFromUrl(search: string): Partial<TTraceGraphOptions> {
-  const options: Partial<TTraceGraphOptions> = {};
-  const detailLevel = enumValueOf(EDetailLevel, firstParamValue(search, PARAM_NAMES.detailLevel));
-  const splitByInstance = parseOnOff(firstParamValue(search, PARAM_NAMES.splitByInstance));
-  const colorBy = enumValueOf(EColorBy, firstParamValue(search, PARAM_NAMES.colorBy));
-  const spacing = enumValueOf(EGraphSpacing, firstParamValue(search, PARAM_NAMES.spacing));
-  if (detailLevel !== undefined) options.detailLevel = detailLevel;
-  if (splitByInstance !== null) options.splitByInstance = splitByInstance;
-  if (colorBy !== undefined) options.colorBy = colorBy;
-  if (spacing !== undefined) options.spacing = spacing;
-  return options;
+  return collectTraceGraphOptions(name => {
+    const codec = TRACE_GRAPH_OPTION_URL_CODECS[name];
+    return codec.parse(firstParamValue(search, codec.param));
+  });
 }
 
 export function stringifyTraceGraphOptions(options: Partial<TTraceGraphOptions>): Record<string, string> {
   const params: Record<string, string> = {};
-  if (options.detailLevel !== undefined) params[PARAM_NAMES.detailLevel] = options.detailLevel;
-  if (options.splitByInstance !== undefined) {
-    params[PARAM_NAMES.splitByInstance] = stringifyOnOff(options.splitByInstance);
-  }
-  if (options.colorBy !== undefined) params[PARAM_NAMES.colorBy] = options.colorBy;
-  if (options.spacing !== undefined) params[PARAM_NAMES.spacing] = options.spacing;
+  const setParam = <K extends keyof TTraceGraphOptions>(name: K) => {
+    const value = options[name];
+    const codec = TRACE_GRAPH_OPTION_URL_CODECS[name];
+    if (value !== undefined) params[codec.param] = codec.stringify(value as TTraceGraphOptions[K]);
+  };
+  (Object.keys(options) as (keyof TTraceGraphOptions)[]).forEach(name => setParam(name));
   return params;
 }

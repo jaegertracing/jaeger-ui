@@ -141,7 +141,7 @@ function isEntrySpan(span: IOtelSpan): boolean {
 
 // timingSpanOf returns the span that gives a visit its interval and its place among its
 // siblings: the entry span, or the caller span of a synthetic visit.
-function timingSpanOf(visit: TVisitWithoutStatistics): IOtelSpan {
+export function timingSpanOf(visit: TVisitWithoutStatistics): IOtelSpan {
   return visit.entrySpan ?? visit.callerSpan!;
 }
 

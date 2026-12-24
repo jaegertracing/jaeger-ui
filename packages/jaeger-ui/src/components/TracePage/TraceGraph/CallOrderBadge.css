@@ -1,0 +1,32 @@
+/*
+Copyright (c) 2026 The Jaeger Authors.
+SPDX-License-Identifier: Apache-2.0
+*/
+
+/* The text color is translucent in both themes. It is drawn over the surface color, so that an edge under the
+   badge does not show through it. */
+.CallOrderBadge {
+  align-items: center;
+  background: linear-gradient(var(--text-primary), var(--text-primary)), var(--surface-primary);
+  border-radius: 999px;
+  box-sizing: border-box;
+  color: var(--surface-primary);
+  display: inline-flex;
+  font-size: 0.75rem;
+  font-weight: 600;
+  height: 1rem;
+  justify-content: center;
+  line-height: 1;
+  min-width: 1rem;
+  padding: 0 0.25rem;
+}
+
+/* The layout makes no room for the badge. A badge of one digit is a circle whose center is the top left
+   corner of the node, and each further digit widens the badge to the left, away from the text of the node. */
+.CallOrderBadge--corner {
+  display: flex;
+  position: absolute;
+  right: 100%;
+  top: 0;
+  transform: translate(0.5rem, -50%);
+}

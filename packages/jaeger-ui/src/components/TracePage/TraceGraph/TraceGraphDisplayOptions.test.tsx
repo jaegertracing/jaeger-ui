@@ -28,8 +28,8 @@ async function openPopover(options: Partial<TTraceGraphOptions> = {}, urlOverrid
   );
   fireEvent.mouseEnter(screen.getByText('Display'));
   const popover = await screen.findByRole('tooltip');
-  const [nodesGroup, colorByGroup, layoutGroup] = within(popover).getAllByRole('group');
-  return { setOption, saveUrlOptions, popover, nodesGroup, colorByGroup, layoutGroup };
+  const [nodesGroup, colorByGroup, annotationsGroup, layoutGroup] = within(popover).getAllByRole('group');
+  return { setOption, saveUrlOptions, popover, nodesGroup, colorByGroup, annotationsGroup, layoutGroup };
 }
 
 // Draws the popover as the Trace Graph does: once the action has saved, the URL overrides no saved option.
@@ -259,5 +259,41 @@ describe('<TraceGraphDisplayOptions>', () => {
       expect(saveButton()).toHaveAttribute('aria-disabled', 'true');
       expect(displayButton()).toHaveAttribute('aria-expanded', 'true');
     });
+  });
+
+  it('shows the call order in the Annotations group, after the Color by group', async () => {
+    const { annotationsGroup } = await openPopover();
+
+    expect(within(annotationsGroup).getByText('Annotations')).toBeInTheDocument();
+    expect(labelsOf(annotationsGroup, 'checkbox')).toEqual(['Call order']);
+  });
+
+  it('explains the call order behind a help icon', async () => {
+    const { annotationsGroup } = await openPopover();
+
+    expect(await descriptionBehindHelpIcon(annotationsGroup, 'Call order')).toBe(
+      'Numbers the nodes in the order in which they were first called.'
+    );
+  });
+
+  it.each([
+    ['the Service level', EDetailLevel.Service],
+    ['the Span level', EDetailLevel.Span],
+  ])('turns the call order on at %s', async (_description, detailLevel) => {
+    const { setOption, annotationsGroup } = await openPopover({ detailLevel });
+    expect(within(annotationsGroup).getByRole('checkbox', { name: 'Call order' })).not.toBeChecked();
+
+    await userEvent.click(within(annotationsGroup).getByRole('checkbox', { name: 'Call order' }));
+
+    expect(setOption.mock.calls).toEqual([['showCallOrder', true]]);
+  });
+
+  it('turns the call order off', async () => {
+    const { setOption, annotationsGroup } = await openPopover({ showCallOrder: true });
+    expect(within(annotationsGroup).getByRole('checkbox', { name: 'Call order' })).toBeChecked();
+
+    await userEvent.click(within(annotationsGroup).getByRole('checkbox', { name: 'Call order' }));
+
+    expect(setOption.mock.calls).toEqual([['showCallOrder', false]]);
   });
 });

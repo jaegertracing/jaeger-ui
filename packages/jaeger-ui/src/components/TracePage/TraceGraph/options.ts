@@ -26,6 +26,8 @@ export type TTraceGraphOptions = {
   // Whether two instances of one service are two nodes. It applies to the Service and Endpoint levels.
   splitByInstance: boolean;
   colorBy: EColorBy;
+  // Whether each node shows its number in the order in which the nodes were first called.
+  showCallOrder: boolean;
   spacing: EGraphSpacing;
 };
 
@@ -33,13 +35,24 @@ export const DEFAULT_TRACE_GRAPH_OPTIONS: TTraceGraphOptions = {
   detailLevel: EDetailLevel.Service,
   splitByInstance: false,
   colorBy: EColorBy.Service,
+  showCallOrder: false,
   spacing: EGraphSpacing.Compact,
 };
 
 // The levels whose nodes are visit nodes, which TVisitNodeData defines.
 export type TVisitNodeLevel = EDetailLevel.Service | EDetailLevel.Endpoint;
 
-// enumValueOf returns the member of a string enum that equals `value`, which a URL or localStorage supplies.
-export function enumValueOf<T extends string>(members: Record<string, T>, value: unknown): T | undefined {
-  return Object.values(members).find(member => member === value);
+// collectTraceGraphOptions returns the options for which `optionValueOf` returns a value.
+export function collectTraceGraphOptions(
+  optionValueOf: <K extends keyof TTraceGraphOptions>(name: K) => TTraceGraphOptions[K] | undefined
+): Partial<TTraceGraphOptions> {
+  const options: Partial<TTraceGraphOptions> = {};
+  const collectOption = <K extends keyof TTraceGraphOptions>(name: K) => {
+    const value = optionValueOf(name);
+    if (value !== undefined) options[name] = value;
+  };
+  (Object.keys(DEFAULT_TRACE_GRAPH_OPTIONS) as (keyof TTraceGraphOptions)[]).forEach(name =>
+    collectOption(name)
+  );
+  return options;
 }

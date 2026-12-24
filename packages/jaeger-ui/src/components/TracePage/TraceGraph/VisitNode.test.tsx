@@ -20,6 +20,7 @@ const data: TVisitNodeData = {
   percentOfTrace: 10,
   percentSelfTime: 25,
   spans: [],
+  visitIndexes: [],
 };
 
 // The text of each line of the node, from the top.

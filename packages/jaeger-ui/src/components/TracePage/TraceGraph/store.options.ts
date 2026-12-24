@@ -5,23 +5,19 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import storage from '../../../utils/storage';
-import { EColorBy, EDetailLevel, EGraphSpacing, enumValueOf, type TTraceGraphOptions } from './options';
+import { collectTraceGraphOptions, type TTraceGraphOptions } from './options';
+import { TRACE_GRAPH_OPTION_URL_CODECS } from '../url/graphOptions';
 
-// Storage is untrusted input, so only an option with a valid value is copied.
+// Storage is untrusted input, so only an option with a valid value is copied. A stored value is valid
+// when writing it as a URL value and parsing that URL value gives the stored value again.
 function readSavedOptions(value: unknown): Partial<TTraceGraphOptions> {
   if (!value || typeof value !== 'object') return {};
-  const storedOptions = value as Record<keyof TTraceGraphOptions, unknown>;
-  const options: Partial<TTraceGraphOptions> = {};
-  const detailLevel = enumValueOf(EDetailLevel, storedOptions.detailLevel);
-  const colorBy = enumValueOf(EColorBy, storedOptions.colorBy);
-  const spacing = enumValueOf(EGraphSpacing, storedOptions.spacing);
-  if (detailLevel !== undefined) options.detailLevel = detailLevel;
-  if (typeof storedOptions.splitByInstance === 'boolean') {
-    options.splitByInstance = storedOptions.splitByInstance;
-  }
-  if (colorBy !== undefined) options.colorBy = colorBy;
-  if (spacing !== undefined) options.spacing = spacing;
-  return options;
+  const storedOptions = value as TTraceGraphOptions;
+  return collectTraceGraphOptions(name => {
+    const codec = TRACE_GRAPH_OPTION_URL_CODECS[name];
+    const storedValue = storedOptions[name];
+    return codec.parse(codec.stringify(storedValue)) === storedValue ? storedValue : undefined;
+  });
 }
 
 // The options that the user saved, as kept in localStorage. An option is absent until the user saves it,
