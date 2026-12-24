@@ -8,12 +8,7 @@ import TimelineCollapser from './TimelineCollapser';
 import TimelineViewingLayer from './TimelineViewingLayer';
 import Ticks from '../Ticks';
 import CollapsedGapMarkers from '../CollapsedGapMarkers';
-import {
-  getCollapsedGapLayout,
-  getCollapsedTickLabels,
-  getHiddenCollapsedGaps,
-  type ITimelineScale,
-} from '../collapsedGaps';
+import { getCollapsedTickLabels, getVisibleCollapsedGaps, type ITimelineScale } from '../collapsedGaps';
 import TimelineRow from '../TimelineRow';
 import { TUpdateViewRangeTimeFunction, IViewRangeTime, ViewRangeTimeUpdate } from '../../types';
 import { IOtelSpan } from '../../../../types/otel';
@@ -88,12 +83,10 @@ export default function TimelineHeaderRow(props: TimelineHeaderRowProps) {
     () => getCollapsedTickLabels(timelineScale, viewStart, viewEnd, duration, numTicks),
     [timelineScale, viewStart, viewEnd, duration, numTicks]
   );
-  const collapsedGaps = React.useMemo(
-    () => getCollapsedGapLayout(timelineScale, viewStart, viewEnd),
-    [timelineScale, viewStart, viewEnd]
-  );
-  const hiddenGaps = React.useMemo(
-    () => getHiddenCollapsedGaps(timelineScale, viewStart, viewEnd),
+  // One pass finds both the gaps to draw and those too narrow for a marker, and the span rows
+  // reuse it for the same view.
+  const { layout: collapsedGaps, hidden: hiddenGaps } = React.useMemo(
+    () => getVisibleCollapsedGaps(timelineScale, viewStart, viewEnd),
     [timelineScale, viewStart, viewEnd]
   );
   const timelineColumnWidth = 1 - nameColumnWidth - (sidePanelVisible ? sidePanelWidth : 0);

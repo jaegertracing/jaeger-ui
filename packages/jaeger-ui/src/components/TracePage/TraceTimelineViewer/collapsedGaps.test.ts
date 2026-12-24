@@ -9,6 +9,8 @@ import {
   getCollapsedGapMask,
   getCollapsedTickLabels,
   getHiddenCollapsedGaps,
+  getVisibleCollapsedGaps,
+  type ITimelineScale,
 } from './collapsedGaps';
 
 const span = (startTime: number, endTime: number) => ({ startTime, endTime });
@@ -294,6 +296,95 @@ describe('getHiddenCollapsedGaps', () => {
     expect(shown).toBeGreaterThan(0);
     const visible = scale.gaps.filter(gap => gap.end > viewStart && gap.start < viewEnd).length;
     expect(shown + count).toBe(visible);
+  });
+});
+
+describe('getVisibleCollapsedGaps', () => {
+  // The layout worked out gap by gap through the scale, to check the faster one against.
+  function layOutEachGap(scale: ITimelineScale, viewStart: number, viewEnd: number) {
+    const layout: { left: number; width: number; duration: number }[] = [];
+    const hidden = { count: 0, duration: 0 };
+    const displayStart = scale.toDisplay(viewStart);
+    const displayWindow = scale.toDisplay(viewEnd) - displayStart;
+    if (!(displayWindow > 0)) return { layout, hidden };
+    scale.gaps.forEach(gap => {
+      const gapLeft = (scale.toDisplay(gap.start) - displayStart) / displayWindow;
+      const gapRight = (scale.toDisplay(gap.end) - displayStart) / displayWindow;
+      const left = Math.max(gapLeft, 0);
+      const right = Math.min(gapRight, 1);
+      if (gap.end <= viewStart || gap.start >= viewEnd || !(right > left)) return;
+      const duration = gap.duration * ((right - left) / (gapRight - gapLeft));
+      if (right - left >= 0.002) layout.push({ left, width: right - left, duration });
+      else {
+        hidden.count++;
+        hidden.duration += duration;
+      }
+    });
+    return { layout, hidden };
+  }
+
+  it('finds the same gaps as laying out each gap, in every kind of view', () => {
+    // 2,000 one-microsecond spans a second apart, so that the gaps are drawn only when zoomed in.
+    const spans = Array.from({ length: 2_000 }, (_, i) => span(i * 1e6, i * 1e6 + 1));
+    const scale = createTimelineScaleForTrace({ spans, startTime: 0, endTime: 1_999 * 1e6 + 1 })!;
+    const views = [
+      [0, 1],
+      [0.3, 0.7],
+      [scale.gaps[10].start, scale.gaps[20].end],
+      [(scale.gaps[10].start + scale.gaps[10].end) / 2, scale.gaps[11].end],
+      [scale.fromDisplay(0.5), scale.fromDisplay(0.501)],
+      [scale.fromDisplay(0.5), scale.fromDisplay(0.6)],
+      [scale.gaps[5].start + 1e-9, scale.gaps[5].end - 1e-9],
+      [0.5, 0.5],
+    ];
+    views.forEach(([viewStart, viewEnd]) => {
+      const { layout, hidden } = getVisibleCollapsedGaps(scale, viewStart, viewEnd);
+      const expected = layOutEachGap(scale, viewStart, viewEnd);
+      expect(layout).toHaveLength(expected.layout.length);
+      layout.forEach((marker, i) => {
+        expect(marker.left).toBeCloseTo(expected.layout[i].left, 9);
+        expect(marker.width).toBeCloseTo(expected.layout[i].width, 9);
+        expect(marker.duration).toBeCloseTo(expected.layout[i].duration, 3);
+      });
+      expect(hidden.count).toBe(expected.hidden.count);
+      expect(hidden.duration).toBeCloseTo(expected.hidden.duration, 3);
+    });
+  });
+
+  it('counts the gaps of a large trace without reading each of them', () => {
+    // 80,000 one-microsecond spans a second apart: 79,999 gaps, all too narrow in the full view.
+    const spans = Array.from({ length: 80_000 }, (_, i) => span(i * 1e6, i * 1e6 + 1));
+    const scale = createTimelineScaleForTrace({ spans, startTime: 0, endTime: 79_999 * 1e6 + 1 })!;
+    // The same scale, counting how many gaps, gap edges and scale lookups are read.
+    const counter = { reads: 0 };
+    const counting = <T extends object>(target: T): T =>
+      new Proxy(target, {
+        get(t, key, receiver) {
+          if (typeof key === 'string' && /^\d+$/.test(key)) counter.reads++;
+          return Reflect.get(t, key, receiver);
+        },
+      });
+    const counted: ITimelineScale = { ...scale };
+    (['gaps', 'gapDisplayStarts', 'gapDisplayEnds', 'gapDurationSums'] as const).forEach(key => {
+      if (Array.isArray(scale[key])) Object.assign(counted, { [key]: counting(scale[key]) });
+    });
+    counted.toDisplay = fraction => {
+      counter.reads++;
+      return scale.toDisplay(fraction);
+    };
+    expect(getVisibleCollapsedGaps(counted, 0, 1)).toEqual({
+      layout: [],
+      hidden: { count: 79_999, duration: 79_999 * (1e6 - 1) },
+    });
+    expect(counter.reads).toBeLessThan(100);
+  });
+
+  it('gives the header and the span rows the same layout for the same view', () => {
+    const scale = createTimelineScaleForTrace(SPARSE_TRACE)!;
+    const header = getVisibleCollapsedGaps(scale, 0, 1);
+    expect(getCollapsedGapLayout(scale, 0, 1)).toBe(header.layout);
+    expect(getHiddenCollapsedGaps(scale, 0, 1)).toBe(header.hidden);
+    expect(getVisibleCollapsedGaps(scale, 0, 0.5)).not.toBe(header);
   });
 });
 

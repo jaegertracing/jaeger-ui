@@ -36,6 +36,14 @@ export interface ITimelineScale {
   // Outside the gaps the scale is linear with this one slope: the trace fraction that one unit of
   // the timeline width covers.
   spanFractionPerWidth: number;
+  // Where each gap starts and ends on the timeline, as fractions of its width, so that drawing the
+  // gaps needs no lookup on the scale.
+  gapDisplayStarts: ReadonlyArray<number>;
+  gapDisplayEnds: ReadonlyArray<number>;
+  // The share of the timeline width that each gap is drawn at; it is the same for every gap.
+  gapDisplayWidth: number;
+  // gapDurationSums[i] is the duration of the first `i` gaps together, in microseconds.
+  gapDurationSums: ReadonlyArray<number>;
 }
 
 /**
@@ -160,12 +168,19 @@ export function createTimelineScale(
   xs.push(1);
   ys.push(1 - shift);
   const positions = ys.map(y => y / total);
+  const gapDurationSums = [0];
+  gapFractions.forEach((gap, i) => gapDurationSums.push(gapDurationSums[i] + gap.duration));
 
   return {
     gaps: gapFractions,
     toDisplay: fraction => interpolate(xs, positions, fraction),
     fromDisplay: position => interpolate(positions, xs, position),
     spanFractionPerWidth: total,
+    // The knots after the first are each gap's start and end in turn.
+    gapDisplayStarts: gapFractions.map((_, i) => positions[2 * i + 1]),
+    gapDisplayEnds: gapFractions.map((_, i) => positions[2 * i + 2]),
+    gapDisplayWidth: collapsed / total,
+    gapDurationSums,
   };
 }
 
@@ -197,48 +212,17 @@ function firstGapEndingAfter(gaps: ITimelineScale['gaps'], fraction: number): nu
   return lo;
 }
 
-// Calls `visit` with where each gap that overlaps the view is drawn, as fractions of the view
-// width, and with the duration of the part of it that the view shows.
-function visitVisibleGaps(
-  scale: ITimelineScale | null | undefined,
-  viewStart: number,
-  viewEnd: number,
-  visit: (left: number, width: number, duration: number) => void
-) {
-  if (!scale) return;
-  const displayStart = scale.toDisplay(viewStart);
-  const displayWindow = scale.toDisplay(viewEnd) - displayStart;
-  // A click without a drag can leave a view with no width, which has no room for a marker.
-  if (!(displayWindow > 0)) return;
-  // Only the gaps that overlap the view are visited, so a narrow zoom does not scan them all.
-  for (let i = firstGapEndingAfter(scale.gaps, viewStart); i < scale.gaps.length; i++) {
-    const gap = scale.gaps[i];
-    if (gap.start >= viewEnd) break;
-    const gapLeft = (scale.toDisplay(gap.start) - displayStart) / displayWindow;
-    const gapRight = (scale.toDisplay(gap.end) - displayStart) / displayWindow;
-    const left = Math.max(gapLeft, 0);
-    const right = Math.min(gapRight, 1);
-    if (right > left) {
-      // A gap is drawn at an even rate, so a view that shows part of it reports only that part.
-      visit(left, right - left, gap.duration * ((right - left) / (gapRight - gapLeft)));
-    }
+// The index of the first gap that starts at or after `fraction`, or the number of gaps when none
+// does.
+function firstGapStartingFrom(gaps: ITimelineScale['gaps'], fraction: number): number {
+  let lo = 0;
+  let hi = gaps.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (gaps[mid].start >= fraction) hi = mid;
+    else lo = mid + 1;
   }
-}
-
-/**
- * Lays out the collapsed gaps that are visible in the zoomed view range. Each marker covers only
- * its own gap, never the spans between gaps, and gaps too narrow to see get no marker.
- */
-export function getCollapsedGapLayout(
-  scale: ITimelineScale | null | undefined,
-  viewStart: number,
-  viewEnd: number
-): ICollapsedGapLayout[] {
-  const layout: ICollapsedGapLayout[] = [];
-  visitVisibleGaps(scale, viewStart, viewEnd, (left, width, duration) => {
-    if (width >= MIN_MARKER_WIDTH) layout.push({ left, width, duration });
-  });
-  return layout;
+  return lo;
 }
 
 /** The collapsed gaps in a view that are too narrow to get a marker. */
@@ -246,6 +230,89 @@ export interface IHiddenGaps {
   count: number;
   // The time that they skip, in microseconds.
   duration: number;
+}
+
+/** The collapsed gaps in a view: those drawn with a marker, and those too narrow for one. */
+export interface IVisibleCollapsedGaps {
+  layout: ICollapsedGapLayout[];
+  hidden: IHiddenGaps;
+}
+
+function computeVisibleGaps(scale: ITimelineScale, viewStart: number, viewEnd: number) {
+  const result: IVisibleCollapsedGaps = { layout: [], hidden: { count: 0, duration: 0 } };
+  const { layout, hidden } = result;
+  const displayStart = scale.toDisplay(viewStart);
+  const displayWindow = scale.toDisplay(viewEnd) - displayStart;
+  // A click without a drag can leave a view with no width, which has no room for a marker.
+  if (!(displayWindow > 0)) return result;
+  // Only the gaps that overlap the view are looked at, found by binary search.
+  const first = firstGapEndingAfter(scale.gaps, viewStart);
+  const last = firstGapStartingFrom(scale.gaps, viewEnd);
+
+  const add = (i: number) => {
+    const gapLeft = (scale.gapDisplayStarts[i] - displayStart) / displayWindow;
+    const gapRight = (scale.gapDisplayEnds[i] - displayStart) / displayWindow;
+    const left = Math.max(gapLeft, 0);
+    const right = Math.min(gapRight, 1);
+    if (!(right > left)) return;
+    // A gap is drawn at an even rate, so a view that shows part of it reports only that part.
+    const duration = scale.gaps[i].duration * ((right - left) / (gapRight - gapLeft));
+    if (right - left >= MIN_MARKER_WIDTH) {
+      layout.push({ left, width: right - left, duration });
+    } else {
+      hidden.count++;
+      hidden.duration += duration;
+    }
+  };
+
+  if (first >= last) return result;
+  add(first);
+  // The gaps between the first and the last are wholly in view and drawn at the same width, so
+  // either each of them gets a marker or none does, and those that do not are counted at once.
+  if (last - first > 2) {
+    if (scale.gapDisplayWidth / displayWindow >= MIN_MARKER_WIDTH) {
+      for (let i = first + 1; i < last - 1; i++) add(i);
+    } else {
+      hidden.count += last - first - 2;
+      hidden.duration += scale.gapDurationSums[last - 1] - scale.gapDurationSums[first + 1];
+    }
+  }
+  if (last - first > 1) add(last - 1);
+  return result;
+}
+
+// The last view laid out for each scale. The header and the span rows show the same view, so the
+// second of them reuses the layout of the first.
+const lastVisibleGaps = new WeakMap<
+  ITimelineScale,
+  { viewStart: number; viewEnd: number; result: IVisibleCollapsedGaps }
+>();
+
+/**
+ * Finds the collapsed gaps that are visible in the zoomed view range, where each is drawn and
+ * which are too narrow for a marker. Each marker covers only its own gap, never the spans between
+ * gaps. The cost grows with the number of markers drawn, not with the number of gaps.
+ */
+export function getVisibleCollapsedGaps(
+  scale: ITimelineScale | null | undefined,
+  viewStart: number,
+  viewEnd: number
+): IVisibleCollapsedGaps {
+  if (!scale) return { layout: [], hidden: { count: 0, duration: 0 } };
+  const last = lastVisibleGaps.get(scale);
+  if (last && last.viewStart === viewStart && last.viewEnd === viewEnd) return last.result;
+  const result = computeVisibleGaps(scale, viewStart, viewEnd);
+  lastVisibleGaps.set(scale, { viewStart, viewEnd, result });
+  return result;
+}
+
+/** Lays out the collapsed gaps that get a marker in the zoomed view range. */
+export function getCollapsedGapLayout(
+  scale: ITimelineScale | null | undefined,
+  viewStart: number,
+  viewEnd: number
+): ICollapsedGapLayout[] {
+  return getVisibleCollapsedGaps(scale, viewStart, viewEnd).layout;
 }
 
 /**
@@ -257,14 +324,7 @@ export function getHiddenCollapsedGaps(
   viewStart: number,
   viewEnd: number
 ): IHiddenGaps {
-  const hidden = { count: 0, duration: 0 };
-  visitVisibleGaps(scale, viewStart, viewEnd, (left, width, duration) => {
-    if (width < MIN_MARKER_WIDTH) {
-      hidden.count++;
-      hidden.duration += duration;
-    }
-  });
-  return hidden;
+  return getVisibleCollapsedGaps(scale, viewStart, viewEnd).hidden;
 }
 
 // A mask that shows nothing, for a view with no gap to draw.

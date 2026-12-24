@@ -1134,6 +1134,11 @@ describe('<VirtualizedTraceViewImpl>', () => {
         gaps: [{ start: 0.2, end: 0.8, duration: 123 }],
         toDisplay: fraction => fraction * fraction,
         fromDisplay: position => Math.sqrt(position),
+        // The gap's edges through the same squaring.
+        gapDisplayStarts: [0.04],
+        gapDisplayEnds: [0.64],
+        gapDisplayWidth: 0.6,
+        gapDurationSums: [0, 123],
       };
       const { container } = render(
         <VirtualizedTraceViewImpl {...mockProps} currentViewRangeTime={[0, 1]} timelineScale={scale} />
