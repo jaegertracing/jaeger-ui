@@ -62,6 +62,24 @@ export function derivationByName(name: string): IDerivation {
   return derivation;
 }
 
+// graphDerivationOfKey returns the derivation of derivations.json whose output is a graph and whose key has
+// the endpoint and the instance exactly where `keyHas` says so. It throws when derivations.json does not
+// hold exactly one such derivation, because the caller has no rule to choose between two.
+export function graphDerivationOfKey(keyHas: { endpoint: boolean; instance: boolean }): IDerivation {
+  const matches = derivations.filter(
+    ({ key, output }) =>
+      output === 'graph' &&
+      key.includes('endpoint') === keyHas.endpoint &&
+      key.includes('instance') === keyHas.instance
+  );
+  if (matches.length !== 1) {
+    throw new Error(
+      `derivations.json: ${matches.length} graph derivations have a key for ${JSON.stringify(keyHas)}`
+    );
+  }
+  return matches[0];
+}
+
 export function nodeKey(visit: IVisit, derivation: IDerivation): TNodeKey {
   return derivation.key.map(field => visit[field]);
 }
