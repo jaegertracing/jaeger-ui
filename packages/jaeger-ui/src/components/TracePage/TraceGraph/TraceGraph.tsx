@@ -2,29 +2,30 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import * as React from 'react';
-import { Card, Button, Tooltip } from 'antd';
+import { Card } from 'antd';
 import { IoClose, IoHelpCircleOutline } from 'react-icons/io5';
 import cx from 'classnames';
 import { Digraph, LayoutManager, cacheAs, MINIMAP_MAX_LENGTH_PX } from '@jaegertracing/plexus';
+import type { TEdge, TLayoutEdge, TLayoutVertex, TVertex, TVertexKey } from '@jaegertracing/plexus/lib/types';
 import { TAnyProps } from '@jaegertracing/plexus/lib/Digraph/types';
 
-import {
-  getNodeRenderer,
-  getNodeFindEmphasisRenderer,
-  renderNodeVectorBorder,
-  MODE_SERVICE,
-  MODE_TIME,
-  MODE_SELFTIME,
-  getHelpTable,
-} from './OpNode';
+import { getVisitNodeRenderer, VisitNodeLegend, renderVisitNodeBorder } from './VisitNode';
+import { buildVisitNodeGraph, type TVisitNodeVertex } from './visitNodeGraph';
+import { getNodeRenderer, getNodeFindEmphasisRenderer, renderNodeVectorBorder, getHelpTable } from './OpNode';
+import { EDetailLevel, type TVisitNodeLevel } from './options';
+import TraceGraphDisplayOptions from './TraceGraphDisplayOptions';
 import { TSumSpan } from './types';
+import { useTraceGraphOptions } from './useTraceGraphOptions';
+import { graphDerivationOfKey } from '../../../model/service-hops/derivations';
+import { mergeVisits } from '../../../model/service-hops/merged-nodes';
+import { splitIntoVisits } from '../../../model/service-hops/visits';
 import { TDenseSpanMembers } from '../../../model/trace-dag/types';
 import TDagPlexusVertex from '../../../model/trace-dag/types/TDagPlexusVertex';
 import { TNil } from '../../../types';
 import { TOnSearchResults } from '../types';
 import { TraceGraphConfig } from '../../../types/config';
 import calculateTraceDagEV from './calculateTraceDagEV';
-import { getUiFindVertexKeys } from '../../TraceDiff/TraceDiffGraph/traceDiffGraphUtils';
+import { denseMemberSpans, getUiFindVertexKeys } from '../../TraceDiff/TraceDiffGraph/traceDiffGraphUtils';
 import { IOtelTrace } from '../../../types/otel';
 
 import './TraceGraph.css';
@@ -44,15 +45,24 @@ const { classNameIsSmall, scaleOpacity, scaleStrokeOpacity } = Digraph.propsFact
 // `bottom: 1rem` of `.u-miniMap` in `common/utils.css`, at a root font size of 16px.
 export const MINIMAP_BOTTOM_OFFSET_PX = 16;
 
-// The graph opens at its natural size or smaller, and clear of the minimap and the zoom buttons.
+// The graph opens at its natural size or smaller, and clear of the minimap and the zoom buttons. It opens
+// no smaller than 60%, at which the labels are 8.4px tall, so a larger graph opens on a part of itself. The
+// padding keeps the border of a node at the edge of that part inside the view.
 const ZOOM_FIT_OPTIONS = {
   fitDivisor: 1,
+  openingScaleMin: 0.6,
   openingScaleMax: 1,
   bottomMargin: MINIMAP_BOTTOM_OFFSET_PX + MINIMAP_MAX_LENGTH_PX,
+  openingPadding: 16,
 };
 
 const ARROWHEAD_WIDTH_PX = 10;
 const ARROWHEAD_HEIGHT_PX = 7;
+
+// Plexus calls the function with the edge of the layout, which holds the edge of the graph in `edge`.
+export function setOnEdgePath(layoutEdge: TLayoutEdge<any>) {
+  return layoutEdge.edge.isNonBlocking ? { strokeDasharray: 4 } : {};
+}
 
 // The marker divides its size by the zoom scale, so that the arrowhead keeps its size on screen
 // beside an edge whose width does not scale either. In a browser that rejects `context-stroke`,
@@ -84,90 +94,156 @@ function renderArrowhead(
   );
 }
 
-export function setOnEdgePath(e: any) {
-  return e.isNonBlocking ? { strokeDasharray: 4 } : {};
+const getHelpContent = (detailLevel: EDetailLevel, useOtelTerms: boolean) => {
+  const isSpanLevel = detailLevel === EDetailLevel.Span;
+  return (
+    <div className="TraceGraph--help-content" data-testid="help-content">
+      {isSpanLevel ? (
+        getHelpTable(useOtelTerms)
+      ) : (
+        <VisitNodeLegend hasEndpoint={detailLevel === EDetailLevel.Endpoint} />
+      )}
+      <div>
+        <svg width="100%" height="40">
+          <line x1="0" y1="10" x2="90" y2="10" className="TraceGraph--legendLine" />
+          <text alignmentBaseline="middle" x="100" y="10" className="TraceGraph--legendText">
+            {isSpanLevel ? 'ChildOf' : 'Call'}
+          </text>
+          <line x1="0" y1="30" x2="90" y2="30" className="TraceGraph--legendLine is-nonBlocking" />
+          <text alignmentBaseline="middle" x="100" y="30" className="TraceGraph--legendText">
+            {isSpanLevel ? 'Non-Blocking' : 'Messages only'}
+          </text>
+        </svg>
+      </div>
+      {isSpanLevel ? (
+        <div>
+          <b>Self time</b> is the total time spent in a span when it was not waiting on children. For example,
+          a 10ms span with two 4ms non-overlapping children would have <b>self-time = 10ms - 2 * 4ms = 2ms</b>
+          .
+        </div>
+      ) : (
+        <div>
+          <b>Self time</b> of a node is the sum of the self times of its visits. The self time of a visit is
+          its duration minus the time during which it waits for the visits that it calls. For example, a node
+          with two visits of 10ms, each of which waits 4ms for one call, has{' '}
+          <b>self time = 2 * (10ms - 4ms) = 12ms</b>.
+        </div>
+      )}
+    </div>
+  );
+};
+
+type TLevelGraphProps<T> = {
+  // A change of the key draws a new graph, which opens at its own opening zoom.
+  graphKey: string;
+  vertices: TVertex<T>[];
+  edges: TEdge<{ isNonBlocking: boolean }>[];
+  renderNode: (vertex: TVertex<T>) => React.ReactNode;
+  renderBorder: (layoutVertex: TLayoutVertex<T>) => React.ReactNode;
+  uiFindVertexKeys: Set<TVertexKey> | null;
+  layoutManager: LayoutManager;
+};
+
+// The graph of one level of detail. The levels differ in the type of their vertices, and one Digraph
+// element cannot be typed for two.
+function LevelGraph<T>({
+  graphKey,
+  vertices,
+  edges,
+  renderNode,
+  renderBorder,
+  uiFindVertexKeys,
+  layoutManager,
+}: TLevelGraphProps<T>) {
+  return (
+    <Digraph<T>
+      key={graphKey}
+      minimap
+      zoom
+      zoomFitOptions={ZOOM_FIT_OPTIONS}
+      // The first vertex is the node of the earliest root span.
+      openingVertexKey={vertices[0]?.key}
+      className="TraceGraph--dag"
+      minimapClassName="u-miniMap"
+      layoutManager={layoutManager}
+      measurableNodesKey="nodes"
+      layers={[
+        {
+          key: 'node-find-emphasis',
+          layerType: 'svg',
+          renderNode: getNodeFindEmphasisRenderer(uiFindVertexKeys),
+        },
+        {
+          key: 'edges',
+          edges: true,
+          layerType: 'svg',
+          defs: [{ localId: 'arrow', renderEntry: renderArrowhead }],
+          markerEndId: 'arrow',
+          setOnContainer: [scaleOpacity, scaleStrokeOpacity],
+          setOnEdge: setOnEdgePath,
+        },
+        {
+          key: 'nodes-borders',
+          layerType: 'svg',
+          setOnContainer: scaleStrokeOpacity,
+          renderNode: renderBorder,
+        },
+        {
+          key: 'nodes',
+          layerType: 'html',
+          measurable: true,
+          renderNode,
+        },
+      ]}
+      setOnGraph={classNameIsSmall}
+      edges={edges}
+      vertices={vertices}
+    />
+  );
 }
 
-const getHelpContent = (useOtelTerms: boolean) => (
-  <div className="TraceGraph--help-content" data-testid="help-content">
-    {getHelpTable(useOtelTerms)}
-    <div>
-      <table>
-        <tbody>
-          <tr>
-            <td>
-              <Button
-                htmlType="button"
-                shape="circle"
-                size="small"
-                className="active"
-                tabIndex={-1}
-                aria-hidden="true"
-                style={{ pointerEvents: 'none' }}
-              >
-                S
-              </Button>
-            </td>
-            <td>Service</td>
-            <td>Colored by service</td>
-          </tr>
-          <tr>
-            <td>
-              <Button
-                htmlType="button"
-                shape="circle"
-                size="small"
-                tabIndex={-1}
-                aria-hidden="true"
-                style={{ pointerEvents: 'none' }}
-              >
-                T
-              </Button>
-            </td>
-            <td>Time</td>
-            <td>Colored by total time</td>
-          </tr>
-          <tr>
-            <td>
-              <Button
-                htmlType="button"
-                shape="circle"
-                size="small"
-                tabIndex={-1}
-                aria-hidden="true"
-                style={{ pointerEvents: 'none' }}
-              >
-                ST
-              </Button>
-            </td>
-            <td>Selftime</td>
-            <td>Colored by self time (*)</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-    <div>
-      <svg width="100%" height="40">
-        <line x1="0" y1="10" x2="90" y2="10" className="TraceGraph--legendLine" />
-        <text alignmentBaseline="middle" x="100" y="10" className="TraceGraph--legendText">
-          ChildOf
-        </text>
-        <line x1="0" y1="30" x2="90" y2="30" className="TraceGraph--legendLine is-nonBlocking" />
-        <text alignmentBaseline="middle" x="100" y="30" className="TraceGraph--legendText">
-          Non-Blocking
-        </text>
-      </svg>
-    </div>
-    <div>
-      (*) <b>Self time</b> is the total time spent in a span when it was not waiting on children. For example,
-      a 10ms span with two 4ms non-overlapping children would have <b>self-time = 10ms - 2 * 4ms = 2ms</b>.
-    </div>
-  </div>
-);
+function visitNodeSpans(vertex: TVisitNodeVertex) {
+  return vertex.data.spans;
+}
+
+function graphDerivationsOfLevel(detailLevel: TVisitNodeLevel) {
+  const endpoint = detailLevel === EDetailLevel.Endpoint;
+  return {
+    instancesMerged: graphDerivationOfKey({ endpoint, instance: false }),
+    splitByInstance: graphDerivationOfKey({ endpoint, instance: true }),
+  };
+}
+
+// The derivation of each level, with and without the split by instance. The key of the derivation has the
+// endpoint at the Endpoint level only, and the instance with the split only. The derivations are selected
+// once, when the module loads, so that a render does not search derivations.json.
+const GRAPH_DERIVATIONS = {
+  [EDetailLevel.Service]: graphDerivationsOfLevel(EDetailLevel.Service),
+  [EDetailLevel.Endpoint]: graphDerivationsOfLevel(EDetailLevel.Endpoint),
+};
+
+function graphDerivation(detailLevel: TVisitNodeLevel, splitByInstance: boolean) {
+  const derivations = GRAPH_DERIVATIONS[detailLevel];
+  return splitByInstance ? derivations.splitByInstance : derivations.instancesMerged;
+}
+
+// The derivation whose merged nodes the one-service heuristic counts. The graphDerivation function returns
+// the same object for the same options, so a derivation is compared with this one by identity.
+const SERVICE_LEVEL_DERIVATION = graphDerivation(EDetailLevel.Service, false);
 
 function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphConfig, useOtelTerms }: Props) {
   const [showHelp, setShowHelp] = React.useState(false);
-  const [mode, setMode] = React.useState(MODE_SERVICE);
+
+  const visits = React.useMemo(() => splitIntoVisits(trace), [trace]);
+  // The heuristic needs the number of these nodes whatever the options are, and the Service level without
+  // the split draws them, so they are computed once for each trace.
+  const serviceLevelNodes = React.useMemo(() => mergeVisits(visits, SERVICE_LEVEL_DERIVATION), [visits]);
+  const heuristics = React.useMemo(
+    () => (serviceLevelNodes.length === 1 ? { detailLevel: EDetailLevel.Span } : {}),
+    [serviceLevelNodes]
+  );
+  const { options, setOption, urlOverridesSavedOptions, saveUrlOptions } = useTraceGraphOptions(heuristics);
+  const { detailLevel, splitByInstance, colorBy } = options;
 
   const layoutManagerRef = React.useRef<LayoutManager | null>(null);
   if (layoutManagerRef.current === null) {
@@ -185,10 +261,23 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
     };
   }, []);
 
-  const ev = React.useMemo(() => calculateTraceDagEV(trace), [trace]);
+  const spanGraph = React.useMemo(
+    () => (detailLevel === EDetailLevel.Span ? calculateTraceDagEV(trace) : null),
+    [detailLevel, trace]
+  );
+  const visitNodeGraph = React.useMemo(() => {
+    if (detailLevel === EDetailLevel.Span) return null;
+    const derivation = graphDerivation(detailLevel, splitByInstance);
+    const mergedNodes =
+      derivation === SERVICE_LEVEL_DERIVATION ? serviceLevelNodes : mergeVisits(visits, derivation);
+    return buildVisitNodeGraph(trace, visits, mergedNodes, derivation);
+  }, [detailLevel, splitByInstance, trace, visits, serviceLevelNodes]);
   const uiFindVertexKeys = React.useMemo(() => {
-    return uiFind ? getUiFindVertexKeys(uiFind, ev.vertices) : null;
-  }, [uiFind, ev]);
+    if (!uiFind) return null;
+    return spanGraph
+      ? getUiFindVertexKeys(uiFind, spanGraph.vertices, denseMemberSpans)
+      : getUiFindVertexKeys(uiFind, visitNodeGraph!.vertices, visitNodeSpans);
+  }, [uiFind, spanGraph, visitNodeGraph]);
 
   React.useEffect(() => {
     onSearchResults(uiFindVertexKeys);
@@ -198,46 +287,33 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
 
   return (
     <div className={wrapperClassName} style={{ paddingTop: headerHeight + 47 }}>
-      <Digraph<TDagPlexusVertex<TSumSpan & TDenseSpanMembers>>
-        minimap
-        zoom
-        zoomFitOptions={ZOOM_FIT_OPTIONS}
-        className="TraceGraph--dag"
-        minimapClassName="u-miniMap"
-        layoutManager={layoutManagerRef.current}
-        measurableNodesKey="nodes"
-        layers={[
-          {
-            key: 'node-find-emphasis',
-            layerType: 'svg',
-            renderNode: getNodeFindEmphasisRenderer(uiFindVertexKeys),
-          },
-          {
-            key: 'edges',
-            edges: true,
-            layerType: 'svg',
-            defs: [{ localId: 'arrow', renderEntry: renderArrowhead }],
-            markerEndId: 'arrow',
-            setOnContainer: [scaleOpacity, scaleStrokeOpacity],
-            setOnEdge: setOnEdgePath,
-          },
-          {
-            key: 'nodes-borders',
-            layerType: 'svg',
-            setOnContainer: scaleStrokeOpacity,
-            renderNode: renderNodeVectorBorder,
-          },
-          {
-            key: 'nodes',
-            layerType: 'html',
-            measurable: true,
-            renderNode: cacheAs(`trace-graph/nodes/render/${mode}`, getNodeRenderer(mode, useOtelTerms)),
-          },
-        ]}
-        setOnGraph={classNameIsSmall}
-        edges={ev.edges}
-        vertices={ev.vertices}
+      <TraceGraphDisplayOptions
+        options={options}
+        setOption={setOption}
+        urlOverridesSavedOptions={urlOverridesSavedOptions}
+        saveUrlOptions={saveUrlOptions}
       />
+      {spanGraph ? (
+        <LevelGraph<TDagPlexusVertex<TSumSpan & TDenseSpanMembers>>
+          graphKey={detailLevel}
+          vertices={spanGraph.vertices}
+          edges={spanGraph.edges}
+          renderNode={cacheAs(`trace-graph/nodes/render/${colorBy}`, getNodeRenderer(colorBy, useOtelTerms))}
+          renderBorder={renderNodeVectorBorder}
+          uiFindVertexKeys={uiFindVertexKeys}
+          layoutManager={layoutManagerRef.current}
+        />
+      ) : (
+        <LevelGraph<TVisitNodeVertex>
+          graphKey={`${detailLevel}/${splitByInstance}`}
+          vertices={visitNodeGraph!.vertices}
+          edges={visitNodeGraph!.edges}
+          renderNode={cacheAs(`trace-graph/visit-nodes/render/${colorBy}`, getVisitNodeRenderer(colorBy))}
+          renderBorder={renderVisitNodeBorder}
+          uiFindVertexKeys={uiFindVertexKeys}
+          layoutManager={layoutManagerRef.current}
+        />
+      )}
       <a
         className="TraceGraph--experimental"
         href="https://github.com/jaegertracing/jaeger-ui/issues/293"
@@ -251,51 +327,6 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
           <li>
             <IoHelpCircleOutline onClick={() => setShowHelp(true)} data-testid="help-icon" />
           </li>
-          <li>
-            <Tooltip placement="left" title="Service">
-              <Button
-                className={cx('TraceGraph--btn-service', { active: mode === MODE_SERVICE })}
-                htmlType="button"
-                shape="circle"
-                size="small"
-                onClick={() => setMode(MODE_SERVICE)}
-                aria-label="Color by service"
-                aria-pressed={mode === MODE_SERVICE}
-              >
-                S
-              </Button>
-            </Tooltip>
-          </li>
-          <li>
-            <Tooltip placement="left" title="Time">
-              <Button
-                className={cx('TraceGraph--btn-time', { active: mode === MODE_TIME })}
-                htmlType="button"
-                shape="circle"
-                size="small"
-                onClick={() => setMode(MODE_TIME)}
-                aria-label="Color by total time"
-                aria-pressed={mode === MODE_TIME}
-              >
-                T
-              </Button>
-            </Tooltip>
-          </li>
-          <li>
-            <Tooltip placement="left" title="Selftime">
-              <Button
-                className={cx('TraceGraph--btn-selftime', { active: mode === MODE_SELFTIME })}
-                htmlType="button"
-                shape="circle"
-                size="small"
-                onClick={() => setMode(MODE_SELFTIME)}
-                aria-label="Color by self time"
-                aria-pressed={mode === MODE_SELFTIME}
-              >
-                ST
-              </Button>
-            </Tooltip>
-          </li>
         </ul>
         {showHelp && (
           <Card
@@ -307,7 +338,7 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
               </a>
             }
           >
-            {getHelpContent(useOtelTerms)}
+            {getHelpContent(detailLevel, useOtelTerms)}
           </Card>
         )}
       </div>

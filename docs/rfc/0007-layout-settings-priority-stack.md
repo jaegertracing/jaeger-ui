@@ -1,12 +1,12 @@
 # RFC 0007: Layout Settings Priority Stack
 
-* **Status**: Partially Implemented. PR 1's URL utilities are implemented in [#4759](https://github.com/jaegertracing/jaeger-ui/pull/4759), PR 2's persistence controls in [#4777](https://github.com/jaegertracing/jaeger-ui/pull/4777), and PR 4's resolver and wiring in [#4805](https://github.com/jaegertracing/jaeger-ui/pull/4805); PRs 3 and 5 remain outstanding.
+* **Status**: Partially Implemented. PR 1's URL utilities are implemented in [#4759](https://github.com/jaegertracing/jaeger-ui/pull/4759), PR 2's persistence controls in [#4777](https://github.com/jaegertracing/jaeger-ui/pull/4777), and PR 4's resolver and wiring in [#4805](https://github.com/jaegertracing/jaeger-ui/pull/4805). [#5121](https://github.com/jaegertracing/jaeger-ui/pull/5121) gives the Trace Graph view the save action of PR 5. PR 3, the save action of the timeline settings, and the source badges remain outstanding.
 * **Created**: 2026-05-10
-* **Last Updated**: 2026-12-02
+* **Last Updated**: 2026-12-23
 
 > Originally filed as ADR-0010. It is a proposal, and an unimplemented one, so it now lives here; [ADR-0010](../adr/0010-layout-settings-priority-stack.md) is a pointer at this document.
 
-**Where this stands.** [#4759](https://github.com/jaegertracing/jaeger-ui/pull/4759) implements PR 1's layout URL utilities, adapting closed, unmerged [#3852](https://github.com/jaegertracing/jaeger-ui/pull/3852). The helpers parse and serialize layout settings, remove all overrides or only one, and include settings in trace links. [#4112](https://github.com/jaegertracing/jaeger-ui/pull/4112) has migrated the layout preferences to Zustand's `persist` middleware with the `jaeger.layout` storage key. PR 2's `persist` flag is implemented by keeping the saved preferences in their own persisted store, `useSavedLayoutPrefsStore`, apart from the displayed layout in `useDisplayedLayoutStore`. The flag adapts closed, unmerged [#3853](https://github.com/jaegertracing/jaeger-ui/pull/3853). [#4805](https://github.com/jaegertracing/jaeger-ui/pull/4805) adds `useLayoutSettings`, which resolves each setting from the URL, optional heuristic inputs, and saved preferences, and applies the result through `persist: false`. No trace heuristics are supplied yet. A toggle writes its URL parameter and, until "Set as my default" lands in PR 5, also saves its setting. `TraceViewSettings` remains an antd `Dropdown`.
+**Where this stands.** [#4759](https://github.com/jaegertracing/jaeger-ui/pull/4759) implements PR 1's layout URL utilities, adapting closed, unmerged [#3852](https://github.com/jaegertracing/jaeger-ui/pull/3852). The helpers parse and serialize layout settings, remove all overrides or only one, and include settings in trace links. [#4112](https://github.com/jaegertracing/jaeger-ui/pull/4112) has migrated the layout preferences to Zustand's `persist` middleware with the `jaeger.layout` storage key. PR 2's `persist` flag is implemented by keeping the saved preferences in their own persisted store, `useSavedLayoutPrefsStore`, apart from the displayed layout in `useDisplayedLayoutStore`. The flag adapts closed, unmerged [#3853](https://github.com/jaegertracing/jaeger-ui/pull/3853). [#4805](https://github.com/jaegertracing/jaeger-ui/pull/4805) adds `useLayoutSettings`, which resolves each setting from the URL, optional heuristic inputs, and saved preferences, and applies the result through `persist: false`. No trace heuristics are supplied yet. A timeline toggle writes its URL parameter and, until the timeline settings have the "Set as my default" action of PR 5, also saves its setting. `TraceViewSettings` remains an antd `Dropdown`. [#5121](https://github.com/jaegertracing/jaeger-ui/pull/5121) implements the save action of PR 5 for the options of the Trace Graph view, which `useTraceGraphOptions` resolves through the same priority stack.
 
 PR 2 overlaps with [#3981](https://github.com/jaegertracing/jaeger-ui/issues/3981) / [#4112](https://github.com/jaegertracing/jaeger-ui/pull/4112), which move `store.layout.ts` onto Zustand's `persist` middleware. Sequence the middleware migration first: the `persist` flag PR 2 needs is a property of whatever persistence mechanism the store ends up with, and adding it to the manual `localStorage.setItem` calls only to move them again is wasted work — so the flag belonged on top of #4112 rather than the reverse. That order held: #4112 merged first, and #3853's flag was adapted onto it.
 
@@ -53,7 +53,7 @@ If a higher-priority source provides a value, lower-priority sources are ignored
 
 ### A toggle writes its value to the URL
 
-When a user flips a toggle, the new value takes effect immediately and is written to the URL as that setting's parameter (`?timeline=off`), whether or not the URL carried the parameter before. A refresh or a copied link therefore keeps the value. Once PR 5 lands, a toggle only writes the URL. See PR 4 below for the interim save behavior.
+When a user flips a toggle, the new value takes effect immediately and is written to the URL as that setting's parameter (`?timeline=off`), whether or not the URL carried the parameter before. A refresh or a copied link therefore keeps the value. Once the timeline settings have the save action of PR 5, a toggle only writes the URL. See PR 4 below for the interim save behavior.
 
 To make a value permanent, the user must explicitly click "Set as my default", which writes to localStorage.
 
@@ -126,7 +126,15 @@ A toggle replaces only its own URL parameter and keeps the other parameters, the
 
 Adds the override indicator UI to `TraceViewSettings`: a source badge (*Set by shared link*, *Optimized for this trace*) and a "Set as my default" button. Tracked in [#4730](https://github.com/jaegertracing/jaeger-ui/issues/4730).
 
-The same PR removes the save from the toggles, so a toggle writes only the URL as described in "A toggle writes its value to the URL". Every release therefore gives the user a way to save a toggled value.
+The save action and the source badges can ship separately, and one view at a time. The change that gives a view the save action also removes the save from the controls of that view, so a control writes only the URL as described in "A toggle writes its value to the URL". Every release therefore gives the user a way to save a changed value. The timeline toggles have neither the action nor the badges, and they save as described under PR 4 until the action exists there.
+
+[#5121](https://github.com/jaegertracing/jaeger-ui/pull/5121) gives the Trace Graph view the save action and no source badge. A changed option of the view writes only its URL parameter. The Display popover of the view has one "Set as my default" action for all of its options, in place of one action per setting. The action saves every option that the URL sets, also an option that the URL sets to its default.
+
+The action departs from "appears only when the effective value differs" under "UX: source transparency": the Trace Graph popover always shows it, and disables it while no option that the URL sets differs from its saved value, or from its default when no value is saved. The reason is that the popover opens on hover. A popover that gets shorter while the pointer is over its last line leaves the pointer outside the popover, and the popover closes.
+
+The action leaves out an option whose value comes from a heuristic. The reason is that a trace of one service opens at the Span level by heuristic, so one action that saved every displayed value would also save that level for a user who changed only another option. The table under "UX: source transparency" offers the action beside a heuristic value. The Trace Graph view does not. To save a value that a heuristic chose, the user chooses another value and then that value again, because a click on the value that is already selected changes nothing and writes no URL parameter.
+
+The source badge for `TraceViewSettings` is still planned. A badge that reads *Set by shared link* has the limitation stated under "Negative": it also labels a value that the user just chose, until the view can tell a shared link from the user's own change.
 
 ## Consequences
 
@@ -139,6 +147,7 @@ The same PR removes the save from the toggles, so a toggle writes only the URL a
 ### Negative
 
 - A toggled value lives in the URL and is not saved as a default. Users who want permanence must use "Set as my default" — this is a new interaction pattern that may not be immediately obvious.
+- The resolver cannot tell a shared link from the user's own change, because both are a parameter in the URL. A badge that reads *Set by shared link* would therefore also label a value that the user just chose. The Trace Graph view shows no source badge for this reason, and the badge planned under PR 5 has this limitation.
 - Components deep in the tree continue to read from Zustand directly; the hook keeps the store in sync so this remains correct, but the indirection is non-obvious.
 
 ### Future work

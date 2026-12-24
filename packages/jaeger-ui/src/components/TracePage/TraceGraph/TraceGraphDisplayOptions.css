@@ -1,0 +1,32 @@
+/*
+Copyright (c) 2026 The Jaeger Authors.
+SPDX-License-Identifier: Apache-2.0
+*/
+
+/* The button is positioned inside the `span` that `DisplayOptions` wraps it in and has no offset, so it sits
+   where that span is: the first flex item of the graph wrapper. The margins place it below the
+   "Experimental" label. */
+.TraceGraphDisplayOptions {
+  background: var(--surface-primary);
+  border: 1px solid var(--border-default);
+  border-radius: 4px;
+  color: var(--text-primary);
+  cursor: pointer;
+  margin: 2rem 0 0 0.5rem;
+  padding: 0.2rem 0.6rem;
+  position: absolute;
+  z-index: 1;
+}
+
+/* The text of the button starts where the controls of the options start. The negative margin takes up the
+   transparent border of the button. */
+.TraceGraphDisplayOptions--saveButton {
+  margin-left: -1px;
+  padding-left: 0;
+}
+
+.TraceGraphDisplayOptions--saveButton.ant-btn[aria-disabled='true'],
+.TraceGraphDisplayOptions--saveButton.ant-btn[aria-disabled='true']:hover {
+  color: var(--text-muted);
+  cursor: not-allowed;
+}

@@ -5,11 +5,12 @@ import * as React from 'react';
 import { Popover } from 'antd';
 import { TLayoutVertex } from '@jaegertracing/plexus/lib/types';
 
+import { nodeFill } from './nodeFill';
+import { EColorBy } from './options';
 import { TSumSpan } from './types';
 import CopyIcon from '../../common/CopyIcon';
 import { TDenseSpanMembers } from '../../../model/trace-dag/types';
 import TDagPlexusVertex from '../../../model/trace-dag/types/TDagPlexusVertex';
-import colorGenerator from '../../../utils/color-generator';
 
 import './OpNode.css';
 import EmphasizedNode from '../../common/EmphasizedNode';
@@ -23,13 +24,9 @@ type Props = {
   percentSelfTime: number;
   operation: string;
   service: string;
-  mode: string;
+  colorBy: EColorBy;
   useOtelTerms: boolean;
 };
-
-export const MODE_SERVICE = 'service';
-export const MODE_TIME = 'time';
-export const MODE_SELFTIME = 'selftime';
 
 export const getHelpTable = (useOtelTerms: boolean) => (
   <table className="OpNode OpNode--legendNode">
@@ -50,29 +47,22 @@ export const getHelpTable = (useOtelTerms: boolean) => (
   </table>
 );
 
+// The Span level fills with a fixed red that does not follow the theme, because RFC 0010 leaves the Span
+// level unchanged (binding decision 6).
+function redAtOpacity(opacity: number) {
+  return `rgba(255, 0, 0, ${opacity})`;
+}
+
 function round2(percent: number) {
   return Math.round(percent * 100) / 100;
 }
 
 const OpNode = React.memo<Props>(
-  ({ count, errors, time, percent, selfTime, percentSelfTime, operation, service, mode }) => {
-    // Spans over 20 % time are full red - we have probably to reconsider better approach
-    let background;
-    if (mode === MODE_TIME) {
-      const percentBoosted = Math.min(percent / 20, 1);
-      background = `rgba(255, 0, 0, ${percentBoosted})`;
-    } else if (mode === MODE_SELFTIME) {
-      background = `rgba(255, 0, 0, ${percentSelfTime / 100})`;
-    } else {
-      // Keep the service color as a token reference rather than resolving it to
-      // numbers here: this component is memoized on props that do not include the
-      // theme, so a resolved value would survive a theme switch as the previous
-      // theme's color. `color-mix` leaves the substitution to the browser.
-      background = `color-mix(in srgb, ${colorGenerator.getColorByKey(service)} 80%, transparent)`;
-    }
+  ({ count, errors, time, percent, selfTime, percentSelfTime, operation, service, colorBy }) => {
+    const background = nodeFill(colorBy, service, percent, percentSelfTime, redAtOpacity);
 
     const table = (
-      <table className={`OpNode OpNode--mode-${mode}`} cellSpacing="0">
+      <table className={`OpNode OpNode--mode-${colorBy}`} cellSpacing="0">
         <tbody className="OpNode--body" style={{ background }}>
           <tr>
             <td className="OpNode--metricCell OpNode--count">
@@ -113,14 +103,14 @@ const OpNode = React.memo<Props>(
 
 export default OpNode;
 
-export function getNodeRenderer(mode: string, useOtelTerms: boolean) {
+export function getNodeRenderer(colorBy: EColorBy, useOtelTerms: boolean) {
   return function drawNode(vertex: TDagPlexusVertex<TSumSpan & TDenseSpanMembers>) {
-    return <OpNode {...vertex.data} mode={mode} useOtelTerms={useOtelTerms} />;
+    return <OpNode {...vertex.data} colorBy={colorBy} useOtelTerms={useOtelTerms} />;
   };
 }
 
 export function getNodeFindEmphasisRenderer(uiFindVertexKeys: Set<string> | null | undefined) {
-  return function renderFindEmphasis(lv: TLayoutVertex<TDagPlexusVertex<TSumSpan & TDenseSpanMembers>>) {
+  return function renderFindEmphasis(lv: TLayoutVertex) {
     if (!uiFindVertexKeys || !uiFindVertexKeys.has(lv.vertex.key)) {
       return null;
     }

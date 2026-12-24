@@ -14,6 +14,8 @@ export interface IMergedNode {
   parentIndex?: number;
   // The number of visits.
   count: number;
+  // The indexes, in the array given to mergeVisits, of the visits that the node stands for.
+  visitIndexes: number[];
   // True when every visit is synthetic.
   isSynthetic: boolean;
   // The sums over the visits.
@@ -30,7 +32,7 @@ export function mergeVisits(visits: ReadonlyArray<IVisit>, derivation: IDerivati
   const mergedIndexOfIdentity = new Map<string, number>();
   // visits lists a visit after its parent, so the merged node of the parent is known.
   const mergedIndexOfVisit: number[] = [];
-  for (const visit of visits) {
+  for (const [visitIndex, visit] of visits.entries()) {
     const key = nodeKey(visit, derivation);
     const parentIndex = visit.parentIndex === undefined ? undefined : mergedIndexOfVisit[visit.parentIndex];
     const identity = JSON.stringify([parentIndex, key]);
@@ -42,6 +44,7 @@ export function mergeVisits(visits: ReadonlyArray<IVisit>, derivation: IDerivati
         key,
         parentIndex,
         count: 0,
+        visitIndexes: [],
         isSynthetic: true,
         duration: 0 as Nanoseconds,
         selfTime: 0 as Nanoseconds,
@@ -51,6 +54,7 @@ export function mergeVisits(visits: ReadonlyArray<IVisit>, derivation: IDerivati
     mergedIndexOfVisit.push(mergedIndex);
     const mergedNode = mergedNodes[mergedIndex];
     mergedNode.count++;
+    mergedNode.visitIndexes.push(visitIndex);
     mergedNode.isSynthetic &&= visit.isSynthetic;
     mergedNode.duration = (mergedNode.duration + visit.duration) as Nanoseconds;
     mergedNode.selfTime = (mergedNode.selfTime + visit.selfTime) as Nanoseconds;

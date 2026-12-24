@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useCallback, useLayoutEffect, useMemo } from 'react';
-import { useNavigate, type Location } from 'react-router-dom';
+import type { Location } from 'react-router-dom';
 
 import type { SpanDetailPanelMode } from '../../types/config';
 import {
@@ -12,6 +12,7 @@ import {
   useSavedLayoutPrefsStore,
 } from './TraceTimelineViewer/store';
 import { parseLayoutSettingsFromUrl, stringifyLayoutSettings, type LayoutOverrides } from './url';
+import { useUrlParamsWriter } from './url/useUrlParamsWriter';
 
 type ResolvedSetting<T> = {
   value: T;
@@ -19,8 +20,8 @@ type ResolvedSetting<T> = {
   isOverridden: boolean;
 };
 
-function resolveSetting<T>(
-  url: T | null,
+export function resolveSetting<T>(
+  url: T | null | undefined,
   heuristic: T | null | undefined,
   savedDefault: T
 ): ResolvedSetting<T> {
@@ -37,7 +38,6 @@ export function useLayoutSettings(
   enableSidePanel: boolean,
   heuristics: Partial<LayoutOverrides> = {}
 ) {
-  const navigate = useNavigate();
   const savedTimelineBarsVisible = useSavedLayoutPrefsStore(state => state.timelineBarsVisible);
   const savedDetailPanelMode = useSavedLayoutPrefsStore(state => state.detailPanelMode);
   const savedDefault = useMemo(
@@ -87,16 +87,10 @@ export function useLayoutSettings(
     }
   }, [timelineBarsVisible.value, detailPanelMode.value]);
 
+  const writeUrlParams = useUrlParamsWriter(location);
   const updateUrl = useCallback(
-    (settings: Partial<LayoutOverrides>) => {
-      const params = new URLSearchParams(location.search ?? '');
-      Object.entries(stringifyLayoutSettings(settings)).forEach(([name, value]) => params.set(name, value));
-      navigate(
-        { pathname: location.pathname, search: `?${params.toString()}`, hash: location.hash },
-        { replace: true, state: location.state }
-      );
-    },
-    [location.pathname, location.search, location.hash, location.state, navigate]
+    (settings: Partial<LayoutOverrides>) => writeUrlParams(stringifyLayoutSettings(settings)),
+    [writeUrlParams]
   );
 
   // A toggle saves its setting until "Set as my default" ships (RFC 0007, PR 5).

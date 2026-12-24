@@ -10,7 +10,7 @@ import { getTargetEmptyOrBlank } from '../../../utils/config/get-target';
 import prefixUrl from '../../../utils/prefix-url';
 
 import renderNode, { getNodeEmphasisRenderer } from './renderNode';
-import { getUiFindVertexKeys, getEdgesAndVertices } from './traceDiffGraphUtils';
+import { denseMemberSpans, getUiFindVertexKeys, getEdgesAndVertices } from './traceDiffGraphUtils';
 import ErrorMessage from '../../common/ErrorMessage';
 import LoadingIndicator from '../../common/LoadingIndicator';
 import UiFindInput, { parseUiFind, TExtractUiFindFromStateReturn } from '../../common/UiFindInput';
@@ -104,7 +104,7 @@ export const UnconnectedTraceDiffGraph: React.FC<Props> = React.memo(props => {
   }
 
   const { edges, vertices } = getEdgesAndVertices(aData, bData);
-  const keys = getUiFindVertexKeys(uiFind, vertices);
+  const keys = getUiFindVertexKeys(uiFind, vertices, denseMemberSpans);
   const dagClassName = cx('TraceDiffGraph--dag', { 'is-uiFind-mode': !!uiFind });
   const inputProps: Record<string, string | undefined> = {
     className: 'TraceDiffGraph--uiFind',

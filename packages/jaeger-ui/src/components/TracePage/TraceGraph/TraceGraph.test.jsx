@@ -3,18 +3,32 @@
 
 import '@testing-library/jest-dom';
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render as renderWithoutRouter, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { Digraph, LayoutManager, MINIMAP_MAX_LENGTH_PX } from '@jaegertracing/plexus';
 import TraceGraph, { MINIMAP_BOTTOM_OFFSET_PX, setOnEdgePath } from './TraceGraph';
-import { MODE_SERVICE, MODE_TIME, MODE_SELFTIME } from './OpNode';
+import { EColorBy } from './options';
+import { useSavedTraceGraphOptionsStore } from './store.options';
 import { loadTestTrace } from '../testTrace';
+import { loadLevelsTestTrace, traceOfSpans } from './levelsTestTrace';
+import * as mergedNodes from '../../../model/service-hops/merged-nodes';
+
+// The props of the Digraph that is drawn, and the number of Digraph elements that were mounted.
+const digraph = vi.hoisted(() => ({ props: null, mountCount: 0 }));
 
 vi.mock('@jaegertracing/plexus', async () => {
   const { MINIMAP_MAX_LENGTH_PX } = await vi.importActual('@jaegertracing/plexus');
+  const { useEffect } = await vi.importActual('react');
   const DEFAULT_MODE = 'service';
 
   const MockDigraph = jest.fn(({ children, layers, ...props }) => {
+    useEffect(() => {
+      digraph.props = { layers, ...props };
+    });
+    useEffect(() => {
+      digraph.mountCount++;
+    }, []);
     const nodeLayer = layers.find(layer => layer.key === 'nodes');
     const mode = nodeLayer?.renderNode?.toString().includes('trace-graph/nodes/render/')
       ? nodeLayer.renderNode.toString().match(/trace-graph\/nodes\/render\/([^)]+)/)[1]
@@ -72,6 +86,26 @@ vi.mock('@jaegertracing/plexus', async () => {
 
 const trace = loadTestTrace();
 
+function LocationSearch() {
+  return <div data-testid="location-search">{useLocation().search}</div>;
+}
+
+// The tests that predate the levels of detail assert the graph of the Span level, so the Span level is the
+// default of this function.
+function render(ui, search = '?graphDetail=span') {
+  return renderWithoutRouter(
+    <MemoryRouter initialEntries={[`/trace/abc${search}`]}>
+      {ui}
+      <LocationSearch />
+    </MemoryRouter>
+  );
+}
+
+async function chooseOption(label) {
+  fireEvent.mouseEnter(document.querySelector('.TraceGraphDisplayOptions'));
+  await userEvent.click(await screen.findByLabelText(label, { selector: 'input' }));
+}
+
 describe('<TraceGraph>', () => {
   let props;
 
@@ -81,13 +115,15 @@ describe('<TraceGraph>', () => {
       trace,
       onSearchResults: vi.fn(),
     };
+    useSavedTraceGraphOptionsStore.setState({}, true);
+    digraph.mountCount = 0;
   });
 
   it('does not explode', () => {
     render(<TraceGraph {...props} />);
     expect(screen.getByTestId('mock-digraph')).toBeInTheDocument();
     expect(document.querySelectorAll('.TraceGraph--menu').length).toBe(1);
-    expect(screen.getAllByRole('button').length).toBe(3);
+    expect(screen.getAllByRole('button').length).toBe(1);
   });
 
   it('opens the graph filling the view, at 100% or smaller, above the minimap', () => {
@@ -95,45 +131,25 @@ describe('<TraceGraph>', () => {
     const zoomFitOptions = JSON.parse(screen.getByTestId('mock-digraph').dataset.zoomFitOptions);
     expect(zoomFitOptions).toEqual({
       fitDivisor: 1,
+      openingScaleMin: 0.6,
       openingScaleMax: 1,
       bottomMargin: MINIMAP_BOTTOM_OFFSET_PX + MINIMAP_MAX_LENGTH_PX,
+      openingPadding: 16,
     });
   });
 
-  it('switches node mode when clicking mode buttons', async () => {
+  it('colors the nodes of the Span level by the option chosen in the popover', async () => {
     render(<TraceGraph {...props} />);
+    expect(screen.getByTestId('mock-digraph')).toHaveAttribute('data-mode', EColorBy.Service);
 
-    // Initial mode should be service
-    expect(screen.getByTestId('mock-digraph')).toHaveAttribute('data-mode', MODE_SERVICE);
-    const timeButton = screen.getByRole('button', { name: 'Color by total time' });
-    const selftimeButton = screen.getByRole('button', { name: 'Color by self time' });
-    const serviceButton = screen.getByRole('button', { name: 'Color by service' });
+    await chooseOption('Time');
+    expect(screen.getByTestId('mock-digraph')).toHaveAttribute('data-mode', EColorBy.Time);
 
-    // Initial aria-pressed: only service is active
-    expect(serviceButton).toHaveAttribute('aria-pressed', 'true');
-    expect(timeButton).toHaveAttribute('aria-pressed', 'false');
-    expect(selftimeButton).toHaveAttribute('aria-pressed', 'false');
+    await chooseOption('Self time');
+    expect(screen.getByTestId('mock-digraph')).toHaveAttribute('data-mode', EColorBy.SelfTime);
 
-    // Switch to time
-    await userEvent.click(timeButton);
-    expect(screen.getByTestId('mock-digraph')).toHaveAttribute('data-mode', MODE_TIME);
-    expect(timeButton).toHaveAttribute('aria-pressed', 'true');
-    expect(serviceButton).toHaveAttribute('aria-pressed', 'false');
-    expect(selftimeButton).toHaveAttribute('aria-pressed', 'false');
-
-    // Switch to selftime
-    await userEvent.click(selftimeButton);
-    expect(screen.getByTestId('mock-digraph')).toHaveAttribute('data-mode', MODE_SELFTIME);
-    expect(selftimeButton).toHaveAttribute('aria-pressed', 'true');
-    expect(serviceButton).toHaveAttribute('aria-pressed', 'false');
-    expect(timeButton).toHaveAttribute('aria-pressed', 'false');
-
-    // Switch back to service
-    await userEvent.click(serviceButton);
-    expect(screen.getByTestId('mock-digraph')).toHaveAttribute('data-mode', MODE_SERVICE);
-    expect(serviceButton).toHaveAttribute('aria-pressed', 'true');
-    expect(timeButton).toHaveAttribute('aria-pressed', 'false');
-    expect(selftimeButton).toHaveAttribute('aria-pressed', 'false');
+    await chooseOption('Service');
+    expect(screen.getByTestId('mock-digraph')).toHaveAttribute('data-mode', EColorBy.Service);
   });
 
   it('shows help', async () => {
@@ -153,22 +169,7 @@ describe('<TraceGraph>', () => {
     const selfTimeCells = screen.getAllByText('Self time');
     expect(selfTimeCells).toHaveLength(2); // One in table header, one in explanation
 
-    // Verify mode descriptions
-    const modeTable = tables.find(table => !table.classList.contains('OpNode--legendNode'));
-    expect(modeTable).toBeInTheDocument();
-
-    // Verify service mode
-    const serviceTexts = screen.getAllByText('Service');
-    expect(serviceTexts).toHaveLength(2); // One in table header, one in mode description
-    expect(screen.getByText('Colored by service')).toBeInTheDocument();
-
-    // Verify time mode
-    expect(screen.getByText('Time')).toBeInTheDocument();
-    expect(screen.getByText('Colored by total time')).toBeInTheDocument();
-
-    // Verify selftime mode
-    expect(screen.getByText('Selftime')).toBeInTheDocument();
-    expect(screen.getByText('Colored by self time (*)')).toBeInTheDocument();
+    expect(screen.getByText('Service')).toBeInTheDocument();
 
     // Verify edge type explanations
     expect(screen.getByText('ChildOf')).toBeInTheDocument();
@@ -178,7 +179,7 @@ describe('<TraceGraph>', () => {
     const helpContent = screen.getByTestId('help-content');
     const selfTimeExplanation = helpContent.querySelector('div:last-child');
     expect(selfTimeExplanation).toHaveTextContent(
-      '(*) Self time is the total time spent in a span when it was not waiting on children'
+      'Self time is the total time spent in a span when it was not waiting on children'
     );
     expect(selfTimeExplanation).toHaveTextContent(
       'a 10ms span with two 4ms non-overlapping children would have self-time = 10ms - 2 * 4ms = 2ms'
@@ -196,10 +197,10 @@ describe('<TraceGraph>', () => {
 
   it('uses stroke-dash edges for isNonBlocking', () => {
     const edge = { from: 0, to: 1, isNonBlocking: true };
-    expect(setOnEdgePath(edge)).toEqual({ strokeDasharray: 4 });
+    expect(setOnEdgePath({ edge })).toEqual({ strokeDasharray: 4 });
 
     const edge2 = { from: 0, to: 1, isNonBlocking: false };
-    expect(setOnEdgePath(edge2)).toEqual({});
+    expect(setOnEdgePath({ edge: edge2 })).toEqual({});
   });
 
   it('asks the layout for curved edges', () => {
@@ -301,7 +302,7 @@ describe('<TraceGraph>', () => {
 
   it('initializes with correct default mode', () => {
     render(<TraceGraph {...props} />);
-    expect(screen.getByTestId('mock-digraph')).toHaveAttribute('data-mode', MODE_SERVICE);
+    expect(screen.getByTestId('mock-digraph')).toHaveAttribute('data-mode', EColorBy.Service);
   });
 
   it('renders experimental link with correct attributes', () => {
@@ -326,5 +327,291 @@ describe('<TraceGraph>', () => {
         totalMemory: 1024,
       })
     );
+  });
+
+  describe('levels of detail and options', () => {
+    const levelsTrace = loadLevelsTestTrace();
+    const oneServiceTrace = traceOfSpans([
+      { id: 'a1', service: 'frontend', name: 'GET /', kind: 'server', start: 0, end: 10 },
+      { id: 'a2', parent: 'a1', service: 'frontend', name: 'render', kind: 'internal', start: 1, end: 5 },
+    ]);
+
+    const layerOf = key => digraph.props.layers.find(layer => layer.key === key);
+    const nodeDataOf = field => digraph.props.vertices.map(vertex => vertex.data[field]);
+    // A vertex of the Span level holds the spans of its node as members.
+    const isSpanLevel = () => digraph.props.vertices.every(vertex => 'members' in vertex.data);
+    const renderNodeOf = vertex => renderWithoutRouter(<>{layerOf('nodes').renderNode(vertex)}</>).container;
+    const renderBorderOf = vertex =>
+      renderWithoutRouter(
+        <svg>{layerOf('nodes-borders').renderNode({ vertex, width: 100, height: 40 })}</svg>
+      ).container.firstChild.firstChild;
+
+    it('opens at the Service level with the two-line node', () => {
+      render(<TraceGraph {...props} trace={levelsTrace} />, '');
+
+      expect(nodeDataOf('service')).toEqual(['frontend', 'cart', 'postgresql', 'orders', 'worker', 'mailer']);
+      const lines = renderNodeOf(digraph.props.vertices[1]).querySelector('.VisitNode--body').children;
+      expect(Array.from(lines).map(line => line.textContent)).toEqual(['cart', '×340ms']);
+    });
+
+    it('draws the Endpoint level that the URL chooses', () => {
+      render(<TraceGraph {...props} trace={levelsTrace} />, '?graphDetail=endpoint');
+
+      expect(nodeDataOf('endpoint')).toEqual([
+        'GET /',
+        'GET /cart',
+        'POST /cart',
+        'SELECT',
+        'publish',
+        'process',
+        'handle',
+        'mail',
+      ]);
+    });
+
+    it('draws the Span level that the URL chooses', () => {
+      render(<TraceGraph {...props} trace={levelsTrace} />, '?graphDetail=span');
+
+      expect(isSpanLevel()).toBe(true);
+      expect(renderNodeOf(digraph.props.vertices[0]).querySelector('.OpNode')).toBeInTheDocument();
+    });
+
+    it('splits the nodes of a service by instance', () => {
+      render(<TraceGraph {...props} trace={levelsTrace} />, '?graphSplitByInstance=on');
+
+      expect(nodeDataOf('service').slice(0, 4)).toEqual(['frontend', 'cart', 'cart', 'cart']);
+      expect(nodeDataOf('instance').slice(0, 4)).toEqual([undefined, 'i-1', 'i-2', undefined]);
+      expect(nodeDataOf('endpoint').slice(0, 4)).toEqual([undefined, undefined, undefined, undefined]);
+    });
+
+    it('splits the nodes of an endpoint by instance', () => {
+      render(<TraceGraph {...props} trace={levelsTrace} />, '?graphDetail=endpoint&graphSplitByInstance=on');
+
+      expect(nodeDataOf('service').slice(0, 2)).toEqual(['frontend', 'cart']);
+      expect(nodeDataOf('instance').slice(0, 2)).toEqual([undefined, 'i-1']);
+      expect(nodeDataOf('endpoint').slice(0, 2)).toEqual(['GET /', 'GET /cart']);
+    });
+
+    describe('a trace that is a single node at the Service level', () => {
+      it('opens at the Span level', () => {
+        render(<TraceGraph {...props} trace={oneServiceTrace} />, '');
+
+        expect(isSpanLevel()).toBe(true);
+        expect(digraph.props.vertices).toHaveLength(2);
+      });
+
+      it('opens at the Span level also when another level is saved', () => {
+        useSavedTraceGraphOptionsStore.setState({ detailLevel: 'endpoint' });
+
+        render(<TraceGraph {...props} trace={oneServiceTrace} />, '');
+
+        expect(isSpanLevel()).toBe(true);
+      });
+
+      it('opens at the level that the URL chooses', () => {
+        render(<TraceGraph {...props} trace={oneServiceTrace} />, '?graphDetail=service');
+
+        expect(nodeDataOf('service')).toEqual(['frontend']);
+      });
+    });
+
+    it('opens a trace of several services at the saved level', () => {
+      useSavedTraceGraphOptionsStore.setState({ detailLevel: 'span' });
+
+      render(<TraceGraph {...props} trace={levelsTrace} />, '');
+
+      expect(isSpanLevel()).toBe(true);
+    });
+
+    it.each(['', '?graphDetail=span'])(
+      'opens no smaller than 60%% and with the first vertex in view, for the URL "%s"',
+      search => {
+        render(<TraceGraph {...props} trace={levelsTrace} />, search);
+
+        expect(digraph.props.zoomFitOptions.openingScaleMin).toBe(0.6);
+        expect(digraph.props.openingVertexKey).toBe(digraph.props.vertices[0].key);
+      }
+    );
+
+    describe('a trace with several root spans', () => {
+      // The later root comes first in the trace.
+      const twoRootsTrace = traceOfSpans([
+        { id: 'b1', service: 'billing', name: 'charge', kind: 'server', start: 50, end: 60 },
+        { id: 'a1', service: 'frontend', name: 'GET /', kind: 'server', start: 0, end: 10 },
+        { id: 'a2', parent: 'a1', service: 'cart', name: 'GET /cart', kind: 'server', start: 1, end: 5 },
+      ]);
+
+      it.each(['?graphDetail=service', '?graphDetail=endpoint', '?graphDetail=span'])(
+        'opens on the vertex of the earliest root, for the URL "%s"',
+        search => {
+          render(<TraceGraph {...props} trace={twoRootsTrace} />, search);
+
+          const openingVertex = digraph.props.vertices.find(
+            vertex => vertex.key === digraph.props.openingVertexKey
+          );
+          expect(openingVertex.data.service).toBe('frontend');
+        }
+      );
+    });
+
+    it('merges the visits once for the first view', () => {
+      const mergeVisits = vi.spyOn(mergedNodes, 'mergeVisits');
+
+      render(<TraceGraph {...props} trace={levelsTrace} />, '');
+
+      expect(nodeDataOf('service')).toHaveLength(6);
+      expect(mergeVisits).toHaveBeenCalledTimes(1);
+      mergeVisits.mockRestore();
+    });
+
+    it('marks the outline of a node whose visits are all synthetic', () => {
+      render(<TraceGraph {...props} trace={levelsTrace} />, '');
+      const [, cart, postgresql] = digraph.props.vertices;
+
+      expect(renderBorderOf(postgresql)).toHaveClass('VisitNode--border', 'is-synthetic');
+      expect(renderBorderOf(cart)).toHaveClass('VisitNode--border');
+      expect(renderBorderOf(cart)).not.toHaveClass('is-synthetic');
+    });
+
+    it('dashes an edge on which every hop is a message', () => {
+      render(<TraceGraph {...props} trace={levelsTrace} />, '');
+      // Plexus hands the layer the edge of the layout, which holds the edge of the graph in `edge`.
+      const edgeTo = service => ({
+        edge: digraph.props.edges.find(edge => edge.to === String(nodeDataOf('service').indexOf(service))),
+        pathPoints: [],
+      });
+      const { setOnEdge } = layerOf('edges');
+
+      expect(setOnEdge(edgeTo('mailer'))).toEqual({ strokeDasharray: 4 });
+      expect(setOnEdge(edgeTo('orders'))).toEqual({ strokeDasharray: 4 });
+      // One of the two hops to worker is a synchronous call.
+      expect(setOnEdge(edgeTo('worker'))).toEqual({});
+      expect(setOnEdge(edgeTo('cart'))).toEqual({});
+    });
+
+    it('reports and emphasizes the nodes of the Service level that a search matches', () => {
+      // The search matches the client span of frontend, which is the caller span of the database node.
+      render(<TraceGraph {...props} trace={levelsTrace} uiFind="postgresql" />, '');
+      const [frontend, cart, postgresql] = digraph.props.vertices;
+      const renderEmphasis = vertex =>
+        layerOf('node-find-emphasis').renderNode({ vertex, width: 100, height: 40 });
+
+      expect(props.onSearchResults.mock.lastCall[0]).toEqual(new Set([frontend.key, postgresql.key]));
+      expect(renderEmphasis(postgresql)).not.toBeNull();
+      expect(renderEmphasis(cart)).toBeNull();
+    });
+
+    it('colors the nodes of the Service level by the option of the URL', () => {
+      render(<TraceGraph {...props} trace={levelsTrace} />, '?graphColor=time');
+
+      // cart takes 40% of the trace, which is above the 20% that gives the full color.
+      expect(
+        renderNodeOf(digraph.props.vertices[1]).querySelector('.VisitNode--body').getAttribute('style')
+      ).toContain('var(--feedback-error) 100%');
+    });
+
+    it('writes a changed option to the URL, draws its graph and saves nothing', async () => {
+      render(<TraceGraph {...props} trace={levelsTrace} />, '?uiFind=cart');
+
+      await chooseOption('Endpoints');
+
+      expect(screen.getByTestId('location-search')).toHaveTextContent('?uiFind=cart&graphDetail=endpoint');
+      expect(useSavedTraceGraphOptionsStore.getState()).toEqual({});
+      expect(nodeDataOf('endpoint')).toContain('POST /cart');
+    });
+
+    describe('"Set as my default"', () => {
+      const saveButton = () => screen.getByRole('button', { name: 'Set as my default' });
+
+      it('is disabled until an option changes, saves the changed option, and is disabled again', async () => {
+        render(<TraceGraph {...props} trace={levelsTrace} />, '');
+        fireEvent.mouseEnter(document.querySelector('.TraceGraphDisplayOptions'));
+        await screen.findByRole('group', { name: 'Nodes' });
+        expect(saveButton()).toHaveAttribute('aria-disabled', 'true');
+
+        await chooseOption('Endpoints');
+        expect(saveButton()).toHaveAttribute('aria-disabled', 'false');
+        await userEvent.click(saveButton());
+
+        expect(useSavedTraceGraphOptionsStore.getState()).toEqual({ detailLevel: 'endpoint' });
+        expect(saveButton()).toHaveAttribute('aria-disabled', 'true');
+        expect(screen.getByTestId('location-search')).toHaveTextContent('?graphDetail=endpoint');
+      });
+
+      it('does not save the Span level at which a trace of one service opens', async () => {
+        render(<TraceGraph {...props} trace={oneServiceTrace} />, '');
+        expect(isSpanLevel()).toBe(true);
+
+        await chooseOption('Time');
+        await userEvent.click(saveButton());
+
+        expect(useSavedTraceGraphOptionsStore.getState()).toEqual({ colorBy: 'time' });
+      });
+    });
+
+    it('draws a new graph when the level or the split changes, and keeps the graph when the coloring changes', async () => {
+      render(<TraceGraph {...props} trace={levelsTrace} />, '');
+      expect(digraph.mountCount).toBe(1);
+
+      await chooseOption('Time');
+      expect(digraph.mountCount).toBe(1);
+
+      await chooseOption('Split by instance');
+      expect(digraph.mountCount).toBe(2);
+
+      await chooseOption('Endpoints');
+      expect(digraph.mountCount).toBe(3);
+
+      await chooseOption('Spans');
+      expect(digraph.mountCount).toBe(4);
+    });
+
+    it('disables the split by instance at the Span level', async () => {
+      render(<TraceGraph {...props} trace={levelsTrace} />, '?graphDetail=span');
+
+      fireEvent.mouseEnter(document.querySelector('.TraceGraphDisplayOptions'));
+
+      expect(await screen.findByRole('checkbox', { name: 'Split by instance' })).toBeDisabled();
+    });
+
+    it('explains the node of the Service level in the help', async () => {
+      render(<TraceGraph {...props} trace={levelsTrace} />, '');
+
+      await userEvent.click(screen.getByTestId('help-icon'));
+
+      const help = screen.getByTestId('help-content');
+      expect(help.querySelector('.VisitNode--legend')).toHaveTextContent('ServiceInstance×VisitsTime');
+      expect(help).toHaveTextContent('A callee that reported no spans');
+      expect(help.querySelector('.OpNode--legendNode')).not.toBeInTheDocument();
+    });
+
+    it.each(['', '?graphDetail=endpoint'])(
+      'explains the edges and the self time of visit nodes in the help, for the URL "%s"',
+      async search => {
+        render(<TraceGraph {...props} trace={levelsTrace} />, search);
+
+        await userEvent.click(screen.getByTestId('help-icon'));
+
+        const help = screen.getByTestId('help-content');
+        expect(
+          Array.from(help.querySelectorAll('.TraceGraph--legendText'), text => text.textContent)
+        ).toEqual(['Call', 'Messages only']);
+        expect(help.lastElementChild).toHaveTextContent(
+          'Self time of a node is the sum of the self times of its visits. The self time of a visit is its ' +
+            'duration minus the time during which it waits for the visits that it calls.'
+        );
+        expect(help).not.toHaveTextContent('in a span');
+      }
+    );
+
+    it('explains the node of the Endpoint level in the help', async () => {
+      render(<TraceGraph {...props} trace={levelsTrace} />, '?graphDetail=endpoint');
+
+      await userEvent.click(screen.getByTestId('help-icon'));
+
+      expect(screen.getByTestId('help-content').querySelector('.VisitNode--legend')).toHaveTextContent(
+        'ServiceInstanceEndpoint×VisitsTime'
+      );
+    });
   });
 });

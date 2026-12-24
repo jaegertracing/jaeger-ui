@@ -5,14 +5,8 @@ import React from 'react';
 import { render, cleanup } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
-import OpNode, {
-  getNodeRenderer,
-  getNodeFindEmphasisRenderer,
-  renderNodeVectorBorder,
-  MODE_SERVICE,
-  MODE_TIME,
-  MODE_SELFTIME,
-} from './OpNode';
+import OpNode, { getNodeRenderer, getNodeFindEmphasisRenderer, renderNodeVectorBorder } from './OpNode';
+import { EColorBy } from './options';
 import EmphasizedNode from '../../common/EmphasizedNode';
 
 const baseProps = {
@@ -30,8 +24,8 @@ const baseProps = {
 afterEach(cleanup);
 
 describe('<OpNode>', () => {
-  it('renders correctly in MODE_SERVICE', () => {
-    const { container } = render(<OpNode {...baseProps} mode={MODE_SERVICE} />);
+  it('renders correctly with the colorBy value service', () => {
+    const { container } = render(<OpNode {...baseProps} colorBy={EColorBy.Service} />);
     expect(container.querySelector('.OpNode--mode-service')).toBeInTheDocument();
     expect(container).toHaveTextContent('5 / 0');
     expect(container).toHaveTextContent('200 ms (7.89 %)');
@@ -44,24 +38,24 @@ describe('<OpNode>', () => {
   // The service color must stay a token reference rather than resolved numbers:
   // OpNode is memoized on props that do not include the theme, so a resolved
   // value would survive a theme switch as the previous theme's color.
-  it('backs MODE_SERVICE with color-mix over the palette token', () => {
-    const { container } = render(<OpNode {...baseProps} mode={MODE_SERVICE} />);
+  it('backs the colorBy value service with color-mix over the palette token', () => {
+    const { container } = render(<OpNode {...baseProps} colorBy={EColorBy.Service} />);
     const body = container.querySelector('.OpNode--body');
     expect(body.getAttribute('style')).toMatch(
       /^background:\s*color-mix\(in srgb, var\(--span-color-\d+\) 80%, transparent\);?$/
     );
   });
 
-  it('keeps the theme-independent red for MODE_TIME and MODE_SELFTIME', () => {
-    const time = render(<OpNode {...baseProps} mode={MODE_TIME} />);
+  it('keeps the theme-independent red for the colorBy values time and selftime', () => {
+    const time = render(<OpNode {...baseProps} colorBy={EColorBy.Time} />);
     expect(time.container.querySelector('.OpNode--body').getAttribute('style')).toContain('rgba(255, 0, 0,');
     cleanup();
-    const self = render(<OpNode {...baseProps} mode={MODE_SELFTIME} />);
+    const self = render(<OpNode {...baseProps} colorBy={EColorBy.SelfTime} />);
     expect(self.container.querySelector('.OpNode--body').getAttribute('style')).toContain('rgba(255, 0, 0,');
   });
 
-  it('renders correctly in MODE_TIME', () => {
-    const { container } = render(<OpNode {...baseProps} mode={MODE_TIME} />);
+  it('renders correctly with the colorBy value time', () => {
+    const { container } = render(<OpNode {...baseProps} colorBy={EColorBy.Time} />);
     expect(container.querySelector('.OpNode--mode-time')).toBeInTheDocument();
     expect(container).toHaveTextContent('5 / 0');
     expect(container).toHaveTextContent('200 ms (7.89 %)');
@@ -71,8 +65,8 @@ describe('<OpNode>', () => {
     expect(container).toHaveTextContent('service1');
   });
 
-  it('renders correctly in MODE_SELFTIME', () => {
-    const { container } = render(<OpNode {...baseProps} mode={MODE_SELFTIME} />);
+  it('renders correctly with the colorBy value selftime', () => {
+    const { container } = render(<OpNode {...baseProps} colorBy={EColorBy.SelfTime} />);
     expect(container.querySelector('.OpNode--mode-selftime')).toBeInTheDocument();
     expect(container).toHaveTextContent('5 / 0');
     expect(container).toHaveTextContent('200 ms (7.89 %)');
@@ -83,7 +77,7 @@ describe('<OpNode>', () => {
   });
 
   it('renders a copy icon with correct props', () => {
-    const { container } = render(<OpNode {...baseProps} mode={MODE_SERVICE} />);
+    const { container } = render(<OpNode {...baseProps} colorBy={EColorBy.Service} />);
     const icon = container.querySelector('.OpNode--copyIcon');
     expect(icon).toBeInTheDocument();
   });
@@ -95,10 +89,10 @@ describe('getNodeRenderer()', () => {
       data: { ...baseProps },
       key: 'key1',
     };
-    const drawNode = getNodeRenderer(MODE_SERVICE);
+    const drawNode = getNodeRenderer(EColorBy.Service);
     const element = drawNode(vertex);
     expect(element.type).toBe(OpNode);
-    expect(element.props.mode).toBe(MODE_SERVICE);
+    expect(element.props.colorBy).toBe(EColorBy.Service);
   });
 });
 
