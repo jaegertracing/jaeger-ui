@@ -177,8 +177,7 @@ function removeLegacyLayoutPrefs() {
 }
 
 // Keep the stored version intact so persist can run migrations before resolving the layout.
-// This store migrates from the old keys when `jaeger.layout` is missing or invalid, and removes
-// them only once `jaeger.layout` holds a valid value, so a failed write keeps them for the next load.
+// This store migrates from the old keys when `jaeger.layout` is missing or invalid.
 const layoutPrefsStorage: PersistStorage<Partial<LayoutSettings>> = {
   getItem: name => {
     const raw = storage.getItem(name);
@@ -186,16 +185,10 @@ const layoutPrefsStorage: PersistStorage<Partial<LayoutSettings>> = {
       try {
         const parsed = JSON.parse(raw) as StorageValue<Partial<LayoutSettings>>;
         if (parsed && parsed.state && typeof parsed.state === 'object' && !Array.isArray(parsed.state)) {
-          removeLegacyLayoutPrefs();
           return parsed;
         }
       } catch {
         // Invalid JSON: try the old keys instead.
-      }
-      // Only discard the record that was inspected. Another tab may have replaced it since the read
-      // (migrating the old keys and then deleting them), and removing that copy would lose both.
-      if (storage.getItem(name) !== raw) {
-        return layoutPrefsStorage.getItem(name);
       }
       storage.removeItem(name);
     }
