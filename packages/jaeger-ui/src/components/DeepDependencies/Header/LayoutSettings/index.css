@@ -6,21 +6,3 @@ SPDX-License-Identifier: Apache-2.0
 .Ddg--LayoutSettings {
   margin-right: 3em;
 }
-
-.Ddg--LayoutSettings--option {
-  display: flex;
-  max-width: 500px;
-}
-
-.Ddg--LayoutSettings--option + .Ddg--LayoutSettings--option {
-  margin-top: 1.5em;
-}
-
-.Ddg--LayoutSettings--optionNote {
-  color: var(--text-primary);
-}
-
-.Ddg--LayoutSettings--optionDescription {
-  margin-top: -0.2em;
-  white-space: normal;
-}
