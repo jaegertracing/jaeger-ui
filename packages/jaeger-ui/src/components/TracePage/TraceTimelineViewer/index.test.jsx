@@ -76,9 +76,13 @@ const { mockDisplayedLayoutStore, mockTraceTimelineStore, mockUseTraceTimelineSt
       sidePanelWidth: 0.375,
       detailPanelMode: 'inline',
       timelineBarsVisible: true,
+      attributeColumns: [],
+      attributeColumnWidths: {},
       setSpanNameColumnWidth: vi.fn(),
       setSidePanelWidth: vi.fn(),
       setTimelineBarsVisible: vi.fn(),
+      setAttributeColumns: vi.fn(),
+      setAttributeColumnWidth: vi.fn(),
     },
     mockTraceTimelineStore,
     mockUseTraceTimelineStore,
@@ -87,16 +91,20 @@ const { mockDisplayedLayoutStore, mockTraceTimelineStore, mockUseTraceTimelineSt
 
 vi.mock('./store.track');
 
-vi.mock('./store', () => ({
-  useDisplayedLayoutStore: vi.fn(selector => selector(mockDisplayedLayoutStore)),
-  useTraceTimelineStore: mockUseTraceTimelineStore,
-  getSelectedSpanID: detailStatesArg =>
-    detailStatesArg.size > 0 ? detailStatesArg.keys().next().value : null,
-  SPAN_NAME_COLUMN_WIDTH_MIN: 0.15,
-  SPAN_NAME_COLUMN_WIDTH_MAX: 0.85,
-  SIDE_PANEL_WIDTH_MIN: 0.2,
-  SIDE_PANEL_WIDTH_MAX: 0.7,
-  MIN_TIMELINE_COLUMN_WIDTH: 0.05,
+vi.mock('./store', async importOriginal => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    useDisplayedLayoutStore: vi.fn(selector => selector(mockDisplayedLayoutStore)),
+    useTraceTimelineStore: mockUseTraceTimelineStore,
+    getSelectedSpanID: detailStatesArg =>
+      detailStatesArg.size > 0 ? detailStatesArg.keys().next().value : null,
+  };
+});
+
+const mockUseAttributeColumnsEnabled = vi.hoisted(() => vi.fn(() => true));
+vi.mock('./attributeColumns', () => ({
+  useAttributeColumnsEnabled: mockUseAttributeColumnsEnabled,
 }));
 
 const mockUseSpanPillsEnabled = vi.hoisted(() => vi.fn(() => true));
@@ -108,6 +116,7 @@ vi.mock('./VirtualizedTraceView', () =>
     <div
       data-testid="virtualized-trace-view-mock"
       data-list-top-offset-key={props.listTopOffsetKey}
+      data-attribute-columns={JSON.stringify(props.attributeColumns)}
       data-search-match-ids={props.searchMatchIDs ? [...props.searchMatchIDs].sort().join(',') : 'none'}
     />
   ))
@@ -131,7 +140,12 @@ vi.mock('./SpanTitle', () =>
 );
 vi.mock('./TimelineHeaderRow', () =>
   mockDefault(props => (
-    <div data-testid="timeline-header-row-mock">
+    <div
+      data-testid="timeline-header-row-mock"
+      data-name-column-width={props.nameColumnWidth}
+      data-side-panel-width={props.sidePanelWidth}
+      data-attribute-columns={JSON.stringify(props.attributeColumns)}
+    >
       {props.sidePanelTitle}
       {props.spanFilterNode}
       <button
@@ -143,6 +157,16 @@ vi.mock('./TimelineHeaderRow', () =>
         data-testid="header-side-panel-change"
         type="button"
         onClick={() => props.onSidePanelWidthChange(0.3)}
+      />
+      <button
+        data-testid="header-attr-column-width-change"
+        type="button"
+        onClick={() => props.onAttributeColumnWidthChange('http.method', 0.15)}
+      />
+      <button
+        data-testid="header-attr-column-remove"
+        type="button"
+        onClick={() => props.onRemoveAttributeColumn('http.method')}
       />
       <button data-testid="collapse-all-button" type="button" onClick={props.onCollapseAll}>
         Collapse All
@@ -182,6 +206,8 @@ describe('<TraceTimelineViewer>', () => {
     vi.mocked(track.trackColumnWidth).mockClear();
     mockDisplayedLayoutStore.setSpanNameColumnWidth.mockClear();
     mockDisplayedLayoutStore.setSidePanelWidth.mockClear();
+    mockDisplayedLayoutStore.setAttributeColumns.mockClear();
+    mockDisplayedLayoutStore.setAttributeColumnWidth.mockClear();
     mockTraceTimelineStore.collapseAll.mockClear();
     mockTraceTimelineStore.collapseOne.mockClear();
     mockTraceTimelineStore.expandAll.mockClear();
@@ -190,9 +216,13 @@ describe('<TraceTimelineViewer>', () => {
     mockDisplayedLayoutStore.sidePanelWidth = 0.375;
     mockDisplayedLayoutStore.detailPanelMode = 'inline';
     mockDisplayedLayoutStore.timelineBarsVisible = true;
+    mockDisplayedLayoutStore.attributeColumns = [];
+    mockDisplayedLayoutStore.attributeColumnWidths = {};
     mockTraceTimelineStore.detailStates = new Map();
     mockUseTraceTimelineStore.setState.mockClear();
     mockUseSpanPillsEnabled.mockClear();
+    mockUseAttributeColumnsEnabled.mockClear();
+    mockUseAttributeColumnsEnabled.mockReturnValue(true);
     jest.spyOn(KeyboardShortcuts, 'merge').mockClear();
   });
 
@@ -504,5 +534,65 @@ describe('<TraceTimelineViewer>', () => {
 
     // Side panel cleanup when a selected span's service is pruned is tested
     // in useServiceFilter.test.ts (the page's span filter hook owns that logic now).
+  });
+
+  describe('custom attribute columns wiring', () => {
+    it('passes resolved attribute columns to TimelineHeaderRow, tracks width changes, and delegates removal', () => {
+      const onAttributeColumnsChange = vi.fn();
+      mockDisplayedLayoutStore.attributeColumns = ['http.method', 'customer.id'];
+      mockDisplayedLayoutStore.attributeColumnWidths = { 'customer.id': 0.15 };
+
+      render(<TraceTimelineViewerImpl {...props} onAttributeColumnsChange={onAttributeColumnsChange} />);
+
+      const header = screen.getByTestId('timeline-header-row-mock');
+      expect(JSON.parse(header.dataset.attributeColumns)).toEqual([
+        { key: 'http.method', width: 0.1 },
+        { key: 'customer.id', width: 0.15 },
+      ]);
+
+      fireEvent.click(screen.getByTestId('header-attr-column-width-change'));
+      expect(track.trackColumnWidth).toHaveBeenCalledWith(0.15);
+      expect(mockDisplayedLayoutStore.setAttributeColumnWidth).toHaveBeenCalledWith('http.method', 0.15);
+      expect(vi.mocked(track.trackColumnWidth).mock.invocationCallOrder[0]).toBeLessThan(
+        mockDisplayedLayoutStore.setAttributeColumnWidth.mock.invocationCallOrder[0]
+      );
+
+      fireEvent.click(screen.getByTestId('header-attr-column-remove'));
+      expect(onAttributeColumnsChange).toHaveBeenCalledWith(['customer.id']);
+    });
+
+    it('falls back to store setAttributeColumns on remove and suppresses columns when disabled via config', () => {
+      mockDisplayedLayoutStore.attributeColumns = ['http.method', 'customer.id'];
+      const { rerender } = render(<TraceTimelineViewerImpl {...props} />);
+
+      fireEvent.click(screen.getByTestId('header-attr-column-remove'));
+      expect(mockDisplayedLayoutStore.setAttributeColumns).toHaveBeenCalledWith(['customer.id']);
+
+      mockUseAttributeColumnsEnabled.mockReturnValue(false);
+      rerender(<TraceTimelineViewerImpl {...props} />);
+      expect(JSON.parse(screen.getByTestId('timeline-header-row-mock').dataset.attributeColumns)).toEqual([]);
+    });
+
+    it('adjusts headerNameWidth and effectiveSidePanelWidth when timeline bars are hidden with custom columns', () => {
+      mockDisplayedLayoutStore.timelineBarsVisible = false;
+      mockDisplayedLayoutStore.attributeColumns = ['http.method']; // width 0.1
+
+      const { rerender } = render(<TraceTimelineViewerImpl {...props} />);
+      // Inline + bars hidden: name column gets 1 - 0.1 = 0.9
+      expect(Number(screen.getByTestId('timeline-header-row-mock').dataset.nameColumnWidth)).toBeCloseTo(0.9);
+
+      mockDisplayedLayoutStore.detailPanelMode = 'sidepanel';
+      rerender(<TraceTimelineViewerImpl {...props} />);
+      // Side panel + bars hidden: name keeps 0.25, side panel expands to 1 - 0.25 - 0.1 = 0.65
+      expect(Number(screen.getByTestId('timeline-header-row-mock').dataset.nameColumnWidth)).toBeCloseTo(
+        0.25
+      );
+      expect(Number(screen.getByTestId('timeline-header-row-mock').dataset.sidePanelWidth)).toBeCloseTo(0.65);
+      // Main area is 0.35 of page, so http.method (0.10 of page) is 0.10 / 0.35 inside VirtualizedTraceView
+      const mainCols = JSON.parse(
+        screen.getByTestId('virtualized-trace-view-mock').getAttribute('data-attribute-columns')
+      );
+      expect(mainCols[0].width).toBeCloseTo(0.1 / 0.35);
+    });
   });
 });

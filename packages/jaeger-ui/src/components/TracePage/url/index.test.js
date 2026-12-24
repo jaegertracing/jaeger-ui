@@ -28,7 +28,22 @@ describe('TracePage/url', () => {
       ['?timeline=off&timeline=on&sidebar=inline&sidebar=sidepanel', false, 'inline'],
       ['?timeline=maybe&timeline=on&sidebar=invalid&sidebar=inline', null, null],
     ])('parses %s', (search, timelineBarsVisible, detailPanelMode) => {
-      expect(parseLayoutSettingsFromUrl(search)).toEqual({ timelineBarsVisible, detailPanelMode });
+      expect(parseLayoutSettingsFromUrl(search)).toEqual({
+        timelineBarsVisible,
+        detailPanelMode,
+        attributeColumns: null,
+      });
+    });
+
+    it.each([
+      ['?columns=http.method,customer.id', ['http.method', 'customer.id']],
+      ['?columns=%20http.method%20,,customer.id,http.method,__proto__', ['http.method', 'customer.id']],
+      ['?columns=', []],
+      ['?columns=,,,', []],
+      ['?columns', null],
+      ['?columns=first&columns=second', ['first']],
+    ])('parses attributeColumns from %s', (search, attributeColumns) => {
+      expect(parseLayoutSettingsFromUrl(search).attributeColumns).toEqual(attributeColumns);
     });
 
     it.each([
@@ -37,23 +52,35 @@ describe('TracePage/url', () => {
       { timelineBarsVisible: false, detailPanelMode: 'inline' },
       { timelineBarsVisible: true, detailPanelMode: 'sidepanel' },
       { timelineBarsVisible: null, detailPanelMode: null },
+      { attributeColumns: ['http.status_code', 'customer.id'] },
+      { attributeColumns: [] },
+      { timelineBarsVisible: false, detailPanelMode: 'sidepanel', attributeColumns: ['db.system'] },
     ])('round-trips partial settings %j', settings => {
       const search = queryString.stringify(stringifyLayoutSettings(settings));
       expect(parseLayoutSettingsFromUrl(search)).toEqual({
         timelineBarsVisible: null,
         detailPanelMode: null,
+        attributeColumns: null,
         ...settings,
       });
     });
 
     it.each(['?', ''])('removes only the selected override with prefix %j', prefix => {
-      const search = `${prefix}timeline=off&sidebar=sidepanel&uiFind=a%26b&tag=one&tag=two`;
+      const search = `${prefix}columns=http.method&timeline=off&sidebar=sidepanel&uiFind=a%26b&tag=one&tag=two`;
       expect(queryString.parse(stripLayoutSettingParam(search, 'timelineBarsVisible'))).toEqual({
+        columns: 'http.method',
         sidebar: 'sidepanel',
         uiFind: 'a&b',
         tag: ['one', 'two'],
       });
       expect(queryString.parse(stripLayoutSettingParam(search, 'detailPanelMode'))).toEqual({
+        columns: 'http.method',
+        timeline: 'off',
+        uiFind: 'a&b',
+        tag: ['one', 'two'],
+      });
+      expect(queryString.parse(stripLayoutSettingParam(search, 'attributeColumns'))).toEqual({
+        sidebar: 'sidepanel',
         timeline: 'off',
         uiFind: 'a&b',
         tag: ['one', 'two'],

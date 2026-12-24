@@ -135,4 +135,24 @@ describe('PrunedSpanRow', () => {
     );
     expect(container.querySelector('.SpanBarRow--errorIcon')).not.toBeInTheDocument();
   });
+
+  it('renders empty attribute column cells and shrinks timeline cell width to stay aligned', () => {
+    const { container } = render(
+      <PrunedSpanRow
+        parentSpan={makeSpan(0)}
+        prunedChildrenCount={2}
+        prunedErrorCount={0}
+        nameColumnWidth={0.3}
+        attributeColumns={[
+          { key: 'http.method', width: 0.1 },
+          { key: 'customer.id', width: 0.15 },
+        ]}
+        timelineBarsVisible={true}
+      />
+    );
+    const attrCells = container.querySelectorAll('.SpanBarRow--attributeCell');
+    expect(attrCells).toHaveLength(2);
+    const timelineCell = container.querySelector('.span-view') as HTMLElement;
+    expect(parseFloat(timelineCell.style.flexBasis)).toBeCloseTo(45);
+  });
 });

@@ -370,4 +370,127 @@ describe('useLayoutSettings', () => {
     expect(localStorage.getItem('jaeger.layout')).toBe(saved);
     expect(save).not.toHaveBeenCalled();
   });
+
+  it('resolves attributeColumns across URL, heuristics, and localStorage without writing temporary overrides', () => {
+    useDisplayedLayoutStore.getState().setAttributeColumns(['saved.col']);
+    const saved = localStorage.getItem('jaeger.layout');
+
+    const { result, rerender } = renderLayout(['/trace/one?columns=url.col,second.col'], {
+      enableSidePanel: true,
+      heuristics: { attributeColumns: ['heuristic.col'] },
+    });
+
+    expect(result.current.settings.attributeColumns).toEqual({
+      value: ['url.col', 'second.col'],
+      source: 'url',
+      isOverridden: true,
+    });
+    expect(useDisplayedLayoutStore.getState().attributeColumns).toEqual(['url.col', 'second.col']);
+    expect(localStorage.getItem('jaeger.layout')).toBe(saved);
+
+    // Explicit empty ?columns= overrides saved columns to []
+    act(() => result.current.navigate('/trace/one?columns='));
+    expect(result.current.settings.attributeColumns).toEqual({
+      value: [],
+      source: 'url',
+      isOverridden: true,
+    });
+    expect(useDisplayedLayoutStore.getState().attributeColumns).toEqual([]);
+
+    // Removing URL param falls back to heuristic, then saved localStorage
+    act(() => result.current.navigate('/trace/one'));
+    expect(result.current.settings.attributeColumns).toEqual({
+      value: ['heuristic.col'],
+      source: 'heuristic',
+      isOverridden: true,
+    });
+
+    rerender({ enableSidePanel: true, heuristics: {} });
+    expect(result.current.settings.attributeColumns).toEqual({
+      value: ['saved.col'],
+      source: 'localstorage',
+      isOverridden: false,
+    });
+  });
+
+  it('ignores URL and heuristic attributeColumns when attributeColumnsEnabled is false', () => {
+    vi.mocked(getConfig).mockReturnValue({
+      traceTimeline: { enableSidePanel: true, attributeColumnsEnabled: false },
+    } as ReturnType<typeof getConfig>);
+
+    const { result } = renderLayout(['/trace/one?columns=http.method'], {
+      enableSidePanel: true,
+      heuristics: { attributeColumns: ['db.system'] },
+    });
+
+    expect(result.current.settings.attributeColumns).toEqual({
+      value: [],
+      source: 'localstorage',
+      isOverridden: false,
+    });
+    expect(useDisplayedLayoutStore.getState().attributeColumns).toEqual([]);
+  });
+
+  it('writes setAttributeColumns to the URL and saves it with a single displayed store update', () => {
+    const { result } = renderLayout(['/trace/one?uiFind=err']);
+    const updates: string[][] = [];
+    const unsubscribe = useDisplayedLayoutStore.subscribe((next, prev) => {
+      if (next.attributeColumns !== prev.attributeColumns) {
+        updates.push(next.attributeColumns);
+      }
+    });
+
+    act(() => result.current.settings.setAttributeColumns([' http.method ', 'customer.id', 'http.method']));
+    unsubscribe();
+
+    const params = new URLSearchParams(result.current.location.search);
+    expect(params.get('columns')).toBe('http.method,customer.id');
+    expect(params.get('uiFind')).toBe('err');
+    expect(updates).toEqual([['http.method', 'customer.id']]);
+    expect(useSavedLayoutPrefsStore.getState().attributeColumns).toEqual(['http.method', 'customer.id']);
+  });
+
+  it('restores narrowed widths when leaving temporary URL attributeColumns', () => {
+    useDisplayedLayoutStore.getState().setSpanNameColumnWidth(0.8);
+    const saved = localStorage.getItem('jaeger.layout');
+    const { result } = renderLayout(['/trace/one?columns=a,b,c']);
+
+    // 1 - 0.3 (3 cols * 0.1) - 0.05 (timeline) = 0.65
+    expect(useDisplayedLayoutStore.getState().spanNameColumnWidth).toBeCloseTo(0.65);
+
+    act(() => result.current.navigate('/trace/two'));
+    expect(useDisplayedLayoutStore.getState().attributeColumns).toEqual([]);
+    expect(useDisplayedLayoutStore.getState().spanNameColumnWidth).toBeCloseTo(0.8);
+    expect(localStorage.getItem('jaeger.layout')).toBe(saved);
+  });
+
+  it('restores narrowed widths when leaving temporary URL attributeColumns with nonempty saved columns', () => {
+    useDisplayedLayoutStore.getState().setAttributeColumns(['a']);
+    useDisplayedLayoutStore.getState().setSpanNameColumnWidth(0.8);
+    const { result } = renderLayout(['/trace/one?columns=a,b,c']);
+
+    expect(useDisplayedLayoutStore.getState().spanNameColumnWidth).toBeCloseTo(0.65);
+
+    act(() => result.current.navigate('/trace/two'));
+    expect(useDisplayedLayoutStore.getState().attributeColumns).toEqual(['a']);
+    expect(useDisplayedLayoutStore.getState().spanNameColumnWidth).toBeCloseTo(0.8);
+  });
+
+  it('clamps restored widths to the destination layout if side panel was enabled during temporary columns', () => {
+    useDisplayedLayoutStore.getState().setSpanNameColumnWidth(0.8);
+    const { result } = renderLayout(['/trace/one?columns=a,b,c']);
+
+    expect(useDisplayedLayoutStore.getState().spanNameColumnWidth).toBeCloseTo(0.65);
+
+    // User enables side panel (saved sidePanelWidth defaults to 0.375)
+    act(() => result.current.settings.setDetailPanelMode('sidepanel'));
+    expect(useDisplayedLayoutStore.getState().detailPanelMode).toBe('sidepanel');
+
+    // Removing ?columns= must clamp restored inline name width (0.8) to leave MIN_TIMELINE_COLUMN_WIDTH (0.05)
+    act(() => result.current.navigate('/trace/two?sidebar=sidepanel'));
+    const { spanNameColumnWidth, sidePanelWidth } = useDisplayedLayoutStore.getState();
+    expect(sidePanelWidth).toBeCloseTo(0.375);
+    expect(spanNameColumnWidth).toBeCloseTo(0.575);
+    expect(spanNameColumnWidth + sidePanelWidth).toBeLessThanOrEqual(0.95 + 1e-9);
+  });
 });

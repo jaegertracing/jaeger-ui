@@ -256,6 +256,14 @@ export type Config = {
     // Default: true. Set to false to disable if needed.
     spanPillsEnabled?: boolean;
 
+    // attributeColumnsEnabled controls user-configurable attribute columns in the trace timeline.
+    // Default: true. Set to false to disable custom attribute columns.
+    attributeColumnsEnabled?: boolean;
+
+    // defaultAttributeColumns sets the initial attribute columns shown in the trace timeline
+    // when attributeColumnsEnabled is not false and the user has not stored a preference.
+    defaultAttributeColumns?: readonly string[];
+
     // filterApplyThreshold is the span count above which a change in the span filter popover
     // waits for the Apply button instead of applying as it is made. Below it the button is not
     // rendered. Default: 10000.

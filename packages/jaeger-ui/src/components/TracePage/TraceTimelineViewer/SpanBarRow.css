@@ -122,7 +122,7 @@ SPDX-License-Identifier: Apache-2.0
 }
 
 .span-name-column:hover {
-  z-index: 1;
+  z-index: 2;
 }
 
 .span-row.clipping-left .span-name-column::before {
@@ -219,6 +219,53 @@ SPDX-License-Identifier: Apache-2.0
 .endpoint-name.is-children-collapsed {
   font-weight: bold;
   font-style: italic;
+}
+
+.SpanBarRow--attributeCell {
+  align-items: center;
+  background: var(--surface-secondary);
+  border-left: 1px solid var(--border-default);
+  cursor: pointer;
+  display: flex;
+  line-height: 27px;
+  overflow: hidden;
+  padding: 0 0.5rem;
+}
+
+.SpanBarRow--attributeCell + .span-view {
+  border-left: 1px solid var(--border-default);
+}
+
+.SpanBarRow--attributeValue {
+  color: var(--text-primary);
+  display: block;
+  font-family: monospace;
+  font-size: 0.9em;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.span-row:hover .SpanBarRow--attributeCell {
+  background: var(--surface-tertiary);
+}
+
+.span-row.is-expanded .SpanBarRow--attributeCell {
+  background: var(--surface-secondary);
+  box-shadow: 0 1px 0 var(--border-default);
+}
+
+.span-row.is-search-match .SpanBarRow--attributeCell,
+.span-row.is-search-match:hover .SpanBarRow--attributeCell,
+.span-row.is-expanded.is-search-match .SpanBarRow--attributeCell {
+  background-color: var(--trace-emphasis-highlight);
+}
+
+.span-row.is-selected .SpanBarRow--attributeCell,
+.span-row.is-selected:hover .SpanBarRow--attributeCell,
+.span-row.is-selected.is-expanded .SpanBarRow--attributeCell {
+  background-color: var(--interactive-primary-light);
 }
 
 .span-view {

@@ -13,12 +13,37 @@ export const ROUTE_PATH = prefixUrl('/trace/:id');
 export type LayoutOverrides = {
   timelineBarsVisible: boolean | null;
   detailPanelMode: SpanDetailPanelMode | null;
+  attributeColumns: string[] | null;
 };
 
 const layoutParamNames = {
   timelineBarsVisible: 'timeline',
   detailPanelMode: 'sidebar',
+  attributeColumns: 'columns',
 } as const;
+
+function normalizeColumnsList(items: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of items) {
+    const trimmed = item.trim();
+    if (!trimmed || trimmed === '__proto__' || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    result.push(trimmed);
+  }
+  return result;
+}
+
+function parseColumnsParam(
+  raw: string | (string | null)[] | null | undefined,
+  hasParam: boolean
+): string[] | null {
+  if (!hasParam) return null;
+  const first = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof first !== 'string') return null;
+  if (first === '') return [];
+  return normalizeColumnsList(first.split(','));
+}
 
 export function parseLayoutSettingsFromUrl(search: string): LayoutOverrides {
   const params = queryString.parse(search);
@@ -27,6 +52,7 @@ export function parseLayoutSettingsFromUrl(search: string): LayoutOverrides {
   return {
     timelineBarsVisible: timeline === 'on' ? true : timeline === 'off' ? false : null,
     detailPanelMode: sidebar === 'inline' || sidebar === 'sidepanel' ? sidebar : null,
+    attributeColumns: parseColumnsParam(params.columns, Object.hasOwn(params, 'columns')),
   };
 }
 
@@ -36,6 +62,9 @@ export function stringifyLayoutSettings(settings: Partial<LayoutOverrides>): Rec
     params.timeline = settings.timelineBarsVisible ? 'on' : 'off';
   }
   if (settings.detailPanelMode != null) params.sidebar = settings.detailPanelMode;
+  if (settings.attributeColumns != null) {
+    params.columns = normalizeColumnsList(settings.attributeColumns).join(',');
+  }
   return params;
 }
 
