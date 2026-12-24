@@ -1,0 +1,72 @@
+/*
+Copyright (c) 2026 The Jaeger Authors.
+SPDX-License-Identifier: Apache-2.0
+*/
+
+.CollapsedGapMarker,
+.CollapsedGapBands {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    135deg,
+    var(--surface-tertiary),
+    var(--surface-tertiary) 3px,
+    var(--surface-primary) 3px,
+    var(--surface-primary) 6px
+  );
+}
+
+/* The edges are drawn inside the marker, so that a marker is never wider than its gap and never
+   spills over the spans next to it; borders would make it at least 2px wide. */
+.CollapsedGapMarker {
+  box-shadow:
+    inset 1px 0 var(--border-strongest),
+    inset -1px 0 var(--border-strongest);
+}
+
+/* The bands of a span row: one element per row, masked to the gaps in the view. */
+.CollapsedGapBands {
+  left: 0;
+  right: 0;
+  mask-image: var(--collapsed-gap-mask);
+}
+
+/* The label sits in the top strip of the header, above the vertically centered tick labels, so
+   that it never covers one. */
+.CollapsedGapMarker--label {
+  position: absolute;
+  top: 1px;
+  line-height: 1.2;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 0.25rem;
+  white-space: nowrap;
+  font-size: 0.7em;
+  color: var(--text-secondary);
+  background: var(--surface-primary);
+  border-radius: 2px;
+}
+
+/* Says how many gaps in the view are too narrow for a marker, while the timeline is still
+   collapsed there. It sits in the bottom right corner of the header, below the tick labels. */
+.CollapsedGapMarkers--hidden {
+  position: absolute;
+  right: 2px;
+  bottom: 1px;
+  line-height: 1.2;
+  padding: 0 0.25rem;
+  /* A narrow timeline cuts the note short rather than letting it run over the name column. */
+  max-width: calc(100% - 4px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* The note must not take the clicks and drags that zoom the timeline. */
+  pointer-events: none;
+  font-size: 0.7em;
+  color: var(--text-secondary);
+  background: var(--surface-primary);
+  border: 1px dashed var(--border-strongest);
+  border-radius: 2px;
+}
