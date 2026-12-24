@@ -206,6 +206,22 @@ A pull request that deletes more test lines than it adds, or that shows a test f
 
 When a change matches an item under [Operational risk](./REVIEW.md#operational-risk), the PR description says what fails when the new code misbehaves and for whom, how the change is turned off or rolled back, and whether state stored by the new version survives the rollback.
 
+### Screenshots of a visual change
+
+A PR that changes how a page looks shows it in a `## Screenshots` section of its description: an image of the page on the base of the PR ("before") beside an image of the same state on its head ("after"). Take the images with `pnpm run pr-screenshots`, and do not write a browser script for the PR:
+
+```bash
+pnpm run pr-screenshots <shot list> <output directory> [--base <git ref, default origin/main>]
+```
+
+- The shot list is a JSON file that names, for each image, the page, the themes, the steps before the capture and the area to capture. `scripts/pr-screenshots/shot-list.ts` defines the format, and `scripts/pr-screenshots/example.shot-list.json` is an example.
+- The tool writes to the output directory one PNG file for each image, `screenshots.md` with the tables for the description, and `record.json`, which names the commit and the URL of each image.
+- Do not commit the shot list of a PR. Put the command in the test plan of the description, with two `json` blocks under it: the first, labelled "Shot list", holds the shot list, and the second, labelled "Record", holds the content of `record.json`. Whoever changes the PR after that takes the images again from the shot list of the first block and replaces the images and the record.
+- "After" is the working tree and "before" is the commit at which the working tree left `--base`. The record names the commit of each image. For an "after" image that is the commit of HEAD, with `-dirty` added when the tree has uncommitted changes or untracked files, so commit the change first, and keep the shot list and the output directory outside the repository. In a stack of PRs, `--base` is the branch below.
+- The pages show fixtures only. A fixture is a JSON file under `scripts/pr-screenshots/responses/` that holds the response of the Jaeger Query API to one request, at the path of that request: `responses/api/v3/services.json` answers `GET /api/v3/services`. `pnpm run pr-screenshots --list-traces` lists the fixtures that hold a trace, with their trace IDs. The tool fails when a page asks for data that has no fixture; add that fixture in the same PR. Every name and ID in a fixture is made up. Never add a trace or a name from a real system.
+- Paste the tables of `screenshots.md` into the description and upload the images from the output directory with one `gh pr edit <number>` command that has `--attach ./<file>` for each image, which replaces the path of each image with the URL of its upload. Never commit an image.
+- The tool drives the installed Google Chrome without a window. On one machine an unchanged page gives the same image on every run, with two exceptions: a page that shows a time relative to now, because the clock of the page starts at a fixed time and then runs, and the time from the opening of the page to the capture differs between runs; and a run while a Jaeger listens on `localhost:16686`, because the dev server reads the capabilities of that Jaeger. An image differs between machines, which have different fonts, so take both sides in one run.
+
 ## Commits
 
 - Sign all commits with DCO (`git commit -s`)

@@ -1,0 +1,3 @@
+{
+  "services": ["billing", "cart", "checkout", "frontend", "inventory", "service-a", "service-b", "service-c"]
+}

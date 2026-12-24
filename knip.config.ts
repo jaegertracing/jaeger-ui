@@ -31,11 +31,6 @@ const config: KnipConfig = {
         // must be present in node_modules for the package to work.
         '@testing-library/dom',
 
-        // Hoisted to root devDependencies to satisfy @testing-library/jest-dom's peer
-        // dep on `vitest`; the actual test runs are in the workspace packages.
-        '@vitest/coverage-v8',
-        'vitest',
-
         // Consumed by @vitejs/plugin-react via `babel: { babelrc: true }` in
         // vitest.config.ts. Babel processes JSX transforms at test time; not imported
         // directly by any source file so knip cannot detect it.

@@ -1,0 +1,36 @@
+{
+  "result": {
+    "resourceSpans": [
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "frontend"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a2",
+                "spanId": "0000000000000001",
+                "name": "GET /health",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800000000000",
+                "endTimeUnixNano": "1767268800012000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

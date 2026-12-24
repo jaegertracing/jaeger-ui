@@ -1,0 +1,2045 @@
+{
+  "result": {
+    "resourceSpans": [
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "frontend"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000001",
+                "name": "GET /overview",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800000000000",
+                "endTimeUnixNano": "1767268800279000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000002",
+                "parentSpanId": "0000000000000001",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800001000000",
+                "endTimeUnixNano": "1767268800003000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000078",
+                "parentSpanId": "0000000000000001",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800277000000",
+                "endTimeUnixNano": "1767268800278000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-01"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000003",
+                "parentSpanId": "0000000000000001",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800004000000",
+                "endTimeUnixNano": "1767268800094000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000004",
+                "parentSpanId": "0000000000000003",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800005000000",
+                "endTimeUnixNano": "1767268800007000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000029",
+                "parentSpanId": "0000000000000003",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800092000000",
+                "endTimeUnixNano": "1767268800093000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-02"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000005",
+                "parentSpanId": "0000000000000003",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800008000000",
+                "endTimeUnixNano": "1767268800035000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000006",
+                "parentSpanId": "0000000000000005",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800009000000",
+                "endTimeUnixNano": "1767268800011000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000010",
+                "parentSpanId": "0000000000000005",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800033000000",
+                "endTimeUnixNano": "1767268800034000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-03"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000007",
+                "parentSpanId": "0000000000000005",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800012000000",
+                "endTimeUnixNano": "1767268800018000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000008",
+                "parentSpanId": "0000000000000007",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800013000000",
+                "endTimeUnixNano": "1767268800015000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000009",
+                "parentSpanId": "0000000000000007",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800016000000",
+                "endTimeUnixNano": "1767268800017000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-04"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000000a",
+                "parentSpanId": "0000000000000005",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800019000000",
+                "endTimeUnixNano": "1767268800025000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000000b",
+                "parentSpanId": "000000000000000a",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800020000000",
+                "endTimeUnixNano": "1767268800022000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000000c",
+                "parentSpanId": "000000000000000a",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800023000000",
+                "endTimeUnixNano": "1767268800024000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-05"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000000d",
+                "parentSpanId": "0000000000000005",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800026000000",
+                "endTimeUnixNano": "1767268800032000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000000e",
+                "parentSpanId": "000000000000000d",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800027000000",
+                "endTimeUnixNano": "1767268800029000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000000f",
+                "parentSpanId": "000000000000000d",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800030000000",
+                "endTimeUnixNano": "1767268800031000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-06"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000011",
+                "parentSpanId": "0000000000000003",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800036000000",
+                "endTimeUnixNano": "1767268800063000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000012",
+                "parentSpanId": "0000000000000011",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800037000000",
+                "endTimeUnixNano": "1767268800039000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000001c",
+                "parentSpanId": "0000000000000011",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800061000000",
+                "endTimeUnixNano": "1767268800062000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-07"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000013",
+                "parentSpanId": "0000000000000011",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800040000000",
+                "endTimeUnixNano": "1767268800046000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000014",
+                "parentSpanId": "0000000000000013",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800041000000",
+                "endTimeUnixNano": "1767268800043000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000015",
+                "parentSpanId": "0000000000000013",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800044000000",
+                "endTimeUnixNano": "1767268800045000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-08"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000016",
+                "parentSpanId": "0000000000000011",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800047000000",
+                "endTimeUnixNano": "1767268800053000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000017",
+                "parentSpanId": "0000000000000016",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800048000000",
+                "endTimeUnixNano": "1767268800050000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000018",
+                "parentSpanId": "0000000000000016",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800051000000",
+                "endTimeUnixNano": "1767268800052000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-09"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000019",
+                "parentSpanId": "0000000000000011",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800054000000",
+                "endTimeUnixNano": "1767268800060000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000001a",
+                "parentSpanId": "0000000000000019",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800055000000",
+                "endTimeUnixNano": "1767268800057000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000001b",
+                "parentSpanId": "0000000000000019",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800058000000",
+                "endTimeUnixNano": "1767268800059000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-10"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000001d",
+                "parentSpanId": "0000000000000003",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800064000000",
+                "endTimeUnixNano": "1767268800091000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000001e",
+                "parentSpanId": "000000000000001d",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800065000000",
+                "endTimeUnixNano": "1767268800067000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000028",
+                "parentSpanId": "000000000000001d",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800089000000",
+                "endTimeUnixNano": "1767268800090000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-11"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000001f",
+                "parentSpanId": "000000000000001d",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800068000000",
+                "endTimeUnixNano": "1767268800074000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000020",
+                "parentSpanId": "000000000000001f",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800069000000",
+                "endTimeUnixNano": "1767268800071000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000021",
+                "parentSpanId": "000000000000001f",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800072000000",
+                "endTimeUnixNano": "1767268800073000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-12"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000022",
+                "parentSpanId": "000000000000001d",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800075000000",
+                "endTimeUnixNano": "1767268800081000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000023",
+                "parentSpanId": "0000000000000022",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800076000000",
+                "endTimeUnixNano": "1767268800078000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000024",
+                "parentSpanId": "0000000000000022",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800079000000",
+                "endTimeUnixNano": "1767268800080000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-13"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000025",
+                "parentSpanId": "000000000000001d",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800082000000",
+                "endTimeUnixNano": "1767268800088000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000026",
+                "parentSpanId": "0000000000000025",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800083000000",
+                "endTimeUnixNano": "1767268800085000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000027",
+                "parentSpanId": "0000000000000025",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800086000000",
+                "endTimeUnixNano": "1767268800087000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-14"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000002a",
+                "parentSpanId": "0000000000000001",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800095000000",
+                "endTimeUnixNano": "1767268800185000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000002b",
+                "parentSpanId": "000000000000002a",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800096000000",
+                "endTimeUnixNano": "1767268800098000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000050",
+                "parentSpanId": "000000000000002a",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800183000000",
+                "endTimeUnixNano": "1767268800184000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-15"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000002c",
+                "parentSpanId": "000000000000002a",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800099000000",
+                "endTimeUnixNano": "1767268800126000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000002d",
+                "parentSpanId": "000000000000002c",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800100000000",
+                "endTimeUnixNano": "1767268800102000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000037",
+                "parentSpanId": "000000000000002c",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800124000000",
+                "endTimeUnixNano": "1767268800125000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-16"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000002e",
+                "parentSpanId": "000000000000002c",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800103000000",
+                "endTimeUnixNano": "1767268800109000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000002f",
+                "parentSpanId": "000000000000002e",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800104000000",
+                "endTimeUnixNano": "1767268800106000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000030",
+                "parentSpanId": "000000000000002e",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800107000000",
+                "endTimeUnixNano": "1767268800108000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-17"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000031",
+                "parentSpanId": "000000000000002c",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800110000000",
+                "endTimeUnixNano": "1767268800116000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000032",
+                "parentSpanId": "0000000000000031",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800111000000",
+                "endTimeUnixNano": "1767268800113000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000033",
+                "parentSpanId": "0000000000000031",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800114000000",
+                "endTimeUnixNano": "1767268800115000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-18"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000034",
+                "parentSpanId": "000000000000002c",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800117000000",
+                "endTimeUnixNano": "1767268800123000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000035",
+                "parentSpanId": "0000000000000034",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800118000000",
+                "endTimeUnixNano": "1767268800120000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000036",
+                "parentSpanId": "0000000000000034",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800121000000",
+                "endTimeUnixNano": "1767268800122000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-19"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000038",
+                "parentSpanId": "000000000000002a",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800127000000",
+                "endTimeUnixNano": "1767268800154000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000039",
+                "parentSpanId": "0000000000000038",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800128000000",
+                "endTimeUnixNano": "1767268800130000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000043",
+                "parentSpanId": "0000000000000038",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800152000000",
+                "endTimeUnixNano": "1767268800153000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-20"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000003a",
+                "parentSpanId": "0000000000000038",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800131000000",
+                "endTimeUnixNano": "1767268800137000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000003b",
+                "parentSpanId": "000000000000003a",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800132000000",
+                "endTimeUnixNano": "1767268800134000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000003c",
+                "parentSpanId": "000000000000003a",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800135000000",
+                "endTimeUnixNano": "1767268800136000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-21"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000003d",
+                "parentSpanId": "0000000000000038",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800138000000",
+                "endTimeUnixNano": "1767268800144000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000003e",
+                "parentSpanId": "000000000000003d",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800139000000",
+                "endTimeUnixNano": "1767268800141000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000003f",
+                "parentSpanId": "000000000000003d",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800142000000",
+                "endTimeUnixNano": "1767268800143000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-22"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000040",
+                "parentSpanId": "0000000000000038",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800145000000",
+                "endTimeUnixNano": "1767268800151000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000041",
+                "parentSpanId": "0000000000000040",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800146000000",
+                "endTimeUnixNano": "1767268800148000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000042",
+                "parentSpanId": "0000000000000040",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800149000000",
+                "endTimeUnixNano": "1767268800150000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-23"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000044",
+                "parentSpanId": "000000000000002a",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800155000000",
+                "endTimeUnixNano": "1767268800182000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000045",
+                "parentSpanId": "0000000000000044",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800156000000",
+                "endTimeUnixNano": "1767268800158000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000004f",
+                "parentSpanId": "0000000000000044",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800180000000",
+                "endTimeUnixNano": "1767268800181000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-24"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000046",
+                "parentSpanId": "0000000000000044",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800159000000",
+                "endTimeUnixNano": "1767268800165000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000047",
+                "parentSpanId": "0000000000000046",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800160000000",
+                "endTimeUnixNano": "1767268800162000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000048",
+                "parentSpanId": "0000000000000046",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800163000000",
+                "endTimeUnixNano": "1767268800164000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-25"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000049",
+                "parentSpanId": "0000000000000044",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800166000000",
+                "endTimeUnixNano": "1767268800172000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000004a",
+                "parentSpanId": "0000000000000049",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800167000000",
+                "endTimeUnixNano": "1767268800169000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000004b",
+                "parentSpanId": "0000000000000049",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800170000000",
+                "endTimeUnixNano": "1767268800171000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-26"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000004c",
+                "parentSpanId": "0000000000000044",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800173000000",
+                "endTimeUnixNano": "1767268800179000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000004d",
+                "parentSpanId": "000000000000004c",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800174000000",
+                "endTimeUnixNano": "1767268800176000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000004e",
+                "parentSpanId": "000000000000004c",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800177000000",
+                "endTimeUnixNano": "1767268800178000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-27"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000051",
+                "parentSpanId": "0000000000000001",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800186000000",
+                "endTimeUnixNano": "1767268800276000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000052",
+                "parentSpanId": "0000000000000051",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800187000000",
+                "endTimeUnixNano": "1767268800189000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000077",
+                "parentSpanId": "0000000000000051",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800274000000",
+                "endTimeUnixNano": "1767268800275000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-28"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000053",
+                "parentSpanId": "0000000000000051",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800190000000",
+                "endTimeUnixNano": "1767268800217000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000054",
+                "parentSpanId": "0000000000000053",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800191000000",
+                "endTimeUnixNano": "1767268800193000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000005e",
+                "parentSpanId": "0000000000000053",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800215000000",
+                "endTimeUnixNano": "1767268800216000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-29"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000055",
+                "parentSpanId": "0000000000000053",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800194000000",
+                "endTimeUnixNano": "1767268800200000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000056",
+                "parentSpanId": "0000000000000055",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800195000000",
+                "endTimeUnixNano": "1767268800197000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000057",
+                "parentSpanId": "0000000000000055",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800198000000",
+                "endTimeUnixNano": "1767268800199000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-30"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000058",
+                "parentSpanId": "0000000000000053",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800201000000",
+                "endTimeUnixNano": "1767268800207000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000059",
+                "parentSpanId": "0000000000000058",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800202000000",
+                "endTimeUnixNano": "1767268800204000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000005a",
+                "parentSpanId": "0000000000000058",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800205000000",
+                "endTimeUnixNano": "1767268800206000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-31"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000005b",
+                "parentSpanId": "0000000000000053",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800208000000",
+                "endTimeUnixNano": "1767268800214000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000005c",
+                "parentSpanId": "000000000000005b",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800209000000",
+                "endTimeUnixNano": "1767268800211000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000005d",
+                "parentSpanId": "000000000000005b",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800212000000",
+                "endTimeUnixNano": "1767268800213000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-32"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000005f",
+                "parentSpanId": "0000000000000051",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800218000000",
+                "endTimeUnixNano": "1767268800245000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000060",
+                "parentSpanId": "000000000000005f",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800219000000",
+                "endTimeUnixNano": "1767268800221000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000006a",
+                "parentSpanId": "000000000000005f",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800243000000",
+                "endTimeUnixNano": "1767268800244000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-33"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000061",
+                "parentSpanId": "000000000000005f",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800222000000",
+                "endTimeUnixNano": "1767268800228000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000062",
+                "parentSpanId": "0000000000000061",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800223000000",
+                "endTimeUnixNano": "1767268800225000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000063",
+                "parentSpanId": "0000000000000061",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800226000000",
+                "endTimeUnixNano": "1767268800227000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-34"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000064",
+                "parentSpanId": "000000000000005f",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800229000000",
+                "endTimeUnixNano": "1767268800235000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000065",
+                "parentSpanId": "0000000000000064",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800230000000",
+                "endTimeUnixNano": "1767268800232000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000066",
+                "parentSpanId": "0000000000000064",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800233000000",
+                "endTimeUnixNano": "1767268800234000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-35"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000067",
+                "parentSpanId": "000000000000005f",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800236000000",
+                "endTimeUnixNano": "1767268800242000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000068",
+                "parentSpanId": "0000000000000067",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800237000000",
+                "endTimeUnixNano": "1767268800239000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000069",
+                "parentSpanId": "0000000000000067",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800240000000",
+                "endTimeUnixNano": "1767268800241000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-36"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000006b",
+                "parentSpanId": "0000000000000051",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800246000000",
+                "endTimeUnixNano": "1767268800273000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000006c",
+                "parentSpanId": "000000000000006b",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800247000000",
+                "endTimeUnixNano": "1767268800249000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000076",
+                "parentSpanId": "000000000000006b",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800271000000",
+                "endTimeUnixNano": "1767268800272000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-37"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000006d",
+                "parentSpanId": "000000000000006b",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800250000000",
+                "endTimeUnixNano": "1767268800256000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000006e",
+                "parentSpanId": "000000000000006d",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800251000000",
+                "endTimeUnixNano": "1767268800253000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "000000000000006f",
+                "parentSpanId": "000000000000006d",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800254000000",
+                "endTimeUnixNano": "1767268800255000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-38"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000070",
+                "parentSpanId": "000000000000006b",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800257000000",
+                "endTimeUnixNano": "1767268800263000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000071",
+                "parentSpanId": "0000000000000070",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800258000000",
+                "endTimeUnixNano": "1767268800260000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000072",
+                "parentSpanId": "0000000000000070",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800261000000",
+                "endTimeUnixNano": "1767268800262000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "service-39"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000073",
+                "parentSpanId": "000000000000006b",
+                "name": "GET /part",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800264000000",
+                "endTimeUnixNano": "1767268800270000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000074",
+                "parentSpanId": "0000000000000073",
+                "name": "load",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800265000000",
+                "endTimeUnixNano": "1767268800267000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a3",
+                "spanId": "0000000000000075",
+                "parentSpanId": "0000000000000073",
+                "name": "encode",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800268000000",
+                "endTimeUnixNano": "1767268800269000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

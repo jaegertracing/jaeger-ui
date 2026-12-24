@@ -1,0 +1,6 @@
+{
+  "operations": [
+    { "name": "query", "spanKind": "server" },
+    { "name": "store", "spanKind": "server" }
+  ]
+}

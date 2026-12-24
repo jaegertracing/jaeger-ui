@@ -1,0 +1,345 @@
+{
+  "result": {
+    "resourceSpans": [
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "frontend"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a1",
+                "spanId": "0000000000000001",
+                "name": "GET /checkout",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800000000000",
+                "endTimeUnixNano": "1767268800200000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a1",
+                "spanId": "0000000000000002",
+                "parentSpanId": "0000000000000001",
+                "name": "render page",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800002000000",
+                "endTimeUnixNano": "1767268800008000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a1",
+                "spanId": "0000000000000014",
+                "parentSpanId": "0000000000000001",
+                "name": "serialize response",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800194000000",
+                "endTimeUnixNano": "1767268800198000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "cart"
+              }
+            },
+            {
+              "key": "service.instance.id",
+              "value": {
+                "stringValue": "cart-1"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a1",
+                "spanId": "0000000000000003",
+                "parentSpanId": "0000000000000001",
+                "name": "GET /cart",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800010000000",
+                "endTimeUnixNano": "1767268800022000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a1",
+                "spanId": "0000000000000004",
+                "parentSpanId": "0000000000000003",
+                "name": "load items",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800012000000",
+                "endTimeUnixNano": "1767268800020000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a1",
+                "spanId": "0000000000000005",
+                "parentSpanId": "0000000000000001",
+                "name": "GET /cart",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800024000000",
+                "endTimeUnixNano": "1767268800036000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a1",
+                "spanId": "0000000000000006",
+                "parentSpanId": "0000000000000005",
+                "name": "load items",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800026000000",
+                "endTimeUnixNano": "1767268800034000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a1",
+                "spanId": "0000000000000011",
+                "parentSpanId": "0000000000000010",
+                "name": "process order.created",
+                "kind": 5,
+                "startTimeUnixNano": "1767268800160000000",
+                "endTimeUnixNano": "1767268800190000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a1",
+                "spanId": "0000000000000012",
+                "parentSpanId": "0000000000000011",
+                "name": "clear cart",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800162000000",
+                "endTimeUnixNano": "1767268800186000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "cart"
+              }
+            },
+            {
+              "key": "service.instance.id",
+              "value": {
+                "stringValue": "cart-2"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a1",
+                "spanId": "0000000000000007",
+                "parentSpanId": "0000000000000001",
+                "name": "GET /cart",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800038000000",
+                "endTimeUnixNano": "1767268800050000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a1",
+                "spanId": "0000000000000008",
+                "parentSpanId": "0000000000000007",
+                "name": "load items",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800040000000",
+                "endTimeUnixNano": "1767268800048000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "checkout"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a1",
+                "spanId": "0000000000000009",
+                "parentSpanId": "0000000000000001",
+                "name": "POST /order",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800054000000",
+                "endTimeUnixNano": "1767268800180000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a1",
+                "spanId": "000000000000000a",
+                "parentSpanId": "0000000000000009",
+                "name": "validate order",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800056000000",
+                "endTimeUnixNano": "1767268800062000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a1",
+                "spanId": "0000000000000010",
+                "parentSpanId": "0000000000000009",
+                "name": "send order.created",
+                "kind": 4,
+                "startTimeUnixNano": "1767268800154000000",
+                "endTimeUnixNano": "1767268800156000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a1",
+                "spanId": "0000000000000013",
+                "parentSpanId": "0000000000000001",
+                "name": "GET /order/status",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800182000000",
+                "endTimeUnixNano": "1767268800192000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "inventory"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a1",
+                "spanId": "000000000000000b",
+                "parentSpanId": "0000000000000009",
+                "name": "GET /stock",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800064000000",
+                "endTimeUnixNano": "1767268800084000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a1",
+                "spanId": "000000000000000c",
+                "parentSpanId": "000000000000000b",
+                "name": "query stock",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800066000000",
+                "endTimeUnixNano": "1767268800082000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a1",
+                "spanId": "000000000000000f",
+                "parentSpanId": "000000000000000d",
+                "name": "POST /reserve",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800114000000",
+                "endTimeUnixNano": "1767268800146000000",
+                "status": {
+                  "code": 2
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "resource": {
+          "attributes": [
+            {
+              "key": "service.name",
+              "value": {
+                "stringValue": "billing"
+              }
+            }
+          ]
+        },
+        "scopeSpans": [
+          {
+            "scope": {
+              "name": "fixture"
+            },
+            "spans": [
+              {
+                "traceId": "000000000000000000000000000000a1",
+                "spanId": "000000000000000d",
+                "parentSpanId": "0000000000000009",
+                "name": "POST /charge",
+                "kind": 2,
+                "startTimeUnixNano": "1767268800088000000",
+                "endTimeUnixNano": "1767268800150000000",
+                "status": {}
+              },
+              {
+                "traceId": "000000000000000000000000000000a1",
+                "spanId": "000000000000000e",
+                "parentSpanId": "000000000000000d",
+                "name": "authorize",
+                "kind": 1,
+                "startTimeUnixNano": "1767268800090000000",
+                "endTimeUnixNano": "1767268800110000000",
+                "status": {}
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

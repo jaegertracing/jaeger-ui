@@ -1,0 +1,15 @@
+{
+  "data": [
+    { "parent": "frontend", "child": "cart", "callCount": 30 },
+    { "parent": "frontend", "child": "checkout", "callCount": 12 },
+    { "parent": "checkout", "child": "inventory", "callCount": 12 },
+    { "parent": "checkout", "child": "billing", "callCount": 11 },
+    { "parent": "billing", "child": "inventory", "callCount": 9 },
+    { "parent": "checkout", "child": "cart", "callCount": 12 },
+    { "parent": "cart", "child": "cart", "callCount": 3 }
+  ],
+  "total": 0,
+  "limit": 0,
+  "offset": 0,
+  "errors": null
+}

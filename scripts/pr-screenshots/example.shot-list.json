@@ -1,0 +1,43 @@
+[
+  {
+    "name": "display-popover",
+    "title": "The Display popover of the Trace Graph",
+    "url": "/trace/000000000000000000000000000000a1",
+    "themes": ["light", "dark"],
+    "steps": [
+      { "click": "text=Trace Timeline" },
+      { "click": "text=Trace Graph" },
+      { "waitFor": ".TraceGraph--dag .plexus-Digraph--MeasurableHtmlNode" },
+      { "hover": "role=button[name=\"Display\"]" },
+      { "waitFor": ".ant-popover" }
+    ],
+    "captureArea": { "elements": ".ant-popover", "margin": 40 }
+  },
+  {
+    "name": "spacing-help",
+    "title": "The tooltip of the Spacing option, with the pointer over its help icon",
+    "url": "/trace/000000000000000000000000000000a1",
+    "sides": ["after"],
+    "themes": ["light", "dark"],
+    "steps": [
+      { "click": "text=Trace Timeline" },
+      { "click": "text=Trace Graph" },
+      { "waitFor": ".TraceGraph--dag .plexus-Digraph--MeasurableHtmlNode" },
+      { "hover": "role=button[name=\"Display\"]" },
+      { "hover": "role=button[name=\"Help: Spacing\"]" },
+      { "waitFor": ".ant-tooltip" }
+    ],
+    "captureArea": { "elements": ".ant-popover, .ant-tooltip", "margin": 40 }
+  },
+  {
+    "name": "many-services",
+    "title": "A trace of 40 services as it opens",
+    "url": "/trace/000000000000000000000000000000a3?graphSpacing=comfortable",
+    "steps": [
+      { "click": "text=Trace Timeline" },
+      { "click": "text=Trace Graph" },
+      { "waitFor": ".TraceGraph--dag .plexus-Digraph--MeasurableHtmlNode" }
+    ],
+    "captureArea": { "clip": { "x": 0, "y": 128, "width": 1440, "height": 772 } }
+  }
+]

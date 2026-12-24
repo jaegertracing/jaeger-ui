@@ -1,0 +1,20 @@
+{
+  "dependencies": [
+    {
+      "path": [
+        { "service": "frontend", "operation": "GET /" },
+        { "service": "service-a", "operation": "query" },
+        { "service": "service-b", "operation": "lookup" }
+      ],
+      "attributes": []
+    },
+    {
+      "path": [
+        { "service": "frontend", "operation": "GET /" },
+        { "service": "service-a", "operation": "query" },
+        { "service": "service-c", "operation": "store" }
+      ],
+      "attributes": []
+    }
+  ]
+}
