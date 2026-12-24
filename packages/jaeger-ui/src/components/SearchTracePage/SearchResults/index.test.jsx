@@ -613,4 +613,53 @@ describe('<SearchResults>', () => {
       expect(screen.queryByTestId('result-a')).not.toBeInTheDocument();
     });
   });
+  describe('traces the URL asked for by ID that could not be loaded', () => {
+    const lookupErrors = [
+      { traceID: 'c0ffee', error: { message: 'Failed to fetch trace c0ffee: 404 Not Found' } },
+    ];
+    const errorRows = container => container.querySelector('[data-test="trace-lookup-errors"]');
+
+    it('renders an error row alongside the traces that did load', () => {
+      const { container } = renderWithRouter(
+        <SearchResults {...baseProps} traceLookupErrors={lookupErrors} />
+      );
+      expect(errorRows(container)).toHaveTextContent('Failed to fetch trace c0ffee: 404 Not Found');
+      expect(screen.getByText(/2 traces/)).toBeInTheDocument();
+      expect(screen.getByTestId('trace-table')).toBeInTheDocument();
+    });
+
+    it('renders the error row in list view as well', () => {
+      const { container } = renderWithRouter(
+        <SearchResults {...baseProps} traceLookupErrors={lookupErrors} />
+      );
+      fireEvent.click(screen.getByText('List'));
+      expect(errorRows(container)).toHaveTextContent('Failed to fetch trace c0ffee: 404 Not Found');
+      expect(screen.getByTestId('result-a')).toBeInTheDocument();
+    });
+
+    it('replaces the "no results" message when every requested trace failed', () => {
+      const { container } = renderWithRouter(
+        <SearchResults {...baseProps} traceSummaries={[]} traceLookupErrors={lookupErrors} />
+      );
+      expect(errorRows(container)).toHaveTextContent('Failed to fetch trace c0ffee: 404 Not Found');
+      expect(screen.queryByText(/No trace results\. Try another query\./i)).not.toBeInTheDocument();
+    });
+
+    it('still reports a failed lookup in the graph view', () => {
+      const { container } = renderWithRouter(
+        <SearchResults
+          {...baseProps}
+          location={{ pathname: '/search', search: '?view=ddg' }}
+          traceLookupErrors={lookupErrors}
+        />
+      );
+      expect(screen.getByTestId('ddg')).toBeInTheDocument();
+      expect(errorRows(container)).toHaveTextContent('Failed to fetch trace c0ffee: 404 Not Found');
+    });
+
+    it('renders nothing extra when no lookup failed', () => {
+      const { container } = renderWithRouter(<SearchResults {...baseProps} />);
+      expect(errorRows(container)).toBeNull();
+    });
+  });
 });
