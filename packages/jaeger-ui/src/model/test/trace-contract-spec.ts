@@ -23,6 +23,11 @@ interface ISpanSpec {
   links?: { spanID: string; traceID?: string; attributes?: ISpecAttribute[] }[];
   /** The span's service; defaults to the trace's serviceName. */
   serviceName?: string;
+  /**
+   * When true, the span names no service: its OTLP resource has no service.name, and its legacy
+   * span has no process. `serviceName` is then ignored.
+   */
+  isServiceNameOmitted?: boolean;
   startTime?: number;
   duration?: number;
   attributes?: ISpecAttribute[];

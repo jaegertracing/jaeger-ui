@@ -13,7 +13,7 @@ vi.mock('react-router-dom', () => ({
 }));
 
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import _set from 'lodash/set';
 
@@ -58,11 +58,9 @@ describe('<SidePanel>', () => {
     decorationValue: 'test decorationValue',
     service,
   };
-  const supplantedUrl = stringSupplant(props.decorationSchema.detailUrl, { service });
-  const supplantedOpUrl = stringSupplant(props.decorationSchema.opDetailUrl, {
-    operation: opString,
-    service,
-  });
+  // Service and operation names are URL-encoded where they are substituted.
+  const supplantedUrl = 'http://test.detail.url?someParam=test%20svc';
+  const supplantedOpUrl = 'http://test.opDetail.url?someParam=test%20svc&otherParam=test%20op';
   let fetchDecorationSpy;
   let promise;
   let res;
@@ -86,12 +84,12 @@ describe('<SidePanel>', () => {
   describe('fetchDetails', () => {
     it('fetches correct details url, perferring op-scoped details, or does not fetch at all', () => {
       const component1 = render(<DetailsPanel {...props} operation={opString} />);
-      expect(fetchDecorationSpy).toHaveBeenCalledWith(supplantedOpUrl);
+      expect(fetchDecorationSpy).toHaveBeenCalledWith(supplantedOpUrl, expect.any(AbortSignal));
       component1.unmount();
       fetchDecorationSpy.mockClear();
 
       const component2 = render(<DetailsPanel {...props} />);
-      expect(fetchDecorationSpy).toHaveBeenCalledWith(supplantedUrl);
+      expect(fetchDecorationSpy).toHaveBeenCalledWith(supplantedUrl, expect.any(AbortSignal));
       component2.unmount();
       fetchDecorationSpy.mockClear();
 
@@ -238,6 +236,49 @@ describe('<SidePanel>', () => {
       expect(link).toHaveAttribute('rel', 'noreferrer noopener');
     });
 
+    it('encodes the service and operation in detailLink (#4768)', () => {
+      const schemaWithLink = {
+        ...props.decorationSchema,
+        detailLink: 'http://test.link?service=#{service}&operation=#{operation}',
+      };
+      render(<DetailsPanel {...props} decorationSchema={schemaWithLink} operation="GET /a?b=1&c=2" />);
+
+      expect(screen.getByRole('link')).toHaveAttribute(
+        'href',
+        'http://test.link?service=test%20svc&operation=GET%20%2Fa%3Fb%3D1%26c%3D2'
+      );
+    });
+
+    it('reads details and columns for a service whose name contains dots (#4768)', async () => {
+      const dottedService = 'payment.svc';
+      const decorationSchema = {
+        ...props.decorationSchema,
+        detailPath: 'details.#{service}',
+        detailColumnDefPath: 'columns.#{service}',
+      };
+      const columns = [{ key: 'latency', label: 'Latency' }];
+      render(<DetailsPanel {...props} service={dottedService} decorationSchema={decorationSchema} />);
+      res({ details: { [dottedService]: [{ latency: 42 }] }, columns: { [dottedService]: columns } });
+
+      const detailsCard = await screen.findByTestId('details-card');
+      expect(detailsCard).not.toHaveClass('is-error');
+      expect(detailsCard).toHaveTextContent(JSON.stringify([{ latency: 42 }]));
+      expect(detailsCard).toHaveAttribute('data-columns', JSON.stringify(columns));
+    });
+
+    it.each([
+      ['a key named by the whole path', { 'details.all': [{ latency: 42 }] }],
+      ['nested keys', { details: { all: [{ latency: 42 }] } }],
+    ])('reads a dotted detailPath from %s', async (_, response) => {
+      const decorationSchema = { ...props.decorationSchema, detailPath: 'details.all' };
+      render(<DetailsPanel {...props} decorationSchema={decorationSchema} />);
+      res(response);
+
+      const detailsCard = await screen.findByTestId('details-card');
+      expect(detailsCard).not.toHaveClass('is-error');
+      expect(detailsCard).toHaveTextContent(JSON.stringify([{ latency: 42 }]));
+    });
+
     it('renders details path not found error', async () => {
       render(<DetailsPanel {...props} />);
 
@@ -260,7 +301,7 @@ describe('<SidePanel>', () => {
 
       render(<DetailsPanel {...props} />);
       expect(fetchDecorationSpy).toHaveBeenCalled();
-      expect(fetchDecorationSpy).toHaveBeenLastCalledWith(supplantedUrl);
+      expect(fetchDecorationSpy).toHaveBeenLastCalledWith(supplantedUrl, expect.any(AbortSignal));
     });
   });
 
@@ -280,7 +321,10 @@ describe('<SidePanel>', () => {
       rerender(<DetailsPanel {...props} decorationSchema={newSchema} />);
 
       expect(fetchDecorationSpy).toHaveBeenCalledTimes(1);
-      expect(fetchDecorationSpy).toHaveBeenLastCalledWith(stringSupplant(detailUrl, { service }));
+      expect(fetchDecorationSpy).toHaveBeenLastCalledWith(
+        'http://new.schema.detailsUrl?service=test%20svc',
+        expect.any(AbortSignal)
+      );
     });
 
     it('fetches details and clears relevant state if operation changes', () => {
@@ -292,7 +336,7 @@ describe('<SidePanel>', () => {
       rerender(<DetailsPanel {...props} operation={opString} />);
 
       expect(fetchDecorationSpy).toHaveBeenCalledTimes(1);
-      expect(fetchDecorationSpy).toHaveBeenLastCalledWith(supplantedOpUrl);
+      expect(fetchDecorationSpy).toHaveBeenLastCalledWith(supplantedOpUrl, expect.any(AbortSignal));
     });
 
     it('fetches details and clears relevant state if service changes', () => {
@@ -306,7 +350,8 @@ describe('<SidePanel>', () => {
 
       expect(fetchDecorationSpy).toHaveBeenCalledTimes(1);
       expect(fetchDecorationSpy).toHaveBeenLastCalledWith(
-        stringSupplant(props.decorationSchema.detailUrl, { service: newService })
+        'http://test.detail.url?someParam=different%20test%20service',
+        expect.any(AbortSignal)
       );
     });
 
@@ -319,6 +364,227 @@ describe('<SidePanel>', () => {
       rerender(<DetailsPanel {...props} decorationValue={`not_${props.decorationValue}`} />);
 
       expect(fetchDecorationSpy).not.toHaveBeenCalled();
+    });
+
+    it('ignores stale detail responses when service changes before the earlier request resolves', async () => {
+      const createDeferred = () => {
+        let resolve;
+        let reject;
+        const p = new Promise((r, rj) => {
+          resolve = r;
+          reject = rj;
+        });
+        return { promise: p, resolve, reject };
+      };
+      const reqA = createDeferred();
+      const reqB = createDeferred();
+      fetchDecorationSpy
+        .mockImplementationOnce(() => reqA.promise)
+        .mockImplementationOnce(() => reqB.promise);
+
+      const { rerender, container } = render(<DetailsPanel {...props} service="service-a" />);
+      const signalA = fetchDecorationSpy.mock.calls[0][1];
+      expect(signalA.aborted).toBe(false);
+
+      rerender(<DetailsPanel {...props} service="service-b" />);
+      const signalB = fetchDecorationSpy.mock.calls[1][1];
+      expect(signalA.aborted).toBe(true);
+      expect(signalB.aborted).toBe(false);
+
+      await act(async () => {
+        reqB.resolve(_set({}, props.decorationSchema.detailPath, 'details-for-b'));
+      });
+      expect(screen.getByTestId('details-card')).toHaveTextContent('details-for-b');
+      expect(container.querySelector('.Ddg--DetailsPanel--LoadingWrapper')).not.toBeInTheDocument();
+
+      await act(async () => {
+        reqA.resolve(_set({}, props.decorationSchema.detailPath, 'stale-details-for-a'));
+      });
+
+      expect(screen.getByTestId('details-card')).toHaveTextContent('details-for-b');
+      expect(screen.queryByText('stale-details-for-a')).not.toBeInTheDocument();
+      expect(container.querySelector('.Ddg--DetailsPanel--LoadingWrapper')).not.toBeInTheDocument();
+    });
+
+    it('ignores stale detail errors when service changes before the earlier request rejects', async () => {
+      const createDeferred = () => {
+        let resolve;
+        let reject;
+        const p = new Promise((r, rj) => {
+          resolve = r;
+          reject = rj;
+        });
+        return { promise: p, resolve, reject };
+      };
+      const reqA = createDeferred();
+      const reqB = createDeferred();
+      fetchDecorationSpy
+        .mockImplementationOnce(() => reqA.promise)
+        .mockImplementationOnce(() => reqB.promise);
+
+      const { rerender } = render(<DetailsPanel {...props} service="service-a" />);
+      rerender(<DetailsPanel {...props} service="service-b" />);
+
+      await act(async () => {
+        reqB.resolve(_set({}, props.decorationSchema.detailPath, 'details-for-b'));
+      });
+      expect(screen.getByTestId('details-card')).toHaveTextContent('details-for-b');
+
+      await act(async () => {
+        reqA.reject(new Error('stale network failure'));
+      });
+
+      expect(screen.getByTestId('details-card')).toHaveTextContent('details-for-b');
+      expect(screen.getByTestId('details-card')).not.toHaveClass('is-error');
+    });
+
+    it('ignores stale detail responses when operation changes within the same service', async () => {
+      const createDeferred = () => {
+        let resolve;
+        let reject;
+        const p = new Promise((r, rj) => {
+          resolve = r;
+          reject = rj;
+        });
+        return { promise: p, resolve, reject };
+      };
+      const reqOp1 = createDeferred();
+      const reqOp2 = createDeferred();
+      fetchDecorationSpy
+        .mockImplementationOnce(() => reqOp1.promise)
+        .mockImplementationOnce(() => reqOp2.promise);
+
+      const { rerender } = render(<DetailsPanel {...props} operation="op-1" />);
+      rerender(<DetailsPanel {...props} operation="op-2" />);
+
+      await act(async () => {
+        reqOp2.resolve(_set({}, props.decorationSchema.opDetailPath, 'details-for-op-2'));
+      });
+      await act(async () => {
+        reqOp1.resolve(_set({}, props.decorationSchema.opDetailPath, 'stale-details-for-op-1'));
+      });
+
+      expect(screen.getByTestId('details-card')).toHaveTextContent('details-for-op-2');
+      expect(screen.queryByText('stale-details-for-op-1')).not.toBeInTheDocument();
+    });
+
+    it('ignores stale responses when decorationSchema changes or detailUrl is removed', async () => {
+      const createDeferred = () => {
+        let resolve;
+        let reject;
+        const p = new Promise((r, rj) => {
+          resolve = r;
+          reject = rj;
+        });
+        return { promise: p, resolve, reject };
+      };
+      const reqOld = createDeferred();
+      const reqNew = createDeferred();
+      fetchDecorationSpy
+        .mockImplementationOnce(() => reqOld.promise)
+        .mockImplementationOnce(() => reqNew.promise);
+
+      const { rerender } = render(<DetailsPanel {...props} />);
+      const newSchema = {
+        ...props.decorationSchema,
+        detailUrl: 'http://new.schema.url?service=#{service}',
+      };
+      rerender(<DetailsPanel {...props} decorationSchema={newSchema} />);
+
+      await act(async () => {
+        reqNew.resolve(_set({}, newSchema.detailPath, 'details-for-new-schema'));
+      });
+      await act(async () => {
+        reqOld.resolve(_set({}, props.decorationSchema.detailPath, 'stale-old-schema'));
+      });
+
+      expect(screen.getByTestId('details-card')).toHaveTextContent('details-for-new-schema');
+
+      const reqBeforeDisable = createDeferred();
+      fetchDecorationSpy.mockImplementationOnce(() => reqBeforeDisable.promise);
+      rerender(
+        <DetailsPanel {...props} decorationSchema={{ ...props.decorationSchema, detailUrl: undefined }} />
+      );
+      rerender(<DetailsPanel {...props} />);
+      const signalBeforeDisable = fetchDecorationSpy.mock.calls[2][1];
+      rerender(<DetailsPanel {...props} decorationSchema={{ name: 'Disabled details' }} />);
+      expect(signalBeforeDisable.aborted).toBe(true);
+
+      await act(async () => {
+        reqBeforeDisable.resolve(_set({}, props.decorationSchema.detailPath, 'should-not-appear'));
+      });
+      expect(screen.queryByTestId('details-card')).not.toBeInTheDocument();
+    });
+
+    it('handles rapid A -> B -> A selection changes and displays active request errors', async () => {
+      const createDeferred = () => {
+        let resolve;
+        let reject;
+        const p = new Promise((r, rj) => {
+          resolve = r;
+          reject = rj;
+        });
+        return { promise: p, resolve, reject };
+      };
+      const reqA1 = createDeferred();
+      const reqB = createDeferred();
+      const reqA2 = createDeferred();
+      fetchDecorationSpy
+        .mockImplementationOnce(() => reqA1.promise)
+        .mockImplementationOnce(() => reqB.promise)
+        .mockImplementationOnce(() => reqA2.promise);
+
+      const { rerender } = render(<DetailsPanel {...props} service="service-a" />);
+      rerender(<DetailsPanel {...props} service="service-b" />);
+      rerender(<DetailsPanel {...props} service="service-a" />);
+
+      await act(async () => {
+        reqA2.resolve(_set({}, props.decorationSchema.detailPath, 'fresh-details-for-a'));
+      });
+      await act(async () => {
+        reqB.resolve(_set({}, props.decorationSchema.detailPath, 'stale-details-for-b'));
+        reqA1.reject(new Error('stale failure from first A'));
+      });
+
+      expect(screen.getByTestId('details-card')).toHaveTextContent('fresh-details-for-a');
+      expect(screen.getByTestId('details-card')).not.toHaveClass('is-error');
+
+      // Legitimate failure on a new active selection is still displayed
+      const reqC = createDeferred();
+      fetchDecorationSpy.mockImplementationOnce(() => reqC.promise);
+      rerender(<DetailsPanel {...props} service="service-c" />);
+      await act(async () => {
+        reqC.reject(new Error('active failure'));
+      });
+      expect(screen.getByTestId('details-card')).toHaveClass('is-error');
+      expect(screen.getByTestId('details-card')).toHaveTextContent(
+        'Unable to fetch decoration: active failure'
+      );
+    });
+
+    it('aborts in-flight decoration request on unmount', async () => {
+      const createDeferred = () => {
+        let resolve;
+        let reject;
+        const p = new Promise((r, rj) => {
+          resolve = r;
+          reject = rj;
+        });
+        return { promise: p, resolve, reject };
+      };
+      const req = createDeferred();
+      fetchDecorationSpy.mockImplementationOnce(() => req.promise);
+
+      const { unmount } = render(<DetailsPanel {...props} service="service-a" />);
+      const signal = fetchDecorationSpy.mock.calls[0][1];
+      expect(signal.aborted).toBe(false);
+
+      unmount();
+      expect(signal.aborted).toBe(true);
+
+      await act(async () => {
+        req.resolve(_set({}, props.decorationSchema.detailPath, 'after-unmount'));
+      });
     });
   });
 
