@@ -79,7 +79,13 @@ const ShotSchema = z.strictObject({
     .array(SideSchema)
     .min(1)
     .default([...SIDES]),
-  themes: z.array(ThemeSchema).min(1).default(['light']),
+  themes: z
+    .array(ThemeSchema)
+    .min(1)
+    .refine(themes => new Set(themes).size === themes.length, {
+      error: 'a theme is named once, because a second image of it would replace the file of the first',
+    })
+    .default(['light']),
   /** In CSS px. */
   viewport: z
     .strictObject({ width: z.int().positive(), height: z.int().positive() })

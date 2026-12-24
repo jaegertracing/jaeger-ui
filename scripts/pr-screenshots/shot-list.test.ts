@@ -92,6 +92,11 @@ describe('parseShotList', () => {
       'expected one of "light"|"dark"\n  → at [0].themes[0]',
     ],
     [
+      'a theme named twice',
+      [{ ...MINIMAL_SHOT, themes: ['light', 'light'] }],
+      'a theme is named once, because a second image of it would replace the file of the first\n  → at [0].themes',
+    ],
+    [
       'a viewport without a height',
       [{ ...MINIMAL_SHOT, viewport: { width: 800 } }],
       'expected number, received undefined\n  → at [0].viewport.height',
