@@ -108,24 +108,42 @@ export function createTimelineScale(
 
   // A gap that is not longer than the width it would be drawn at would widen when collapsed and
   // squeeze the spans, so it stays linear. Leaving gaps out changes the width of the others, so
-  // the search repeats until every gap left gets narrower.
-  let kept = gaps;
-  let gapWidth: number;
-  let total: number;
-  let collapsed: number;
+  // the search repeats until every gap left gets narrower. The gaps left are always the longest
+  // ones, so the search only needs their count: it walks the lengths, sorted once from the
+  // longest, with the sum of the longest `count` of them, rather than scanning every gap per pass.
+  const lengths = gaps.map(gap => gap.end - gap.start).sort((a, b) => b - a);
+  const sums = [0];
+  lengths.forEach((length, i) => sums.push(sums[i] + length));
+  // The width, in trace fractions, of the timeline once the longest `count` gaps are collapsed;
+  // each gap takes `gapWidth` of it.
+  const widths = (count: number, hidden: number) => {
+    const gapWidth = Math.min(COLLAPSED_GAP_WIDTH, MAX_TOTAL_COLLAPSED_WIDTH / count);
+    const total = (1 - hidden / duration) / (1 - count * gapWidth);
+    return { total, collapsed: gapWidth * total };
+  };
+  let count = gaps.length;
   for (;;) {
-    gapWidth = Math.min(COLLAPSED_GAP_WIDTH, MAX_TOTAL_COLLAPSED_WIDTH / kept.length);
-    const hiddenFraction = kept.reduce((sum, gap) => sum + (gap.end - gap.start), 0) / duration;
-    // The width, in trace fractions, of the timeline once the gaps are collapsed; each gap takes
-    // `gapWidth` of it.
-    total = (1 - hiddenFraction) / (1 - kept.length * gapWidth);
-    collapsed = gapWidth * total;
-    const minLength = collapsed * duration;
-    const longer = kept.filter(gap => gap.end - gap.start > minLength);
-    if (longer.length === kept.length) break;
-    if (!longer.length) return null;
-    kept = longer;
+    const minLength = widths(count, sums[count]).collapsed * duration;
+    // The number of gaps among the longest `count` that are longer than `minLength`.
+    let lo = 0;
+    let hi = count;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (lengths[mid] > minLength) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo === count) break;
+    if (!lo) return null;
+    count = lo;
   }
+  // Every gap as long as the shortest one left is among the longest `count`, so this keeps them
+  // in timeline order.
+  const shortest = lengths[count - 1];
+  const kept = count === gaps.length ? gaps : gaps.filter(gap => gap.end - gap.start >= shortest);
+  const { total, collapsed } = widths(
+    count,
+    kept.reduce((sum, gap) => sum + (gap.end - gap.start), 0)
+  );
 
   const xs = [0];
   const ys = [0];

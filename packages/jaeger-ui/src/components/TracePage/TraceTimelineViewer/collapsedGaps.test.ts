@@ -117,6 +117,39 @@ describe('createTimelineScale with gaps that barely qualify', () => {
   });
 });
 
+describe('createTimelineScale with gaps that drop out one by one', () => {
+  // 6,001 one-microsecond spans. Every other gap is a little shorter than the 6,001µs that the
+  // spans cover; the others are a little longer and grow by 2µs each. Each gap that stays linear
+  // widens the rest of the timeline, which makes the next shortest gap too narrow to collapse.
+  const n = 6_001;
+  const spans: { startTime: number; endTime: number }[] = [];
+  let time = 0;
+  for (let i = 0; i < n; i++) {
+    spans.push(span(time, time + 1));
+    time += 1 + (i % 2 ? n - 1 : n + 1 + i * 2);
+  }
+  const end = spans[spans.length - 1].endTime;
+  const gaps = findCollapsibleGaps(spans);
+
+  it('reads each gap a few times, not once per gap that drops out', () => {
+    expect(gaps).toHaveLength(3_000);
+    // The same gaps, counting how often their bounds are read.
+    const counter = { reads: 0 };
+    const counted = gaps.map(({ start, end: gapEnd }) => ({
+      get start() {
+        counter.reads++;
+        return start;
+      },
+      get end() {
+        counter.reads++;
+        return gapEnd;
+      },
+    }));
+    expect(createTimelineScale(0, end, counted)).toBeNull();
+    expect(counter.reads).toBeLessThan(10 * gaps.length);
+  });
+});
+
 describe('getCollapsedGapLayout', () => {
   it('returns no gaps without a scale', () => {
     expect(getCollapsedGapLayout(null, 0, 1)).toEqual([]);
