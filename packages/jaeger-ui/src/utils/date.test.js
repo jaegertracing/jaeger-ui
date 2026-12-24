@@ -251,6 +251,24 @@ describe('formatRelativeDate', () => {
     jest.setSystemTime(new Date(2024, 0, 1, 10, 30));
     expect(formatRelativeDate(new Date(2023, 11, 30, 23, 0))).toBe('Dec 30, 2023');
   });
+  it('Displays YESTERDAY when DST skips midnight', () => {
+    // America/Havana springs forward at midnight on 2026-03-08, so that
+    // local day is 23 hours. Diffing local midnights truncates it to 0
+    // days and would label March 8 as "Today" on March 9.
+    const previousTz = process.env.TZ;
+    process.env.TZ = 'America/Havana';
+    try {
+      jest.setSystemTime(new Date(2026, 2, 9, 10, 30));
+      expect(formatRelativeDate(new Date(2026, 2, 8, 12, 0))).toBe('Yesterday');
+      expect(formatRelativeDate(new Date(2026, 2, 9, 9, 0))).toBe('Today');
+    } finally {
+      if (previousTz === undefined) {
+        delete process.env.TZ;
+      } else {
+        process.env.TZ = previousTz;
+      }
+    }
+  });
 });
 
 describe('format microseconds', () => {

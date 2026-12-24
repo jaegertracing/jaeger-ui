@@ -216,9 +216,13 @@ export function formatRelativeDate(value: ConfigType, fullMonthName = false): st
   const m = dayjs.isDayjs(value) ? value : dayjs(value);
 
   const monthFormat = fullMonthName ? 'MMMM' : 'MMM';
-  const today = dayjs().startOf('day');
-  const target = m.startOf('day');
-  const diffDays = today.diff(target, 'day');
+  const today = dayjs();
+  // Compare calendar dates by UTC day ordinal from the local year/month/day
+  // components. Diffing local midnights instead breaks on DST days: when
+  // midnight is skipped, startOf('day') returns 01:00 and a 23-hour day
+  // truncates to 0 whole days, so yesterday would read as "Today".
+  const dayOrdinal = (d: dayjs.Dayjs) => Date.UTC(d.year(), d.month(), d.date());
+  const diffDays = Math.round((dayOrdinal(today) - dayOrdinal(m)) / 86400000);
   if (diffDays === 0) {
     return TODAY;
   }
@@ -227,7 +231,7 @@ export function formatRelativeDate(value: ConfigType, fullMonthName = false): st
   if (diffDays === 1) {
     return YESTERDAY;
   }
-  if (today.year() !== target.year()) {
+  if (today.year() !== m.year()) {
     return m.format(`${monthFormat} D, YYYY`);
   }
   return m.format(`${monthFormat} D`);
