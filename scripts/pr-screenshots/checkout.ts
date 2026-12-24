@@ -27,7 +27,9 @@ function runCommand(command: string, args: string[], cwd: string): string {
 /** Describes the working tree that the tool runs in, which is the "after" side. */
 export function workingTreeCheckout(repositoryDir: string): ICheckout {
   const commit = runCommand('git', ['rev-parse', 'HEAD'], repositoryDir);
-  const isDirty = runCommand('git', ['status', '--porcelain'], repositoryDir) !== '';
+  // The option overrides a `status.showUntrackedFiles=no` of the user, which hides untracked files.
+  const status = runCommand('git', ['status', '--porcelain', '--untracked-files=normal'], repositoryDir);
+  const isDirty = status !== '';
   return { directory: repositoryDir, commit: isDirty ? `${commit}-dirty` : commit };
 }
 

@@ -73,4 +73,11 @@ describe('the commits of the two sides', () => {
     writeFileSync(path.join(repositoryDir, 'uncommitted.txt'), '');
     expect(workingTreeCheckout(repositoryDir).commit).toBe(`${head}-dirty`);
   });
+
+  it('workingTreeCheckout counts an untracked file that the git configuration hides', () => {
+    writeFileSync(path.join(repositoryDir, 'untracked.txt'), '');
+    git('config', 'status.showUntrackedFiles', 'no');
+    expect(git('status', '--porcelain')).toBe('');
+    expect(workingTreeCheckout(repositoryDir).commit).toBe(`${head}-dirty`);
+  });
 });
