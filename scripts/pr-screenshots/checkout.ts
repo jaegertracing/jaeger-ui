@@ -70,6 +70,8 @@ export function addBaseCheckout(repositoryDir: string, baseRef: string): IChecko
     runCommand('git', ['worktree', 'add', '--detach', base.directory, commit], repositoryDir);
   } catch (error) {
     rmSync(base.directory, { recursive: true });
+    // A `post-checkout` hook can fail the command after git has registered the worktree.
+    execFileSync('git', ['worktree', 'prune'], { cwd: repositoryDir, stdio: 'ignore' });
     throw error;
   }
   // The dev server prepends its exit listener after this one, so Node runs it first and the

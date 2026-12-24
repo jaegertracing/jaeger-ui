@@ -8,7 +8,7 @@ import path from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { baseCommit, workingTreeCheckout } from './checkout.ts';
+import { addBaseCheckout, baseCommit, workingTreeCheckout } from './checkout.ts';
 
 describe('the commits of the two sides', () => {
   let repositoryDir: string;
@@ -79,5 +79,13 @@ describe('the commits of the two sides', () => {
     git('config', 'status.showUntrackedFiles', 'no');
     expect(git('status', '--porcelain')).toBe('');
     expect(workingTreeCheckout(repositoryDir).commit).toBe(`${head}-dirty`);
+  });
+
+  it('addBaseCheckout leaves no worktree behind when a hook fails the checkout', () => {
+    const hook = path.join(repositoryDir, '.git', 'hooks', 'post-checkout');
+    writeFileSync(hook, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    expect(() => addBaseCheckout(repositoryDir, 'main')).toThrow('git worktree add');
+    rmSync(hook);
+    expect(git('worktree', 'list', '--porcelain').match(/^worktree /gm)).toHaveLength(1);
   });
 });
