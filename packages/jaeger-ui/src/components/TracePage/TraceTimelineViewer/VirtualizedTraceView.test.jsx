@@ -18,6 +18,7 @@ import VirtualizedTraceView, { DEFAULT_HEIGHTS, VirtualizedTraceViewImpl } from 
 import * as linkPatterns from '../../../model/link-patterns';
 import memoizedTraceCriticalPath from '../CriticalPath/index';
 import { specToTrace } from '../../../model/test/materializer-otlp';
+import colorGenerator from '../../../utils/color-generator';
 
 import criticalPathTest from '../CriticalPath/testCases/test2';
 
@@ -108,6 +109,10 @@ const filteredOutIDsFor = (spans, ...services) =>
   evaluateSpanFilter(spans, withHiddenServices(EMPTY_SPAN_FILTER, new Set(services))).filteredOutSpanIDs;
 
 vi.mock('./SpanTreeOffset');
+const mockUseSpanColorGroup = vi.hoisted(() => vi.fn());
+vi.mock('../../../hooks/useSpanColorGroup', () => ({ useSpanColorGroup: mockUseSpanColorGroup }));
+const byServiceName = span => span.resource.serviceName;
+const bySpanID = span => `group-${span.spanID}`;
 vi.mock('./store.track');
 
 const { mockListViewInstance, listViewPropsCapture } = vi.hoisted(() => ({
@@ -169,6 +174,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
     };
 
     jest.clearAllMocks();
+    mockUseSpanColorGroup.mockReturnValue(byServiceName);
     listViewPropsCapture.current = null;
   });
 
@@ -564,6 +570,33 @@ describe('<VirtualizedTraceViewImpl>', () => {
       expect(detailRow.type).toBe(SpanDetailRow);
       expect(detailRow.props.tree).toBe(barRow.props.tree);
       expect(detailRow.props.tree).not.toBe(RECORDED_TREE);
+    });
+
+    it('colors the span bar and the detail row by the configured color group', () => {
+      mockUseSpanColorGroup.mockReturnValue(bySpanID);
+      const { props } = expandRow(1);
+      const { listViewProps } = renderAndCapture(props);
+      const expected = colorGenerator.getColorByKey(bySpanID(trace.spans[1]));
+
+      expect(listViewProps.itemRenderer('key-1', {}, 1, {}).props.children.props.color).toBe(expected);
+      expect(listViewProps.itemRenderer('key-2', {}, 2, {}).props.children.props.color).toBe(expected);
+    });
+
+    it('colors the RPC bar of a collapsed client span by the color group of the server span', () => {
+      mockUseSpanColorGroup.mockReturnValue(bySpanID);
+      const altTrace = specToTrace({
+        ...baseTraceSpec,
+        spans: baseTraceSpec.spans.map((s, index) => {
+          if (index === 0) return { ...s, kind: 'client' };
+          if (index === 1) return { ...s, kind: 'server' };
+          return s;
+        }),
+      });
+      const collapsedSpanIDs = new Set([altTrace.spans[0].spanID]);
+      const { listViewProps } = renderAndCapture({ ...mockProps, collapsedSpanIDs, trace: altTrace });
+
+      const { rpc } = listViewProps.itemRenderer('some-key', {}, 0, {}).props.children.props;
+      expect(rpc.color).toBe(colorGenerator.getColorByKey(bySpanID(altTrace.spans[1])));
     });
 
     it('renders a SpanBarRow with a RPC span if the row is collapsed and a client span', () => {

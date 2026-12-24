@@ -11,6 +11,11 @@ import ViewingLayer from './ViewingLayer';
 import { specToTrace } from '../../../../model/test/materializer-otlp';
 import * as canvasSpanGraphModule from './CanvasSpanGraph';
 
+const mockUseSpanColorGroup = vi.hoisted(() => vi.fn());
+vi.mock('../../../../hooks/useSpanColorGroup', () => ({ useSpanColorGroup: mockUseSpanColorGroup }));
+const byServiceName = span => span.resource.serviceName;
+const bySpanID = span => `group-${span.spanID}`;
+
 vi.mock('./CanvasSpanGraph', () => mockDefault(jest.fn(() => <div data-testid="CanvasSpanGraph" />)));
 vi.mock('./TickLabels', () => mockDefault(jest.fn(() => <div data-testid="TickLabels" />)));
 vi.mock('./ViewingLayer', () => mockDefault(jest.fn(() => <div data-testid="ViewingLayer" />)));
@@ -46,6 +51,10 @@ describe('<SpanGraph>', () => {
       time: { current: [0, 1] },
     },
   };
+
+  beforeEach(() => {
+    mockUseSpanColorGroup.mockReturnValue(byServiceName);
+  });
 
   afterEach(() => {
     jest.clearAllMocks();
@@ -86,7 +95,7 @@ describe('<SpanGraph>', () => {
     const expectedItems = trace.spans.map(span => ({
       valueOffset: span.relativeStartTime,
       valueWidth: span.duration,
-      serviceName: span.resource.serviceName,
+      colorKey: span.resource.serviceName,
     }));
 
     const [canvasProps] = CanvasSpanGraph.mock.calls[0];
@@ -96,6 +105,14 @@ describe('<SpanGraph>', () => {
         items: expectedItems,
       })
     );
+  });
+
+  it('colors the items by the key that the configured color group gives each span', () => {
+    mockUseSpanColorGroup.mockReturnValue(bySpanID);
+    render(<SpanGraph {...defaultProps} />);
+
+    const [canvasProps] = CanvasSpanGraph.mock.calls[0];
+    expect(canvasProps.items.map(item => item.colorKey)).toEqual(trace.spans.map(bySpanID));
   });
 
   it('uses memoization and does not regenerate items if props unchanged', () => {

@@ -24,7 +24,7 @@ const getBgFillRect = (items, backgroundColor = DEFAULT_BG_COLOR) => ({
 });
 
 describe('renderIntoCanvas()', () => {
-  const basicItem = { valueWidth: 100, valueOffset: 50, serviceName: 'some-name' };
+  const basicItem = { valueWidth: 100, valueOffset: 50, colorKey: 'some-name' };
 
   class CanvasContext {
     constructor() {
@@ -105,14 +105,14 @@ describe('renderIntoCanvas()', () => {
     it('draws the map', () => {
       const totalValueWidth = 4000;
       const items = [
-        { valueWidth: 50, valueOffset: 50, serviceName: 'service-name-0' },
-        { valueWidth: 100, valueOffset: 100, serviceName: 'service-name-1' },
-        { valueWidth: 150, valueOffset: 150, serviceName: 'service-name-2' },
+        { valueWidth: 50, valueOffset: 50, colorKey: 'service-name-0' },
+        { valueWidth: 100, valueOffset: 100, colorKey: 'service-name-1' },
+        { valueWidth: 150, valueOffset: 150, colorKey: 'service-name-2' },
       ];
       const expectedColors = [
-        { input: items[0].serviceName, output: [0, 0, 0] },
-        { input: items[1].serviceName, output: [1, 1, 1] },
-        { input: items[2].serviceName, output: [2, 2, 2] },
+        { input: items[0].colorKey, output: [0, 0, 0] },
+        { input: items[1].colorKey, output: [1, 1, 1] },
+        { input: items[2].colorKey, output: [2, 2, 2] },
       ];
       const cHeight =
         items.length < MIN_TOTAL_HEIGHT ? MIN_TOTAL_HEIGHT : Math.min(items.length, MAX_TOTAL_HEIGHT);
@@ -168,10 +168,10 @@ describe('renderIntoCanvas()', () => {
       const items = _range(MIN_TOTAL_HEIGHT * 10).map(i => ({
         valueWidth: i,
         valueOffset: i,
-        serviceName: `service-name-${i}`,
+        colorKey: `service-name-${i}`,
       }));
       const expectedColors = items.map((item, i) => ({
-        input: item.serviceName,
+        input: item.colorKey,
         output: [i, i, i],
       }));
       const expectedDrawings = [
