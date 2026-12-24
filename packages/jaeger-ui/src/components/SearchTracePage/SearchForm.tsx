@@ -152,7 +152,7 @@ interface ValidationError {
 
 export function validateDurationFields(value: string | null | undefined): ValidationError | undefined {
   if (!value) return undefined;
-  return /^(?:(?:\d+(?:\.\d*)?|\.\d+)\s*(?:us|ms|s|m|h))+$/.test(value)
+  return /^\s*\+?(?:(?:\d+(?:\.\d*)?|\.\d+)\s*(?:ns|us|µs|μs|ms|s|m|h)\s*)+$/.test(value)
     ? undefined
     : {
         content: `Please enter a number followed by a duration unit, ${placeholderDurationFields}`,
@@ -268,8 +268,8 @@ function buildSearchQuery(
     start: String(start),
     end: String(end),
     tags: convTagsLogfmt(tags) || undefined,
-    minDuration: minDuration || undefined,
-    maxDuration: maxDuration || undefined,
+    minDuration: minDuration?.replace(/\s/g, '') || undefined,
+    maxDuration: maxDuration?.replace(/\s/g, '') || undefined,
   };
 }
 

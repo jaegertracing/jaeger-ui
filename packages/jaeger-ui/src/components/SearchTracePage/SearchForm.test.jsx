@@ -421,6 +421,15 @@ describe('submitForm()', () => {
       expect(minDuration).toBe(undefined);
       expect(maxDuration).toBe(undefined);
     });
+
+    it('removes whitespace that validation allows, as the query service rejects it', () => {
+      fields.minDuration = '100 ms';
+      fields.maxDuration = ' 1.2 s';
+      const url = submitForm(fields);
+      const { minDuration, maxDuration } = getUrlParams(url);
+      expect(minDuration).toBe('100ms');
+      expect(maxDuration).toBe('1.2s');
+    });
   });
 });
 
@@ -1215,7 +1224,20 @@ describe('validation', () => {
       content: 'Please enter a number followed by a duration unit, e.g. 1.2s, 100ms, 500us',
       title: 'Please match the requested format.',
     };
-    for (const invalid of ['100', '1,000ms', 'a1ms', 'abs1s', '1.2.3ms', '1..2s', '.ms', '-10ms', '100msx']) {
+    for (const invalid of [
+      '100',
+      '1,000ms',
+      'a1ms',
+      'abs1s',
+      '1.2.3ms',
+      '1..2s',
+      '.ms',
+      '-10ms',
+      '100msx',
+      '++5s',
+      '5ps',
+      '1 0ms',
+    ]) {
       expect(validateDurationFields(invalid)).toEqual(expectedError);
     }
   });
@@ -1231,6 +1253,11 @@ describe('validation', () => {
     expect(validateDurationFields('1h')).toBeUndefined();
     expect(validateDurationFields('1h30m')).toBeUndefined();
     expect(validateDurationFields('2m500ms')).toBeUndefined();
+    expect(validateDurationFields('10ns')).toBeUndefined();
+    expect(validateDurationFields('500µs')).toBeUndefined();
+    expect(validateDurationFields('500μs')).toBeUndefined();
+    expect(validateDurationFields('+5s')).toBeUndefined();
+    expect(validateDurationFields('1h 30m')).toBeUndefined();
   });
 });
 
