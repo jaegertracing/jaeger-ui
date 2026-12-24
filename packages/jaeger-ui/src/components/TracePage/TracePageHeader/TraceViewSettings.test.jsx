@@ -65,13 +65,24 @@ describe('<TraceViewSettings>', () => {
     expect(defaultProps.onDetailPanelModeToggle).toHaveBeenCalledTimes(1);
   });
 
+  it('tells screen readers whether the timeline and the sidebar are on', async () => {
+    render(<TraceViewSettings {...defaultProps} enableSidePanel detailPanelMode="inline" />);
+    await userEvent.click(screen.getByRole('button', { name: /trace view settings/i }));
+    expect(
+      await screen.findByRole('menuitemcheckbox', { name: 'Show Timeline', checked: true })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('menuitemcheckbox', { name: 'Show Span in Sidebar', checked: false })
+    ).toBeInTheDocument();
+  });
+
   describe('Collapse Empty Gaps', () => {
     beforeEach(() => {
       useDisplayedLayoutStore.setState({ collapseGapsEnabled: false });
     });
 
     function collapseGapsItem() {
-      return screen.getByText('Collapse Empty Gaps').closest('[role="menuitem"]');
+      return screen.getByText('Collapse Empty Gaps').closest('[role="menuitemcheckbox"]');
     }
 
     it('is unchecked by default and checked while on', async () => {
@@ -86,6 +97,22 @@ describe('<TraceViewSettings>', () => {
       await userEvent.click(screen.getByRole('button', { name: /trace view settings/i }));
       await screen.findByText('Collapse Empty Gaps');
       expect(collapseGapsItem().querySelector('svg')).not.toBeNull();
+    });
+
+    it('tells screen readers whether it is on, also when the setting is restored', async () => {
+      const { unmount } = render(<TraceViewSettings {...defaultProps} />);
+      await userEvent.click(screen.getByRole('button', { name: /trace view settings/i }));
+      expect(
+        await screen.findByRole('menuitemcheckbox', { name: 'Collapse Empty Gaps', checked: false })
+      ).toBeInTheDocument();
+      unmount();
+
+      useDisplayedLayoutStore.setState({ collapseGapsEnabled: true });
+      render(<TraceViewSettings {...defaultProps} />);
+      await userEvent.click(screen.getByRole('button', { name: /trace view settings/i }));
+      expect(
+        await screen.findByRole('menuitemcheckbox', { name: 'Collapse Empty Gaps', checked: true })
+      ).toBeInTheDocument();
     });
 
     it('toggles the preference when clicked', async () => {
