@@ -82,6 +82,23 @@ describe('SearchTracePage/url', () => {
       ).toBe(`/search?span=${span0}%40${trace0}`);
     });
 
+    it('keeps a span param the caller passes through', () => {
+      // The results view toggle hands getUrl the parsed URL, which carries span rather than
+      // spanLinks; rebuilding span from the absent spanLinks used to drop it.
+      expect(getUrl({ span: `${span0}@${trace0}`, view: 'ddg' })).toBe(
+        `/search?span=${span0}%40${trace0}&view=ddg`
+      );
+      expect(getUrl({ span: [`${span0}@${trace0}`, `${span1}@${trace1}`] })).toBe(
+        `/search?span=${span0}%40${trace0}&span=${span1}%40${trace1}`
+      );
+    });
+
+    it('rebuilds the span param from spanLinks when both are given', () => {
+      expect(getUrl({ span: `${span2}@${trace2}`, spanLinks: { [trace0]: span0 } })).toBe(
+        `/search?span=${span0}%40${trace0}`
+      );
+    });
+
     it('handles empty spanLinks', () => {
       expect(
         getUrl({
