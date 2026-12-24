@@ -10,6 +10,8 @@ import type { TEdge, TLayoutEdge, TLayoutVertex, TVertex, TVertexKey } from '@ja
 import { TAnyProps } from '@jaegertracing/plexus/lib/Digraph/types';
 import type { TLayoutOptions } from '@jaegertracing/plexus/lib/LayoutManager/types';
 
+import { getCallOrderNumbers, visitNodeSortKey, spanNodeSortKey, visitDepths } from './callOrder';
+import { CALL_ORDER_BADGE_NODE_PROPS, CallOrderBadge, getCallOrderBadgeRenderer } from './CallOrderBadge';
 import { getVisitNodeRenderer, VisitNodeLegend, renderVisitNodeBorder } from './VisitNode';
 import { buildVisitNodeGraph, type TVisitNodeVertex } from './visitNodeGraph';
 import { getNodeRenderer, getNodeFindEmphasisRenderer, renderNodeVectorBorder, getHelpTable } from './OpNode';
@@ -107,7 +109,7 @@ function renderArrowhead(
   );
 }
 
-const getHelpContent = (detailLevel: EDetailLevel, useOtelTerms: boolean) => {
+const getHelpContent = (detailLevel: EDetailLevel, showCallOrder: boolean, useOtelTerms: boolean) => {
   const isSpanLevel = detailLevel === EDetailLevel.Span;
   return (
     <div className="TraceGraph--help-content" data-testid="help-content">
@@ -115,6 +117,12 @@ const getHelpContent = (detailLevel: EDetailLevel, useOtelTerms: boolean) => {
         getHelpTable(useOtelTerms)
       ) : (
         <VisitNodeLegend hasEndpoint={detailLevel === EDetailLevel.Endpoint} />
+      )}
+      {showCallOrder && (
+        <div className="TraceGraph--callOrderLegend">
+          <CallOrderBadge callOrderNumber={1} />
+          The number of the node in the order in which the nodes were first called
+        </div>
       )}
       <div>
         <svg width="100%" height={isSpanLevel ? 40 : 60}>
@@ -163,6 +171,8 @@ type TLevelGraphProps<T> = {
   renderNode: (vertex: TVertex<T>) => React.ReactNode;
   renderBorder: (layoutVertex: TLayoutVertex<T>) => React.ReactNode;
   uiFindVertexKeys: Set<TVertexKey> | null;
+  // The number of each vertex in the order of the calls, or null when the graph shows no numbers.
+  callOrderNumberOfVertexKey: Map<TVertexKey, number> | null;
   layoutManager: LayoutManager;
 };
 
@@ -175,8 +185,15 @@ function LevelGraph<T>({
   renderNode,
   renderBorder,
   uiFindVertexKeys,
+  callOrderNumberOfVertexKey,
   layoutManager,
 }: TLevelGraphProps<T>) {
+  // Plexus draws the nodes of a layer again when the layer gets another function, so the function is kept
+  // while the numbers are the same.
+  const renderCallOrderBadge = React.useMemo(
+    () => callOrderNumberOfVertexKey && getCallOrderBadgeRenderer(callOrderNumberOfVertexKey),
+    [callOrderNumberOfVertexKey]
+  );
   return (
     <Digraph<T>
       key={graphKey}
@@ -216,6 +233,18 @@ function LevelGraph<T>({
           measurable: true,
           renderNode,
         },
+        // The badges are a layer of their own, because Digraph reads the vertices only when it mounts and
+        // reads the layers on every render: the badges appear without a new layout or a new opening zoom.
+        ...(renderCallOrderBadge
+          ? [
+              {
+                key: 'call-order',
+                layerType: 'html' as const,
+                renderNode: renderCallOrderBadge,
+                setOnNode: CALL_ORDER_BADGE_NODE_PROPS,
+              },
+            ]
+          : []),
       ]}
       setOnGraph={classNameIsSmall}
       edges={edges}
@@ -265,7 +294,7 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
     [serviceLevelNodes]
   );
   const { options, setOption, urlOverridesSavedOptions, saveUrlOptions } = useTraceGraphOptions(heuristics);
-  const { detailLevel, splitByInstance, colorBy, spacing } = options;
+  const { detailLevel, splitByInstance, colorBy, showCallOrder, spacing } = options;
 
   // A manager lays out with the spacing that it was created with, so a change of the spacing creates
   // another manager.
@@ -298,6 +327,16 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
       ? getUiFindVertexKeys(uiFind, spanGraph.vertices, denseMemberSpans)
       : getUiFindVertexKeys(uiFind, visitNodeGraph!.vertices, visitNodeSpans);
   }, [uiFind, spanGraph, visitNodeGraph]);
+  // The numbers are computed when the option is turned on and when the graph changes while it is on. The
+  // cost is one pass over the visits, or over the spans at the Span level, and a sort of the nodes.
+  const callOrderNumberOfVertexKey = React.useMemo(() => {
+    if (!showCallOrder) return null;
+    if (spanGraph) return getCallOrderNumbers(spanGraph.vertices, spanNodeSortKey);
+    const depthOfVisit = visitDepths(visits);
+    return getCallOrderNumbers(visitNodeGraph!.vertices, vertex =>
+      visitNodeSortKey(vertex, visits, depthOfVisit)
+    );
+  }, [showCallOrder, spanGraph, visitNodeGraph, visits]);
 
   React.useEffect(() => {
     onSearchResults(uiFindVertexKeys);
@@ -321,6 +360,7 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
           renderNode={cacheAs(`trace-graph/nodes/render/${colorBy}`, getNodeRenderer(colorBy, useOtelTerms))}
           renderBorder={renderNodeVectorBorder}
           uiFindVertexKeys={uiFindVertexKeys}
+          callOrderNumberOfVertexKey={callOrderNumberOfVertexKey}
           layoutManager={layoutManager}
         />
       ) : (
@@ -331,6 +371,7 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
           renderNode={cacheAs(`trace-graph/visit-nodes/render/${colorBy}`, getVisitNodeRenderer(colorBy))}
           renderBorder={renderVisitNodeBorder}
           uiFindVertexKeys={uiFindVertexKeys}
+          callOrderNumberOfVertexKey={callOrderNumberOfVertexKey}
           layoutManager={layoutManager}
         />
       )}
@@ -358,7 +399,7 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
               </a>
             }
           >
-            {getHelpContent(detailLevel, useOtelTerms)}
+            {getHelpContent(detailLevel, showCallOrder, useOtelTerms)}
           </Card>
         )}
       </div>

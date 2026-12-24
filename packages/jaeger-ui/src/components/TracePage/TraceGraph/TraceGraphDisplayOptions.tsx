@@ -77,6 +77,16 @@ export default function TraceGraphDisplayOptions({
       onChange={event => setOption('colorBy', event.target.value)}
     />
   );
+  const annotationOptions = (
+    <DisplayOption description="Numbers the nodes in the order in which they were first called.">
+      <Checkbox
+        checked={options.showCallOrder}
+        onChange={event => setOption('showCallOrder', event.target.checked)}
+      >
+        Call order
+      </Checkbox>
+    </DisplayOption>
+  );
   const layoutOptions = (
     <DisplayOption
       name={GRAPH_SPACING_NAME}
@@ -113,6 +123,7 @@ export default function TraceGraphDisplayOptions({
       groups={{
         [EDisplayGroup.Nodes]: nodeOptions,
         [EDisplayGroup.ColorBy]: colorByOptions,
+        [EDisplayGroup.Annotations]: annotationOptions,
         [EDisplayGroup.Layout]: layoutOptions,
       }}
     />

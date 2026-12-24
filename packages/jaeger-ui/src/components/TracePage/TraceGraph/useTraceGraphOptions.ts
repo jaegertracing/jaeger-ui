@@ -1,10 +1,11 @@
 // Copyright (c) 2026 The Jaeger Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useCallback, useMemo } from 'react';
+import { useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
+import { useShallow } from 'zustand/react/shallow';
 
-import { DEFAULT_TRACE_GRAPH_OPTIONS, type TTraceGraphOptions } from './options';
+import { collectTraceGraphOptions, DEFAULT_TRACE_GRAPH_OPTIONS, type TTraceGraphOptions } from './options';
 import { useSavedTraceGraphOptionsStore } from './store.options';
 import { resolveSetting } from '../useLayoutSettings';
 import { parseTraceGraphOptionsFromUrl, stringifyTraceGraphOptions } from '../url/graphOptions';
@@ -38,19 +39,10 @@ export function useTraceGraphOptions(heuristics: Partial<TTraceGraphOptions>): {
       heuristics[name],
       savedOptions[name] ?? DEFAULT_TRACE_GRAPH_OPTIONS[name]
     );
-  const resolvedOptions = {
-    detailLevel: resolveOption('detailLevel'),
-    splitByInstance: resolveOption('splitByInstance'),
-    colorBy: resolveOption('colorBy'),
-    spacing: resolveOption('spacing'),
-  };
-  const detailLevel = resolvedOptions.detailLevel.value;
-  const splitByInstance = resolvedOptions.splitByInstance.value;
-  const colorBy = resolvedOptions.colorBy.value;
-  const spacing = resolvedOptions.spacing.value;
-  const options = useMemo(
-    () => ({ detailLevel, splitByInstance, colorBy, spacing }),
-    [detailLevel, splitByInstance, colorBy, spacing]
+  // The function returns the options object of the previous render while no option has a new value.
+  const keepWhileUnchanged = useShallow((resolvedOptions: TTraceGraphOptions) => resolvedOptions);
+  const options = keepWhileUnchanged(
+    collectTraceGraphOptions(name => resolveOption(name).value) as TTraceGraphOptions
   );
 
   const setOption: TSetTraceGraphOption = useCallback(
@@ -58,8 +50,9 @@ export function useTraceGraphOptions(heuristics: Partial<TTraceGraphOptions>): {
     [writeUrlParams]
   );
 
-  const urlOverridesSavedOptions = Object.values(resolvedOptions).some(
-    option => option.source === 'url' && option.isOverridden
+  // Every option of urlOptions is one that the URL sets, so resolveOption gives it the source 'url'.
+  const urlOverridesSavedOptions = (Object.keys(urlOptions) as (keyof TTraceGraphOptions)[]).some(
+    name => resolveOption(name).isOverridden
   );
   const saveUrlOptions = () => useSavedTraceGraphOptionsStore.setState(urlOptions);
 

@@ -16,6 +16,9 @@ describe('parseTraceGraphOptionsFromUrl', () => {
     ['?graphColor=service', { colorBy: EColorBy.Service }],
     ['?graphColor=time', { colorBy: EColorBy.Time }],
     ['?graphColor=selftime', { colorBy: EColorBy.SelfTime }],
+    ['?graphCallOrder=on', { showCallOrder: true }],
+    ['?graphCallOrder=off', { showCallOrder: false }],
+    ['?graphCallOrder=true', {}],
     ['?graphSpacing=compact', { spacing: EGraphSpacing.Compact }],
     ['?graphSpacing=comfortable', { spacing: EGraphSpacing.Comfortable }],
     [
@@ -47,6 +50,8 @@ describe('stringifyTraceGraphOptions', () => {
     [{ splitByInstance: true }, { graphSplitByInstance: 'on' }],
     [{ splitByInstance: false }, { graphSplitByInstance: 'off' }],
     [{ colorBy: EColorBy.SelfTime }, { graphColor: 'selftime' }],
+    [{ showCallOrder: true }, { graphCallOrder: 'on' }],
+    [{ showCallOrder: false }, { graphCallOrder: 'off' }],
     [{ spacing: EGraphSpacing.Compact }, { graphSpacing: 'compact' }],
     [{ spacing: EGraphSpacing.Comfortable }, { graphSpacing: 'comfortable' }],
     [
