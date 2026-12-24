@@ -15,17 +15,25 @@ export enum EColorBy {
   SelfTime = 'selftime',
 }
 
+// How much space the layout leaves between the nodes.
+export enum EGraphSpacing {
+  Compact = 'compact',
+  Comfortable = 'comfortable',
+}
+
 export type TTraceGraphOptions = {
   detailLevel: EDetailLevel;
   // Whether two instances of one service are two nodes. It applies to the Service and Endpoint levels.
   splitByInstance: boolean;
   colorBy: EColorBy;
+  spacing: EGraphSpacing;
 };
 
 export const DEFAULT_TRACE_GRAPH_OPTIONS: TTraceGraphOptions = {
   detailLevel: EDetailLevel.Service,
   splitByInstance: false,
   colorBy: EColorBy.Service,
+  spacing: EGraphSpacing.Compact,
 };
 
 // The levels whose nodes are visit nodes, which TVisitNodeData defines.

@@ -42,13 +42,15 @@ export function useTraceGraphOptions(heuristics: Partial<TTraceGraphOptions>): {
     detailLevel: resolveOption('detailLevel'),
     splitByInstance: resolveOption('splitByInstance'),
     colorBy: resolveOption('colorBy'),
+    spacing: resolveOption('spacing'),
   };
   const detailLevel = resolvedOptions.detailLevel.value;
   const splitByInstance = resolvedOptions.splitByInstance.value;
   const colorBy = resolvedOptions.colorBy.value;
+  const spacing = resolvedOptions.spacing.value;
   const options = useMemo(
-    () => ({ detailLevel, splitByInstance, colorBy }),
-    [detailLevel, splitByInstance, colorBy]
+    () => ({ detailLevel, splitByInstance, colorBy, spacing }),
+    [detailLevel, splitByInstance, colorBy, spacing]
   );
 
   const setOption: TSetTraceGraphOption = useCallback(

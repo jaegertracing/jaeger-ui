@@ -5,7 +5,7 @@ import React, { type PropsWithChildren } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 
-import { EColorBy, EDetailLevel, type TTraceGraphOptions } from './options';
+import { EColorBy, EDetailLevel, EGraphSpacing, type TTraceGraphOptions } from './options';
 import { useSavedTraceGraphOptionsStore } from './store.options';
 import { useTraceGraphOptions } from './useTraceGraphOptions';
 
@@ -40,6 +40,7 @@ describe('useTraceGraphOptions', () => {
       detailLevel: EDetailLevel.Service,
       splitByInstance: false,
       colorBy: EColorBy.Service,
+      spacing: EGraphSpacing.Compact,
     });
   });
 
@@ -52,6 +53,7 @@ describe('useTraceGraphOptions', () => {
       detailLevel: EDetailLevel.Endpoint,
       splitByInstance: true,
       colorBy: EColorBy.Service,
+      spacing: EGraphSpacing.Compact,
     });
   });
 
@@ -68,16 +70,19 @@ describe('useTraceGraphOptions', () => {
       detailLevel: EDetailLevel.Endpoint,
       splitByInstance: true,
       colorBy: EColorBy.Time,
+      spacing: EGraphSpacing.Comfortable,
     });
 
-    const { result } = renderOptions('?graphDetail=service&graphSplitByInstance=off&graphColor=selftime', {
-      detailLevel: EDetailLevel.Span,
-    });
+    const { result } = renderOptions(
+      '?graphDetail=service&graphSplitByInstance=off&graphColor=selftime&graphSpacing=compact',
+      { detailLevel: EDetailLevel.Span }
+    );
 
     expect(result.current.options).toEqual({
       detailLevel: EDetailLevel.Service,
       splitByInstance: false,
       colorBy: EColorBy.SelfTime,
+      spacing: EGraphSpacing.Compact,
     });
   });
 
@@ -85,6 +90,16 @@ describe('useTraceGraphOptions', () => {
     const { result } = renderOptions('?graphDetail=operation', { detailLevel: EDetailLevel.Span });
 
     expect(result.current.options.detailLevel).toBe(EDetailLevel.Span);
+  });
+
+  it('falls back to the saved spacing, and then to Compact, from a URL spacing that is not known', () => {
+    expect(renderOptions('?graphSpacing=dense').result.current.options.spacing).toBe(EGraphSpacing.Compact);
+
+    useSavedTraceGraphOptionsStore.setState({ spacing: EGraphSpacing.Comfortable });
+
+    expect(renderOptions('?graphSpacing=dense').result.current.options.spacing).toBe(
+      EGraphSpacing.Comfortable
+    );
   });
 
   it('does not save an option that only the URL sets', () => {
@@ -216,6 +231,7 @@ describe('useTraceGraphOptions', () => {
         detailLevel: EDetailLevel.Endpoint,
         splitByInstance: false,
         colorBy: EColorBy.Time,
+        spacing: EGraphSpacing.Compact,
       });
       expect(nextPage.current.urlOverridesSavedOptions).toBe(false);
     });

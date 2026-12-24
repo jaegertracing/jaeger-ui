@@ -5,7 +5,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import storage from '../../../utils/storage';
-import { EColorBy, EDetailLevel, enumValueOf, type TTraceGraphOptions } from './options';
+import { EColorBy, EDetailLevel, EGraphSpacing, enumValueOf, type TTraceGraphOptions } from './options';
 
 // Storage is untrusted input, so only an option with a valid value is copied.
 function readSavedOptions(value: unknown): Partial<TTraceGraphOptions> {
@@ -14,11 +14,13 @@ function readSavedOptions(value: unknown): Partial<TTraceGraphOptions> {
   const options: Partial<TTraceGraphOptions> = {};
   const detailLevel = enumValueOf(EDetailLevel, storedOptions.detailLevel);
   const colorBy = enumValueOf(EColorBy, storedOptions.colorBy);
+  const spacing = enumValueOf(EGraphSpacing, storedOptions.spacing);
   if (detailLevel !== undefined) options.detailLevel = detailLevel;
   if (typeof storedOptions.splitByInstance === 'boolean') {
     options.splitByInstance = storedOptions.splitByInstance;
   }
   if (colorBy !== undefined) options.colorBy = colorBy;
+  if (spacing !== undefined) options.spacing = spacing;
   return options;
 }
 

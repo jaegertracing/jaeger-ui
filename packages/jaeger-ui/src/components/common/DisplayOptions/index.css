@@ -53,6 +53,15 @@ SPDX-License-Identifier: Apache-2.0
   margin-top: 0.75em;
 }
 
+/* The name is 8 px from the help icon, the distance of a checkbox label from its icon. */
+.DisplayOptions--optionName {
+  margin-right: 8px;
+}
+
+.DisplayOptions--optionControl {
+  margin-left: 0.75em;
+}
+
 .DisplayOptions--optionHelp {
   background: none;
   border: 0;

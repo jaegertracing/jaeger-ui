@@ -8,11 +8,12 @@ import cx from 'classnames';
 import { Digraph, LayoutManager, cacheAs, MINIMAP_MAX_LENGTH_PX } from '@jaegertracing/plexus';
 import type { TEdge, TLayoutEdge, TLayoutVertex, TVertex, TVertexKey } from '@jaegertracing/plexus/lib/types';
 import { TAnyProps } from '@jaegertracing/plexus/lib/Digraph/types';
+import type { TLayoutOptions } from '@jaegertracing/plexus/lib/LayoutManager/types';
 
 import { getVisitNodeRenderer, VisitNodeLegend, renderVisitNodeBorder } from './VisitNode';
 import { buildVisitNodeGraph, type TVisitNodeVertex } from './visitNodeGraph';
 import { getNodeRenderer, getNodeFindEmphasisRenderer, renderNodeVectorBorder, getHelpTable } from './OpNode';
-import { EDetailLevel, type TVisitNodeLevel } from './options';
+import { EDetailLevel, EGraphSpacing, type TVisitNodeLevel } from './options';
 import TraceGraphDisplayOptions from './TraceGraphDisplayOptions';
 import { TSumSpan } from './types';
 import { useTraceGraphOptions } from './useTraceGraphOptions';
@@ -54,6 +55,13 @@ const ZOOM_FIT_OPTIONS = {
   openingScaleMax: 1,
   bottomMargin: MINIMAP_BOTTOM_OFFSET_PX + MINIMAP_MAX_LENGTH_PX,
   openingPadding: 16,
+};
+
+// Comfortable sets no value, so that its spacing stays the default spacing of Plexus. The values of
+// Compact are about 9 px between neighbouring nodes of a rank and 36 px between ranks.
+const LAYOUT_OPTIONS_OF_SPACING: Record<EGraphSpacing, Pick<TLayoutOptions, 'nodesep' | 'ranksep'>> = {
+  [EGraphSpacing.Compact]: { nodesep: 0.12, ranksep: 0.5 },
+  [EGraphSpacing.Comfortable]: {},
 };
 
 const ARROWHEAD_WIDTH_PX = 10;
@@ -243,23 +251,21 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
     [serviceLevelNodes]
   );
   const { options, setOption, urlOverridesSavedOptions, saveUrlOptions } = useTraceGraphOptions(heuristics);
-  const { detailLevel, splitByInstance, colorBy } = options;
+  const { detailLevel, splitByInstance, colorBy, spacing } = options;
 
-  const layoutManagerRef = React.useRef<LayoutManager | null>(null);
-  if (layoutManagerRef.current === null) {
-    layoutManagerRef.current = new LayoutManager({
-      totalMemory: traceGraphConfig?.layoutManagerMemory,
-      useDotEdges: true,
-      splines: 'true',
-    });
-  }
-
-  React.useEffect(() => {
-    const manager = layoutManagerRef.current;
-    return () => {
-      manager?.stopAndRelease();
-    };
-  }, []);
+  // A manager lays out with the spacing that it was created with, so a change of the spacing creates
+  // another manager.
+  const layoutManager = React.useMemo(
+    () =>
+      new LayoutManager({
+        totalMemory: traceGraphConfig?.layoutManagerMemory,
+        useDotEdges: true,
+        splines: 'true',
+        ...LAYOUT_OPTIONS_OF_SPACING[spacing],
+      }),
+    [spacing, traceGraphConfig?.layoutManagerMemory]
+  );
+  React.useEffect(() => () => layoutManager.stopAndRelease(), [layoutManager]);
 
   const spanGraph = React.useMemo(
     () => (detailLevel === EDetailLevel.Span ? calculateTraceDagEV(trace) : null),
@@ -295,23 +301,23 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
       />
       {spanGraph ? (
         <LevelGraph<TDagPlexusVertex<TSumSpan & TDenseSpanMembers>>
-          graphKey={detailLevel}
+          graphKey={`${detailLevel}/${spacing}`}
           vertices={spanGraph.vertices}
           edges={spanGraph.edges}
           renderNode={cacheAs(`trace-graph/nodes/render/${colorBy}`, getNodeRenderer(colorBy, useOtelTerms))}
           renderBorder={renderNodeVectorBorder}
           uiFindVertexKeys={uiFindVertexKeys}
-          layoutManager={layoutManagerRef.current}
+          layoutManager={layoutManager}
         />
       ) : (
         <LevelGraph<TVisitNodeVertex>
-          graphKey={`${detailLevel}/${splitByInstance}`}
+          graphKey={`${detailLevel}/${splitByInstance}/${spacing}`}
           vertices={visitNodeGraph!.vertices}
           edges={visitNodeGraph!.edges}
           renderNode={cacheAs(`trace-graph/visit-nodes/render/${colorBy}`, getVisitNodeRenderer(colorBy))}
           renderBorder={renderVisitNodeBorder}
           uiFindVertexKeys={uiFindVertexKeys}
-          layoutManager={layoutManagerRef.current}
+          layoutManager={layoutManager}
         />
       )}
       <a

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { parseTraceGraphOptionsFromUrl, stringifyTraceGraphOptions } from './graphOptions';
-import { EColorBy, EDetailLevel } from '../TraceGraph/options';
+import { EColorBy, EDetailLevel, EGraphSpacing } from '../TraceGraph/options';
 
 describe('parseTraceGraphOptionsFromUrl', () => {
   it.each([
@@ -16,14 +16,21 @@ describe('parseTraceGraphOptionsFromUrl', () => {
     ['?graphColor=service', { colorBy: EColorBy.Service }],
     ['?graphColor=time', { colorBy: EColorBy.Time }],
     ['?graphColor=selftime', { colorBy: EColorBy.SelfTime }],
+    ['?graphSpacing=compact', { spacing: EGraphSpacing.Compact }],
+    ['?graphSpacing=comfortable', { spacing: EGraphSpacing.Comfortable }],
     [
-      '?graphDetail=endpoint&graphSplitByInstance=on&graphColor=time&uiFind=cart',
-      { detailLevel: EDetailLevel.Endpoint, splitByInstance: true, colorBy: EColorBy.Time },
+      '?graphDetail=endpoint&graphSplitByInstance=on&graphColor=time&graphSpacing=comfortable&uiFind=cart',
+      {
+        detailLevel: EDetailLevel.Endpoint,
+        splitByInstance: true,
+        colorBy: EColorBy.Time,
+        spacing: EGraphSpacing.Comfortable,
+      },
     ],
     // A value that is not known leaves its option out.
-    ['?graphDetail=operation&graphSplitByInstance=true&graphColor=red', {}],
-    ['?graphDetail=Service&graphColor=selfTime', {}],
-    ['?graphDetail=&graphSplitByInstance&graphColor=', {}],
+    ['?graphDetail=operation&graphSplitByInstance=true&graphColor=red&graphSpacing=dense', {}],
+    ['?graphDetail=Service&graphColor=selfTime&graphSpacing=Compact', {}],
+    ['?graphDetail=&graphSplitByInstance&graphColor=&graphSpacing=', {}],
     // A repeated parameter has its first value.
     ['?graphDetail=span&graphDetail=service', { detailLevel: EDetailLevel.Span }],
     ['?graphColor=red&graphColor=time', {}],
@@ -40,9 +47,21 @@ describe('stringifyTraceGraphOptions', () => {
     [{ splitByInstance: true }, { graphSplitByInstance: 'on' }],
     [{ splitByInstance: false }, { graphSplitByInstance: 'off' }],
     [{ colorBy: EColorBy.SelfTime }, { graphColor: 'selftime' }],
+    [{ spacing: EGraphSpacing.Compact }, { graphSpacing: 'compact' }],
+    [{ spacing: EGraphSpacing.Comfortable }, { graphSpacing: 'comfortable' }],
     [
-      { detailLevel: EDetailLevel.Endpoint, splitByInstance: false, colorBy: EColorBy.Service },
-      { graphDetail: 'endpoint', graphSplitByInstance: 'off', graphColor: 'service' },
+      {
+        detailLevel: EDetailLevel.Endpoint,
+        splitByInstance: false,
+        colorBy: EColorBy.Service,
+        spacing: EGraphSpacing.Compact,
+      },
+      {
+        graphDetail: 'endpoint',
+        graphSplitByInstance: 'off',
+        graphColor: 'service',
+        graphSpacing: 'compact',
+      },
     ],
   ])('writes %j', (options, expected) => {
     expect(stringifyTraceGraphOptions(options)).toEqual(expected);

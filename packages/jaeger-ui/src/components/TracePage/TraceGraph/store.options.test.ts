@@ -1,7 +1,7 @@
 // Copyright (c) 2026 The Jaeger Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-import { EColorBy, EDetailLevel } from './options';
+import { EColorBy, EDetailLevel, EGraphSpacing } from './options';
 import { useSavedTraceGraphOptionsStore } from './store.options';
 
 const STORAGE_KEY = 'jaeger.trace-graph.options';
@@ -32,17 +32,25 @@ describe('useSavedTraceGraphOptionsStore', () => {
   });
 
   it('loads the options that have valid values', async () => {
-    const saved = { detailLevel: 'endpoint', splitByInstance: true, colorBy: 'selftime' };
+    const saved = {
+      detailLevel: 'endpoint',
+      splitByInstance: true,
+      colorBy: 'selftime',
+      spacing: 'comfortable',
+    };
 
     expect(await loadFromStorage(saved)).toEqual({
       detailLevel: EDetailLevel.Endpoint,
       splitByInstance: true,
       colorBy: EColorBy.SelfTime,
+      spacing: EGraphSpacing.Comfortable,
     });
   });
 
   it.each([
-    [{ detailLevel: 'operation', splitByInstance: 'on', colorBy: 'red' }, {}],
+    [{ detailLevel: 'operation', splitByInstance: 'on', colorBy: 'red', spacing: 'dense' }, {}],
+    [{ spacing: 'Compact' }, {}],
+    [{ spacing: 0.12, colorBy: 'time' }, { colorBy: EColorBy.Time }],
     [{ detailLevel: 'span', splitByInstance: 1, colorBy: null }, { detailLevel: EDetailLevel.Span }],
     [{ colorBy: 'time', setOption: 'x', other: true }, { colorBy: EColorBy.Time }],
     ['service', {}],
