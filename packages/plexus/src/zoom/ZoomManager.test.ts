@@ -123,4 +123,19 @@ describe('ZoomManager', () => {
     zoomManager.resetZoom();
     expect(zoomManager.getTransform()).toMatchObject({ k: 0.6, x: 16, y: 130 });
   });
+
+  it('opens a graph that is too tall on its opening point, and resets the zoom to that transform', () => {
+    const zoomManager = new ZoomManager(() => {}, { openingScaleMin: 0.6, bottomMargin: 100 });
+    zoomManager.setElement(createView(1000, 600));
+    zoomManager.setOpeningPoint({ x: 50, y: 1000 });
+    zoomManager.setContentSize({ height: 2000, width: 400 });
+    // x = (1000 - 0.6 * 400) / 2; y = (600 - 100) / 2 - 0.6 * 1000
+    expect(zoomManager.getTransform()).toMatchObject({ k: 0.6, x: 380, y: -350 });
+
+    zoomManager.zoomIn();
+    expect(zoomManager.getTransform().k).toBeCloseTo(0.72);
+
+    zoomManager.resetZoom();
+    expect(zoomManager.getTransform()).toMatchObject({ k: 0.6, x: 380, y: -350 });
+  });
 });

@@ -539,6 +539,8 @@ The `LayoutManager` supports the following configuration options:
 |  | Boolean flag to enable the minimap. If enabled, the `minimapClassName` should be set to something that will style it. \*\*The minimap has no builtin styling.<br>&nbsp; |
 | minimapClassName | `string` |
 |  | Added to the root-most container on the minimap.<br>&nbsp; |
+| openingVertexKey | `TVertexKey` |
+|  | The key of the vertex that is in view when the graph opens and when the zoom is reset. It applies whenever the graph is longer than the view at its opening scale, whatever the cause: a floor on the opening scale (`zoomFitOptions.openingScaleMin`), or a graph that is too large for the smallest scale. On an axis on which the graph does not fit, the view is centered on the vertex. When the centered view would extend beyond an edge of the graph, the view ends `zoomFitOptions.openingPadding` px beyond that edge. Without the prop, or when the key names no vertex, a graph that `zoomFitOptions.openingScaleMin` makes too large for the view opens with its top or left edge `zoomFitOptions.openingPadding` px inside the view on such an axis, and a graph that is too large for the smallest scale opens centered, as it did before this option existed. For example, a graph of 400 by 100000 with the default options and without the prop opens centered. The prop is read once, when the graph mounts.<br>&nbsp; |
 | setOnGraph | `TContainerPropsSetter` |
 |  | An optional prop that allows props to be defined for the root-most `div` element of the graph.<br>&nbsp; |
 | style | `React.CSSProperties` |
