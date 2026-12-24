@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { parseTraceGraphOptionsFromUrl, stringifyTraceGraphOptions } from './graphOptions';
-import { EColorBy, EDetailLevel, EGraphSpacing } from '../TraceGraph/options';
+import { EColorBy, EDetailLevel, EGraphDirection, EGraphSpacing } from '../TraceGraph/options';
 
 describe('parseTraceGraphOptionsFromUrl', () => {
   it.each([
@@ -24,6 +24,10 @@ describe('parseTraceGraphOptionsFromUrl', () => {
     ['?graphCombineRepeatedNodes=on', { combineRepeatedNodes: true }],
     ['?graphCombineRepeatedNodes=off', { combineRepeatedNodes: false }],
     ['?graphCombineRepeatedNodes=true', {}],
+    ['?graphDirection=auto', { direction: EGraphDirection.Auto }],
+    ['?graphDirection=left-to-right', { direction: EGraphDirection.LeftToRight }],
+    ['?graphDirection=top-down', { direction: EGraphDirection.TopDown }],
+    ['?graphDirection=TB', {}],
     [
       '?graphDetail=endpoint&graphSplitByInstance=on&graphColor=time&graphSpacing=comfortable&uiFind=cart',
       {
@@ -59,6 +63,9 @@ describe('stringifyTraceGraphOptions', () => {
     [{ spacing: EGraphSpacing.Comfortable }, { graphSpacing: 'comfortable' }],
     [{ combineRepeatedNodes: true }, { graphCombineRepeatedNodes: 'on' }],
     [{ combineRepeatedNodes: false }, { graphCombineRepeatedNodes: 'off' }],
+    [{ direction: EGraphDirection.Auto }, { graphDirection: 'auto' }],
+    [{ direction: EGraphDirection.LeftToRight }, { graphDirection: 'left-to-right' }],
+    [{ direction: EGraphDirection.TopDown }, { graphDirection: 'top-down' }],
     [
       {
         detailLevel: EDetailLevel.Endpoint,

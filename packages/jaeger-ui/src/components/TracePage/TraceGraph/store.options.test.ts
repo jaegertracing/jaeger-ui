@@ -1,7 +1,7 @@
 // Copyright (c) 2026 The Jaeger Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-import { EColorBy, EDetailLevel, EGraphSpacing } from './options';
+import { EColorBy, EDetailLevel, EGraphDirection, EGraphSpacing } from './options';
 import { useSavedTraceGraphOptionsStore } from './store.options';
 
 const STORAGE_KEY = 'jaeger.trace-graph.options';
@@ -64,6 +64,14 @@ describe('useSavedTraceGraphOptionsStore', () => {
     [{ showCallOrder: false }, { showCallOrder: false }],
     [{ showCallOrder: 'on' }, {}],
   ])('loads the call order option of %j as %j', async (saved, expected) => {
+    expect(await loadFromStorage(saved)).toEqual(expected);
+  });
+
+  it.each([
+    [{ direction: 'top-down' }, { direction: EGraphDirection.TopDown }],
+    [{ direction: 'auto' }, { direction: EGraphDirection.Auto }],
+    [{ direction: 'TB' }, {}],
+  ])('loads the direction of %j as %j', async (saved, expected) => {
     expect(await loadFromStorage(saved)).toEqual(expected);
   });
 });

@@ -15,7 +15,14 @@ import { CALL_ORDER_BADGE_NODE_PROPS, CallOrderBadge, getCallOrderBadgeRenderer 
 import { getVisitNodeRenderer, VisitNodeLegend, renderVisitNodeBorder } from './VisitNode';
 import { buildVisitNodeGraph, hopStatisticsLabel, type TVisitNodeVertex } from './visitNodeGraph';
 import { getNodeRenderer, getNodeFindEmphasisRenderer, renderNodeVectorBorder, getHelpTable } from './OpNode';
-import { EDetailLevel, EGraphSpacing, type TVisitNodeLevel } from './options';
+import {
+  EDetailLevel,
+  EGraphDirection,
+  EGraphSpacing,
+  layoutDirectionOf,
+  type TLayoutDirection,
+  type TVisitNodeLevel,
+} from './options';
 import TraceGraphDisplayOptions from './TraceGraphDisplayOptions';
 import { TSumSpan } from './types';
 import { useTraceGraphOptions } from './useTraceGraphOptions';
@@ -57,6 +64,11 @@ const ZOOM_FIT_OPTIONS = {
   openingScaleMax: 1,
   bottomMargin: MINIMAP_BOTTOM_OFFSET_PX + MINIMAP_MAX_LENGTH_PX,
   openingPadding: 16,
+};
+
+const RANKDIR_OF_LAYOUT_DIRECTION: Record<TLayoutDirection, NonNullable<TLayoutOptions['rankdir']>> = {
+  [EGraphDirection.LeftToRight]: 'LR',
+  [EGraphDirection.TopDown]: 'TB',
 };
 
 // Comfortable sets no value, so that its spacing stays the default spacing of Plexus. The values of
@@ -331,17 +343,23 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
   // The option has no effect at the Span level, whose nodes are not based on visits.
   const isCombinedGraph = detailLevel !== EDetailLevel.Span && combineRepeatedNodes;
 
-  // A manager lays out with the spacing that it was created with, so a change of the spacing creates
-  // another manager.
+  const layoutDirection =
+    detailLevel === EDetailLevel.Span
+      ? EGraphDirection.LeftToRight
+      : layoutDirectionOf(options.direction, isCombinedGraph);
+
+  // A manager lays out in the direction and with the spacing that it was created with, so a change of
+  // either creates another manager.
   const layoutManager = React.useMemo(
     () =>
       new LayoutManager({
         totalMemory: traceGraphConfig?.layoutManagerMemory,
         useDotEdges: true,
         splines: 'true',
+        rankdir: RANKDIR_OF_LAYOUT_DIRECTION[layoutDirection],
         ...LAYOUT_OPTIONS_OF_SPACING[spacing],
       }),
-    [spacing, traceGraphConfig?.layoutManagerMemory]
+    [layoutDirection, spacing, traceGraphConfig?.layoutManagerMemory]
   );
   React.useEffect(() => () => layoutManager.stopAndRelease(), [layoutManager]);
 
@@ -415,7 +433,7 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
         />
       ) : (
         <LevelGraph<TVisitNodeVertex>
-          graphKey={`${detailLevel}/${splitByInstance}/${isCombinedGraph}/${spacing}`}
+          graphKey={`${detailLevel}/${splitByInstance}/${isCombinedGraph}/${layoutDirection}/${spacing}`}
           vertices={visitNodeGraph!.vertices}
           edges={visitNodeGraph!.edges}
           hasEdgeLabels={hasEdgeLabels}
