@@ -20,12 +20,24 @@ const layoutParamNames = {
   detailPanelMode: 'sidebar',
 } as const;
 
+// A parameter that the query repeats has its first value.
+export function firstParamValue(search: string, name: string): string | null | undefined {
+  const value = queryString.parse(search)[name];
+  return Array.isArray(value) ? value[0] : value;
+}
+
+export function parseOnOff(value: string | null | undefined): boolean | null {
+  return value === 'on' ? true : value === 'off' ? false : null;
+}
+
+export function stringifyOnOff(value: boolean): string {
+  return value ? 'on' : 'off';
+}
+
 export function parseLayoutSettingsFromUrl(search: string): LayoutOverrides {
-  const params = queryString.parse(search);
-  const timeline = Array.isArray(params.timeline) ? params.timeline[0] : params.timeline;
-  const sidebar = Array.isArray(params.sidebar) ? params.sidebar[0] : params.sidebar;
+  const sidebar = firstParamValue(search, 'sidebar');
   return {
-    timelineBarsVisible: timeline === 'on' ? true : timeline === 'off' ? false : null,
+    timelineBarsVisible: parseOnOff(firstParamValue(search, 'timeline')),
     detailPanelMode: sidebar === 'inline' || sidebar === 'sidepanel' ? sidebar : null,
   };
 }
@@ -33,7 +45,7 @@ export function parseLayoutSettingsFromUrl(search: string): LayoutOverrides {
 export function stringifyLayoutSettings(settings: Partial<LayoutOverrides>): Record<string, string> {
   const params: Record<string, string> = {};
   if (settings.timelineBarsVisible != null) {
-    params.timeline = settings.timelineBarsVisible ? 'on' : 'off';
+    params.timeline = stringifyOnOff(settings.timelineBarsVisible);
   }
   if (settings.detailPanelMode != null) params.sidebar = settings.detailPanelMode;
   return params;

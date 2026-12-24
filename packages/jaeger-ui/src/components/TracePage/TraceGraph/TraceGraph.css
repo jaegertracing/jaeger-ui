@@ -135,9 +135,3 @@ SPDX-License-Identifier: Apache-2.0
 .TraceGraph--miniMap > .plexus-MiniMap--button:hover {
   background: var(--surface-tertiary);
 }
-
-.TraceGraph--menu .ant-btn.active {
-  background-color: var(--interactive-primary);
-  color: white;
-  border-color: var(--interactive-primary);
-}

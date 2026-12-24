@@ -15,13 +15,7 @@ import * as getConfig from '../../../utils/config/get-config';
 // jsdom has no Worker, and the real LayoutManager starts one to lay out the vertices of the fixtures.
 vi.mock('@jaegertracing/plexus', async () => ({
   ...(await vi.importActual('@jaegertracing/plexus')),
-  LayoutManager: class {
-    getLayout() {
-      return { layout: new Promise(() => {}), positions: new Promise(() => {}) };
-    }
-
-    stopAndRelease() {}
-  },
+  LayoutManager: (await import('../../../utils/test/StubLayoutManager')).default,
 }));
 
 vi.mock('../../common/UiFindInput', async () => ({

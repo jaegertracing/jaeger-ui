@@ -1,0 +1,50 @@
+/*
+Copyright (c) 2026 The Jaeger Authors.
+SPDX-License-Identifier: Apache-2.0
+*/
+
+.VisitNode {
+  background: var(--surface-primary);
+  color: var(--text-primary);
+  cursor: default;
+  white-space: nowrap;
+}
+
+.VisitNode--body {
+  padding: 0.3rem 0.75rem;
+}
+
+.VisitNode--instance {
+  color: var(--text-secondary);
+  margin-left: 0.5rem;
+}
+
+.VisitNode--count {
+  margin-right: 0.5rem;
+}
+
+/* The outline is drawn in the SVG layer below the node, so only the half outside the node shows. */
+.VisitNode--border {
+  fill: none;
+  stroke: var(--border-strongest);
+  stroke-width: 2;
+}
+
+.VisitNode--border.is-synthetic {
+  stroke-dasharray: 4;
+}
+
+.VisitNode--legend {
+  align-items: flex-start;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.VisitNode--legendNode {
+  border: 1px solid var(--border-strongest);
+}
+
+.VisitNode--legendNode.is-synthetic {
+  border-style: dashed;
+}
