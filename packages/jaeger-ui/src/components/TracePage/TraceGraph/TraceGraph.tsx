@@ -67,9 +67,14 @@ const LAYOUT_OPTIONS_OF_SPACING: Record<EGraphSpacing, Pick<TLayoutOptions, 'nod
 const ARROWHEAD_WIDTH_PX = 10;
 const ARROWHEAD_HEIGHT_PX = 7;
 
-// Plexus calls the function with the edge of the layout, which holds the edge of the graph in `edge`.
-export function setOnEdgePath(layoutEdge: TLayoutEdge<any>) {
-  return layoutEdge.edge.isNonBlocking ? { strokeDasharray: 4 } : {};
+// Plexus calls the function with the edge of the layout, which holds the edge of the graph in `edge`, and
+// it adds the class that the function returns to the classes of the path.
+export function setOnEdgePath(layoutEdge: TLayoutEdge<any>): TAnyProps {
+  const { isNonBlocking, hasError } = layoutEdge.edge;
+  return {
+    ...(isNonBlocking ? { strokeDasharray: 4 } : {}),
+    ...(hasError ? { className: 'is-error' } : {}),
+  };
 }
 
 // The marker divides its size by the zoom scale, so that the arrowhead keeps its size on screen
@@ -112,7 +117,7 @@ const getHelpContent = (detailLevel: EDetailLevel, useOtelTerms: boolean) => {
         <VisitNodeLegend hasEndpoint={detailLevel === EDetailLevel.Endpoint} />
       )}
       <div>
-        <svg width="100%" height="40">
+        <svg width="100%" height={isSpanLevel ? 40 : 60}>
           <line x1="0" y1="10" x2="90" y2="10" className="TraceGraph--legendLine" />
           <text alignmentBaseline="middle" x="100" y="10" className="TraceGraph--legendText">
             {isSpanLevel ? 'ChildOf' : 'Call'}
@@ -121,6 +126,14 @@ const getHelpContent = (detailLevel: EDetailLevel, useOtelTerms: boolean) => {
           <text alignmentBaseline="middle" x="100" y="30" className="TraceGraph--legendText">
             {isSpanLevel ? 'Non-Blocking' : 'Messages only'}
           </text>
+          {!isSpanLevel && (
+            <>
+              <line x1="0" y1="50" x2="90" y2="50" className="TraceGraph--legendLine is-error" />
+              <text alignmentBaseline="middle" x="100" y="50" className="TraceGraph--legendText">
+                Failed
+              </text>
+            </>
+          )}
         </svg>
       </div>
       {isSpanLevel ? (
@@ -145,7 +158,8 @@ type TLevelGraphProps<T> = {
   // A change of the key draws a new graph, which opens at its own opening zoom.
   graphKey: string;
   vertices: TVertex<T>[];
-  edges: TEdge<{ isNonBlocking: boolean }>[];
+  // The Span level sets no hasError, so none of its edges is red.
+  edges: TEdge<{ isNonBlocking: boolean; hasError?: boolean }>[];
   renderNode: (vertex: TVertex<T>) => React.ReactNode;
   renderBorder: (layoutVertex: TLayoutVertex<T>) => React.ReactNode;
   uiFindVertexKeys: Set<TVertexKey> | null;

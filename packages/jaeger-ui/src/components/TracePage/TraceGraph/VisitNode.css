@@ -23,6 +23,17 @@ SPDX-License-Identifier: Apache-2.0
   margin-right: 0.5rem;
 }
 
+.VisitNode--errors {
+  background: color-mix(in srgb, var(--feedback-error) 12%, var(--surface-primary));
+  border: 1px solid var(--feedback-error-text);
+  border-radius: 999px;
+  color: var(--feedback-error-text);
+  font-size: 0.85em;
+  line-height: 1.2;
+  margin-left: 0.5rem;
+  padding: 0 0.4em;
+}
+
 /* The outline is drawn in the SVG layer below the node, so only the half outside the node shows. */
 .VisitNode--border {
   fill: none;
@@ -32,6 +43,20 @@ SPDX-License-Identifier: Apache-2.0
 
 .VisitNode--border.is-synthetic {
   stroke-dasharray: 4;
+}
+
+/* The red outline of a node with a failed visit is inside the node, so that it covers nothing around the
+   node. A gap separates the red outline from the fill, because the "Time" and "Self time" colorings fill a
+   node with red. Both fit in the padding of the node, which must stay wider than the 0.25rem that they
+   take. */
+.VisitNode.is-error > .VisitNode--body {
+  box-shadow: inset 0 0 0 0.25rem var(--surface-primary);
+  outline: 0.125rem solid var(--feedback-error-text);
+  outline-offset: -0.125rem;
+}
+
+.VisitNode.is-error.is-synthetic > .VisitNode--body {
+  outline-style: dashed;
 }
 
 .VisitNode--legend {
@@ -47,4 +72,8 @@ SPDX-License-Identifier: Apache-2.0
 
 .VisitNode--legendNode.is-synthetic {
   border-style: dashed;
+}
+
+.VisitNode--legendNode.is-error {
+  border-color: transparent;
 }

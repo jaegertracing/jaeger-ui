@@ -16,11 +16,22 @@ type TProps = TVisitNodeData & { colorBy: EColorBy };
 
 const TIME_COLOR_AT_OPACITY = colorOfToken('--feedback-error');
 
-// The node of the Service and Endpoint levels: the service with its instance, the endpoint when the node
-// has one, and the number of visits before the time of the node.
+// The node of the Service and Endpoint levels: the service with its instance and a pill that counts the
+// failed visits, the endpoint when the node has one, and the number of visits before the time of the node.
 const VisitNode = React.memo<TProps>(
-  ({ service, instance, endpoint, count, duration, percentOfTrace, percentSelfTime, colorBy }) => (
-    <div className="VisitNode">
+  ({
+    service,
+    instance,
+    endpoint,
+    count,
+    errors,
+    isSynthetic,
+    duration,
+    percentOfTrace,
+    percentSelfTime,
+    colorBy,
+  }) => (
+    <div className={cx('VisitNode', { 'is-synthetic': isSynthetic, 'is-error': errors > 0 })}>
       <div
         className="VisitNode--body"
         style={{
@@ -30,6 +41,14 @@ const VisitNode = React.memo<TProps>(
         <div className="VisitNode--service">
           <strong>{service}</strong>
           {instance !== undefined && <span className="VisitNode--instance">{instance}</span>}
+          {errors > 0 && (
+            <span
+              className="VisitNode--errors"
+              title={`${errors} of ${count} ${count === 1 ? 'visit' : 'visits'} failed`}
+            >
+              {errors}
+            </span>
+          )}
         </div>
         {endpoint !== undefined && <div className="VisitNode--endpoint">{endpoint}</div>}
         <div className="VisitNode--statistics">
@@ -49,21 +68,27 @@ export function getVisitNodeRenderer(colorBy: EColorBy) {
   };
 }
 
-// The outline is dashed for a node whose visits are all synthetic: a callee that reported no spans.
+// The outline is dashed for a node whose visits are all synthetic: a callee that reported no spans. A node
+// with a failed visit gets no outline from this layer, because the red outline that the stylesheet draws
+// inside the node is its only outline.
 export function renderVisitNodeBorder(layoutVertex: TLayoutVertex<TVisitNodeVertex>) {
+  const { width, height, vertex } = layoutVertex;
+  const { isSynthetic, errors } = vertex.data;
+  if (errors > 0) return null;
   return (
     <rect
-      className={cx('VisitNode--border', { 'is-synthetic': layoutVertex.vertex.data.isSynthetic })}
+      className={cx('VisitNode--border', { 'is-synthetic': isSynthetic })}
       vectorEffect="non-scaling-stroke"
-      width={layoutVertex.width}
-      height={layoutVertex.height}
+      width={width}
+      height={height}
     />
   );
 }
 
 type TLegendProps = { hasEndpoint: boolean };
 
-// The legend of the help card: what each line of a node shows, and what the dashed outline means.
+// The legend of the help card: what each line of a node shows, and what the dashed outline, the red
+// outline and the pill mean.
 export function VisitNodeLegend({ hasEndpoint }: TLegendProps) {
   return (
     <div className="VisitNode--legend">
@@ -82,6 +107,14 @@ export function VisitNodeLegend({ hasEndpoint }: TLegendProps) {
       </div>
       <div className="VisitNode VisitNode--legendNode is-synthetic">
         <div className="VisitNode--body">A callee that reported no spans</div>
+      </div>
+      <div className="VisitNode VisitNode--legendNode is-error">
+        <div className="VisitNode--body">
+          <div className="VisitNode--service">
+            <strong>Service</strong>
+            <span className="VisitNode--errors">Failed visits</span>
+          </div>
+        </div>
       </div>
     </div>
   );

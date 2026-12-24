@@ -65,6 +65,10 @@ SPDX-License-Identifier: Apache-2.0
   stroke-dasharray: 4;
 }
 
+.TraceGraph--legendLine.is-error {
+  stroke: var(--feedback-error-text);
+}
+
 /* SVG text default fill is black; override so labels stay readable in dark mode */
 .TraceGraph--legendText {
   fill: var(--text-primary);
@@ -86,6 +90,10 @@ SPDX-License-Identifier: Apache-2.0
      background, even with sufficient color contrast. Widen to 1.5 so
      the edges read clearly without being heavy. */
   stroke-width: 1.5;
+}
+
+.TraceGraph--dag .plexus-Digraph--SvgEdge.is-error {
+  stroke: var(--feedback-error-text);
 }
 
 .TraceGraph--dag marker * {

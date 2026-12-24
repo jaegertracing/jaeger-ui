@@ -21,6 +21,8 @@ export type TVisitNodeData = {
   endpoint?: string;
   // The number of visits.
   count: number;
+  // The number of visits that failed.
+  errors: number;
   // True when every visit is synthetic.
   isSynthetic: boolean;
   // The sums over the visits.
@@ -42,7 +44,8 @@ export type TVisitNodeVertex = {
 
 export type TVisitNodeGraph = {
   vertices: TVisitNodeVertex[];
-  edges: TEdge<{ isNonBlocking: boolean }>[];
+  // hasError is true when at least one hop on the edge failed.
+  edges: TEdge<{ isNonBlocking: boolean; hasError: boolean }>[];
 };
 
 // A visit is started by a message when its entry span is a CONSUMER span, or when it is synthetic and its
@@ -74,7 +77,7 @@ export function buildVisitNodeGraph(
   derivation: IDerivation
 ): TVisitNodeGraph {
   const vertices: TVisitNodeVertex[] = [];
-  const edges: TEdge<{ isNonBlocking: boolean }>[] = [];
+  const edges: TVisitNodeGraph['edges'] = [];
   mergedNodes.forEach((mergedNode, index) => {
     const nodeVisits = mergedNode.visitIndexes.map(visitIndex => visits[visitIndex]);
     const keyValueOf = Object.fromEntries(
@@ -93,6 +96,7 @@ export function buildVisitNodeGraph(
         instance: keyValueOf.instance || undefined,
         endpoint: keyValueOf.endpoint === '' ? namedSpan.name : keyValueOf.endpoint,
         count: mergedNode.count,
+        errors: mergedNode.errors,
         isSynthetic: mergedNode.isSynthetic,
         duration,
         selfTime,
@@ -106,6 +110,8 @@ export function buildVisitNodeGraph(
         from: String(mergedNode.parentIndex),
         to: key,
         isNonBlocking: nodeVisits.every(isVisitStartedByMessage),
+        // The hops on the edge lead to the visits of the node, and a hop fails when its visit fails.
+        hasError: mergedNode.errors > 0,
       });
     }
   });

@@ -13,6 +13,7 @@ import type { Microseconds } from '../../../types/units';
 const data: TVisitNodeData = {
   service: 'cart',
   count: 1,
+  errors: 0,
   isSynthetic: false,
   duration: 12000 as Microseconds,
   selfTime: 3000 as Microseconds,
@@ -53,6 +54,52 @@ describe('<VisitNode>', () => {
     expect(linesOf(container)).toEqual(['cart', 'GET /cart', '12ms']);
   });
 
+  it('has no pill when no visit failed', () => {
+    const { container } = render(<VisitNode {...data} count={5} colorBy={EColorBy.Service} />);
+
+    expect(container.querySelector('.VisitNode--errors')).not.toBeInTheDocument();
+  });
+
+  it.each([EColorBy.Service, EColorBy.Time, EColorBy.SelfTime])(
+    'shows the number of failed visits in a pill after the service, colored by %s',
+    colorBy => {
+      const { container } = render(<VisitNode {...data} count={5} errors={2} colorBy={colorBy} />);
+
+      const pill = container.querySelector('.VisitNode--service > .VisitNode--errors');
+      expect(pill).toHaveTextContent(/^2$/);
+      expect(pill).toHaveAttribute('title', '2 of 5 visits failed');
+      expect(linesOf(container)).toEqual(['cart2', '×512ms']);
+    }
+  );
+
+  it.each([
+    [1, 1, '1 of 1 visit failed'],
+    [2, 1, '1 of 2 visits failed'],
+    [5, 2, '2 of 5 visits failed'],
+  ])('says in the hover text of the pill that of %i visits %i failed', (count, errors, title) => {
+    const { container } = render(
+      <VisitNode {...data} count={count} errors={errors} colorBy={EColorBy.Service} />
+    );
+
+    expect(container.querySelector('.VisitNode--errors')).toHaveAttribute('title', title);
+  });
+
+  it.each([
+    ['a node without a failed visit', false, 0, 'VisitNode'],
+    ['a synthetic node without a failed visit', true, 0, 'VisitNode is-synthetic'],
+    ['a node with a failed visit', false, 1, 'VisitNode is-error'],
+    ['a synthetic node with a failed visit', true, 1, 'VisitNode is-synthetic is-error'],
+  ])(
+    'gives the node the classes is-synthetic and is-error for %s',
+    (_description, isSynthetic, errors, nodeClass) => {
+      const { container } = render(
+        <VisitNode {...data} isSynthetic={isSynthetic} errors={errors} colorBy={EColorBy.Service} />
+      );
+
+      expect(container.firstElementChild!.getAttribute('class')).toBe(nodeClass);
+    }
+  );
+
   it.each([
     [EColorBy.Service, /var\(--span-color-\d+\) 80%/],
     [EColorBy.Time, /var\(--feedback-error\) 50%/],
@@ -76,16 +123,21 @@ describe('getVisitNodeRenderer', () => {
 });
 
 describe('renderVisitNodeBorder', () => {
-  function borderOf(isSynthetic: boolean): Element {
+  // The outlines that the layer of the borders draws for a node.
+  function outlinesOf(isSynthetic: boolean, errors = 0): Element[] {
     const layoutVertex = {
-      vertex: { key: '0', data: { ...data, isSynthetic } },
+      vertex: { key: '0', data: { ...data, isSynthetic, errors } },
       width: 150,
       height: 40,
       left: 0,
       top: 0,
     } as TLayoutVertex<TVisitNodeVertex>;
     const { container } = render(<svg>{renderVisitNodeBorder(layoutVertex)}</svg>);
-    return container.querySelector('rect')!;
+    return Array.from(container.querySelectorAll('rect'));
+  }
+
+  function borderOf(isSynthetic: boolean): Element {
+    return outlinesOf(isSynthetic)[0];
   }
 
   it('draws an outline of the size of the node', () => {
@@ -99,6 +151,17 @@ describe('renderVisitNodeBorder', () => {
 
   it('marks the outline of a node whose visits are all synthetic, which the stylesheet draws dashed', () => {
     expect(borderOf(true)).toHaveClass('VisitNode--border', 'is-synthetic');
+  });
+
+  it('draws one outline for a node without a failed visit', () => {
+    expect(outlinesOf(false).map(outline => outline.getAttribute('class'))).toEqual(['VisitNode--border']);
+  });
+
+  it.each([
+    ['a node with a failed visit', false],
+    ['a synthetic node with a failed visit', true],
+  ])('draws no outline for %s, whose red outline is inside the node', (_description, isSynthetic) => {
+    expect(outlinesOf(isSynthetic, 1)).toEqual([]);
   });
 });
 
@@ -114,5 +177,13 @@ describe('<VisitNodeLegend>', () => {
     const { container } = render(<VisitNodeLegend hasEndpoint />);
 
     expect(linesOf(container)).toEqual(['ServiceInstance', 'Endpoint', '×VisitsTime']);
+  });
+
+  it('shows a node with a failed visit: an outline in the error color and the pill', () => {
+    render(<VisitNodeLegend hasEndpoint={false} />);
+
+    const pill = screen.getByText('Failed visits');
+    expect(pill).toHaveClass('VisitNode--errors');
+    expect(pill.closest('.VisitNode--legendNode')).toHaveClass('is-error');
   });
 });
