@@ -18,6 +18,7 @@ import {
   getScaleExtent,
   getZoomAttr,
   getZoomStyle,
+  TOpeningPoint,
   TZoomFitOptions,
 } from './utils';
 
@@ -53,6 +54,7 @@ export default class ZoomManager {
 
   private elem: Element | null = null;
   private contentSize: TSize | null = null;
+  private openingPoint: TOpeningPoint | undefined;
   private selection: Selection<Element, unknown, null, undefined> | null = null;
   private readonly updateCallback: TUpdateCallback;
   private readonly fitOptions: TZoomFitOptions;
@@ -82,6 +84,12 @@ export default class ZoomManager {
     } else {
       this.resetZoom();
     }
+  }
+
+  // The point does not move the graph until the zoom is reset, which setContentSize() does, so a caller
+  // sets the point of a new layout before its content size.
+  public setOpeningPoint(openingPoint: TOpeningPoint | undefined) {
+    this.openingPoint = openingPoint;
   }
 
   public setContentSize(size: TSize) {
@@ -143,7 +151,8 @@ export default class ZoomManager {
       size.height,
       viewWidth,
       viewHeight,
-      this.fitOptions
+      this.fitOptions,
+      this.openingPoint
     );
     this.zoom.transform(selection, this.currentTransform);
     this.updateCallback(this.currentTransform);

@@ -287,6 +287,87 @@ describe('Digraph', () => {
     }
   });
 
+  describe('with a graph that is too tall for the floor on the opening scale', () => {
+    // The view is 1000 by 500 above the bottom margin, and the graph is 240 by 1200 at the floor of 0.6.
+    // The center of vertex `b` is at (50, 1000).
+    const tallLayout: TTestLayoutDone = {
+      ...completedLayout,
+      graph: { height: 2000, scale: 1, width: 400 },
+      vertices: [
+        { height: 100, left: 0, top: 0, vertex: vertices[0], width: 100 },
+        { height: 100, left: 0, top: 950, vertex: vertices[1], width: 100 },
+      ],
+    };
+
+    // Mounts the graph with the first key. When a second key is given, the graph mounts without the
+    // layer that measures the nodes, and it gets that layer together with the second key, so that the
+    // layout is requested by a render that has the second key.
+    const openTallGraph = async (openingVertexKey?: string, openingVertexKeyAfterMount?: string) => {
+      const { layoutManager, resolveLayout } = createPendingLayoutManager();
+      const measurableLayer = createMeasurableLayer();
+      const setElement = vi.spyOn(ZoomManager.prototype, 'setElement');
+      const clientWidth = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1000);
+      const clientHeight = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600);
+      const renderGraph = (key: string | undefined, layers: [TLayer, ...TLayer[]]) => (
+        <Digraph
+          edges={edges}
+          layers={layers}
+          layoutManager={layoutManager as unknown as LayoutManager}
+          measurableNodesKey="nodes"
+          openingVertexKey={key}
+          vertices={vertices}
+          zoom
+          zoomFitOptions={{ openingScaleMin: 0.6, bottomMargin: 100 }}
+        />
+      );
+      try {
+        if (openingVertexKeyAfterMount === undefined) {
+          render(renderGraph(openingVertexKey, [renderEdgeLayer, measurableLayer]));
+        } else {
+          const { rerender } = render(renderGraph(openingVertexKey, [renderEdgeLayer]));
+          expect(layoutManager.getLayout).not.toHaveBeenCalled();
+          rerender(renderGraph(openingVertexKeyAfterMount, [renderEdgeLayer, measurableLayer]));
+        }
+        await waitFor(() => expect(layoutManager.getLayout).toHaveBeenCalledTimes(1));
+        const zoomManager = setElement.mock.instances[0] as ZoomManager;
+        await act(async () => resolveLayout(tallLayout));
+        const openingTransform = zoomManager.getTransform();
+        act(() => zoomManager.zoomIn());
+        act(() => zoomManager.resetZoom());
+        return { openingTransform, resetTransform: zoomManager.getTransform() };
+      } finally {
+        clientHeight.mockRestore();
+        clientWidth.mockRestore();
+        setElement.mockRestore();
+      }
+    };
+
+    it('opens with the vertex of the opening vertex key in the center, and resets the zoom to it', async () => {
+      const { openingTransform, resetTransform } = await openTallGraph('b');
+      // x = (1000 - 240) / 2; y = 500 / 2 - 0.6 * 1000
+      expect(openingTransform).toMatchObject({ k: 0.6, x: 380, y: -350 });
+      expect(resetTransform).toMatchObject({ k: 0.6, x: 380, y: -350 });
+    });
+
+    it('keeps the opening vertex key that it had when it mounted', async () => {
+      // With vertex `a`, whose center is at (50, 50), the view would end at the top edge, where y = 0.
+      const { openingTransform, resetTransform } = await openTallGraph('b', 'a');
+      expect(openingTransform).toMatchObject({ k: 0.6, x: 380, y: -350 });
+      expect(resetTransform).toMatchObject({ k: 0.6, x: 380, y: -350 });
+    });
+
+    it('opens on the top edge when the opening vertex key names no vertex', async () => {
+      const { openingTransform, resetTransform } = await openTallGraph('no-such-vertex');
+      expect(openingTransform).toMatchObject({ k: 0.6, x: 380, y: 0 });
+      expect(resetTransform).toMatchObject({ k: 0.6, x: 380, y: 0 });
+    });
+
+    it('opens on the top edge without an opening vertex key', async () => {
+      const { openingTransform } = await openTallGraph();
+      expect(openingTransform).toMatchObject({ k: 0.6, x: 380, y: 0 });
+    });
+  });
+
   it('restores completed layout and zoom size after Activity reveals the graph', async () => {
     const { layoutManager, resolveLayout } = createPendingLayoutManager();
     const measurableLayer = createMeasurableLayer();

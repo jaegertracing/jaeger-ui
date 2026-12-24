@@ -24,12 +24,16 @@ export type TZoomFitOptions = {
   // graph into the margin: the pan limits keep a part of the graph over the center of the view above the
   // margin. The margin applies only to a view that is taller than the margin.
   bottomMargin: number;
-  // Distance in px between the edge of the view and the top or the left edge of the graph, for a graph
-  // that opens above its fitted scale, on an axis on which the graph is longer than the view. Without it
-  // a node at that edge of the graph opens on the edge of the view, which clips the outer half of its
-  // border.
+  // Distance in px between the edge of the view and an edge of the graph that the view opens at, on an
+  // axis on which the graph is not centered. A graph that opens above its fitted scale, or that has an
+  // opening point, is not centered on an axis on which it is longer than the view. Without it a node at
+  // that edge of the graph opens on the edge of the view, which clips the outer half of its border.
   openingPadding: number;
 };
+
+// A point of the graph, in graph coordinates, that is in view when a graph that does not fit at its
+// opening scale opens.
+export type TOpeningPoint = { x: number; y: number };
 
 export const DEFAULT_ZOOM_FIT_OPTIONS: TZoomFitOptions = {
   fitDivisor: 1.5,
@@ -131,26 +135,54 @@ function getCenteredTransform(
   return zoomIdentity.translate(x, y).scale(scale);
 }
 
-// The opening transform. The graph is centered in the view above the bottom margin. When the opening
-// scale is above the fitted scale, the graph stays centered only on an axis on which it fits. On an axis
-// on which it is longer than the view, the view opens `fitOptions.openingPadding` px before the top or
-// the left edge of the graph.
+// The translation on one axis on which the graph is not centered. It puts the opening coordinate at the
+// center of the view, and stops where the view would show more than the opening padding beyond an end of
+// the graph. Without an opening coordinate, the view starts the opening padding before the start of the
+// graph.
+function getOversizedAxisTranslation(
+  scale: number,
+  graphLength: number,
+  viewLength: number,
+  openingPadding: number,
+  openingCoordinate: number | undefined
+) {
+  if (openingCoordinate === undefined) {
+    return openingPadding;
+  }
+  return boundValue(
+    viewLength - scale * graphLength - openingPadding,
+    openingPadding,
+    viewLength / 2 - scale * openingCoordinate
+  );
+}
+
+// Without an opening point, a graph that does not open above its fitted scale keeps the centered position
+// that it had before the opening point existed, so that the views that name no vertex do not change.
+// Any other graph is centered on an axis on which it fits in the view, and is placed by
+// getOversizedAxisTranslation() on an axis on which it is longer than the view.
 export function getOpeningTransform(
   width: number,
   height: number,
   viewWidth: number,
   viewHeight: number,
-  fitOptions: TZoomFitOptions
+  fitOptions: TZoomFitOptions,
+  openingPoint?: TOpeningPoint
 ) {
   const scale = getOpeningScale(width, height, viewWidth, viewHeight, fitOptions);
   const centeredTransform = getCenteredTransform(scale, width, height, viewWidth, viewHeight, fitOptions);
-  if (!opensAboveFittedScale(width, height, viewWidth, viewHeight, fitOptions)) {
+  if (!openingPoint && !opensAboveFittedScale(width, height, viewWidth, viewHeight, fitOptions)) {
     return centeredTransform;
   }
   const { openingPadding } = fitOptions;
   const fitHeight = getFitHeight(viewHeight, fitOptions);
-  const x = scale * width > viewWidth ? openingPadding : centeredTransform.x;
-  const y = scale * height > fitHeight ? openingPadding : centeredTransform.y;
+  const x =
+    scale * width > viewWidth
+      ? getOversizedAxisTranslation(scale, width, viewWidth, openingPadding, openingPoint?.x)
+      : centeredTransform.x;
+  const y =
+    scale * height > fitHeight
+      ? getOversizedAxisTranslation(scale, height, fitHeight, openingPadding, openingPoint?.y)
+      : centeredTransform.y;
   return zoomIdentity.translate(x, y).scale(scale);
 }
 
