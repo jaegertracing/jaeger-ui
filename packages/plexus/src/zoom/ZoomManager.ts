@@ -13,10 +13,12 @@ import {
 import {
   constrainZoom,
   DEFAULT_SCALE_EXTENT,
-  fitWithinContainer,
+  DEFAULT_ZOOM_FIT_OPTIONS,
+  getOpeningTransform,
   getScaleExtent,
   getZoomAttr,
   getZoomStyle,
+  TZoomFitOptions,
 } from './utils';
 
 export { zoomIdentity } from 'd3-zoom';
@@ -53,11 +55,13 @@ export default class ZoomManager {
   private contentSize: TSize | null = null;
   private selection: Selection<Element, unknown, null, undefined> | null = null;
   private readonly updateCallback: TUpdateCallback;
+  private readonly fitOptions: TZoomFitOptions;
   private readonly zoom: ZoomBehavior<Element, unknown>;
   private currentTransform: ZoomTransform = zoomIdentity;
 
-  constructor(updateCallback: TUpdateCallback) {
+  constructor(updateCallback: TUpdateCallback, fitOptions: Partial<TZoomFitOptions> = {}) {
     this.updateCallback = updateCallback;
+    this.fitOptions = { ...DEFAULT_ZOOM_FIT_OPTIONS, ...fitOptions };
     this.zoom = d3Zoom<Element, unknown>()
       .scaleExtent(DEFAULT_SCALE_EXTENT)
       .constrain(this.constrainZoom)
@@ -134,7 +138,13 @@ export default class ZoomManager {
       return;
     }
     const { clientHeight: viewHeight, clientWidth: viewWidth } = elem;
-    this.currentTransform = fitWithinContainer(size.width, size.height, viewWidth, viewHeight);
+    this.currentTransform = getOpeningTransform(
+      size.width,
+      size.height,
+      viewWidth,
+      viewHeight,
+      this.fitOptions
+    );
     this.zoom.transform(selection, this.currentTransform);
     this.updateCallback(this.currentTransform);
   };
@@ -164,7 +174,7 @@ export default class ZoomManager {
       return;
     }
     const { clientHeight: viewHeight, clientWidth: viewWidth } = elem;
-    const scaleExtent = getScaleExtent(size.width, size.height, viewWidth, viewHeight);
+    const scaleExtent = getScaleExtent(size.width, size.height, viewWidth, viewHeight, this.fitOptions);
     this.zoom.scaleExtent(scaleExtent);
   }
 
@@ -182,6 +192,6 @@ export default class ZoomManager {
     }
     const { height, width } = this.contentSize;
     const [, [vw, vh]] = extent;
-    return constrainZoom(transform, width, height, vw, vh);
+    return constrainZoom(transform, width, height, vw, vh, this.fitOptions);
   };
 }

@@ -24,6 +24,7 @@ import LayoutManager from '../LayoutManager';
 import { TCancelled, TEdge, TLayoutDone, TSizeVertex, TVertex } from '../types';
 import TNonEmptyArray from '../types/TNonEmptyArray';
 import MiniMap from '../zoom/MiniMap';
+import { TZoomFitOptions } from '../zoom/utils';
 import ZoomManager, { zoomIdentity, ZoomTransform } from '../zoom/ZoomManager';
 
 type TDigraphState<T = {}, U = {}> = Omit<TExposedGraphState<T, U>, 'renderUtils'> & {
@@ -43,6 +44,8 @@ type TDigraphProps<T = unknown, U = unknown> = {
   style?: React.CSSProperties;
   vertices: TVertex<T>[];
   zoom?: boolean;
+  // Read once, when the graph mounts.
+  zoomFitOptions?: Partial<TZoomFitOptions>;
 };
 
 type TLayoutInputs<T, U> = Pick<TDigraphProps<T, U>, 'edges' | 'layoutManager' | 'measurableNodesKey'>;
@@ -84,6 +87,7 @@ function Digraph<T = unknown, U = unknown>(props: TDigraphProps<T, U>) {
     style,
     vertices,
     zoom: zoomEnabled = false,
+    zoomFitOptions,
   } = props;
 
   const [state, setState] = React.useState<TDigraphState<T, U>>(() => {
@@ -121,7 +125,9 @@ function Digraph<T = unknown, U = unknown>(props: TDigraphProps<T, U>) {
       previousState.zoomTransform === zoomTransform ? previousState : { ...previousState, zoomTransform }
     );
   }, []);
-  const [zoomManager] = React.useState(() => (zoomEnabled ? new ZoomManager(onZoomUpdated) : null));
+  const [zoomManager] = React.useState(() =>
+    zoomEnabled ? new ZoomManager(onZoomUpdated, zoomFitOptions) : null
+  );
 
   // Child measurements run in passive effects. Syncing here keeps the layout inputs current without
   // changing the callback identity passed to MeasurableNodesLayer.
