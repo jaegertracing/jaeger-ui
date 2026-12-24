@@ -497,6 +497,91 @@ describe('TraceTimelineViewer/utils', () => {
       expect(findServerChildSpan(client1)).toBeNull();
       expect(findServerChildSpan(client2)).toBe(client2Server);
     });
+
+    it('returns null when the only direct SERVER child is filtered out', () => {
+      const trace = buildOtelTrace([
+        { spanID: 'client', name: 'GET /checkout', kind: 'client', startTime: 1000, duration: 500 },
+        {
+          spanID: 'internal-child',
+          name: 'local-step',
+          kind: 'internal',
+          parentSpanID: 'client',
+          startTime: 1010,
+          duration: 100,
+        },
+        {
+          spanID: 'server-child',
+          name: 'POST /charge',
+          kind: 'server',
+          serviceName: 'payment-svc',
+          parentSpanID: 'client',
+          startTime: 1150,
+          duration: 300,
+        },
+      ]);
+
+      const client = trace.spans[0];
+      const serverChild = trace.spans.find(s => s.name === 'POST /charge');
+      expect(findServerChildSpan(client, new Set([serverChild.spanID]))).toBeNull();
+    });
+
+    it('skips a filtered-out direct SERVER child and returns the next visible SERVER child', () => {
+      const trace = buildOtelTrace([
+        { spanID: 'client', name: 'GET /checkout', kind: 'client', startTime: 1000, duration: 500 },
+        {
+          spanID: 'hidden-server',
+          name: 'GET /shadow',
+          kind: 'server',
+          serviceName: 'shadow-svc',
+          parentSpanID: 'client',
+          startTime: 1050,
+          duration: 150,
+        },
+        {
+          spanID: 'visible-server',
+          name: 'GET /live',
+          kind: 'server',
+          serviceName: 'live-svc',
+          parentSpanID: 'client',
+          startTime: 1200,
+          duration: 250,
+        },
+      ]);
+
+      const client = trace.spans[0];
+      const hiddenServer = trace.spans.find(s => s.name === 'GET /shadow');
+      const visibleServer = trace.spans.find(s => s.name === 'GET /live');
+      expect(findServerChildSpan(client, new Set([hiddenServer.spanID]))).toBe(visibleServer);
+      expect(findServerChildSpan(client, new Set())).toBe(hiddenServer);
+    });
+
+    it('preserves false for non-CLIENT and childless CLIENT spans when filteredOutSpanIDs is provided', () => {
+      const trace = buildOtelTrace([
+        { spanID: 'internal-root', name: 'op', kind: 'internal', startTime: 1000, duration: 500 },
+        {
+          spanID: 'server-child',
+          name: 'GET /api',
+          kind: 'server',
+          serviceName: 'backend',
+          parentSpanID: 'internal-root',
+          startTime: 1010,
+          duration: 200,
+        },
+        {
+          spanID: 'leaf-client',
+          name: 'outbound',
+          kind: 'client',
+          parentSpanID: 'internal-root',
+          startTime: 1250,
+          duration: 100,
+        },
+      ]);
+
+      const internalRoot = trace.spans[0];
+      const leafClient = trace.spans.find(s => s.name === 'outbound');
+      expect(findServerChildSpan(internalRoot, new Set())).toBe(false);
+      expect(findServerChildSpan(leafClient, new Set())).toBe(false);
+    });
   });
 
   describe('isKindClient()', () => {
