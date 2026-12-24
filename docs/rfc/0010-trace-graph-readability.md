@@ -253,11 +253,11 @@ The benchmark of the reference implementation of [RFC 0023](https://github.com/j
 
 1. The first view is the Service level: one node for the visits to a service from one caller. Endpoints and spans are levels that the user selects. A trace that is a single node at the Service level opens at the Span level.
 2. The call topology is kept by default. Combining repeated nodes is an option and is never applied automatically.
-3. The opening zoom fits the graph and is limited to the range from 60% to 100%. The user can always zoom out to the whole graph.
+3. The opening zoom fits the graph and is limited to the range from 60% to 100%. The user can zoom out to the whole graph, unless the whole graph needs a zoom below 3%, which is the smallest zoom of Plexus.
 4. Where a visit starts, which visits are merged, and the count, time, self time and failures of a merged node are those of [RFC 0023](https://github.com/jaegertracing/jaeger/blob/267798734/docs/rfc/0023-service-hops.md). The hop module is the only code in the Trace Graph view that decides them, it reads its node keys from the derivations file of that RFC, and it passes the fixtures of that RFC. It also builds the combined graph, whose statistics this RFC defines.
 5. At the Service and Endpoint levels a failed visit is marked on top of every coloring mode and is not a mode of its own.
 6. The milestones of this RFC do not change the nodes of the Span level or their statistics. "Color by", "Call order" and "Spacing" apply at every level.
-7. Plexus changes only in the opening zoom and in edge labels. Everything else uses hooks that Plexus already has.
+7. Plexus changes only in the opening zoom, in edge labels, and in drawing a graph that has no edges, which the Service level needs for a trace of one service. Everything else uses hooks that Plexus already has.
 8. All display options are in one popover component shared with the Deep Dependency Graph. The state of the Trace Graph options follows the priority stack of [RFC 0007](./0007-layout-settings-priority-stack.md).
 9. Colors come from the design tokens in `components/common/vars.css` and work in the dark theme.
 10. A node shows its number of visits as `×N` and its time inside the node box. Only an edge into a combined node has a label.
@@ -315,7 +315,7 @@ This RFC recommends the popover. It is the only one of the three that can hold t
 
 ### A different layout engine
 
-[RFC 0008](./0008-graph-visualization-stack.md) [\[3\]](./0008-graph-visualization-stack.md) weighs replacing Graphviz or Plexus. Nothing in this RFC needs that: every change here is an option that Graphviz already has or a hook that Plexus already has, plus the two changes to Plexus named in the binding decisions. The work that would need a different engine is expanding a single node in place, which "Limitations" covers.
+[RFC 0008](./0008-graph-visualization-stack.md) [\[3\]](./0008-graph-visualization-stack.md) weighs replacing Graphviz or Plexus. Nothing in this RFC needs that: every change here is an option that Graphviz already has or a hook that Plexus already has, plus the three changes to Plexus named in the binding decisions. The work that would need a different engine is expanding a single node in place, which "Limitations" covers.
 
 ## Implementation Plan
 
