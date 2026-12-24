@@ -7,13 +7,14 @@ import { fireEvent, render as renderWithoutRouter, screen } from '@testing-libra
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { Digraph, LayoutManager, MINIMAP_MAX_LENGTH_PX } from '@jaegertracing/plexus';
-import TraceGraph, { MINIMAP_BOTTOM_OFFSET_PX, setOnEdgePath } from './TraceGraph';
+import TraceGraph, { MINIMAP_BOTTOM_OFFSET_PX, setOnEdgeLabel, setOnEdgePath } from './TraceGraph';
 import * as callOrder from './callOrder';
 import { EColorBy, EGraphSpacing } from './options';
 import { useSavedTraceGraphOptionsStore } from './store.options';
 import { loadTestTrace } from '../testTrace';
 import { loadLevelsTestTrace, traceOfSpans } from './levelsTestTrace';
-import * as mergedNodes from '../../../model/service-hops/merged-nodes';
+import { hopStatisticsLabel } from './visitNodeGraph';
+import * as hopGraph from '../../../model/service-hops/hop-graph';
 
 // The props of the Digraph that is drawn, and the number of Digraph elements that were mounted.
 const digraph = vi.hoisted(() => ({ props: null, mountCount: 0 }));
@@ -468,13 +469,161 @@ describe('<TraceGraph>', () => {
     });
 
     it('merges the visits once for the first view', () => {
-      const mergeVisits = vi.spyOn(mergedNodes, 'mergeVisits');
+      const buildHopGraph = vi.spyOn(hopGraph, 'buildHopGraph');
 
       render(<TraceGraph {...props} trace={levelsTrace} />, '');
 
       expect(nodeDataOf('service')).toHaveLength(6);
-      expect(mergeVisits).toHaveBeenCalledTimes(1);
-      mergeVisits.mockRestore();
+      expect(buildHopGraph).toHaveBeenCalledTimes(1);
+      buildHopGraph.mockRestore();
+    });
+
+    describe('the "Combine repeated nodes" option', () => {
+      // frontend calls cart and billing, and billing calls cart twice, of which one call fails.
+      const repeatedNodesTrace = traceOfSpans([
+        { id: 'f1', service: 'frontend', name: 'GET /', kind: 'server', start: 0, end: 100 },
+        { id: 'c1', parent: 'f1', service: 'cart', name: 'GET /cart', kind: 'server', start: 10, end: 20 },
+        { id: 'b1', parent: 'f1', service: 'billing', name: 'charge', kind: 'server', start: 30, end: 90 },
+        { id: 'c2', parent: 'b1', service: 'cart', name: 'GET /cart', kind: 'server', start: 40, end: 50 },
+        {
+          id: 'c3',
+          parent: 'b1',
+          service: 'cart',
+          name: 'POST /cart',
+          kind: 'server',
+          start: 60,
+          end: 70,
+          hasError: true,
+        },
+      ]);
+      const edgeLabels = () => digraph.props.edges.map(edge => edge.label);
+
+      it('is off when nothing sets it, and no edge has a label', () => {
+        render(<TraceGraph {...props} trace={repeatedNodesTrace} />, '');
+
+        expect(nodeDataOf('service')).toEqual(['frontend', 'cart', 'billing', 'cart']);
+        expect(edgeLabels()).toEqual([undefined, undefined, undefined]);
+        expect(layerOf('edge-labels')).toBeUndefined();
+      });
+
+      it('draws one node for each service and labels the edges, when the user turns it on', async () => {
+        render(<TraceGraph {...props} trace={repeatedNodesTrace} />, '');
+
+        await chooseOption('Combine repeated nodes');
+
+        expect(screen.getByTestId('location-search')).toHaveTextContent('?graphCombineRepeatedNodes=on');
+        expect(digraph.mountCount).toBe(2);
+        expect(nodeDataOf('service')).toEqual(['frontend', 'cart', 'billing']);
+        expect(nodeDataOf('count')).toEqual([1, 3, 1]);
+        expect(digraph.props.edges).toEqual([
+          { from: '0', to: '1', isNonBlocking: false, hasError: false },
+          { from: '0', to: '2', isNonBlocking: false, hasError: false },
+          { from: '2', to: '1', isNonBlocking: false, hasError: true, label: '×2 · 1 err' },
+        ]);
+
+        await chooseOption('Combine repeated nodes');
+
+        expect(screen.getByTestId('location-search')).toHaveTextContent('?graphCombineRepeatedNodes=off');
+        expect(digraph.mountCount).toBe(3);
+        expect(nodeDataOf('service')).toEqual(['frontend', 'cart', 'billing', 'cart']);
+        expect(layerOf('edge-labels')).toBeUndefined();
+      });
+
+      it('combines the nodes of the Endpoint level by service and endpoint', () => {
+        render(
+          <TraceGraph {...props} trace={repeatedNodesTrace} />,
+          '?graphDetail=endpoint&graphCombineRepeatedNodes=on'
+        );
+
+        expect(nodeDataOf('endpoint')).toEqual(['GET /', 'GET /cart', 'charge', 'POST /cart']);
+        expect(nodeDataOf('count')).toEqual([1, 2, 1, 1]);
+        expect(edgeLabels()).toEqual([undefined, undefined, undefined, '1 err']);
+      });
+
+      it('draws the labels in a layer above the nodes and below the call order badges', () => {
+        render(
+          <TraceGraph {...props} trace={repeatedNodesTrace} />,
+          '?graphCombineRepeatedNodes=on&graphCallOrder=on'
+        );
+
+        expect(digraph.props.layers.map(layer => layer.key).slice(-3)).toEqual([
+          'nodes',
+          'edge-labels',
+          'call-order',
+        ]);
+        expect(layerOf('edge-labels')).toMatchObject({
+          edges: true,
+          layerType: 'html',
+          setOnEdge: setOnEdgeLabel,
+        });
+      });
+
+      it('passes the same function for the labels to Plexus when the graph is rendered again', async () => {
+        render(<TraceGraph {...props} trace={repeatedNodesTrace} />, '?graphCombineRepeatedNodes=on');
+
+        // Plexus draws every label again when it gets another function, and opening the help renders
+        // `TraceGraph` again.
+        await userEvent.click(screen.getByTestId('help-icon'));
+
+        expect(screen.getByTestId('help-content')).toBeInTheDocument();
+        expect(layerOf('edge-labels').setOnEdge).toBe(setOnEdgeLabel);
+      });
+
+      it('gives a label the class of the view, and the red class when a hop on its edge failed', () => {
+        const propsOf = hasError =>
+          setOnEdgeLabel({ edge: { from: '0', to: '1', hasError }, pathPoints: [] });
+
+        expect(propsOf(false)).toEqual({ className: 'TraceGraph--edgeLabel' });
+        expect(propsOf(true)).toEqual({ className: 'TraceGraph--edgeLabel is-error' });
+      });
+
+      it('adds no layer of labels to a combined graph in which every edge is one hop that did not fail', () => {
+        const chainTrace = traceOfSpans([
+          { id: 'f1', service: 'frontend', name: 'GET /', kind: 'server', start: 0, end: 100 },
+          { id: 'c1', parent: 'f1', service: 'cart', name: 'GET /cart', kind: 'server', start: 10, end: 20 },
+        ]);
+
+        render(<TraceGraph {...props} trace={chainTrace} />, '?graphCombineRepeatedNodes=on');
+
+        expect(edgeLabels()).toEqual([undefined]);
+        expect(layerOf('edge-labels')).toBeUndefined();
+      });
+
+      it('changes nothing at the Span level, where its checkbox is disabled', async () => {
+        const { unmount } = render(<TraceGraph {...props} trace={repeatedNodesTrace} />, '?graphDetail=span');
+        const { vertices, edges } = digraph.props;
+        unmount();
+
+        render(
+          <TraceGraph {...props} trace={repeatedNodesTrace} />,
+          '?graphDetail=span&graphCombineRepeatedNodes=on'
+        );
+
+        expect(isSpanLevel()).toBe(true);
+        expect(digraph.props.vertices.map(vertex => vertex.key)).toEqual(vertices.map(vertex => vertex.key));
+        expect(digraph.props.edges).toEqual(edges);
+        expect(layerOf('edge-labels')).toBeUndefined();
+        fireEvent.mouseEnter(document.querySelector('.TraceGraphDisplayOptions'));
+        expect(await screen.findByRole('checkbox', { name: 'Combine repeated nodes' })).toBeDisabled();
+      });
+
+      it.each([
+        ['explains the labels in the help while an edge has one', '?graphCombineRepeatedNodes=on', true],
+        ['leaves the labels out of the help while no edge has one', '', false],
+      ])('%s', async (_, search, hasLegend) => {
+        render(<TraceGraph {...props} trace={repeatedNodesTrace} />, search);
+
+        await userEvent.click(screen.getByTestId('help-icon'));
+
+        const legend = screen.getByTestId('help-content').querySelector('.TraceGraph--edgeLabelLegend');
+        expect(legend !== null).toBe(hasLegend);
+        if (hasLegend) {
+          expect(legend.querySelector('.TraceGraph--edgeLabel').textContent).toBe(
+            hopStatisticsLabel({ hops: 3, errors: 1 })
+          );
+          expect(legend).toHaveTextContent('Calls on the edge, and how many of them failed');
+        }
+      });
     });
 
     it('marks the outline of a node whose visits are all synthetic', () => {

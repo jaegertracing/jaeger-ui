@@ -42,6 +42,7 @@ describe('useTraceGraphOptions', () => {
       colorBy: EColorBy.Service,
       spacing: EGraphSpacing.Compact,
       showCallOrder: false,
+      combineRepeatedNodes: false,
     });
   });
 
@@ -56,6 +57,7 @@ describe('useTraceGraphOptions', () => {
       colorBy: EColorBy.Service,
       spacing: EGraphSpacing.Compact,
       showCallOrder: false,
+      combineRepeatedNodes: false,
     });
   });
 
@@ -86,6 +88,7 @@ describe('useTraceGraphOptions', () => {
       colorBy: EColorBy.SelfTime,
       spacing: EGraphSpacing.Compact,
       showCallOrder: false,
+      combineRepeatedNodes: false,
     });
   });
 
@@ -236,6 +239,7 @@ describe('useTraceGraphOptions', () => {
         colorBy: EColorBy.Time,
         showCallOrder: false,
         spacing: EGraphSpacing.Compact,
+        combineRepeatedNodes: false,
       });
       expect(nextPage.current.urlOverridesSavedOptions).toBe(false);
     });

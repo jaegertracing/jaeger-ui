@@ -2,16 +2,39 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { loadLevelsTestTrace, traceOfSpans } from './levelsTestTrace';
-import { buildVisitNodeGraph, isVisitStartedByMessage, type TVisitNodeGraph } from './visitNodeGraph';
+import {
+  buildVisitNodeGraph,
+  hopStatisticsLabel,
+  isVisitStartedByMessage,
+  type TVisitNodeGraph,
+} from './visitNodeGraph';
 import { derivationByName } from '../../../model/service-hops/derivations';
-import { mergeVisits } from '../../../model/service-hops/merged-nodes';
+import { buildHopGraph } from '../../../model/service-hops/hop-graph';
 import { splitIntoVisits } from '../../../model/service-hops/visits';
 import type { IOtelTrace } from '../../../types/otel';
 
 function graphOf(trace: IOtelTrace, derivationName: string): TVisitNodeGraph {
   const visits = splitIntoVisits(trace);
   const derivation = derivationByName(derivationName);
-  return buildVisitNodeGraph(trace, visits, mergeVisits(visits, derivation), derivation);
+  return buildVisitNodeGraph(
+    trace,
+    visits,
+    buildHopGraph(visits, derivation, { combineRepeatedNodes: false }),
+    derivation
+  );
+}
+
+// The graph of the Service level with repeated nodes combined, as the view builds it.
+function combinedGraphOf(trace: IOtelTrace): TVisitNodeGraph {
+  const visits = splitIntoVisits(trace);
+  const derivation = derivationByName('graph-by-service');
+  return buildVisitNodeGraph(
+    trace,
+    visits,
+    buildHopGraph(visits, derivation, { combineRepeatedNodes: true }),
+    derivation,
+    hopStatisticsLabel
+  );
 }
 
 // The fields of a vertex that say which node it is, without its statistics and its spans.
@@ -268,6 +291,133 @@ describe('buildVisitNodeGraph', () => {
     const [vertex] = graphOf(instantTrace, 'graph-by-service').vertices;
 
     expect(vertex.data).toMatchObject({ duration: 0, percentOfTrace: 0, percentSelfTime: 0 });
+  });
+});
+
+describe('hopStatisticsLabel', () => {
+  it.each([
+    [1, 0, undefined],
+    [2, 0, '×2'],
+    [3, 1, '×3 · 1 err'],
+    [3, 3, '×3 · 3 err'],
+    [1, 1, '1 err'],
+  ])('for %d hops of which %d failed is %j', (hops, errors, expected) => {
+    expect(hopStatisticsLabel({ hops, errors })).toBe(expected);
+  });
+});
+
+describe('buildVisitNodeGraph for a graph with combined nodes', () => {
+  // frontend calls cart twice and billing once, billing calls cart once and that call fails, and cart
+  // calls frontend back once.
+  const trace = traceOfSpans([
+    { id: 'f1', service: 'frontend', name: 'GET /', kind: 'server', start: 0, end: 100 },
+    { id: 'c1', parent: 'f1', service: 'cart', name: 'GET /cart', kind: 'server', start: 10, end: 30 },
+    { id: 'f2', parent: 'c1', service: 'frontend', name: 'GET /user', kind: 'server', start: 15, end: 25 },
+    { id: 'c2', parent: 'f1', service: 'cart', name: 'GET /cart', kind: 'server', start: 40, end: 50 },
+    { id: 'b1', parent: 'f1', service: 'billing', name: 'charge', kind: 'server', start: 60, end: 90 },
+    {
+      id: 'c3',
+      parent: 'b1',
+      service: 'cart',
+      name: 'GET /cart',
+      kind: 'server',
+      start: 70,
+      end: 80,
+      hasError: true,
+    },
+  ]);
+  const graph = combinedGraphOf(trace);
+
+  it('has one vertex for each service, with the statistics of the combined node', () => {
+    expect(
+      graph.vertices.map(({ key, data: { service, count, errors, duration } }) => ({
+        key,
+        service,
+        count,
+        errors,
+        duration,
+      }))
+    ).toEqual([
+      // The inner visit to frontend runs inside the outer one.
+      { key: '0', service: 'frontend', count: 2, errors: 0, duration: 100000 },
+      { key: '1', service: 'cart', count: 3, errors: 1, duration: 40000 },
+      { key: '2', service: 'billing', count: 1, errors: 0, duration: 30000 },
+    ]);
+  });
+
+  it('has one edge for each pair of caller and callee, with the label of its hops', () => {
+    expect(graph.edges).toEqual([
+      { from: '0', to: '1', isNonBlocking: false, hasError: false, label: '×2' },
+      { from: '1', to: '0', isNonBlocking: false, hasError: false, label: undefined },
+      { from: '0', to: '2', isNonBlocking: false, hasError: false, label: undefined },
+      { from: '2', to: '1', isNonBlocking: false, hasError: true, label: '1 err' },
+    ]);
+  });
+
+  it('lists the spans of every visit of a combined node', () => {
+    expect(graph.vertices[1].data.spans.map(span => span.spanID.slice(-2))).toEqual(['c1', 'c2', 'c3']);
+    expect(graph.vertices[1].data.visitIndexes).toEqual([1, 3, 5]);
+  });
+
+  it('has an edge from a vertex to itself for a call between two instances of one service', () => {
+    const selfCallGraph = combinedGraphOf(
+      traceOfSpans([
+        { id: 'a1', service: 'cart', instance: 'i-1', name: 'GET /cart', kind: 'server', start: 0, end: 10 },
+        {
+          id: 'a2',
+          parent: 'a1',
+          service: 'cart',
+          instance: 'i-2',
+          name: 'sync',
+          kind: 'consumer',
+          start: 2,
+          end: 5,
+        },
+        {
+          id: 'a3',
+          parent: 'a1',
+          service: 'cart',
+          instance: 'i-3',
+          name: 'sync',
+          kind: 'consumer',
+          start: 6,
+          end: 9,
+        },
+      ])
+    );
+
+    expect(selfCallGraph.vertices).toHaveLength(1);
+    expect(selfCallGraph.edges).toEqual([
+      { from: '0', to: '0', isNonBlocking: true, hasError: false, label: '×2' },
+    ]);
+  });
+
+  it('draws solid an edge on which one hop is a call and another hop is a message', () => {
+    const mixedHopsGraph = combinedGraphOf(
+      traceOfSpans([
+        { id: 'f1', service: 'frontend', name: 'GET /', kind: 'server', start: 0, end: 100 },
+        { id: 'e1', parent: 'f1', service: 'worker', name: 'run', kind: 'server', start: 10, end: 20 },
+        { id: 'e2', parent: 'f1', service: 'worker', name: 'job', kind: 'consumer', start: 30, end: 40 },
+      ])
+    );
+
+    expect(mixedHopsGraph.edges).toEqual([
+      { from: '0', to: '1', isNonBlocking: false, hasError: false, label: '×2' },
+    ]);
+  });
+
+  it('gives no edge a label when it is given no function that labels a link', () => {
+    const visits = splitIntoVisits(trace);
+    const derivation = derivationByName('graph-by-service');
+
+    const { edges } = buildVisitNodeGraph(
+      trace,
+      visits,
+      buildHopGraph(visits, derivation, { combineRepeatedNodes: true }),
+      derivation
+    );
+
+    expect(edges.map(edge => edge.label)).toEqual([undefined, undefined, undefined, undefined]);
   });
 });
 

@@ -21,6 +21,9 @@ describe('parseTraceGraphOptionsFromUrl', () => {
     ['?graphCallOrder=true', {}],
     ['?graphSpacing=compact', { spacing: EGraphSpacing.Compact }],
     ['?graphSpacing=comfortable', { spacing: EGraphSpacing.Comfortable }],
+    ['?graphCombineRepeatedNodes=on', { combineRepeatedNodes: true }],
+    ['?graphCombineRepeatedNodes=off', { combineRepeatedNodes: false }],
+    ['?graphCombineRepeatedNodes=true', {}],
     [
       '?graphDetail=endpoint&graphSplitByInstance=on&graphColor=time&graphSpacing=comfortable&uiFind=cart',
       {
@@ -54,6 +57,8 @@ describe('stringifyTraceGraphOptions', () => {
     [{ showCallOrder: false }, { graphCallOrder: 'off' }],
     [{ spacing: EGraphSpacing.Compact }, { graphSpacing: 'compact' }],
     [{ spacing: EGraphSpacing.Comfortable }, { graphSpacing: 'comfortable' }],
+    [{ combineRepeatedNodes: true }, { graphCombineRepeatedNodes: 'on' }],
+    [{ combineRepeatedNodes: false }, { graphCombineRepeatedNodes: 'off' }],
     [
       {
         detailLevel: EDetailLevel.Endpoint,

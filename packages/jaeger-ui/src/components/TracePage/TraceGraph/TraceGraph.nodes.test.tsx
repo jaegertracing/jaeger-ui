@@ -367,8 +367,9 @@ describe('<TraceGraph> with the Digraph of Plexus', () => {
 
       await user.tab();
       await user.keyboard('{Enter}');
-      // The stops before the option are the level, the split, the help icon of the split and the coloring.
-      for (let stop = 0; stop < 5; stop++) await user.tab();
+      // The stops before the option are the level, the two checkboxes of the Nodes group, each followed by
+      // its help icon, and the coloring.
+      for (let stop = 0; stop < 7; stop++) await user.tab();
       expect(screen.getByRole('checkbox', { name: 'Call order' })).toHaveFocus();
       await user.keyboard(' ');
 
@@ -387,6 +388,93 @@ describe('<TraceGraph> with the Digraph of Plexus', () => {
       expect(screen.getByTestId('help-content').querySelectorAll('.CallOrderBadge')).toHaveLength(
         legendCount
       );
+    });
+  });
+
+  describe('repeated nodes', () => {
+    // frontend calls cart and billing, billing calls cart twice, of which one call fails, and cart calls
+    // an instance of itself.
+    const repeatedNodesTrace = traceOfSpans([
+      { id: 'f1', service: 'frontend', name: 'GET /', kind: 'server', start: 0, end: 100 },
+      {
+        id: 'c1',
+        parent: 'f1',
+        service: 'cart',
+        instance: 'i-1',
+        name: 'GET',
+        kind: 'server',
+        start: 10,
+        end: 20,
+      },
+      {
+        id: 'c4',
+        parent: 'c1',
+        service: 'cart',
+        instance: 'i-2',
+        name: 'GET',
+        kind: 'server',
+        start: 12,
+        end: 18,
+      },
+      { id: 'b1', parent: 'f1', service: 'billing', name: 'charge', kind: 'server', start: 30, end: 90 },
+      {
+        id: 'c2',
+        parent: 'b1',
+        service: 'cart',
+        instance: 'i-1',
+        name: 'GET',
+        kind: 'server',
+        start: 40,
+        end: 50,
+      },
+      {
+        id: 'c3',
+        parent: 'b1',
+        service: 'cart',
+        instance: 'i-1',
+        name: 'GET',
+        kind: 'server',
+        start: 60,
+        end: 70,
+        hasError: true,
+      },
+    ]);
+    const textsOf = (container: HTMLElement, selector: string) =>
+      Array.from(container.querySelectorAll(selector), element => element.textContent);
+
+    it('combines them and labels the edges when the option is turned on from the keyboard alone', async () => {
+      const user = userEvent.setup();
+      const { container } = renderTraceGraph(repeatedNodesTrace, '');
+      expect(textsOf(container, '.VisitNode--service')).toEqual([
+        'frontend',
+        'cart',
+        'cart',
+        'billing',
+        'cart1',
+      ]);
+      expect(container.querySelector('.TraceGraph--edgeLabel')).not.toBeInTheDocument();
+
+      await user.tab();
+      await user.keyboard('{Enter}');
+      // The stops before the option are the level, the split by instance and its help icon.
+      for (let stop = 0; stop < 4; stop++) await user.tab();
+      expect(screen.getByRole('checkbox', { name: 'Combine repeated nodes' })).toHaveFocus();
+      await user.keyboard(' ');
+
+      expect(screen.getByRole('checkbox', { name: 'Combine repeated nodes' })).toBeChecked();
+      await findDrawnNodes(container);
+      expect(textsOf(container, '.VisitNode--service')).toEqual(['frontend', 'cart1', 'billing']);
+      // The edges from frontend to cart and to billing are one hop each, and the edge from cart to itself
+      // is one hop too.
+      await waitFor(() => expect(textsOf(container, '.TraceGraph--edgeLabel')).toEqual(['×2 · 1 err']));
+      expect(container.querySelector('.TraceGraph--edgeLabel')).toHaveClass('is-error');
+    });
+
+    it('draws a label that is not red for an edge on which no hop failed', async () => {
+      const { container } = renderTraceGraph(loadLevelsTestTrace(), '?graphCombineRepeatedNodes=on');
+
+      await waitFor(() => expect(textsOf(container, '.TraceGraph--edgeLabel')).toEqual(['×3', '×2']));
+      expect(container.querySelector('.TraceGraph--edgeLabel.is-error')).not.toBeInTheDocument();
     });
   });
 
@@ -417,6 +505,10 @@ describe('<TraceGraph> with the Digraph of Plexus', () => {
     expect(screen.getByRole('checkbox', { name: 'Split by instance' })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole('button', { name: 'Help: Split by instance' })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('checkbox', { name: 'Combine repeated nodes' })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Help: Combine repeated nodes' })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole('radio', { name: 'Service' })).toHaveFocus();
     await user.keyboard('{ArrowDown}');

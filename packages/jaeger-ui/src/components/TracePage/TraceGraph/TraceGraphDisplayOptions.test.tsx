@@ -71,7 +71,7 @@ describe('<TraceGraphDisplayOptions>', () => {
 
     expect(within(nodesGroup).getByText('Nodes')).toBeInTheDocument();
     expect(labelsOf(nodesGroup, 'radio')).toEqual(['Services', 'Endpoints', 'Spans']);
-    expect(labelsOf(nodesGroup, 'checkbox')).toEqual(['Split by instance']);
+    expect(labelsOf(nodesGroup, 'checkbox')).toEqual(['Split by instance', 'Combine repeated nodes']);
     expect(within(colorByGroup).getByText('Color by')).toBeInTheDocument();
     expect(labelsOf(colorByGroup, 'radio')).toEqual(['Service', 'Time', 'Self time']);
   });
@@ -81,6 +81,14 @@ describe('<TraceGraphDisplayOptions>', () => {
 
     expect(await descriptionBehindHelpIcon(nodesGroup, 'Split by instance')).toBe(
       'Draws each instance of a service as its own node.'
+    );
+  });
+
+  it('explains the combining of repeated nodes behind a help icon', async () => {
+    const { nodesGroup } = await openPopover();
+
+    expect(await descriptionBehindHelpIcon(nodesGroup, 'Combine repeated nodes')).toBe(
+      'Draws a service or an endpoint as one node, whichever node called it.'
     );
   });
 
@@ -141,6 +149,39 @@ describe('<TraceGraphDisplayOptions>', () => {
     const { nodesGroup } = await openPopover({ detailLevel: EDetailLevel.Span });
 
     expect(within(nodesGroup).getByRole('checkbox', { name: 'Split by instance' })).toBeDisabled();
+  });
+
+  it.each([EDetailLevel.Service, EDetailLevel.Endpoint])(
+    'enables the combining of repeated nodes at the %s level',
+    async detailLevel => {
+      const { nodesGroup } = await openPopover({ detailLevel });
+
+      expect(within(nodesGroup).getByRole('checkbox', { name: 'Combine repeated nodes' })).toBeEnabled();
+      expect(within(nodesGroup).getByRole('checkbox', { name: 'Combine repeated nodes' })).not.toBeChecked();
+    }
+  );
+
+  it('disables the combining of repeated nodes at the Span level', async () => {
+    const { nodesGroup } = await openPopover({ detailLevel: EDetailLevel.Span });
+
+    expect(within(nodesGroup).getByRole('checkbox', { name: 'Combine repeated nodes' })).toBeDisabled();
+  });
+
+  it('turns the combining of repeated nodes on', async () => {
+    const { setOption, nodesGroup } = await openPopover();
+
+    await userEvent.click(within(nodesGroup).getByRole('checkbox', { name: 'Combine repeated nodes' }));
+
+    expect(setOption.mock.calls).toEqual([['combineRepeatedNodes', true]]);
+  });
+
+  it('checks the combining of repeated nodes when it is on, and turns it off', async () => {
+    const { setOption, nodesGroup } = await openPopover({ combineRepeatedNodes: true });
+    expect(within(nodesGroup).getByRole('checkbox', { name: 'Combine repeated nodes' })).toBeChecked();
+
+    await userEvent.click(within(nodesGroup).getByRole('checkbox', { name: 'Combine repeated nodes' }));
+
+    expect(setOption.mock.calls).toEqual([['combineRepeatedNodes', false]]);
   });
 
   it('sets the option that the user changes', async () => {

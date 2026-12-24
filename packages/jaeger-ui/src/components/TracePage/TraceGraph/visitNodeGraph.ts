@@ -4,15 +4,15 @@
 import type { TEdge, TVertexKey } from '@jaegertracing/plexus/lib/types';
 
 import type { IDerivation } from '../../../model/service-hops/derivations';
-import type { IMergedNode } from '../../../model/service-hops/merged-nodes';
+import type { INodeLink, IHopGraph } from '../../../model/service-hops/hop-graph';
 import type { IVisit } from '../../../model/service-hops/visits';
 import { SpanKind } from '../../../types/otel';
 import type { IOtelSpan, IOtelTrace } from '../../../types/otel';
 import type { Microseconds, Nanoseconds } from '../../../types/units';
 
 // A visit node is the node of the Service and Endpoint levels, which stands for the visits that the graph
-// draws as one node. This type is what the graph draws for the visit node of one merged node of the hop
-// module.
+// draws as one node. This type is the data of the vertex that the view draws for one node of a hop
+// graph.
 export type TVisitNodeData = {
   service: string;
   // Present when the node key has the instance and the visits of the node report one.
@@ -68,55 +68,58 @@ function percentOf(part: number, whole: number): number {
   return whole > 0 ? (100 * part) / whole : 0;
 }
 
-// buildVisitNodeGraph returns one vertex for each merged node and one edge into each merged node that
-// has a parent. The edge into a merged node is drawn dashed when every visit of the node is started by a
-// message. `visits` is the result of splitIntoVisits for `trace`, and `mergedNodes` is the result of
-// mergeVisits for `visits` and `derivation`.
+// hopStatisticsLabel returns the label of an edge that shows its hops: "×3" for three hops, "×3 · 1 err"
+// when one of them failed, "1 err" for one hop that failed, and nothing for one hop that did not fail.
+export function hopStatisticsLabel({ hops, errors }: Pick<INodeLink, 'hops' | 'errors'>): string | undefined {
+  const parts = [...(hops > 1 ? [`×${hops}`] : []), ...(errors > 0 ? [`${errors} err`] : [])];
+  return parts.length > 0 ? parts.join(' · ') : undefined;
+}
+
+// buildVisitNodeGraph returns one vertex for each node of `graph` and one edge for each link. An edge is
+// drawn dashed when every hop of its link leads to a visit that is started by a message, and it has the
+// label that `labelOfLink` returns for its link. `visits` is the result of splitIntoVisits for `trace`,
+// and `graph` is the result of buildHopGraph for `visits` and `derivation`.
 export function buildVisitNodeGraph(
   trace: IOtelTrace,
   visits: ReadonlyArray<IVisit>,
-  mergedNodes: ReadonlyArray<IMergedNode>,
-  derivation: IDerivation
+  graph: IHopGraph,
+  derivation: IDerivation,
+  labelOfLink?: (link: INodeLink) => string | undefined
 ): TVisitNodeGraph {
-  const vertices: TVisitNodeVertex[] = [];
-  const edges: TVisitNodeGraph['edges'] = [];
-  mergedNodes.forEach((mergedNode, index) => {
-    const nodeVisits = mergedNode.visitIndexes.map(visitIndex => visits[visitIndex]);
+  const vertices = graph.nodes.map((node, index): TVisitNodeVertex => {
+    const nodeVisits = node.visitIndexes.map(visitIndex => visits[visitIndex]);
     const keyValueOf = Object.fromEntries(
-      derivation.key.map((field, fieldIndex) => [field, mergedNode.key[fieldIndex]])
+      derivation.key.map((field, fieldIndex) => [field, node.key[fieldIndex]])
     );
     // The hop module reports an empty service or endpoint for a span that was received without one. The
     // node shows the name that the loader gave such a span, as the other views of the trace do.
     const namedSpan = nodeVisits[0].entrySpan ?? nodeVisits[0].callerSpan!;
-    const duration = toMicroseconds(mergedNode.duration);
-    const selfTime = toMicroseconds(mergedNode.selfTime);
-    const key = String(index);
-    vertices.push({
-      key,
+    const duration = toMicroseconds(node.duration);
+    const selfTime = toMicroseconds(node.selfTime);
+    return {
+      key: String(index),
       data: {
         service: keyValueOf.service || namedSpan.resource.serviceName,
         instance: keyValueOf.instance || undefined,
         endpoint: keyValueOf.endpoint === '' ? namedSpan.name : keyValueOf.endpoint,
-        count: mergedNode.count,
-        errors: mergedNode.errors,
-        isSynthetic: mergedNode.isSynthetic,
+        count: node.count,
+        errors: node.errors,
+        isSynthetic: node.isSynthetic,
         duration,
         selfTime,
         percentOfTrace: percentOf(duration, trace.duration),
         percentSelfTime: percentOf(selfTime, duration),
         spans: nodeVisits.flatMap(visit => (visit.isSynthetic ? [visit.callerSpan!] : visit.spans)),
-        visitIndexes: mergedNode.visitIndexes,
+        visitIndexes: node.visitIndexes,
       },
-    });
-    if (mergedNode.parentIndex !== undefined) {
-      edges.push({
-        from: String(mergedNode.parentIndex),
-        to: key,
-        isNonBlocking: nodeVisits.every(isVisitStartedByMessage),
-        // The hops on the edge lead to the visits of the node, and a hop fails when its visit fails.
-        hasError: mergedNode.errors > 0,
-      });
-    }
+    };
   });
+  const edges = graph.links.map(link => ({
+    from: String(link.callerIndex),
+    to: String(link.calleeIndex),
+    isNonBlocking: link.visitIndexes.every(visitIndex => isVisitStartedByMessage(visits[visitIndex])),
+    hasError: link.errors > 0,
+    label: labelOfLink?.(link),
+  }));
   return { vertices, edges };
 }

@@ -80,6 +80,27 @@ SPDX-License-Identifier: Apache-2.0
   gap: 0.5rem;
 }
 
+.TraceGraph--edgeLabelLegend {
+  align-items: center;
+  display: flex;
+  gap: 0.5rem;
+}
+
+.TraceGraph--edgeLabel {
+  background: var(--surface-primary);
+  border: 1px solid var(--border-default);
+  border-radius: 2px;
+  color: var(--text-secondary);
+  line-height: 1.2;
+  padding: 0 0.25em;
+  white-space: nowrap;
+}
+
+.TraceGraph--edgeLabel.is-error {
+  border-color: var(--feedback-error-text);
+  color: var(--feedback-error-text);
+}
+
 .TraceGraph--dag {
   stroke-width: 0.8;
 }

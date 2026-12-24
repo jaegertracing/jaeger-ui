@@ -47,6 +47,8 @@ export default function TraceGraphDisplayOptions({
   urlOverridesSavedOptions,
   saveUrlOptions,
 }: TProps): React.ReactElement {
+  // The Span level has no node key to add the instance to, and no nodes of one node key to combine.
+  const isSpanLevel = options.detailLevel === EDetailLevel.Span;
   const nodeOptions = (
     <>
       <Radio.Group
@@ -59,11 +61,19 @@ export default function TraceGraphDisplayOptions({
       <DisplayOption description="Draws each instance of a service as its own node.">
         <Checkbox
           checked={options.splitByInstance}
-          // The Span level has no node key to add the instance to.
-          disabled={options.detailLevel === EDetailLevel.Span}
+          disabled={isSpanLevel}
           onChange={event => setOption('splitByInstance', event.target.checked)}
         >
           Split by instance
+        </Checkbox>
+      </DisplayOption>
+      <DisplayOption description="Draws a service or an endpoint as one node, whichever node called it.">
+        <Checkbox
+          checked={options.combineRepeatedNodes}
+          disabled={isSpanLevel}
+          onChange={event => setOption('combineRepeatedNodes', event.target.checked)}
+        >
+          Combine repeated nodes
         </Checkbox>
       </DisplayOption>
     </>

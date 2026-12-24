@@ -45,6 +45,7 @@ export const TRACE_GRAPH_OPTION_URL_CODECS: {
 } = {
   detailLevel: enumUrlCodec('graphDetail', EDetailLevel),
   splitByInstance: onOffUrlCodec('graphSplitByInstance'),
+  combineRepeatedNodes: onOffUrlCodec('graphCombineRepeatedNodes'),
   colorBy: enumUrlCodec('graphColor', EColorBy),
   showCallOrder: onOffUrlCodec('graphCallOrder'),
   spacing: enumUrlCodec('graphSpacing', EGraphSpacing),
