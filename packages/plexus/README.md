@@ -547,6 +547,8 @@ The `LayoutManager` supports the following configuration options:
 |  | **Required**<br>The data underlying the vertices in the graph.<br>&nbsp; |
 | zoom | `boolean` |
 |  | Boolean flag to enable zoom and pan.<br>&nbsp; |
+| zoomFitOptions | `Partial<TZoomFitOptions>` |
+|  | How the graph is fitted into the view when it opens and when the zoom is reset. The fields and their defaults are in `src/zoom/utils.ts`. The prop is read once, when the graph mounts.<br>&nbsp; |
 
 ### Layer configuration objects
 

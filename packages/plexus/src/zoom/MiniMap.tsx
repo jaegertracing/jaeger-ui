@@ -20,14 +20,15 @@ type TProps = {
   y?: number;
 };
 
-const LENGTH_TARGET_PX = 80;
+// The length in px of the longer side of the map, which is the largest width and height it can have.
+export const MINIMAP_MAX_LENGTH_PX = 80;
 
 function getMapSize(props: TProps) {
   const { contentHeight: ch, contentWidth: cw } = props;
   if (ch > cw) {
-    return { height: LENGTH_TARGET_PX, width: (LENGTH_TARGET_PX * cw) / ch };
+    return { height: MINIMAP_MAX_LENGTH_PX, width: (MINIMAP_MAX_LENGTH_PX * cw) / ch };
   }
-  return { height: (LENGTH_TARGET_PX * ch) / cw, width: LENGTH_TARGET_PX };
+  return { height: (MINIMAP_MAX_LENGTH_PX * ch) / cw, width: MINIMAP_MAX_LENGTH_PX };
 }
 
 function getViewTransform(props: TProps, displaySize: { width: number; height: number }) {

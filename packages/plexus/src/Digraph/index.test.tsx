@@ -247,6 +247,46 @@ describe('Digraph', () => {
     }
   });
 
+  it('opens the graph with the zoom fit options that it had when it mounted', async () => {
+    const { layoutManager, resolveLayout } = createPendingLayoutManager();
+    const measurableLayer = createMeasurableLayer();
+    const setElement = vi.spyOn(ZoomManager.prototype, 'setElement');
+    const clientWidth = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(500);
+    const clientHeight = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(500);
+
+    const renderGraph = (openingScaleMax: number) => (
+      <Digraph
+        edges={edges}
+        layers={[renderEdgeLayer, measurableLayer]}
+        layoutManager={layoutManager as unknown as LayoutManager}
+        measurableNodesKey="nodes"
+        vertices={vertices}
+        zoom
+        zoomFitOptions={{ openingScaleMax }}
+      />
+    );
+
+    try {
+      const { rerender } = render(renderGraph(1));
+      await waitFor(() => expect(layoutManager.getLayout).toHaveBeenCalledTimes(1));
+      const zoomManager = setElement.mock.instances[0] as ZoomManager;
+
+      await act(async () => resolveLayout(completedLayout));
+
+      // The graph is 20 by 10 and fits the view at a scale of 10, which the cap limits to 1.
+      // x = (500 - 20) / 2; y = (500 - 10) / 2
+      expect(zoomManager.getTransform()).toMatchObject({ k: 1, x: 240, y: 245 });
+
+      rerender(renderGraph(2));
+      act(() => zoomManager.resetZoom());
+      expect(zoomManager.getTransform()).toMatchObject({ k: 1, x: 240, y: 245 });
+    } finally {
+      clientHeight.mockRestore();
+      clientWidth.mockRestore();
+      setElement.mockRestore();
+    }
+  });
+
   it('restores completed layout and zoom size after Activity reveals the graph', async () => {
     const { layoutManager, resolveLayout } = createPendingLayoutManager();
     const measurableLayer = createMeasurableLayer();
