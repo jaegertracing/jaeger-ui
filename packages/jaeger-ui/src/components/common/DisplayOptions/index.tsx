@@ -19,7 +19,7 @@ export enum EDisplayGroup {
 }
 
 // What a view shows in each group. A view passes only the groups that it has options for. The content is an
-// element because a value such as `false` or an empty string would leave a heading with nothing beside it.
+// element because a value such as `false` or an empty string would leave a heading with nothing under it.
 export type TDisplayGroups = Partial<Record<EDisplayGroup, React.ReactElement>>;
 
 type TProps = {
@@ -28,19 +28,23 @@ type TProps = {
 };
 
 export default function DisplayOptions({ groups, className }: TProps): React.ReactElement {
+  const idPrefix = React.useId();
   const content = (
-    <table className="DisplayOptions--groups">
-      <tbody>
-        {Object.values(EDisplayGroup)
-          .filter(group => groups[group] != null)
-          .map(group => (
-            <tr key={group}>
-              <td className="DisplayOptions--groupHeading">{group}</td>
-              <td>{groups[group]}</td>
-            </tr>
-          ))}
-      </tbody>
-    </table>
+    <div className="DisplayOptions--groups">
+      {Object.values(EDisplayGroup)
+        .filter(group => groups[group] != null)
+        .map((group, index) => {
+          const headingId = `${idPrefix}-group-${index}`;
+          return (
+            <div key={group} aria-labelledby={headingId} className="DisplayOptions--group" role="group">
+              <div className="DisplayOptions--groupHeading" id={headingId}>
+                {group}
+              </div>
+              <div>{groups[group]}</div>
+            </div>
+          );
+        })}
+    </div>
   );
   const [isOpen, setIsOpen] = React.useState(false);
   const buttonRef = React.useRef<HTMLButtonElement>(null);

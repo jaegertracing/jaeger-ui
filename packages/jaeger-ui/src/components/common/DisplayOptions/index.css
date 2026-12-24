@@ -27,16 +27,42 @@ SPDX-License-Identifier: Apache-2.0
   width: 0.7em;
 }
 
-.DisplayOptions--groups > tbody > tr {
-  vertical-align: top;
+.DisplayOptions--groups {
+  padding: 0.25em 0;
 }
 
-.DisplayOptions--groups > tbody > tr > td {
-  padding: 0.75em;
+.DisplayOptions--group:not(:first-child) {
+  border-top: 1px solid var(--border-default);
+  margin-top: 0.75em;
+  padding-top: 0.75em;
 }
 
 .DisplayOptions--groupHeading {
   color: var(--text-muted);
-  font-size: 0.95em;
-  white-space: nowrap;
+  font-size: 0.85em;
+  margin-bottom: 0.5em;
+}
+
+.DisplayOptions--option {
+  align-items: center;
+  display: flex;
+}
+
+.DisplayOptions--option:not(:first-child) {
+  margin-top: 0.75em;
+}
+
+.DisplayOptions--optionHelp {
+  background: none;
+  border: 0;
+  color: var(--text-muted);
+  cursor: help;
+  display: inline-flex;
+  font-size: 1.15em;
+  padding: 0;
+}
+
+.DisplayOptions--optionHelp:hover,
+.DisplayOptions--optionHelp:focus-visible {
+  color: var(--text-primary);
 }
