@@ -8,7 +8,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { Digraph, LayoutManager, MINIMAP_MAX_LENGTH_PX } from '@jaegertracing/plexus';
 import TraceGraph, { MINIMAP_BOTTOM_OFFSET_PX, setOnEdgePath } from './TraceGraph';
-import { EColorBy } from './options';
+import { EColorBy, EGraphSpacing } from './options';
 import { useSavedTraceGraphOptionsStore } from './store.options';
 import { loadTestTrace } from '../testTrace';
 import { loadLevelsTestTrace, traceOfSpans } from './levelsTestTrace';
@@ -572,6 +572,90 @@ describe('<TraceGraph>', () => {
       fireEvent.mouseEnter(document.querySelector('.TraceGraphDisplayOptions'));
 
       expect(await screen.findByRole('checkbox', { name: 'Split by instance' })).toBeDisabled();
+    });
+
+    describe('the spacing', () => {
+      const createdManagers = () => LayoutManager.mock.results.map(result => result.value);
+      const spacingOfCreatedManagers = () =>
+        LayoutManager.mock.calls.map(([{ nodesep, ranksep }]) => ({ nodesep, ranksep }));
+      const compactSpacing = { nodesep: 0.12, ranksep: 0.5 };
+      // The layout applies the defaults of Plexus to a manager that has neither value.
+      const comfortableSpacing = { nodesep: undefined, ranksep: undefined };
+
+      beforeEach(() => {
+        LayoutManager.mockClear();
+      });
+
+      it.each([
+        ['is compact when nothing sets it', '', compactSpacing],
+        ['is compact at the Span level', '?graphDetail=span', compactSpacing],
+        ['is the compact spacing that the URL chooses', '?graphSpacing=compact', compactSpacing],
+        ['is the comfortable spacing that the URL chooses', '?graphSpacing=comfortable', comfortableSpacing],
+        [
+          'is comfortable at the Span level when the URL chooses it',
+          '?graphDetail=span&graphSpacing=comfortable',
+          comfortableSpacing,
+        ],
+        ['is compact when the URL has a value that is not known', '?graphSpacing=dense', compactSpacing],
+      ])('%s', (_, search, spacing) => {
+        render(<TraceGraph {...props} trace={levelsTrace} />, search);
+
+        expect(spacingOfCreatedManagers()).toEqual([spacing]);
+        expect(digraph.props.layoutManager).toBe(createdManagers()[0]);
+      });
+
+      it('passes no spacing key to the manager of the comfortable spacing', () => {
+        render(<TraceGraph {...props} trace={levelsTrace} />, '?graphSpacing=comfortable');
+
+        const [[managerOptions]] = LayoutManager.mock.calls;
+        expect(managerOptions).not.toHaveProperty('nodesep');
+        expect(managerOptions).not.toHaveProperty('ranksep');
+      });
+
+      it('is the saved spacing', () => {
+        useSavedTraceGraphOptionsStore.setState({ spacing: EGraphSpacing.Comfortable });
+
+        render(<TraceGraph {...props} trace={levelsTrace} />, '');
+
+        expect(spacingOfCreatedManagers()).toEqual([comfortableSpacing]);
+      });
+
+      it('draws a new graph with a new manager when the spacing changes, and releases each manager once', async () => {
+        const { unmount } = render(<TraceGraph {...props} trace={levelsTrace} />, '');
+
+        await chooseOption('Comfortable');
+
+        const [compactManager, comfortableManager] = createdManagers();
+        expect(spacingOfCreatedManagers()).toEqual([compactSpacing, comfortableSpacing]);
+        expect(compactManager.stopAndRelease).toHaveBeenCalledTimes(1);
+        expect(comfortableManager.stopAndRelease).not.toHaveBeenCalled();
+        expect(digraph.props.layoutManager).toBe(comfortableManager);
+        expect(digraph.mountCount).toBe(2);
+        expect(screen.getByTestId('location-search')).toHaveTextContent('?graphSpacing=comfortable');
+
+        unmount();
+
+        expect(compactManager.stopAndRelease).toHaveBeenCalledTimes(1);
+        expect(comfortableManager.stopAndRelease).toHaveBeenCalledTimes(1);
+      });
+
+      it('draws a new graph of the Span level when the spacing changes', async () => {
+        render(<TraceGraph {...props} trace={levelsTrace} />, '?graphDetail=span');
+
+        await chooseOption('Comfortable');
+
+        expect(spacingOfCreatedManagers()).toEqual([compactSpacing, comfortableSpacing]);
+        expect(digraph.mountCount).toBe(2);
+      });
+
+      it('keeps the manager when another option changes', async () => {
+        render(<TraceGraph {...props} trace={levelsTrace} />, '');
+
+        await chooseOption('Endpoints');
+
+        expect(createdManagers()).toHaveLength(1);
+        expect(createdManagers()[0].stopAndRelease).not.toHaveBeenCalled();
+      });
     });
 
     it('explains the node of the Service level in the help', async () => {
