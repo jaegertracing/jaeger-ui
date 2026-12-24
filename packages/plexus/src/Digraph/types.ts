@@ -124,10 +124,20 @@ type TEdgesLayer<T = Record<string, unknown>, U = Record<string, unknown>> = TKe
 export type TStandaloneEdgesLayer<T = Record<string, unknown>, U = Record<string, unknown>> = TEdgesLayer<
   T,
   U
-> & {
-  defs?: TNonEmptyArray<TDefEntry<T, U>>;
-  layerType: Extract<TLayerType, 'svg'>;
-};
+> &
+  (
+    | {
+        layerType: Extract<TLayerType, 'svg'>;
+        defs?: TNonEmptyArray<TDefEntry<T, U>>;
+      }
+    // An HTML edges layer draws the label of each edge, centered on the midpoint of the edge's path.
+    // It draws no path, so it takes no markers.
+    | {
+        layerType: Extract<TLayerType, 'html'>;
+        markerEndId?: undefined;
+        markerStartId?: undefined;
+      }
+  );
 
 export type THtmlLayersGroup<T = Record<string, unknown>, U = Record<string, unknown>> = TKeyed &
   TSetOnContainer<T, U> & {

@@ -575,6 +575,11 @@ export default class Demo extends React.PureComponent<{}, TState> {
               setOnNode: setOnColorNode,
               renderNode: getColorNodeLabel,
             },
+            {
+              key: 'edge-labels',
+              edges: true,
+              layerType: 'html',
+            },
           ]}
           {...colorData}
         />

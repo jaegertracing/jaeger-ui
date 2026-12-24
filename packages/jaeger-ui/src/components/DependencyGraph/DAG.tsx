@@ -121,6 +121,8 @@ export const createMenuItems = (
 
 const { classNameIsSmall } = Digraph.propsFactories;
 
+const EDGE_LABEL_PROPS = { className: 'DAG--edgeLabel' };
+
 export const DAGMenu = ({
   menuPosition,
   hoveredNode,
@@ -244,6 +246,12 @@ export default function DAG({
             measurable: true,
             renderNode: (vertex: TVertex) =>
               renderNode(vertex, selectedService, uiFind, undefined, undefined, handleNodeClick),
+          },
+          {
+            key: 'edge-labels',
+            edges: true,
+            layerType: 'html',
+            setOnEdge: EDGE_LABEL_PROPS,
           },
         ]}
         edges={data.edges}

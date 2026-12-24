@@ -28,7 +28,6 @@ function SvgEdges<T = {}>(props: TProps<T>) {
       markerStartId={markerStartId}
       renderUtils={renderUtils}
       setOnEdge={setOnEdge}
-      label={edge.edge.label}
     />
   ));
 }
