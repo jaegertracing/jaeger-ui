@@ -104,7 +104,10 @@ async function main() {
     beforeRecords = await takeImagesOfSide('before', base, shots, outputDir);
     removeBaseCheckout(REPOSITORY_DIR, base);
   }
-  const afterRecords = await takeImagesOfSide('after', head, shots, outputDir);
+  let afterRecords: IImageRecord[] = [];
+  if (shots.some(shot => shot.sides.includes('after'))) {
+    afterRecords = await takeImagesOfSide('after', head, shots, outputDir);
+  }
 
   await writeImageRecords(outputDir, [...beforeRecords, ...afterRecords]);
   await writeScreenshotsMarkdown(outputDir, shots);
