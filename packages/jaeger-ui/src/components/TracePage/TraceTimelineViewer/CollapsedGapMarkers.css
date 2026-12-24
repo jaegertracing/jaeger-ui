@@ -57,7 +57,13 @@ SPDX-License-Identifier: Apache-2.0
   bottom: 1px;
   line-height: 1.2;
   padding: 0 0.25rem;
+  /* A narrow timeline cuts the note short rather than letting it run over the name column. */
+  max-width: calc(100% - 4px);
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  /* The note must not take the clicks and drags that zoom the timeline. */
+  pointer-events: none;
   font-size: 0.7em;
   color: var(--text-secondary);
   background: var(--surface-primary);

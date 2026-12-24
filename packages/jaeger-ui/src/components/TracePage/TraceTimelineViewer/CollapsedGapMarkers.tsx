@@ -54,12 +54,6 @@ export default function CollapsedGapMarkers({ gaps, showLabels = false, hiddenGa
   if (!gaps.length && !hiddenCount) return null;
   return (
     <>
-      {hiddenCount > 0 && (
-        <span className="CollapsedGapMarkers--hidden" role="note" data-testid="collapsed-gaps-hidden">
-          {`+${hiddenCount} ${hiddenCount === 1 ? 'gap' : 'gaps'} too narrow to draw, `}
-          {`${formatDuration(hiddenGaps!.duration as Microseconds)} skipped; zoom in to see them`}
-        </span>
-      )}
       {gaps.map((gap, i) => {
         const skipped = `${formatDuration(gap.duration as Microseconds)} skipped`;
         return (
@@ -85,6 +79,13 @@ export default function CollapsedGapMarkers({ gaps, showLabels = false, hiddenGa
           </div>
         );
       })}
+      {/* The note comes after the markers, so that it is painted over a marker that it meets. */}
+      {hiddenCount > 0 && (
+        <span className="CollapsedGapMarkers--hidden" role="note" data-testid="collapsed-gaps-hidden">
+          {`+${hiddenCount} ${hiddenCount === 1 ? 'gap' : 'gaps'} too narrow to draw, `}
+          {`${formatDuration(hiddenGaps!.duration as Microseconds)} skipped; zoom in to see them`}
+        </span>
+      )}
     </>
   );
 }

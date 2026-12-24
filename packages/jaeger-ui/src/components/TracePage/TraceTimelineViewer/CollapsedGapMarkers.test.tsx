@@ -27,6 +27,18 @@ describe('<CollapsedGapMarkers>', () => {
     expect(screen.queryByRole('note')).not.toBeInTheDocument();
   });
 
+  it('draws the note after the markers when some gaps are drawn and some are not', () => {
+    render(<CollapsedGapMarkers gaps={gaps} hiddenGaps={{ count: 3, duration: 4500 }} showLabels />);
+    const markers = screen.getAllByTestId('collapsed-gap');
+    expect(markers).toHaveLength(2);
+    const note = screen.getByRole('note');
+    expect(note).toHaveTextContent('+3 gaps too narrow to draw, 4.5ms skipped; zoom in to see them');
+    // Later siblings are painted on top, so the note is not hidden under a marker it meets.
+    markers.forEach(marker =>
+      expect(marker.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    );
+  });
+
   it('places a marker over each gap', () => {
     render(<CollapsedGapMarkers gaps={gaps} />);
     const markers = screen.getAllByTestId('collapsed-gap');
