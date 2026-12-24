@@ -16,6 +16,7 @@ import {
   MetricDimension,
   MetricFilters,
   Points,
+  ServiceMetrics,
   ServiceMetricsObject,
   ServiceOpsMetrics,
   spanKinds,
@@ -138,6 +139,19 @@ const convertServiceErrorRateToPercentages = (serviceErrorRate: null | ServiceMe
   return { ...serviceErrorRate, metricPoints: convertedMetricsPoints };
 };
 
+// A data point can have a timestamp up to one step after the end of the requested range, so the
+// axis ends at the last data point when that is later. The charts share one axis.
+const getGraphXDomain = (
+  startTime: number,
+  endTime: number,
+  serviceMetrics: ServiceMetrics | null
+): number[] => {
+  const lastTimestamps = Object.values(serviceMetrics ?? {})
+    .flat()
+    .map(metric => metric?.metricPoints.at(-1)?.x ?? endTime);
+  return [startTime, Math.max(endTime, ...lastTimestamps)];
+};
+
 export function MonitorATMServicesViewImpl({ search = '', navigate }: TOwnProps) {
   const { data: services = [], isLoading: servicesLoading } = useServices();
   const docsLink = getConfig().monitor?.docsLink;
@@ -147,7 +161,6 @@ export function MonitorATMServicesViewImpl({ search = '', navigate }: TOwnProps)
   const [graphWidth, setGraphWidth] = useState<number>(300);
   const [serviceOpsMetrics, setServiceOpsMetrics] = useState<ServiceOpsMetrics[] | undefined>(undefined);
   const [searchOps, setSearchOps] = useState<string>('');
-  const [graphXDomain, setGraphXDomain] = useState<number[]>([]);
   const [selectedService, setSelectedService] = useState<string | undefined>(initialFilters.selectedService);
   const [selectedSpanKind, setSelectedSpanKind] = useState<spanKinds>(initialFilters.selectedSpanKind);
   const [selectedTimeFrame, setSelectedTimeFrame] = useState<number>(initialFilters.selectedTimeFrame);
@@ -382,10 +395,6 @@ export function MonitorATMServicesViewImpl({ search = '', navigate }: TOwnProps)
     }
   }, [servicesLoading, updateDimensions]);
 
-  useEffect(() => {
-    setGraphXDomain([endTime - selectedTimeFrame, endTime]);
-  }, [endTime, selectedTimeFrame]);
-
   // Reset filtered ops when fresh data arrives from the hook.
   useEffect(() => {
     setServiceOpsMetrics(undefined);
@@ -411,6 +420,7 @@ export function MonitorATMServicesViewImpl({ search = '', navigate }: TOwnProps)
     }
   }, [currentService, selectedSpanKind, selectedTimeFrame]);
 
+  const graphXDomain = getGraphXDomain(endTime - selectedTimeFrame, endTime, serviceMetrics);
   const serviceLatencies = serviceMetrics ? serviceMetrics.service_latencies : null;
   const displayTimeUnit = calcDisplayTimeUnit(serviceLatencies);
   const serviceErrorRate = serviceMetrics ? serviceMetrics.service_error_rate : null;
