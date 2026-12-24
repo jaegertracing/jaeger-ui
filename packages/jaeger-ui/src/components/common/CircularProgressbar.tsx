@@ -23,11 +23,16 @@ const CircularProgressbar: React.FC<TProps> = ({
   text,
   value,
 }) => {
-  const scale = (value / maxValue) ** (1 / 4);
+  // Keep both HSL color math and react-circular-progressbar's getPathRatio within [0, 1].
+  const hasValidMax = Number.isFinite(maxValue) && maxValue > 0;
+  const safeMax = hasValidMax ? maxValue : 1;
+  const safeValue = hasValidMax && Number.isFinite(value) ? Math.min(Math.max(value, 0), safeMax) : 0;
+  const ratio = safeValue / safeMax;
+  const scale = ratio ** (1 / 4);
   const saturation = 20 + Math.ceil(scale * 80);
   const light = 50 + Math.ceil((1 - scale) * 30);
   const decorationColor = `hsl(${decorationHue}, ${saturation}%, ${light}%)`;
-  const backgroundScale = ((maxValue - value) / maxValue) ** (1 / 4);
+  const backgroundScale = (1 - ratio) ** (1 / 4);
   const backgroundSaturation = 20 + Math.ceil(backgroundScale * 80);
   const backgroundLight = 50 + Math.ceil((1 - backgroundScale) * 30);
   const decorationBackgroundColor = `hsl(${backgroundHue}, ${backgroundSaturation}%, ${backgroundLight}%)`;
@@ -48,10 +53,10 @@ const CircularProgressbar: React.FC<TProps> = ({
             strokeLinecap: 'butt',
           },
         }}
-        maxValue={maxValue}
+        maxValue={safeMax}
         strokeWidth={strokeWidth}
         text={text}
-        value={value}
+        value={safeValue}
       />
     </div>
   );
