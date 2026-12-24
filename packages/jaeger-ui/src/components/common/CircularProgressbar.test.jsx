@@ -91,4 +91,14 @@ describe('CircularProgressbar', () => {
     expect(trail.style.stroke).toBe('rgb(0, 255, 0)');
     expect(path.style.strokeDashoffset).not.toContain('NaN');
   });
+
+  it('preserves exact trail color arithmetic for in-range values like 80/81', () => {
+    const { container } = render(
+      <CircularProgressbar backgroundHue={120} decorationHue={0} maxValue={81} text="80" value={80} />
+    );
+
+    const { trail } = getSvgElements(container);
+    // hsl(120, 47%, 71%) — whereas (1 - value / maxValue) rounds across Math.ceil to 70%.
+    expect(trail.style.stroke).toBe('rgb(146, 216, 146)');
+  });
 });
