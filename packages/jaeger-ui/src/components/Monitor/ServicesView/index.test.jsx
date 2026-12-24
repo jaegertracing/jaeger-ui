@@ -564,6 +564,26 @@ describe('<MonitorATMServicesView>', () => {
         ]);
       });
 
+      it.each(['service_latencies', 'service_call_rate', 'service_error_rate'])(
+        'ends at the last data point when only %s has a late one',
+        lateMetric => {
+          const axes = renderAxes(endTs => {
+            const last = name => metric(endTs + (name === lateMetric ? step : 0));
+            return {
+              service_latencies: [last('other'), last('service_latencies')],
+              service_call_rate: last('service_call_rate'),
+              service_error_rate: last('service_error_rate'),
+            };
+          });
+
+          expect(axes).toEqual([
+            [0, step],
+            [0, step],
+            [0, step],
+          ]);
+        }
+      );
+
       it('is the same for a chart whose metric has no data', () => {
         const axes = renderAxes(endTs => ({
           service_latencies: null,
