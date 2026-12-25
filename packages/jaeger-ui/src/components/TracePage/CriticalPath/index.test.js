@@ -11,6 +11,7 @@ import test7 from './testCases/test7';
 import test5 from './testCases/test5';
 import test8 from './testCases/test8';
 import test9 from './testCases/test9';
+import { spanIDForWire, specToTrace } from '../../../model/test/materializer-otlp';
 
 describe.each([[test1], [test2], [test3], [test4], [test5], [test6], [test7], [test8], [test9]])(
   'Happy Path',
@@ -23,6 +24,27 @@ describe.each([[test1], [test2], [test3], [test4], [test5], [test6], [test7], [t
     });
   }
 );
+
+describe('zero start timestamps', () => {
+  it('terminates when a parent and child both start at zero', () => {
+    const trace = specToTrace({
+      traceID: '00000000000000000000000000000002',
+      serviceName: 'checkout',
+      spans: [
+        { spanID: 'parent', name: 'checkout', startTime: 0, duration: 10 },
+        { spanID: 'child', name: 'reserve', parentSpanID: 'parent', startTime: 0, duration: 5 },
+      ],
+    });
+
+    const { sections, failed, errors } = TraceCriticalPath(trace);
+    expect(failed).toBe(false);
+    expect(errors).toEqual([]);
+    expect(sections).toEqual([
+      { spanID: spanIDForWire('parent'), sectionStart: 5, sectionEnd: 10 },
+      { spanID: spanIDForWire('child'), sectionStart: 0, sectionEnd: 5 },
+    ]);
+  });
+});
 
 describe('criticalPathForTrace immutability', () => {
   it('should not modify the original trace spans', () => {

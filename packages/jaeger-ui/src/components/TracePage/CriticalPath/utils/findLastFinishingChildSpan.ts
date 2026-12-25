@@ -22,7 +22,7 @@ const findLastFinishingChildSpan = (
 
     const childEndTime = childSpan.endTime;
 
-    if (returningChildStartTime) {
+    if (returningChildStartTime !== undefined) {
       if (childEndTime < returningChildStartTime) {
         if (childEndTime > maxEndTime) {
           maxEndTime = childEndTime;

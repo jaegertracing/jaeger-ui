@@ -46,7 +46,7 @@ const computeCriticalPath = (
     spanCriticalSection = {
       spanID: currentSpan.spanID,
       sectionStart: lastFinishingChildSpan.endTime,
-      sectionEnd: (returningChildStartTime || currentSpan.endTime) as IOtelSpan['endTime'],
+      sectionEnd: (returningChildStartTime ?? currentSpan.endTime) as IOtelSpan['endTime'],
     };
     if (spanCriticalSection.sectionStart !== spanCriticalSection.sectionEnd) {
       criticalPath.push(spanCriticalSection);
@@ -58,7 +58,7 @@ const computeCriticalPath = (
     spanCriticalSection = {
       spanID: currentSpan.spanID,
       sectionStart: currentSpan.startTime,
-      sectionEnd: (returningChildStartTime || currentSpan.endTime) as IOtelSpan['endTime'],
+      sectionEnd: (returningChildStartTime ?? currentSpan.endTime) as IOtelSpan['endTime'],
     };
     if (spanCriticalSection.sectionStart !== spanCriticalSection.sectionEnd) {
       criticalPath.push(spanCriticalSection);
