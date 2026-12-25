@@ -340,7 +340,10 @@ export class JaegerClient {
    * enrichment so future streaming can be added without touching the parser.
    */
   async fetchTrace(traceId: string, signal?: AbortSignal): Promise<TracesDataWire> {
-    traceIdHex.parse(traceId);
+    const validTraceId = traceIdHex.safeParse(traceId);
+    if (!validTraceId.success) {
+      throw new Error(validTraceId.error.issues[0]?.message ?? 'Invalid trace ID');
+    }
     const path = `traces/${encodeURIComponent(traceId)}`;
     // Trace queries buffer storage and archive reads before sending headers and can exceed 10 seconds.
     const data = await this.fetchV3(path, `Failed to fetch trace ${traceId}`, {
