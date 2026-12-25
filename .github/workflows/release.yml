@@ -46,6 +46,17 @@ jobs:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
         if: steps.package-artifacts.outcome == 'success'
 
+      - name: Remove stale provenance from previous run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          assets=$(gh release view --repo "$GITHUB_REPOSITORY" \
+            --json assets --jq '.assets[].name' -- "$GITHUB_REF_NAME")
+          if printf '%s\n' "$assets" | grep -qx 'attestations.intoto.jsonl'; then
+            gh release delete-asset --repo "$GITHUB_REPOSITORY" --yes \
+              -- "$GITHUB_REF_NAME" attestations.intoto.jsonl
+          fi
+
   generate-provenance:
     needs: publish-release
     permissions:
