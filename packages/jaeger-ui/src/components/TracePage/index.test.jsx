@@ -1920,6 +1920,171 @@ describe('<TracePage>', () => {
       expect(screen.getByText('Critical path could not be computed for this trace.')).toBeInTheDocument();
     });
   });
+
+  describe('canonical trace ID redirect', () => {
+    it('preserves uiFind when canonicalizing uppercase hex, short hex, or base64 trace IDs', () => {
+      const canonicalId = 'b36de06c5972ab071ac119c504ca07dc';
+      const base64Id = 's23gbFlyqwcawRnFBMoH3A==';
+      const shortCanonicalId = '0000000000000000000000000000a1b2';
+      const cases = [
+        [canonicalId.toUpperCase(), canonicalId],
+        [base64Id, canonicalId],
+        ['a1b2', shortCanonicalId],
+      ];
+
+      for (const [initialId, targetId] of cases) {
+        const initialTrace = specToTrace({ ...traceSpec, traceID: targetId });
+        const canonicalTrace = specToTrace({ ...traceSpec, traceID: targetId });
+        useTraceMock.mockReturnValue({ data: initialTrace, isPending: false, isError: false, error: null });
+        updateUiFindSpy.mockClear();
+
+        const { rerender, unmount } = render(
+          <MemoryRouter>
+            <TracePage
+              {...defaultProps}
+              params={{ id: initialId }}
+              uiFind="my-service"
+              location={{ pathname: `/trace/${initialId}`, search: '?uiFind=my-service', state: null }}
+            />
+          </MemoryRouter>
+        );
+        expect(updateUiFindSpy).not.toHaveBeenCalled();
+
+        useTraceMock.mockReturnValue({ data: canonicalTrace, isPending: false, isError: false, error: null });
+        rerender(
+          <MemoryRouter>
+            <TracePage
+              {...defaultProps}
+              params={{ id: targetId }}
+              uiFind="my-service"
+              location={{ pathname: `/trace/${targetId}`, search: '?uiFind=my-service', state: null }}
+            />
+          </MemoryRouter>
+        );
+        expect(updateUiFindSpy).not.toHaveBeenCalled();
+        expect(capturedHeaderProps.textFilter).toBe('my-service');
+        unmount();
+      }
+    });
+
+    it('clears uiFind when navigating to a genuinely different trace ID', () => {
+      const trace = specToTrace(traceSpec);
+      useTraceMock.mockReturnValue({ data: trace, isPending: false, isError: false, error: null });
+      updateUiFindSpy.mockClear();
+
+      const { rerender } = render(
+        <MemoryRouter>
+          <TracePage
+            {...defaultProps}
+            params={{ id: trace.traceID }}
+            uiFind="my-service"
+            location={{ pathname: `/trace/${trace.traceID}`, search: '?uiFind=my-service', state: null }}
+          />
+        </MemoryRouter>
+      );
+
+      rerender(
+        <MemoryRouter>
+          <TracePage
+            {...defaultProps}
+            params={{ id: '11111111111111111111111111111111' }}
+            uiFind="my-service"
+            location={{
+              pathname: '/trace/11111111111111111111111111111111',
+              search: '?uiFind=my-service',
+              state: null,
+            }}
+          />
+        </MemoryRouter>
+      );
+      expect(updateUiFindSpy).toHaveBeenCalledTimes(1);
+    });
+
+    const restoreUploadedSummaries = previousUploaded => {
+      if (previousUploaded === undefined) {
+        queryClient.removeQueries({ queryKey: ['uploadedSummaries'], exact: true });
+      } else {
+        queryClient.setQueryData(['uploadedSummaries'], previousUploaded);
+      }
+    };
+
+    it('resets uiFind when navigating between case-sensitive uploaded trace IDs', () => {
+      const baseTrace = specToTrace(traceSpec);
+      const traceLower = { ...baseTrace, traceID: 'a1b2' };
+      const traceUpper = { ...baseTrace, traceID: 'A1B2' };
+      const previousUploaded = queryClient.getQueryData(['uploadedSummaries']);
+      queryClient.setQueryData(['uploadedSummaries'], [{ traceID: 'a1b2' }, { traceID: 'A1B2' }]);
+      useTraceMock.mockReturnValue({ data: traceLower, isPending: false, isError: false, error: null });
+      updateUiFindSpy.mockClear();
+
+      try {
+        const { rerender } = render(
+          <MemoryRouter>
+            <TracePage
+              {...defaultProps}
+              params={{ id: 'a1b2' }}
+              uiFind="my-service"
+              location={{ pathname: '/trace/a1b2', search: '?uiFind=my-service', state: null }}
+            />
+          </MemoryRouter>
+        );
+
+        useTraceMock.mockReturnValue({ data: traceUpper, isPending: false, isError: false, error: null });
+        rerender(
+          <MemoryRouter>
+            <TracePage
+              {...defaultProps}
+              params={{ id: 'A1B2' }}
+              uiFind="my-service"
+              location={{ pathname: '/trace/A1B2', search: '?uiFind=my-service', state: null }}
+            />
+          </MemoryRouter>
+        );
+        expect(updateUiFindSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        restoreUploadedSummaries(previousUploaded);
+      }
+    });
+
+    it('resets uiFind when navigating between an uploaded trace and a backend alias with the same hex ID', () => {
+      const baseTrace = specToTrace(traceSpec);
+      const canonicalId = '0000000000000000000000000000a1b2';
+      const uploadedTrace = { ...baseTrace, traceID: canonicalId };
+      const backendTrace = { ...baseTrace, traceID: canonicalId };
+      const previousUploaded = queryClient.getQueryData(['uploadedSummaries']);
+      queryClient.setQueryData(['uploadedSummaries'], [{ traceID: canonicalId }]);
+      useTraceMock.mockReturnValue({ data: uploadedTrace, isPending: false, isError: false, error: null });
+      updateUiFindSpy.mockClear();
+
+      try {
+        const { rerender } = render(
+          <MemoryRouter>
+            <TracePage
+              {...defaultProps}
+              params={{ id: canonicalId }}
+              uiFind="my-service"
+              location={{ pathname: `/trace/${canonicalId}`, search: '?uiFind=my-service', state: null }}
+            />
+          </MemoryRouter>
+        );
+
+        useTraceMock.mockReturnValue({ data: backendTrace, isPending: false, isError: false, error: null });
+        rerender(
+          <MemoryRouter>
+            <TracePage
+              {...defaultProps}
+              params={{ id: 'A1B2' }}
+              uiFind="my-service"
+              location={{ pathname: '/trace/A1B2', search: '?uiFind=my-service', state: null }}
+            />
+          </MemoryRouter>
+        );
+        expect(updateUiFindSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        restoreUploadedSummaries(previousUploaded);
+      }
+    });
+  });
 });
 
 describe('TracePageRoute URL search', () => {
