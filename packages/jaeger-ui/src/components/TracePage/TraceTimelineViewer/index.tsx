@@ -22,12 +22,14 @@ import {
 import SpanDetailSidePanel from './SpanDetailSidePanel';
 import SpanTitle from './SpanTitle';
 import TimelineHeaderRow from './TimelineHeaderRow';
+import TimelineScrollbar from './TimelineScrollbar';
 import { collapseTargets } from './generateRowStates';
 import { getSubtree } from './timeline-utils';
 import { useSpanPillsEnabled } from './spanPills';
 import useFocusSpan from './useFocusSpan';
 import useTimelineSearch from './useTimelineSearch';
 import VirtualizedTraceView from './VirtualizedTraceView';
+import type { ITimelineScale } from './collapsedGaps';
 import { merge as mergeShortcuts } from '../keyboard-shortcuts';
 import { Accessors } from '../ScrollManager';
 import { TOnSearchResults, TUpdateViewRangeTimeFunction, IViewRange, ViewRangeTimeUpdate } from '../types';
@@ -57,6 +59,8 @@ type TProps = {
   updateNextViewRangeTime: (update: ViewRangeTimeUpdate) => void;
   updateViewRangeTime: TUpdateViewRangeTimeFunction;
   viewRange: IViewRange;
+  // The scale that draws collapsed gaps narrower, built once by the page; null keeps the timeline linear.
+  timelineScale?: ITimelineScale | null;
   useOtelTerms: boolean;
 };
 
@@ -76,6 +80,7 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
     viewRange,
     pageHeaderHeight,
     trace,
+    timelineScale = null,
     spanFilterNode,
     useOtelTerms,
     uiFind,
@@ -257,6 +262,7 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
       sidePanelWidth={effectiveSidePanelWidth}
       sidePanelTitle={sidePanelTitle}
       timelineBarsVisible={timelineBarsVisible}
+      timelineScale={timelineScale}
       viewRangeTime={viewRange.time}
       updateNextViewRangeTime={updateNextViewRangeTime}
       updateViewRangeTime={updateViewRangeTime}
@@ -274,11 +280,24 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
       currentViewRangeTime={viewRange.time.current}
       nameColumnWidth={nameColumnWidth}
       // TracePage pads this view down by the page header, so a change of its height moves the list.
+      timelineScale={timelineScale}
       listTopOffsetKey={pageHeaderHeight}
       spanPillsEnabled={spanPillsEnabled}
     />
   );
 
+  const [viewStart, viewEnd] = viewRange.time.current;
+  const timelineId = 'trace-timeline-viewer';
+  const scrollbar = timelineBarsVisible && (
+    <TimelineScrollbar
+      ariaControls={timelineId}
+      nameColumnWidth={nameColumnWidth}
+      timelineColumnWidth={1 - nameColumnWidth}
+      updateViewRangeTime={updateViewRangeTime}
+      viewStart={viewStart}
+      viewEnd={viewEnd}
+    />
+  );
   if (sidePanelActive) {
     const mainWidth = (1 - effectiveSidePanelWidth) * 100;
     // The header row height stays in CSS so that vars.css remains its only definition.
@@ -291,11 +310,12 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
       }),
     };
     return (
-      <div className="TraceTimelineViewer">
+      <div id={timelineId} className="TraceTimelineViewer">
         {headerRow}
         <div className="TraceTimelineViewer--sidePanelLayout" ref={layoutRef}>
           <div className="TraceTimelineViewer--main" style={{ width: `${mainWidth}%` }}>
             {virtualizedView}
+            {scrollbar}
           </div>
           <div className="TraceTimelineViewer--sidePanel" style={sidePanelStyle}>
             {sidePanelSpan && (
@@ -313,9 +333,10 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
   }
 
   return (
-    <div className="TraceTimelineViewer">
+    <div id={timelineId} className="TraceTimelineViewer">
       {headerRow}
       {virtualizedView}
+      {scrollbar}
     </div>
   );
 };

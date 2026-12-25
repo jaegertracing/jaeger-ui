@@ -293,6 +293,41 @@ describe('transformOperationMetrics', () => {
     expect(result.serviceOpsMetrics![0].name).toBe('op1');
   });
 
+  it('handles operation names that match Object.prototype properties', () => {
+    const opsNamed = (value: string) => ({
+      name: 'service_operation_latencies' as const,
+      type: 'GAUGE',
+      help: '',
+      quantile: 0.95,
+      metrics: [{ labels: [{ name: 'operation', value }], metricPoints: [metricPoint] }],
+    });
+    const payload = [
+      {
+        status: 'fulfilled' as const,
+        value: {
+          ...opsNamed('constructor'),
+          metrics: [
+            ...opsNamed('constructor').metrics,
+            ...opsNamed('toString').metrics,
+            ...opsNamed('__proto__').metrics,
+            ...opsNamed('hasOwnProperty').metrics,
+            ...opsNamed('op1').metrics,
+          ],
+        },
+      },
+      opsCalls,
+      opsErrors,
+    ] as PromiseSettledResult<MetricsAPIResponse<true>>[];
+    const result = transformOperationMetrics(nameOperationResults(payload));
+    expect(result.serviceOpsMetrics!.map(m => m.name)).toEqual([
+      'constructor',
+      'toString',
+      '__proto__',
+      'hasOwnProperty',
+      'op1',
+    ]);
+  });
+
   it('sets impact to 1 when there is exactly one operation', () => {
     const result = transformOperationMetrics(nameOperationResults(fullOpsPayload));
     expect(result.serviceOpsMetrics![0].impact).toBe(1);

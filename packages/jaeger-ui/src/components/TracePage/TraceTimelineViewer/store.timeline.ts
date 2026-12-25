@@ -197,6 +197,8 @@ export const useTraceTimelineStore = create<TraceTimelineInteractionStore>()((se
   collapseAll: (spans: ReadonlyArray<CollapseTarget>) => {
     const { collapsedSpanIDs: current } = get();
     if (shouldDisableCollapse(spans, current)) return;
+    // Start from the current set, so that spans outside the targets, such as those a filter hides,
+    // keep their collapse state when they are shown again.
     const collapsedSpanIDs = spans.reduce((res, s) => {
       if (s.hasChildren) res.add(s.spanID);
       return res;
