@@ -623,7 +623,7 @@ export function TracePageImpl(props: TProps) {
       />
     );
   } else if (ETraceViewType.TraceFlamegraph === viewType && headerHeight) {
-    view = <TraceFlamegraph trace={traceData} />;
+    view = <TraceFlamegraph trace={traceData} uiFind={uiFind} />;
   } else if (ETraceViewType.TraceLogs === viewType && headerHeight) {
     view = <TraceLogsView trace={traceData} useOtelTerms={useOtelTerms} />;
   }
