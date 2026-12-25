@@ -48,14 +48,24 @@ export function specToWireOTLP({
   const wireAttributes = (attributes: ISpecAttribute[] = []) =>
     attributes.map(attribute => ({ key: attribute.key, value: attributeValue(attribute.value) }));
 
-  // Each service gets one resource, and the spans that name no service share one resource without
-  // service.name, with the resources in the order in which their first spans appear.
+  // Spans share a resource when they have the same service and state the same resource attributes.
+  // The spans that name no service get resources without service.name. The resources are in the
+  // order in which their first spans appear.
   const resources: { serviceName?: string; spans: ITraceSpec['spans'] }[] = [];
+  const resourcesByKey = new Map<string, (typeof resources)[number]>();
   for (const span of spans) {
     const spanServiceName = span.isServiceNameOmitted ? undefined : (span.serviceName ?? serviceName);
-    const resource = resources.find(candidate => candidate.serviceName === spanServiceName);
-    if (resource) resource.spans.push(span);
-    else resources.push({ serviceName: spanServiceName, spans: [span] });
+    const resourceKey = JSON.stringify([
+      spanServiceName,
+      (span.resourceAttributes ?? []).map(({ key, value }) => [key, value]),
+    ]);
+    let resource = resourcesByKey.get(resourceKey);
+    if (!resource) {
+      resource = { serviceName: spanServiceName, spans: [] };
+      resources.push(resource);
+      resourcesByKey.set(resourceKey, resource);
+    }
+    resource.spans.push(span);
   }
 
   return {
@@ -66,6 +76,8 @@ export function specToWireOTLP({
             ? []
             : [{ key: 'service.name', value: { stringValue: resourceServiceName } }]),
           ...wireAttributes(resourceAttributes),
+          // The spans of one resource state the same list.
+          ...wireAttributes(serviceSpans[0].resourceAttributes),
         ],
       },
       // Each span gets its own scopeSpans entry so that the wire keeps the spec's span order within each service.
