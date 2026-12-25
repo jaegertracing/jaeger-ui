@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import * as React from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import userEvent from '@testing-library/user-event';
 import queryString from 'query-string';
@@ -12,6 +12,7 @@ import TraceDiff, { getTraceDiffProps, TraceDiffImpl } from './TraceDiff';
 import * as TraceDiffUrl from './url';
 import { useTraceDiffStore } from '../../stores/trace-diff-store';
 import { fetchedState } from '../../constants';
+import { makeOtelSpan } from '../../utils/test/makeOtelSpan';
 
 const mockNavigate = jest.fn();
 
@@ -78,11 +79,10 @@ describe('TraceDiff', () => {
   const newAValue = 'newAValue';
   const newBValue = 'newBValue';
   const nonDefaultCohortId = 'non-default-cohort-id';
-  const getUrlSpyMockReturnValue = 'getUrlSpyMockReturnValue';
   let getUrlSpy;
 
   beforeAll(() => {
-    getUrlSpy = jest.spyOn(TraceDiffUrl, 'getUrl').mockReturnValue(getUrlSpyMockReturnValue);
+    getUrlSpy = jest.spyOn(TraceDiffUrl, 'getUrl');
   });
 
   beforeEach(() => {
@@ -115,6 +115,123 @@ describe('TraceDiff', () => {
       b: 'second',
       cohort: ['first', 'second', 'third'],
     });
+  });
+
+  it('uses a common time origin and identifies traces that could not be loaded', async () => {
+    const makeTrace = (id, startTime, endTime) => ({
+      id,
+      state: fetchedState.DONE,
+      data: {
+        traceID: id,
+        traceName: id,
+        startTime,
+        endTime,
+        spans: [makeOtelSpan({ traceID: id, name: `${id} span`, startTime, endTime })],
+      },
+    });
+    const loaded = [makeTrace('later', 1_003_000, 1_004_000), makeTrace('earlier', 1_000_000, 1_001_000)];
+    useTracesMock.mockReturnValue(
+      new Map([
+        ...loaded.map(trace => [trace.id, trace]),
+        ['missing', { id: 'missing', state: fetchedState.ERROR }],
+      ])
+    );
+    render(
+      <MemoryRouter initialEntries={['/trace/later...earlier?cohort=missing&view=timeline']}>
+        <Routes>
+          <Route path="/trace/:id" element={<TraceDiff />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(useTracesMock).toHaveBeenLastCalledWith(['later', 'earlier', 'missing']);
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load trace missing.');
+    expect(screen.getByRole('link', { name: 'View Comparison' })).toHaveAttribute(
+      'href',
+      '/trace/later...earlier?cohort=later&cohort=earlier&cohort=missing'
+    );
+    const laterTrace = within(screen.getByRole('region', { name: 'Trace later' }));
+    expect(laterTrace.getByRole('img', { name: 'Starts at 3ms, lasts 1ms' })).toBeInTheDocument();
+    const bar = laterTrace.getByRole('img');
+    expect(bar.style.left).toContain('min(75%,');
+    expect(bar.style.width).toBe('25%');
+    expect(laterTrace.queryByText(/later span/)).not.toBeInTheDocument();
+    await userEvent.click(laterTrace.getByRole('button', { name: 'Show spans (1)' }));
+    expect(laterTrace.getByText(/later span/)).toBeInTheDocument();
+    expect(laterTrace.getAllByRole('img', { name: 'Starts at 3ms, lasts 1ms' })).toHaveLength(2);
+  });
+
+  it('distinguishes simultaneous zero-duration traces with the same name', () => {
+    const ids = ['aaaaaaaa12345678', 'aaaaaaaa87654321'];
+    useTracesMock.mockReturnValue(
+      new Map(
+        ids.map(id => [
+          id,
+          {
+            id,
+            state: fetchedState.DONE,
+            data: { traceID: id, traceName: 'checkout', startTime: 100, endTime: 100, spans: [] },
+          },
+        ])
+      )
+    );
+    render(
+      <MemoryRouter initialEntries={['/trace/aaaaaaaa12345678...aaaaaaaa87654321?view=timeline']}>
+        <Routes>
+          <Route path="/trace/:id" element={<TraceDiff />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    expect(screen.getByRole('link', { name: 'checkout (12345678)' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'checkout (87654321)' })).toBeInTheDocument();
+    expect(screen.getByText('0μs')).toBeInTheDocument();
+    expect(screen.getByText('1μs')).toBeInTheDocument();
+    for (const bar of screen.getAllByRole('img')) {
+      expect(bar.style.left).toContain('min(0%,');
+      expect(bar.style.width).toBe('0%');
+    }
+  });
+
+  it('keeps the selected span page when a trace is collapsed and reopened', async () => {
+    const spans = Array.from({ length: 101 }, (_, i) =>
+      makeOtelSpan({
+        traceID: 'first',
+        spanID: String(i + 1),
+        name: `operation ${i + 1}`,
+        startTime: 100,
+        endTime: 200,
+      })
+    );
+    useTracesMock.mockReturnValue(
+      new Map([
+        [
+          'first',
+          {
+            id: 'first',
+            state: fetchedState.DONE,
+            data: { traceID: 'first', startTime: 100, endTime: 200, spans },
+          },
+        ],
+      ])
+    );
+    render(
+      <MemoryRouter initialEntries={['/trace/first...second?view=timeline']}>
+        <Routes>
+          <Route path="/trace/:id" element={<TraceDiff />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    const trace = within(screen.getByRole('region', { name: 'Trace first' }));
+    const expand = () => userEvent.click(trace.getByRole('button', { name: 'Show spans (101)' }));
+    await expand();
+    expect(trace.getByText(/operation 100$/)).toBeInTheDocument();
+    expect(trace.queryByText(/operation 101$/)).not.toBeInTheDocument();
+    await userEvent.click(trace.getByText('2'));
+    expect(trace.queryByText(/operation 100$/)).not.toBeInTheDocument();
+    expect(trace.getByText(/operation 101$/)).toBeInTheDocument();
+    await userEvent.click(trace.getByRole('button', { name: 'Hide spans' }));
+    await expand();
+    expect(trace.getByText(/operation 101$/)).toBeInTheDocument();
   });
 
   it('preserves TraceDiffHeader prop references across search-only URL updates', async () => {

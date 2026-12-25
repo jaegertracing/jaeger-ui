@@ -1,0 +1,52 @@
+/*
+Copyright (c) 2026 The Jaeger Authors.
+SPDX-License-Identifier: Apache-2.0
+*/
+
+.SharedTimeline {
+  padding: 1rem;
+}
+
+.SharedTimeline--row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  min-height: 2rem;
+  border-bottom: 1px solid var(--border-default);
+}
+
+.SharedTimeline--axis {
+  color: var(--text-secondary);
+}
+
+.SharedTimeline--summary {
+  background: var(--surface-secondary);
+}
+
+.SharedTimeline--label,
+.SharedTimeline--spanLabel {
+  overflow-wrap: anywhere;
+  padding: 0.375rem 0.5rem;
+}
+
+.SharedTimeline--spanLabel {
+  padding-inline-start: 1.5rem;
+}
+
+.SharedTimeline--track {
+  position: relative;
+  overflow: hidden;
+}
+
+.SharedTimeline--bar {
+  position: absolute;
+  top: 50%;
+  min-width: 2px;
+  height: 0.625rem;
+  border-radius: 2px;
+  background: var(--interactive-primary);
+  transform: translateY(-50%);
+}
+
+.SharedTimeline--pagination {
+  margin-block: 0.5rem;
+}

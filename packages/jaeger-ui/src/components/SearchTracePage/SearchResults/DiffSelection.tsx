@@ -3,7 +3,7 @@
 
 import * as React from 'react';
 import { Button } from 'antd';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 import ResultItemTitle from './ResultItemTitle';
 import { getUrl } from '../../TraceDiff/url';
@@ -30,8 +30,10 @@ export default function DiffSelection({
   hideSelectedItems = false,
   onClearAll,
 }: Props) {
+  const navigate = useNavigate();
   const cohort = traces.map(t => t.traceID);
   const compareHref = cohort.length > 1 ? getUrl({ cohort }) : null;
+  const timelineHref = cohort.length > 1 ? getUrl({ cohort }, 'timeline') : null;
 
   const compareBtn = (
     <Button disabled={cohort.length < 2} htmlType="button" type="primary">
@@ -72,6 +74,9 @@ export default function DiffSelection({
             </Button>
           )}
           {compareHref ? <Link to={compareHref}>{compareBtn}</Link> : compareBtn}
+          <Button disabled={!timelineHref} onClick={() => timelineHref && navigate(timelineHref)}>
+            View Timeline
+          </Button>
         </div>
       </div>
     </div>
