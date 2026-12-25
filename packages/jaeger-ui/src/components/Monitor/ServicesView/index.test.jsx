@@ -101,10 +101,14 @@ vi.mock('../EmptyState', async () => {
 });
 
 vi.mock('./serviceGraph', async () => {
-  return mockDefault(function ServiceGraph({ yAxisTickFormat, name, error, width }) {
+  return mockDefault(function ServiceGraph({ yAxisTickFormat, name, error, width, xDomain }) {
     const testValue = yAxisTickFormat ? yAxisTickFormat(1000) : null;
     return (
-      <div data-testid={`service-graph-${name?.toLowerCase().replace(/[^a-z0-9]/g, '-')}`} data-width={width}>
+      <div
+        data-testid={`service-graph-${name?.toLowerCase().replace(/[^a-z0-9]/g, '-')}`}
+        data-width={width}
+        data-x-domain={JSON.stringify(xDomain)}
+      >
         Service Graph: {name}
         {testValue && <span data-testid="tick-format-result">{testValue}</span>}
         {error && <span data-testid="graph-error">Error occurred</span>}
@@ -516,6 +520,82 @@ describe('<MonitorATMServicesView>', () => {
 
       await waitFor(() => {
         expect(trackSelectTimeframeSpy).toHaveBeenCalledWith('2 hours');
+      });
+    });
+
+    describe('horizontal axis of the charts', () => {
+      const step = 60 * 1000;
+      const metric = (...timestamps) => ({ max: 1, metricPoints: timestamps.map(x => ({ x, y: 1 })) });
+      // Returns each axis as offsets from the start and the end of the requested range.
+      const renderAxes = getMetrics => {
+        useServiceMetricsQuery.mockImplementation((_, query) => ({
+          data: {
+            serviceMetrics: query ? getMetrics(query.endTs) : null,
+            serviceError: originInitialState.serviceError,
+          },
+          isFetching: false,
+          isLoading: false,
+        }));
+        store.getNumber.mockReturnValue(ONE_HOUR_MS);
+        cleanup();
+        renderWithRouter(<MonitorATMServicesView />);
+        const { endTs, lookback } = useServiceMetricsQuery.mock.lastCall[1];
+        return screen.getAllByTestId(/^service-graph-/).map(graph => {
+          const [start, end] = JSON.parse(graph.dataset.xDomain);
+          return [start - (endTs - lookback), end - endTs];
+        });
+      };
+
+      it.each([
+        ['before the end of the range', -1, 0],
+        ['on the end of the range', 0, 0],
+        ['one step after the end of the range', step, step],
+      ])('has the right end when the last data point is %s', (_, last, axisEnd) => {
+        const axes = renderAxes(endTs => ({
+          service_latencies: [metric(endTs - 2 * step, endTs + last)],
+          service_call_rate: metric(endTs - 2 * step, endTs + last),
+          service_error_rate: metric(endTs - 2 * step, endTs + last),
+        }));
+
+        expect(axes).toEqual([
+          [0, axisEnd],
+          [0, axisEnd],
+          [0, axisEnd],
+        ]);
+      });
+
+      it.each(['service_latencies', 'service_call_rate', 'service_error_rate'])(
+        'ends at the last data point when only %s has a late one',
+        lateMetric => {
+          const axes = renderAxes(endTs => {
+            const last = name => metric(endTs + (name === lateMetric ? step : 0));
+            return {
+              service_latencies: [last('other'), last('service_latencies')],
+              service_call_rate: last('service_call_rate'),
+              service_error_rate: last('service_error_rate'),
+            };
+          });
+
+          expect(axes).toEqual([
+            [0, step],
+            [0, step],
+            [0, step],
+          ]);
+        }
+      );
+
+      it('is the same for a chart whose metric has no data', () => {
+        const axes = renderAxes(endTs => ({
+          service_latencies: null,
+          service_call_rate: metric(endTs + step),
+          service_error_rate: metric(),
+        }));
+
+        expect(axes).toEqual([
+          [0, step],
+          [0, step],
+          [0, step],
+        ]);
       });
     });
 
