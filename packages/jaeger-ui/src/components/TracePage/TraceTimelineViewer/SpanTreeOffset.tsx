@@ -1,7 +1,7 @@
 // Copyright (c) 2017 Uber Technologies, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import React, { useMemo, useRef } from 'react';
+import React, { useMemo, useRef, useSyncExternalStore } from 'react';
 import cx from 'classnames';
 
 import { RECORDED_TREE, VisibleTree } from './generateRowStates';
@@ -31,10 +31,15 @@ const MIN_INDENT_GUIDE_WIDTH = 24;
  * The number of ancestors, counted from the root, whose guides a row draws at most. One guide per
  * ancestor in every row freezes the page on a very deep trace, so a row draws only as many as fit
  * on the screen. The name column is at most as wide as the window, and it cuts off the rest. The
- * width of the screen counts too, so that rows drawn in a small window still fit after a resize.
+ * width of the screen counts too, so that resizing a window within its screen redraws no row.
  */
 export function getMaxIndentGuides(): number {
   return Math.ceil(Math.max(window.screen.width, window.innerWidth) / MIN_INDENT_GUIDE_WIDTH);
+}
+
+function subscribeToResize(onResize: () => void): () => void {
+  window.addEventListener('resize', onResize);
+  return () => window.removeEventListener('resize', onResize);
 }
 
 const SpanTreeOffset: React.FC<TProps> = ({
@@ -58,7 +63,9 @@ const SpanTreeOffset: React.FC<TProps> = ({
     return chain.reverse();
   }, [span, tree]);
 
-  const maxIndentGuides = getMaxIndentGuides();
+  // The rows are memoized, so a row has to notice by itself that the window became wider than its
+  // guides, for example on a wider screen or when the browser is zoomed out.
+  const maxIndentGuides = useSyncExternalStore(subscribeToResize, getMaxIndentGuides);
   const omittedGuideCount = Math.max(0, ancestors.length - maxIndentGuides);
 
   const childCount = tree.childCount(span);

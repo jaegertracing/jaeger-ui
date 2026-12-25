@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import React from 'react';
-import { render, fireEvent } from '@testing-library/react';
+import { act, render, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
 import SpanTreeOffset, { getMaxIndentGuides } from './SpanTreeOffset';
@@ -125,6 +125,19 @@ describe('SpanTreeOffset', () => {
         // A guide is 28 pixels wide.
         expect(guideIDs.length * 28).toBeGreaterThanOrEqual(3840);
         expect(guideIDs.length).toBeLessThan(500);
+      });
+
+      it('draws more guides when the window becomes wider than the screen was', () => {
+        vi.stubGlobal('screen', { width: 1000 });
+        vi.stubGlobal('innerWidth', 1000);
+        const { container } = render(<SpanTreeOffset {...props} span={makeChain(500)[500]} />);
+        const countGuides = () => container.querySelectorAll('.SpanTreeOffset--indentGuide').length;
+        const initialCount = countGuides();
+
+        vi.stubGlobal('innerWidth', 3840);
+        act(() => window.dispatchEvent(new Event('resize')));
+        expect(countGuides()).toBeGreaterThan(initialCount);
+        expect(countGuides()).toBe(getMaxIndentGuides());
       });
 
       it('limits the guides by the depth in the drawn tree, not by the recorded depth', () => {
