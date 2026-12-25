@@ -5,6 +5,7 @@ import * as React from 'react';
 import { Button, Pagination } from 'antd';
 import { Link } from 'react-router-dom';
 
+import { getUrl } from './url';
 import { fetchedState } from '../../constants';
 import { useTraces } from '../../hooks/useTraceLoading';
 import type { IOtelTrace } from '../../types/otel';
@@ -16,11 +17,12 @@ import { getTracePageLink } from '../TracePage/url';
 import './SharedTimeline.css';
 
 const SPANS_PER_PAGE = 100;
-const TICK_COUNT = 5;
+const MAX_TICKS = 5;
 
 interface ITimeRange {
   start: number;
   duration: number;
+  tickCount: number;
 }
 
 function TimelineBar({ start, end, range }: { start: Microseconds; end: Microseconds; range: ITimeRange }) {
@@ -31,7 +33,7 @@ function TimelineBar({ start, end, range }: { start: Microseconds; end: Microsec
 
   return (
     <div className="SharedTimeline--track">
-      <Ticks numTicks={TICK_COUNT} />
+      <Ticks numTicks={range.tickCount} />
       <span
         className="SharedTimeline--bar"
         role="img"
@@ -54,7 +56,9 @@ function TraceGroup({ trace, range }: { trace: IOtelTrace; range: ITimeRange }) 
       <div className="SharedTimeline--row SharedTimeline--summary">
         <div className="SharedTimeline--label">
           <Link to={getTracePageLink(trace.traceID)} title={trace.traceID}>
-            {trace.traceName || trace.traceID}
+            {trace.traceName && trace.traceName !== trace.traceID
+              ? `${trace.traceName} (${trace.traceID.slice(-8)})`
+              : trace.traceID}
           </Link>
           <Button
             type="text"
@@ -110,11 +114,13 @@ export default function SharedTimeline({ cohort }: { cohort: string[] }) {
     }),
     { start: Infinity, end: -Infinity }
   );
-  const duration = (range.end - range.start) as Microseconds;
+  const duration = Math.max(range.end - range.start, 1) as Microseconds;
+  const tickCount = Math.min(MAX_TICKS, Math.floor(duration) + 1);
 
   return (
     <section className="SharedTimeline" aria-labelledby="shared-timeline-title">
       <h1 id="shared-timeline-title">Shared Trace Timeline</h1>
+      {cohort.length > 1 && <Link to={getUrl({ cohort })}>View Comparison</Link>}
       {[...traces.values()].map(({ id, state, data }) => {
         if (data) return null;
         if (state === fetchedState.ERROR) {
@@ -133,17 +139,18 @@ export default function SharedTimeline({ cohort }: { cohort: string[] }) {
       {cohort.length === 0 && <p>Select traces from the search results to view them together.</p>}
       {ready.length > 0 && (
         <>
+          <p>Bars are at least 2 pixels wide. Hover over a bar for its start time and duration.</p>
           <div className="SharedTimeline--row SharedTimeline--axis">
             <span>Time since earliest trace</span>
             <div className="SharedTimeline--track">
-              <Ticks numTicks={TICK_COUNT} startTime={0 as Microseconds} endTime={duration} showLabels />
+              <Ticks numTicks={tickCount} startTime={0 as Microseconds} endTime={duration} showLabels />
             </div>
           </div>
           {ready.map(trace => (
             <TraceGroup
               key={trace.traceID}
               trace={trace}
-              range={{ start: range.start, duration: Math.max(duration, 1) }}
+              range={{ start: range.start, duration, tickCount }}
             />
           ))}
         </>
