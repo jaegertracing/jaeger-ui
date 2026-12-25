@@ -159,7 +159,9 @@ function TimelineViewingLayer(props: TimelineViewingLayerProps) {
     propsRef.current.updateNextViewRangeTime({ cursor });
   }, []);
 
-  const handleReframeMouseLeave = React.useCallback(() => {
+  const handleReframeMouseLeave = React.useCallback(({ manager }: DraggingUpdate) => {
+    // The column can change while the mouse is elsewhere, so the next hover measures it again.
+    manager.resetBounds();
     propsRef.current.updateNextViewRangeTime({ cursor: undefined });
   }, []);
 

@@ -190,6 +190,20 @@ describe('<TraceTimelineViewer> cursor over the span rows', () => {
     expect(parseFloat(line.style.left)).toBeCloseTo(75);
   });
 
+  it('draws the line under the mouse in the header after the column has changed', () => {
+    const { container } = renderTimeline();
+    const header = container.querySelector('.TimelineViewingLayer')!;
+    const measure = vi.spyOn(header, 'getBoundingClientRect');
+    measure.mockReturnValue({ left: 200, width: 400 } as DOMRect);
+    fireEvent.mouseMove(header, { clientX: 300 });
+    fireEvent.mouseLeave(header);
+    // For example, the side panel has opened.
+    measure.mockReturnValue({ left: 200, width: 200 } as DOMRect);
+    fireEvent.mouseMove(header, { clientX: 300 });
+    const line = container.querySelector<HTMLElement>('.TimelineViewingLayer--cursorGuide')!;
+    expect(parseFloat(line.style.left)).toBeCloseTo(50);
+  });
+
   it('clears the cursor over the name column, and only when it is set', () => {
     const { onUpdate, nameCell, timelineCell } = renderTimeline();
     fireEvent.mouseMove(nameCell, { clientX: 50 });
