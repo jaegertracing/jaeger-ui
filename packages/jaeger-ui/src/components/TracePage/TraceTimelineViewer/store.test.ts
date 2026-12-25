@@ -1377,9 +1377,141 @@ describe('trace timeline zustand stores', () => {
           makeSpan({ spanID: 'child-parent', depth: 1, hasChildren: true }),
           makeSpan({ spanID: 'leaf', depth: 2 }),
         ];
-        useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['root', 'stray']) });
+        useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['child-parent', 'stray']) });
         useTraceTimelineStore.getState().collapseOne(spans);
-        expect(useTraceTimelineStore.getState().collapsedSpanIDs.has('child-parent')).toBe(true);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(
+          new Set(['child-parent', 'stray', 'root'])
+        );
+      });
+
+      it('skips hidden descendants of a collapsed nested branch and collapses the visible parent', () => {
+        const spans = [
+          makeSpan({ spanID: 'root', depth: 0, hasChildren: true }),
+          makeSpan({ spanID: 'child', depth: 1, hasChildren: true }),
+          makeSpan({ spanID: 'grandchild', depth: 2, hasChildren: true }),
+          makeSpan({ spanID: 'leaf', depth: 3 }),
+        ];
+        useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['child']) });
+        useTraceTimelineStore.getState().collapseOne(spans);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(new Set(['child', 'root']));
+      });
+
+      it('skips hidden descendants across multiple collapsed sibling branches', () => {
+        const spans = [
+          makeSpan({ spanID: 'root', depth: 0, hasChildren: true }),
+          makeSpan({ spanID: 'c1', depth: 1, hasChildren: true }),
+          makeSpan({ spanID: 'g1', depth: 2, hasChildren: true }),
+          makeSpan({ spanID: 'l1', depth: 3 }),
+          makeSpan({ spanID: 'c2', depth: 1, hasChildren: true }),
+          makeSpan({ spanID: 'g2', depth: 2, hasChildren: true }),
+          makeSpan({ spanID: 'l2', depth: 3 }),
+        ];
+        useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['c1', 'c2']) });
+        useTraceTimelineStore.getState().collapseOne(spans);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(new Set(['c1', 'c2', 'root']));
+      });
+
+      it('collapses expanded siblings outside a collapsed subtree without mutating hidden descendants', () => {
+        const collapsedFirstSpans = [
+          makeSpan({ spanID: 'root', depth: 0, hasChildren: true }),
+          makeSpan({ spanID: 'c1', depth: 1, hasChildren: true }),
+          makeSpan({ spanID: 'g1', depth: 2, hasChildren: true }),
+          makeSpan({ spanID: 'l1', depth: 3 }),
+          makeSpan({ spanID: 'c2', depth: 1, hasChildren: true }),
+          makeSpan({ spanID: 'l2', depth: 2 }),
+        ];
+        useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['c1']) });
+        useTraceTimelineStore.getState().collapseOne(collapsedFirstSpans);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(new Set(['c1', 'c2']));
+
+        const expandedFirstSpans = [
+          makeSpan({ spanID: 'root', depth: 0, hasChildren: true }),
+          makeSpan({ spanID: 'c1', depth: 1, hasChildren: true }),
+          makeSpan({ spanID: 'g1', depth: 2, hasChildren: true }),
+          makeSpan({ spanID: 'l1', depth: 3 }),
+          makeSpan({ spanID: 'c2', depth: 1, hasChildren: true }),
+          makeSpan({ spanID: 'g2', depth: 2, hasChildren: true }),
+          makeSpan({ spanID: 'l2', depth: 3 }),
+        ];
+        useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['c2']) });
+        useTraceTimelineStore.getState().collapseOne(expandedFirstSpans);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(new Set(['c2', 'g1']));
+        useTraceTimelineStore.getState().collapseOne(expandedFirstSpans);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(new Set(['c2', 'g1', 'c1']));
+        useTraceTimelineStore.getState().collapseOne(expandedFirstSpans);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(
+          new Set(['c2', 'g1', 'c1', 'root'])
+        );
+      });
+
+      it('skips all descendants beneath multiple nested collapsed ancestors', () => {
+        const spans = [
+          makeSpan({ spanID: 'root', depth: 0, hasChildren: true }),
+          makeSpan({ spanID: 'a', depth: 1, hasChildren: true }),
+          makeSpan({ spanID: 'b', depth: 2, hasChildren: true }),
+          makeSpan({ spanID: 'c', depth: 3, hasChildren: true }),
+          makeSpan({ spanID: 'leaf', depth: 4 }),
+        ];
+        useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['a', 'b']) });
+        useTraceTimelineStore.getState().collapseOne(spans);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(new Set(['a', 'b', 'root']));
+      });
+
+      it('skips hidden descendants when filtered in remove mode and preserves hidden collapse state', () => {
+        const spans = [
+          makeSpan({ spanID: 'root', depth: 0, hasChildren: true }),
+          makeSpan({ spanID: 'filtered-out', depth: 1, hasChildren: true }),
+          makeSpan({ spanID: 'filtered-child', depth: 2 }),
+          makeSpan({ spanID: 'visible-collapsed', depth: 1, hasChildren: true }),
+          makeSpan({ spanID: 'hidden-nested', depth: 2, hasChildren: true }),
+          makeSpan({ spanID: 'leaf', depth: 3 }),
+        ];
+        const targets = collapseTargets(
+          spans as unknown as IOtelSpan[],
+          new Set(['filtered-out', 'filtered-child']),
+          'remove'
+        );
+        useTraceTimelineStore.setState({
+          collapsedSpanIDs: new Set(['filtered-out', 'visible-collapsed']),
+        });
+        useTraceTimelineStore.getState().collapseOne(targets);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(
+          new Set(['filtered-out', 'visible-collapsed', 'root'])
+        );
+      });
+
+      it('skips hidden descendants inside a collapsed lifted branch in lift mode', () => {
+        const span = (spanID: string, depth: number) => ({ spanID, depth, status: {} });
+        const spans = [
+          span('root', 0),
+          span('filtered-out', 1),
+          span('lifted-collapsed', 2),
+          span('lifted-nested-parent', 3),
+          span('leaf', 4),
+        ];
+        const targets = collapseTargets(spans as unknown as IOtelSpan[], new Set(['filtered-out']), 'lift');
+        useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['lifted-collapsed']) });
+        useTraceTimelineStore.getState().collapseOne(targets);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(
+          new Set(['lifted-collapsed', 'root'])
+        );
+      });
+
+      it('is a no-op for an empty trace or when the root is already collapsed hiding nested parents', () => {
+        const emptyBefore = useTraceTimelineStore.getState();
+        useTraceTimelineStore.getState().collapseOne([]);
+        expect(useTraceTimelineStore.getState()).toBe(emptyBefore);
+
+        const spans = [
+          makeSpan({ spanID: 'root', depth: 0, hasChildren: true }),
+          makeSpan({ spanID: 'child-parent', depth: 1, hasChildren: true }),
+          makeSpan({ spanID: 'leaf', depth: 2 }),
+        ];
+        useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['root']) });
+        const collapsedBefore = useTraceTimelineStore.getState();
+        useTraceTimelineStore.getState().collapseOne(spans);
+        expect(useTraceTimelineStore.getState()).toBe(collapsedBefore);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(new Set(['root']));
       });
     });
 
