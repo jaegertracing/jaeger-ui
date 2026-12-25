@@ -90,7 +90,7 @@ describe('<TraceSpanView>', () => {
     expect(screen.getByText('Reset Filters')).toBeInTheDocument();
 
     const formControls = container.querySelectorAll('.ant-form-item-control-input');
-    expect(formControls.length).toBe(3);
+    expect(formControls.length).toBe(4);
   });
 
   it('Should change value when onChange was called', () => {
@@ -189,5 +189,82 @@ describe('<TraceSpanView>', () => {
     expect(operationOptions.map(opt => opt.textContent.trim())).toEqual(
       expect.arrayContaining(['op1', 'op2', 'op3', 'op4', 'op6', 'op7'])
     );
+  });
+
+  describe('attribute columns', () => {
+    const headers = container => Array.from(container.querySelectorAll('thead th')).map(th => th.textContent);
+
+    it('offers the span attribute keys of the trace, sorted', () => {
+      render(<TraceSpanView {...defaultProps} />);
+      const options = Array.from(screen.getByTestId('select-columns').querySelectorAll('option')).slice(1);
+      expect(options.map(opt => opt.textContent.trim())).toEqual(['db.type', 'error', 'span.kind']);
+    });
+
+    it('adds no column until one is chosen', () => {
+      const { container } = render(<TraceSpanView {...defaultProps} />);
+      expect(headers(container)).toEqual(['Service Name', 'Operation', 'Span ID', 'Duration', 'Start Time']);
+    });
+
+    it('shows a chosen attribute as a column, empty for spans without it', () => {
+      const { container } = render(<TraceSpanView {...defaultProps} />);
+      fireEvent.change(screen.getByTestId('select-columns'), { target: { value: 'span.kind' } });
+
+      expect(headers(container)).toEqual([
+        'Service Name',
+        'Operation',
+        'Span ID',
+        'Duration',
+        'Start Time',
+        'span.kind',
+      ]);
+      const cells = Array.from(container.querySelectorAll('tbody tr.ant-table-row')).map(
+        row => row.querySelectorAll('td')[5].textContent
+      );
+      expect(cells.filter(Boolean).length).toBe(7);
+      expect(cells.length).toBeGreaterThan(7);
+    });
+
+    it.each([
+      ['integers', ['10', '9', '100'], ['9', '10', '100']],
+      ['negatives and decimals', ['1.5', '-5', '1.25', '-10'], ['-10', '-5', '1.25', '1.5']],
+      ['numbers mixed with text and blanks', ['abc', '2', '', '-1'], ['', '-1', '2', 'abc']],
+    ])('sorts attribute values: %s', (_, values, sorted) => {
+      const spans = values.map((value, i) => {
+        const span = Object.create(trace.spans[i]);
+        Object.defineProperty(span, 'attributes', {
+          value: { keys: () => ['count'], getValue: () => value },
+        });
+        return span;
+      });
+      const numericTrace = Object.create(trace);
+      Object.defineProperty(numericTrace, 'spans', { value: spans });
+      const { container } = render(<TraceSpanView {...defaultProps} trace={numericTrace} />);
+      fireEvent.change(screen.getByTestId('select-columns'), { target: { value: 'count' } });
+      fireEvent.click(within(container.querySelector('thead')).getByText('count'));
+
+      const cells = Array.from(container.querySelectorAll('tbody tr.ant-table-row')).map(
+        row => row.querySelectorAll('td')[5].textContent
+      );
+      expect(cells).toEqual(sorted);
+    });
+
+    it('keeps the chosen column when the filters are reset', () => {
+      const { container } = render(<TraceSpanView {...defaultProps} />);
+      fireEvent.change(screen.getByTestId('select-columns'), { target: { value: 'error' } });
+      fireEvent.click(screen.getByText('Reset Filters'));
+      expect(headers(container)).toContain('error');
+    });
+
+    it('drops a chosen column that the next trace does not have', () => {
+      const { container, rerender } = render(<TraceSpanView {...defaultProps} />);
+      fireEvent.change(screen.getByTestId('select-columns'), { target: { value: 'db.type' } });
+      expect(headers(container)).toContain('db.type');
+
+      const spans = trace.spans.filter(span => !span.attributes.has('db.type'));
+      const otherTrace = Object.create(trace);
+      Object.defineProperty(otherTrace, 'spans', { value: spans });
+      rerender(<TraceSpanView {...defaultProps} trace={otherTrace} />);
+      expect(headers(container)).not.toContain('db.type');
+    });
   });
 });
