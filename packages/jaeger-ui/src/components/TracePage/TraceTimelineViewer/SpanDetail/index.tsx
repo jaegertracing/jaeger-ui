@@ -17,8 +17,11 @@ import { trackDetailLogsOpen, trackDetailReferencesOpen } from '../store.track';
 import { formatDuration, formatDurationCompact } from '../utils';
 import LabeledList from '../../../common/LabeledList';
 import ClickToCopy from '../../../common/ClickToCopy';
+import NewWindowIcon from '../../../common/NewWindowIcon';
 import { formatDisplayTime, STANDARD_DATETIME_FORMAT } from '../../../../utils/date';
 import { isGenAISpan } from '../../../../utils/genai';
+import { getSpanLinks } from '../../../../model/link-patterns';
+import { getTargetEmptyOrBlank } from '../../../../utils/config/get-target';
 
 import { TNil } from '../../../../types';
 import { Hyperlink } from '../../../../types/hyperlink';
@@ -151,6 +154,9 @@ export default function SpanDetail(props: SpanDetailProps) {
     </div>
   );
 
+  const spanLinks = getSpanLinks(span);
+  const linkTarget = getTargetEmptyOrBlank();
+
   // Each ID control is keyed by its ID, because a side panel that shows another span keeps the
   // control mounted, and its "Copied" feedback would then stand beside an ID that was not copied.
   const idsLine = (
@@ -169,6 +175,18 @@ export default function SpanDetail(props: SpanDetailProps) {
           </ClickToCopy>
         </span>
       )}
+      {spanLinks.map(({ url, text }, index) => (
+        <a
+          key={`${url}-${index}`}
+          className="SpanDetail--debugItem"
+          href={url}
+          title={text}
+          target={linkTarget || undefined}
+          rel="noopener noreferrer"
+        >
+          {text} <NewWindowIcon />
+        </a>
+      ))}
     </small>
   );
 
