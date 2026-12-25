@@ -234,5 +234,5 @@ SPDX-License-Identifier: Apache-2.0
 .Flamegraph-tooltip--hint {
   margin-top: 6px;
   font-size: 11px;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
