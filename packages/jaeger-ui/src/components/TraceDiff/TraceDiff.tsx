@@ -17,6 +17,7 @@ import './TraceDiff.css';
 import parseQuery from '../../utils/parseQuery';
 import withRouteProps from '../../utils/withRouteProps';
 import { useTraceDiffStore } from '../../stores/trace-diff-store';
+import SharedTimeline from './SharedTimeline';
 
 type TUrlProps = {
   a: string | undefined;
@@ -172,6 +173,9 @@ function TraceDiffRoute(props: TOwnProps) {
   // Stabilize cohort by value across search-only URL changes (e.g. ?uiFind=),
   // so cohortData and diffSetUrl/diffSetA/diffSetB do not invalidate TraceDiffHeader's memo.
   const cohort = React.useMemo<string[]>(() => JSON.parse(cohortKey), [cohortKey]);
+  if (new URLSearchParams(props.search).get('view') === 'timeline') {
+    return <SharedTimeline cohort={cohort} />;
+  }
   return <TraceDiffImpl {...props} a={a} b={b} cohort={cohort} />;
 }
 

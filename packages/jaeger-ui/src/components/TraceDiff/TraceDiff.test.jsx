@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import * as React from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import userEvent from '@testing-library/user-event';
 import queryString from 'query-string';
@@ -12,6 +12,7 @@ import TraceDiff, { getTraceDiffProps, TraceDiffImpl } from './TraceDiff';
 import * as TraceDiffUrl from './url';
 import { useTraceDiffStore } from '../../stores/trace-diff-store';
 import { fetchedState } from '../../constants';
+import { makeOtelSpan } from '../../utils/test/makeOtelSpan';
 
 const mockNavigate = jest.fn();
 
@@ -115,6 +116,43 @@ describe('TraceDiff', () => {
       b: 'second',
       cohort: ['first', 'second', 'third'],
     });
+  });
+
+  it('uses a common time origin and identifies traces that could not be loaded', async () => {
+    const makeTrace = (id, startTime, endTime) => ({
+      id,
+      state: fetchedState.DONE,
+      data: {
+        traceID: id,
+        traceName: id,
+        startTime,
+        endTime,
+        spans: [makeOtelSpan({ traceID: id, name: `${id} span`, startTime, endTime })],
+      },
+    });
+    const loaded = [makeTrace('later', 1_003_000, 1_004_000), makeTrace('earlier', 1_000_000, 1_001_000)];
+    useTracesMock.mockReturnValue(
+      new Map([
+        ...loaded.map(trace => [trace.id, trace]),
+        ['missing', { id: 'missing', state: fetchedState.ERROR }],
+      ])
+    );
+    render(
+      <MemoryRouter initialEntries={['/trace/later...earlier?cohort=missing&view=timeline']}>
+        <Routes>
+          <Route path="/trace/:id" element={<TraceDiff />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(useTracesMock).toHaveBeenLastCalledWith(['later', 'earlier', 'missing']);
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load trace missing.');
+    const laterTrace = within(screen.getByRole('region', { name: 'Trace later' }));
+    expect(laterTrace.getByRole('img', { name: 'Starts at 3ms, lasts 1ms' })).toBeInTheDocument();
+    expect(laterTrace.queryByText(/later span/)).not.toBeInTheDocument();
+    await userEvent.click(laterTrace.getByRole('button', { name: 'Show spans (1)' }));
+    expect(laterTrace.getByText(/later span/)).toBeInTheDocument();
+    expect(laterTrace.getAllByRole('img', { name: 'Starts at 3ms, lasts 1ms' })).toHaveLength(2);
   });
 
   it('preserves TraceDiffHeader prop references across search-only URL updates', async () => {

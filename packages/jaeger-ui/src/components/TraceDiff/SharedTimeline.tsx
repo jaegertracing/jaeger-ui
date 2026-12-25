@@ -1,0 +1,153 @@
+// Copyright (c) 2026 The Jaeger Authors.
+// SPDX-License-Identifier: Apache-2.0
+
+import * as React from 'react';
+import { Button, Pagination } from 'antd';
+import { Link } from 'react-router-dom';
+
+import { fetchedState } from '../../constants';
+import { useTraces } from '../../hooks/useTraceLoading';
+import type { IOtelTrace } from '../../types/otel';
+import type { Microseconds } from '../../types/units';
+import { formatDuration } from '../../utils/date';
+import Ticks from '../TracePage/TraceTimelineViewer/Ticks';
+import { getTracePageLink } from '../TracePage/url';
+
+import './SharedTimeline.css';
+
+const SPANS_PER_PAGE = 100;
+const TICK_COUNT = 5;
+
+interface ITimeRange {
+  start: number;
+  duration: number;
+}
+
+function TimelineBar({ start, end, range }: { start: Microseconds; end: Microseconds; range: ITimeRange }) {
+  const offset = (start - range.start) as Microseconds;
+  const duration = (end - start) as Microseconds;
+  const description = `Starts at ${formatDuration(offset)}, lasts ${formatDuration(duration)}`;
+  const left = (offset / range.duration) * 100;
+
+  return (
+    <div className="SharedTimeline--track">
+      <Ticks numTicks={TICK_COUNT} />
+      <span
+        className="SharedTimeline--bar"
+        role="img"
+        aria-label={description}
+        title={description}
+        style={{ left: `min(${left}%, calc(100% - 2px))`, width: `${(duration / range.duration) * 100}%` }}
+      />
+    </div>
+  );
+}
+
+function TraceGroup({ trace, range }: { trace: IOtelTrace; range: ITimeRange }) {
+  const [expanded, setExpanded] = React.useState(false);
+  const [page, setPage] = React.useState(1);
+  const rowsId = React.useId();
+  const offset = (page - 1) * SPANS_PER_PAGE;
+
+  return (
+    <section aria-label={`Trace ${trace.traceID}`}>
+      <div className="SharedTimeline--row SharedTimeline--summary">
+        <div className="SharedTimeline--label">
+          <Link to={getTracePageLink(trace.traceID)} title={trace.traceID}>
+            {trace.traceName || trace.traceID}
+          </Link>
+          <Button
+            type="text"
+            size="small"
+            aria-expanded={expanded}
+            aria-controls={rowsId}
+            onClick={() => setExpanded(value => !value)}
+          >
+            {expanded ? 'Hide spans' : `Show spans (${trace.spans.length})`}
+          </Button>
+        </div>
+        <TimelineBar start={trace.startTime} end={trace.endTime} range={range} />
+      </div>
+      <div id={rowsId} hidden={!expanded}>
+        {expanded &&
+          trace.spans.slice(offset, offset + SPANS_PER_PAGE).map(span => (
+            <div className="SharedTimeline--row" key={span.spanID}>
+              <span className="SharedTimeline--spanLabel">
+                {span.resource.serviceName}: {span.name}
+              </span>
+              <TimelineBar start={span.startTime} end={span.endTime} range={range} />
+            </div>
+          ))}
+        {expanded && trace.spans.length > SPANS_PER_PAGE && (
+          <Pagination
+            className="SharedTimeline--pagination"
+            current={page}
+            onChange={setPage}
+            pageSize={SPANS_PER_PAGE}
+            showSizeChanger={false}
+            size="small"
+            total={trace.spans.length}
+          />
+        )}
+      </div>
+    </section>
+  );
+}
+
+export default function SharedTimeline({ cohort }: { cohort: string[] }) {
+  const traces = useTraces(cohort);
+  const ready = React.useMemo(
+    () =>
+      Array.from(traces.values())
+        .flatMap(result => (result.data ? [result.data] : []))
+        .sort((a, b) => a.startTime - b.startTime),
+    [traces]
+  );
+  const range = ready.reduce(
+    ({ start, end }, trace) => ({
+      start: Math.min(start, trace.startTime),
+      end: Math.max(end, trace.endTime),
+    }),
+    { start: Infinity, end: -Infinity }
+  );
+  const duration = (range.end - range.start) as Microseconds;
+
+  return (
+    <section className="SharedTimeline" aria-labelledby="shared-timeline-title">
+      <h1 id="shared-timeline-title">Shared Trace Timeline</h1>
+      {[...traces.values()].map(({ id, state, data }) => {
+        if (data) return null;
+        if (state === fetchedState.ERROR) {
+          return (
+            <p key={id} role="alert">
+              Could not load trace {id}.
+            </p>
+          );
+        }
+        return (
+          <p key={id} role="status">
+            Loading trace {id}…
+          </p>
+        );
+      })}
+      {cohort.length === 0 && <p>Select traces from the search results to view them together.</p>}
+      {ready.length > 0 && (
+        <>
+          <div className="SharedTimeline--row SharedTimeline--axis">
+            <span>Time since earliest trace</span>
+            <div className="SharedTimeline--track">
+              <Ticks numTicks={TICK_COUNT} startTime={0 as Microseconds} endTime={duration} showLabels />
+            </div>
+          </div>
+          {ready.map(trace => (
+            <TraceGroup
+              key={trace.traceID}
+              trace={trace}
+              range={{ start: range.start, duration: Math.max(duration, 1) }}
+            />
+          ))}
+        </>
+      )}
+    </section>
+  );
+}
