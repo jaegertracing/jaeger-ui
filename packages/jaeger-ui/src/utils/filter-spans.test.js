@@ -177,6 +177,11 @@ describe('filterSpans', () => {
     expect(filterSpans('tagKey2=tagValue1', spans)).toEqual(new Set([spanID2]));
   });
 
+  it('should treat a quoted assignment as one filter', () => {
+    expect(filterSpans('tagKey3="tag Value3"', spans)).toEqual(new Set([spanID2]));
+    expect(filterSpans('tagKey1="tag Value3"', spans)).toEqual(new Set([]));
+  });
+
   it("should exclude span whose attributes' kv.value or kv.key match a filter if the key matches an excludeKey", () => {
     expect(filterSpans('tagValue1 -tagKey2', spans)).toEqual(new Set([spanID0]));
     expect(filterSpans('tagValue1 -tagKey1', spans)).toEqual(new Set([spanID2]));

@@ -47,10 +47,18 @@ export default function filterSpans(textFilter: string, spans: ReadonlyArray<IOt
   // values with keys that include text in any one of the excludeKeys will be ignored
   const excludeKeys: string[] = [];
 
-  // split textFilter by whitespace, but not that in double quotes, remove empty strings, and extract includeFilters and excludeKeys
-  const regex = /[^\s"]+|"([^"]*)"/g;
+  // split textFilter by whitespace, but not inside double quotes or in a
+  // key="quoted value" pair, remove empty strings, and extract includeFilters and excludeKeys
+  const regex = /(?:[^\s"]|"[^"]*")+/g;
   const match = textFilter.match(regex);
-  const results = match ? match.map(e => e.replace(/"(.*)"/, '$1')) : [];
+  // Strip grouping quotes (whole-token quotes, quotes after "=", or quotes
+  // around text with spaces); keep quotes that are literal value content,
+  // such as in payload={"status":"ok"}.
+  const stripGroupingQuotes = (token: string) =>
+    token.replace(/"([^"]*)"/g, (whole, inner: string, offset: number) =>
+      offset === 0 || token[offset - 1] === '=' || /\s/.test(inner) ? inner : whole
+    );
+  const results = match ? match.map(stripGroupingQuotes) : [];
 
   results.filter(Boolean).forEach(w => {
     if (w[0] === '-') {
