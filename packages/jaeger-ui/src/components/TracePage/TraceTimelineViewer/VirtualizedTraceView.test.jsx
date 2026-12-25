@@ -759,6 +759,120 @@ describe('<VirtualizedTraceViewImpl>', () => {
       expect(container.querySelector('.SpanBar--rpc')).not.toBeInTheDocument();
     });
 
+    it('does not show RPC indicator on collapsed CLIENT row when its direct SERVER child is filtered out', () => {
+      const otelTrace = specToTrace({
+        traceID: '0123456789abcdef0123456789abcdef',
+        serviceName: 'frontend',
+        spans: [
+          { spanID: 'client', name: 'GET /checkout', kind: 'client', startTime: 1000, duration: 500 },
+          {
+            spanID: 'internal-child',
+            name: 'local-step',
+            kind: 'internal',
+            parentSpanID: 'client',
+            startTime: 1010,
+            duration: 100,
+          },
+          {
+            spanID: 'server-child',
+            name: 'POST /charge',
+            kind: 'server',
+            serviceName: 'payment-svc',
+            parentSpanID: 'client',
+            startTime: 1150,
+            duration: 300,
+          },
+        ],
+      });
+      const clientSpan = otelTrace.spans[0];
+      const serverChild = otelTrace.spans.find(s => s.name === 'POST /charge');
+
+      const { listViewProps } = renderAndCapture({
+        ...mockProps,
+        timelineBarsVisible: true,
+        currentViewRangeTime: [0, 1],
+        collapsedSpanIDs: new Set([clientSpan.spanID]),
+        filteredOutSpanIDs: new Set([serverChild.spanID]),
+        trace: otelTrace,
+        filterTrace: otelTrace,
+        criticalPath: [],
+      });
+
+      const rowResult = listViewProps.itemRenderer('client-row', {}, 0, {});
+      const spanBarRow = rowResult.props.children;
+      expect(spanBarRow.props.isCollapsed).toBe(true);
+      expect(spanBarRow.props.rpc).toBeNull();
+
+      const { container } = render(rowResult);
+      expect(screen.getByText('frontend')).toBeInTheDocument();
+      expect(screen.getByText('GET /checkout')).toBeInTheDocument();
+      expect(screen.queryByText('payment-svc')).not.toBeInTheDocument();
+      expect(screen.queryByText('POST /charge')).not.toBeInTheDocument();
+      expect(container.querySelector('.SpanBar--rpc')).not.toBeInTheDocument();
+    });
+
+    it('resolves RPC target to the next visible SERVER child when the first direct SERVER child is filtered out', () => {
+      const otelTrace = specToTrace({
+        traceID: '0123456789abcdef0123456789abcdef',
+        serviceName: 'frontend',
+        spans: [
+          { spanID: 'client', name: 'GET /checkout', kind: 'client', startTime: 1000, duration: 500 },
+          {
+            spanID: 'hidden-server',
+            name: 'GET /shadow',
+            kind: 'server',
+            serviceName: 'shadow-svc',
+            parentSpanID: 'client',
+            startTime: 1050,
+            duration: 150,
+          },
+          {
+            spanID: 'visible-server',
+            name: 'GET /live',
+            kind: 'server',
+            serviceName: 'live-svc',
+            parentSpanID: 'client',
+            startTime: 1200,
+            duration: 250,
+          },
+        ],
+      });
+      const clientSpan = otelTrace.spans[0];
+      const hiddenServer = otelTrace.spans.find(s => s.name === 'GET /shadow');
+
+      const { listViewProps } = renderAndCapture({
+        ...mockProps,
+        timelineBarsVisible: true,
+        currentViewRangeTime: [0, 1],
+        collapsedSpanIDs: new Set([clientSpan.spanID]),
+        filteredOutSpanIDs: new Set([hiddenServer.spanID]),
+        trace: otelTrace,
+        filterTrace: otelTrace,
+        criticalPath: [],
+      });
+
+      const rowResult = listViewProps.itemRenderer('client-row', {}, 0, {});
+      const spanBarRow = rowResult.props.children;
+      expect(spanBarRow.props.isCollapsed).toBe(true);
+      expect(spanBarRow.props.rpc).toEqual(
+        expect.objectContaining({
+          serviceName: 'live-svc',
+          operationName: 'GET /live',
+          viewStart: 0.4,
+          viewEnd: 0.9,
+        })
+      );
+
+      const { container } = render(rowResult);
+      expect(screen.queryByText('shadow-svc')).not.toBeInTheDocument();
+      expect(screen.queryByText('GET /shadow')).not.toBeInTheDocument();
+      expect(screen.getByText('live-svc')).toBeInTheDocument();
+      expect(screen.getByText('GET /live')).toBeInTheDocument();
+      const rpcBar = container.querySelector('.SpanBar--rpc');
+      expect(rpcBar).toBeInTheDocument();
+      expect(rpcBar).toHaveStyle({ left: '40%', width: '50%' });
+    });
+
     it('renders a SpanBarRow with a client or producer span and no instrumented server span', () => {
       const externServiceName = 'externalServiceTest';
       const leafSpan = trace.spans.find(span => !span.hasChildren);

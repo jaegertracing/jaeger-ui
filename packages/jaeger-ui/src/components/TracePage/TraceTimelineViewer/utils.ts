@@ -98,11 +98,17 @@ export function spanContainsErredSpan(
  * Returns `false` if `span` is not a CLIENT span or has no children, and `null` if none of its
  * direct children is a SERVER span.
  */
-export function findServerChildSpan(span: IOtelSpan): IOtelSpan | null | false {
+export function findServerChildSpan(
+  span: IOtelSpan,
+  filteredOutSpanIDs?: ReadonlySet<string>
+): IOtelSpan | null | false {
   if (span.kind !== SpanKind.CLIENT || span.childSpans.length === 0) {
     return false;
   }
-  return span.childSpans.find(child => child.kind === SpanKind.SERVER) ?? null;
+  return (
+    span.childSpans.find(child => child.kind === SpanKind.SERVER && !filteredOutSpanIDs?.has(child.spanID)) ??
+    null
+  );
 }
 
 export const isKindClient = (span: IOtelSpan): boolean => span.kind === SpanKind.CLIENT;
