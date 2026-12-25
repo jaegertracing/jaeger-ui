@@ -1,8 +1,8 @@
 // Copyright (c) 2019 The Jaeger Authors.
 // SPDX-License-Identifier: Apache-2.0
 
+import { specToTrace, wireOTLPToTrace } from '../../../model/test/materializer-otlp';
 import { SpanKind } from '../../../types/otel';
-import { wireOTLPToTrace } from '../../../model/test/materializer-otlp';
 import calculateTraceDagEV, { mapNonBlocking } from './calculateTraceDagEV';
 import { loadTestTrace } from '../testTrace';
 import testTraceJson from '../testTrace.json';
@@ -91,11 +91,68 @@ describe('calculateTraceDagEV', () => {
     assertData(secondNodes, 'svcA', 'root', 1, 0, 100, 100, 40);
     assertData(secondNodes, 'svcB', 'child', 1, 0, 60, 60, 60);
   });
+
+  it('draws one additional incoming edge for OTLP span links', () => {
+    const linkedTrace = specToTrace({
+      traceID: '00000000000000000000000000000001',
+      serviceName: 'batch',
+      spans: [
+        { spanID: 'root', name: 'receive' },
+        { spanID: 'annotation', name: 'annotation', parentSpanID: 'root' },
+        { spanID: 'source', name: 'prepare', parentSpanID: 'annotation' },
+        { spanID: 'another-source', name: 'prepare', parentSpanID: 'root' },
+        {
+          spanID: 'sink',
+          name: 'write',
+          parentSpanID: 'root',
+          links: [
+            { spanID: 'annotation' },
+            { spanID: 'annotation' },
+            { spanID: 'root' },
+            { spanID: 'sink' },
+            { spanID: 'missing' },
+            { spanID: 'foreign', traceID: '00000000000000000000000000000002' },
+          ],
+        },
+        { spanID: 'foreign', name: 'unrelated', parentSpanID: 'root' },
+      ],
+    });
+    const { edges, vertices } = calculateTraceDagEV(linkedTrace);
+    const operations = new Map(vertices.map(vertex => [vertex.key, vertex.data.operation]));
+    expect(
+      edges.map(edge => [operations.get(edge.from), operations.get(edge.to), edge.isNonBlocking]).sort()
+    ).toEqual([
+      ['prepare', 'write', true],
+      ['receive', 'prepare', false],
+      ['receive', 'unrelated', false],
+      ['receive', 'write', false],
+    ]);
+  });
+
+  it('keeps both incoming edges non-blocking for OTLP links on a root span', () => {
+    const linkedTrace = specToTrace({
+      traceID: '00000000000000000000000000000001',
+      serviceName: 'batch',
+      spans: [
+        { spanID: 'a', name: 'read' },
+        { spanID: 'b', name: 'fetch' },
+        { spanID: 'c', name: 'join', kind: 'consumer', links: [{ spanID: 'a' }, { spanID: 'b' }] },
+      ],
+    });
+    const { vertices, edges } = calculateTraceDagEV(linkedTrace);
+    const operations = new Map(vertices.map(vertex => [vertex.key, vertex.data.operation]));
+    expect(
+      edges.map(edge => [operations.get(edge.from), operations.get(edge.to), edge.isNonBlocking]).sort()
+    ).toEqual([
+      ['fetch', 'join', true],
+      ['read', 'join', true],
+    ]);
+  });
 });
 
 describe('mapNonBlocking', () => {
   it('sets isNonBlocking false for blocking spans (CLIENT, SERVER, INTERNAL)', () => {
-    const mockEdges = [{ from: 0, to: 0 }];
+    const mockEdges = [{ from: 'root', to: 'child' }];
     const mockNodes = [
       {
         members: [
@@ -108,12 +165,12 @@ describe('mapNonBlocking', () => {
       },
     ];
 
-    const result = mapNonBlocking(mockEdges, mockNodes);
+    const result = mapNonBlocking(mockEdges, new Map([['child', mockNodes[0]]]));
     expect(result[0].isNonBlocking).toBe(false);
   });
 
   it('sets isNonBlocking true for non-blocking CONSUMER spans', () => {
-    const mockEdges = [{ from: 0, to: 0 }];
+    const mockEdges = [{ from: 'root', to: 'child' }];
     const mockNodes = [
       {
         members: [
@@ -126,7 +183,7 @@ describe('mapNonBlocking', () => {
       },
     ];
 
-    const result = mapNonBlocking(mockEdges, mockNodes);
+    const result = mapNonBlocking(mockEdges, new Map([['child', mockNodes[0]]]));
     expect(result[0].isNonBlocking).toBe(true);
   });
 });
@@ -162,7 +219,7 @@ describe('mapNonBlocking - span kind combinations', () => {
 
   testCases.forEach(({ name, kind, expected }) => {
     it(`sets isNonBlocking correctly for ${name}`, () => {
-      const mockEdges = [{ from: 0, to: 0 }];
+      const mockEdges = [{ from: 'root', to: 'child' }];
       const mockNodes = [
         {
           members: [
@@ -175,7 +232,7 @@ describe('mapNonBlocking - span kind combinations', () => {
         },
       ];
 
-      const result = mapNonBlocking(mockEdges, mockNodes);
+      const result = mapNonBlocking(mockEdges, new Map([['child', mockNodes[0]]]));
       expect(result[0].isNonBlocking).toBe(expected);
     });
   });

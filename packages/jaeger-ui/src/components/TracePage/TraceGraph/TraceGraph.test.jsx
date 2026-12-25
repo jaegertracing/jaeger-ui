@@ -6,6 +6,7 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { LayoutManager } from '@jaegertracing/plexus';
+import SvgEdge from '@jaegertracing/plexus/Digraph/SvgEdge';
 import TraceGraph, { setOnEdgePath } from './TraceGraph';
 import { MODE_SERVICE, MODE_TIME, MODE_SELFTIME } from './OpNode';
 import { loadTestTrace } from '../testTrace';
@@ -177,12 +178,27 @@ describe('<TraceGraph>', () => {
     expect(screen.queryByTestId('help-content')).not.toBeInTheDocument();
   });
 
-  it('uses stroke-dash edges for isNonBlocking', () => {
-    const edge = { from: 0, to: 1, isNonBlocking: true };
-    expect(setOnEdgePath(edge)).toEqual({ strokeDasharray: 4 });
-
-    const edge2 = { from: 0, to: 1, isNonBlocking: false };
-    expect(setOnEdgePath(edge2)).toEqual({});
+  it.each([true, false])('renders the SVG path for isNonBlocking=%s', isNonBlocking => {
+    const { container } = render(
+      <svg>
+        <SvgEdge
+          layoutEdge={{
+            edge: { from: 'parent', to: 'child', isNonBlocking },
+            pathPoints: [
+              [0, 0],
+              [1, 1],
+            ],
+          }}
+          getClassName={name => name}
+          renderUtils={{}}
+          setOnEdge={setOnEdgePath}
+        />
+      </svg>
+    );
+    const path = container.querySelector('path');
+    expect(path).toBeInTheDocument();
+    if (isNonBlocking) expect(path).toHaveAttribute('stroke-dasharray', '4');
+    else expect(path).not.toHaveAttribute('stroke-dasharray');
   });
 
   describe('onSearchResults', () => {
