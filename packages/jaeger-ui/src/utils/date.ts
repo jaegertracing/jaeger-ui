@@ -216,19 +216,15 @@ export function formatRelativeDate(value: ConfigType, fullMonthName = false): st
   const m = dayjs.isDayjs(value) ? value : dayjs(value);
 
   const monthFormat = fullMonthName ? 'MMMM' : 'MMM';
-  const dt = new Date();
-  if (dt.getFullYear() !== m.year()) {
-    return m.format(`${monthFormat} D, YYYY`);
-  }
-  const mMonth = m.month();
-  const mDate = m.date();
-  const date = dt.getDate();
-  if (mMonth === dt.getMonth() && mDate === date) {
+  const now = dayjs();
+  if (m.isSame(now, 'day')) {
     return TODAY;
   }
-  dt.setDate(date - 1);
-  if (mMonth === dt.getMonth() && mDate === dt.getDate()) {
+  if (m.isSame(now.subtract(1, 'day'), 'day')) {
     return YESTERDAY;
+  }
+  if (m.year() !== now.year()) {
+    return m.format(`${monthFormat} D, YYYY`);
   }
   return m.format(`${monthFormat} D`);
 }
