@@ -193,7 +193,7 @@ SPDX-License-Identifier: Apache-2.0
 }
 
 .Flamegraph-context-menu--item:disabled {
-  color: var(--text-tertiary);
+  color: var(--text-muted);
   opacity: 0.4;
   cursor: not-allowed;
 }
@@ -234,5 +234,5 @@ SPDX-License-Identifier: Apache-2.0
 .Flamegraph-tooltip--hint {
   margin-top: 6px;
   font-size: 11px;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
 }

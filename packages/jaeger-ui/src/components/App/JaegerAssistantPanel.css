@@ -146,7 +146,7 @@ SPDX-License-Identifier: Apache-2.0
 }
 
 .JaegerAssistantPanel-toolCall--error {
-  border-color: var(--status-error);
+  border-color: var(--feedback-error-text);
 }
 
 .JaegerAssistantPanel-toolCallName {
