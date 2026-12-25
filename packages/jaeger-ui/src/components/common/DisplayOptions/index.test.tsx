@@ -6,16 +6,17 @@ import '@testing-library/jest-dom';
 import userEvent from '@testing-library/user-event';
 
 import DisplayOptions, { EDisplayGroup } from '.';
+import DisplayOption from './DisplayOption';
 
 // The time after which the popover closes once the pointer has left the button or the popover.
 const HOVER_LEAVE_DELAY_MS = 100;
 
 async function openAndGetGroupHeadings(): Promise<(string | null)[]> {
   fireEvent.mouseEnter(screen.getByText('Display'));
-  const table = await screen.findByRole('table');
-  return within(table)
-    .getAllByRole('row')
-    .map(row => within(row).getAllByRole('cell')[0].textContent);
+  const popover = await screen.findByRole('tooltip');
+  return within(popover)
+    .getAllByRole('group')
+    .map(group => group.firstElementChild!.textContent);
 }
 
 describe('DisplayOptions', () => {
@@ -34,7 +35,7 @@ describe('DisplayOptions', () => {
     render(<DisplayOptions groups={{ [EDisplayGroup.Nodes]: <span>node options</span> }} />);
 
     expect(screen.getByText('Display')).toBeInTheDocument();
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('group')).not.toBeInTheDocument();
   });
 
   it('adds the class of the view to the button', () => {
@@ -54,14 +55,22 @@ describe('DisplayOptions', () => {
     );
 
     fireEvent.mouseEnter(screen.getByText('Display'));
-    const tooltip = await screen.findByRole('tooltip');
+    const popover = await screen.findByRole('tooltip');
 
-    expect(within(tooltip).getByText('Display')).toBeInTheDocument();
-    const [nodesRow, colorByRow] = within(tooltip).getAllByRole('row');
-    expect(within(nodesRow).getByText('Nodes')).toBeInTheDocument();
-    expect(within(nodesRow).getByText('node options')).toBeInTheDocument();
-    expect(within(colorByRow).getByText('Color by')).toBeInTheDocument();
-    expect(within(colorByRow).getByText('color options')).toBeInTheDocument();
+    expect(within(popover).getByText('Display')).toBeInTheDocument();
+    const nodesGroup = within(popover).getByRole('group', { name: 'Nodes' });
+    expect(within(nodesGroup).getByText('node options')).toBeInTheDocument();
+    const colorByGroup = within(popover).getByRole('group', { name: 'Color by' });
+    expect(within(colorByGroup).getByText('color options')).toBeInTheDocument();
+  });
+
+  it('shows the heading of a group before its options', async () => {
+    render(<DisplayOptions groups={{ [EDisplayGroup.Nodes]: <span>node options</span> }} />);
+
+    fireEvent.mouseEnter(screen.getByText('Display'));
+    const group = await screen.findByRole('group', { name: 'Nodes' });
+
+    expect(Array.from(group.children, child => child.textContent)).toEqual(['Nodes', 'node options']);
   });
 
   it('orders the groups as EDisplayGroup declares them, whatever the order of the keys', async () => {
@@ -86,7 +95,7 @@ describe('DisplayOptions', () => {
     ]);
   });
 
-  it('renders no row for a group that the view does not pass', async () => {
+  it('renders no group that the view does not pass', async () => {
     render(
       <DisplayOptions
         groups={{
@@ -121,7 +130,7 @@ describe('DisplayOptions', () => {
       await user.tab();
       await user.keyboard(key);
 
-      expect(await screen.findByRole('table')).toBeInTheDocument();
+      expect(await screen.findByRole('group', { name: 'Nodes' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Display' })).toHaveAttribute('aria-expanded', 'true');
     });
 
@@ -321,18 +330,75 @@ describe('DisplayOptions', () => {
     expect(button).toHaveAttribute('aria-expanded', 'false');
   });
 
+  describe('with options that have a description', () => {
+    const groups = {
+      [EDisplayGroup.Nodes]: (
+        <>
+          <DisplayOption description="Describes the first option.">
+            <input aria-label="first option" type="checkbox" />
+          </DisplayOption>
+          <DisplayOption description="Describes the second option.">
+            <input aria-label="second option" type="checkbox" />
+          </DisplayOption>
+        </>
+      ),
+    };
+    const displayButton = () => screen.getByRole('button', { name: 'Display' });
+
+    async function openAndFocusFirstHelpIcon(): Promise<ReturnType<typeof userEvent.setup>> {
+      const user = userEvent.setup();
+      render(<DisplayOptions groups={groups} />);
+      await user.tab();
+      await user.keyboard('{Enter}');
+      await user.tab();
+      await user.tab();
+      expect(screen.getByRole('button', { name: 'Help: first option' })).toHaveFocus();
+      expect(await screen.findByText('Describes the first option.')).toBeInTheDocument();
+      return user;
+    }
+
+    it('moves the focus on Tab from each option to its help icon, and the popover stays open', async () => {
+      const user = await openAndFocusFirstHelpIcon();
+
+      expect(displayButton()).toHaveAttribute('aria-expanded', 'true');
+      await user.tab();
+      expect(screen.getByRole('checkbox', { name: 'second option' })).toHaveFocus();
+      await user.tab();
+      expect(screen.getByRole('button', { name: 'Help: second option' })).toHaveFocus();
+      expect(await screen.findByText('Describes the second option.')).toBeInTheDocument();
+      expect(displayButton()).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    // jsdom does not compute :hover, so the test asserts where the tooltip is in the document, and not that the
+    // popover stays open when a press on the tooltip takes the focus from an option.
+    it('puts the tooltip of a help icon inside the element whose hover keeps the popover open', async () => {
+      await openAndFocusFirstHelpIcon();
+
+      expect(displayButton().parentElement).toContainElement(screen.getByText('Describes the first option.'));
+    });
+
+    it('closes the popover and returns the focus to the button when Escape reaches the popover from a help icon', async () => {
+      const user = await openAndFocusFirstHelpIcon();
+
+      await user.keyboard('{Escape}');
+
+      expect(displayButton()).toHaveAttribute('aria-expanded', 'false');
+      expect(displayButton()).toHaveFocus();
+    });
+  });
+
   it('keeps the popover open when the button is clicked while the pointer is over it', async () => {
     const user = userEvent.setup();
     render(<DisplayOptions groups={{ [EDisplayGroup.Nodes]: <span>node options</span> }} />);
 
     const button = screen.getByRole('button', { name: 'Display' });
     await user.hover(button);
-    expect(await screen.findByRole('table')).toBeInTheDocument();
+    expect(await screen.findByRole('group', { name: 'Nodes' })).toBeInTheDocument();
     await user.click(button);
     expect(button).toHaveAttribute('aria-expanded', 'true');
     await user.click(button);
 
     expect(button).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('table')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Nodes' })).toBeInTheDocument();
   });
 });
