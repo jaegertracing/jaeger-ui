@@ -22,6 +22,7 @@ import {
 import SpanDetailSidePanel from './SpanDetailSidePanel';
 import SpanTitle from './SpanTitle';
 import TimelineHeaderRow from './TimelineHeaderRow';
+import { mapFromViewSubRange } from './TimelineHeaderRow/TimelineViewingLayer';
 import TimelineScrollbar from './TimelineScrollbar';
 import { collapseTargets } from './generateRowStates';
 import { evaluateSpanFilter } from '../spanFilter';
@@ -69,8 +70,8 @@ const NUM_TICKS = 5;
 /**
  * `TraceTimelineViewer` now renders the header row because it is sensitive to
  * `props.viewRange.time.cursor`. If `VirtualizedTraceView` renders it, it will
- * re-render the ListView every time the cursor is moved on the trace minimap
- * or `TimelineHeaderRow`.
+ * re-render the ListView every time the cursor is moved on the trace minimap,
+ * `TimelineHeaderRow` or the span rows.
  */
 
 export const TraceTimelineViewerImpl = (props: TProps) => {
@@ -255,19 +256,44 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
     />
   );
 
+  // Whether the rows have set the cursor. `viewRange` cannot tell: the mouse can leave before the
+  // cursor that it set is rendered, and the line would stay behind.
+  const hasRowsCursorRef = useRef(false);
+  const clearRowsCursor = () => {
+    if (hasRowsCursorRef.current) {
+      hasRowsCursorRef.current = false;
+      updateNextViewRangeTime({ cursor: undefined });
+    }
+  };
+
+  const handleRowsMouseMove = (event: React.MouseEvent<HTMLDivElement>) => {
+    const timelineCell = (event.target as Element).closest('.span-view');
+    if (!timelineCell) {
+      clearRowsCursor();
+      return;
+    }
+    const { left, width } = timelineCell.getBoundingClientRect();
+    const [viewStart, viewEnd] = viewRange.time.current;
+    const cursor = mapFromViewSubRange(viewStart, viewEnd, (event.clientX - left) / width, timelineScale);
+    hasRowsCursorRef.current = true;
+    updateNextViewRangeTime({ cursor });
+  };
+
   const virtualizedView = (
-    <VirtualizedTraceView
-      {...rest}
-      searchMatchIDs={searchMatchIDs}
-      trace={trace}
-      useOtelTerms={useOtelTerms}
-      currentViewRangeTime={viewRange.time.current}
-      nameColumnWidth={nameColumnWidth}
-      // TracePage pads this view down by the page header, so a change of its height moves the list.
-      timelineScale={timelineScale}
-      listTopOffsetKey={pageHeaderHeight}
-      spanPillsEnabled={spanPillsEnabled}
-    />
+    <div onMouseMove={handleRowsMouseMove} onMouseLeave={clearRowsCursor}>
+      <VirtualizedTraceView
+        {...rest}
+        searchMatchIDs={searchMatchIDs}
+        trace={trace}
+        useOtelTerms={useOtelTerms}
+        currentViewRangeTime={viewRange.time.current}
+        nameColumnWidth={nameColumnWidth}
+        timelineScale={timelineScale}
+        // TracePage pads this view down by the page header, so a change of its height moves the list.
+        listTopOffsetKey={pageHeaderHeight}
+        spanPillsEnabled={spanPillsEnabled}
+      />
+    </div>
   );
 
   const [viewStart, viewEnd] = viewRange.time.current;

@@ -1663,6 +1663,20 @@ describe('<TracePage>', () => {
       expect(screen.getByTestId('mock-timeline-viewer')).toBeInTheDocument();
     });
 
+    // The span list is memoized, so a new array would render it again on every mouse move.
+    it('passes the same criticalPath when the cursor moves while criticalPathEnabled is false', () => {
+      render(<TracePage {...defaultProps} criticalPathEnabled={false} />);
+      const { criticalPath } = capturedTimelineViewerProps;
+      expect(criticalPath).toEqual([]);
+
+      act(() => {
+        capturedTimelineViewerProps.updateNextViewRangeTime({ cursor: 0.5 });
+      });
+
+      expect(capturedTimelineViewerProps.viewRange.time.cursor).toBe(0.5);
+      expect(capturedTimelineViewerProps.criticalPath).toBe(criticalPath);
+    });
+
     it('renders TraceGraph when viewType is TraceGraph and headerHeight exists', () => {
       render(<TracePage {...defaultProps} />);
       act(() => {
