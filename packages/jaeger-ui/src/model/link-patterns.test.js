@@ -352,6 +352,23 @@ describe('computeTraceLink()', () => {
       },
     ]);
   });
+
+  it('applies trace link formatters once', () => {
+    const formatted = [
+      {
+        type: 'traces',
+        url: 'http://example.com/?t=#{startTime | add -5}',
+        text: 't=#{startTime | add -5}',
+      },
+    ].map(processLinkPattern);
+
+    expect(computeTraceLink(formatted, { ...trace, startTime: 5 })).toEqual([
+      { url: 'http://example.com/?t=0', text: 't=0' },
+    ]);
+    expect(computeTraceLink(formatted, { ...trace, startTime: 15 })).toEqual([
+      { url: 'http://example.com/?t=10', text: 't=10' },
+    ]);
+  });
 });
 
 describe('computeLinks()', () => {
