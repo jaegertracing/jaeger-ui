@@ -23,6 +23,20 @@ type TProps = {
   childrenToggleDescribedBy?: string;
 };
 
+// A guide is `--indent-guide-width` wide, which is 28 pixels at the default font size of the browser.
+// The lower value here leaves room for a smaller font size.
+const MIN_INDENT_GUIDE_WIDTH = 24;
+
+/**
+ * The number of ancestors, counted from the root, whose guides a row draws at most. One guide per
+ * ancestor in every row freezes the page on a very deep trace, so a row draws only as many as fit
+ * on the screen. The name column is at most as wide as the window, and it cuts off the rest. The
+ * width of the screen counts too, so that rows drawn in a small window still fit after a resize.
+ */
+export function getMaxIndentGuides(): number {
+  return Math.ceil(Math.max(window.screen.width, window.innerWidth) / MIN_INDENT_GUIDE_WIDTH);
+}
+
 const SpanTreeOffset: React.FC<TProps> = ({
   isCollapsed = false,
   onClick = undefined,
@@ -38,11 +52,14 @@ const SpanTreeOffset: React.FC<TProps> = ({
     const chain: IOtelSpan[] = [];
     let current = tree.parentOf(span);
     while (current) {
-      chain.unshift(current);
+      chain.push(current);
       current = tree.parentOf(current);
     }
-    return chain;
+    return chain.reverse();
   }, [span, tree]);
+
+  const maxIndentGuides = getMaxIndentGuides();
+  const omittedGuideCount = Math.max(0, ancestors.length - maxIndentGuides);
 
   const childCount = tree.childCount(span);
   const hasChildren = childCount > 0;
@@ -101,7 +118,7 @@ const SpanTreeOffset: React.FC<TProps> = ({
 
   return (
     <span className={`SpanTreeOffset ${hasChildren ? 'is-parent' : ''}`} {...wrapperProps}>
-      {ancestors.map((ancestor, index) => {
+      {ancestors.slice(0, maxIndentGuides).map((ancestor, index) => {
         // Determine the color for this indent guide based on the ancestor
         const guideColor = colorGenerator.getColorByKey(ancestor.resource.serviceName);
         const isLastAncestor = index === ancestors.length - 1;
@@ -146,6 +163,13 @@ const SpanTreeOffset: React.FC<TProps> = ({
           </span>
         );
       })}
+      {omittedGuideCount > 0 && (
+        <span
+          className="SpanTreeOffset--omittedGuides"
+          style={{ '--omitted-guide-count': omittedGuideCount } as React.CSSProperties}
+          data-testid="omitted-guides"
+        />
+      )}
       {isDetailRow && hasChildren && (
         <span className="SpanTreeOffset--indentGuide" style={{ color }} data-testid="detail-row-self-guide" />
       )}

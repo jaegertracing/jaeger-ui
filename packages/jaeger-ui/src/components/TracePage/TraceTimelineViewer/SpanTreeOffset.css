@@ -4,6 +4,8 @@ SPDX-License-Identifier: Apache-2.0
 */
 
 .SpanTreeOffset {
+  /* Width to accommodate the box/dot plus spacing */
+  --indent-guide-width: calc(0.5rem + 20px);
   color: var(--text-primary);
   position: relative;
   display: flex;
@@ -19,12 +21,17 @@ SPDX-License-Identifier: Apache-2.0
 }
 
 .SpanTreeOffset--indentGuide {
-  /* Width to accommodate the box/dot plus spacing */
-  width: calc(0.5rem + 20px);
+  width: var(--indent-guide-width);
   height: 100%;
   display: inline-flex;
   position: relative;
   align-items: center;
+  flex-shrink: 0;
+}
+
+/* Takes the width of the guides that a very deep row leaves out, so that its indentation stays the same */
+.SpanTreeOffset--omittedGuides {
+  width: calc(var(--omitted-guide-count) * var(--indent-guide-width));
   flex-shrink: 0;
 }
 
