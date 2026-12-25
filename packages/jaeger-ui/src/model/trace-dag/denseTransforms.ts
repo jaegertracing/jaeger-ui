@@ -41,7 +41,8 @@ function skipClient(denseSpan: TDenseSpan, map: Map<string, TDenseSpan>) {
   const parentKind = parent.span.kind;
   const parentPeerSvc = parent.attributes[tagKeys.PEER_SERVICE] || '';
   if (kind === SpanKind.SERVER && parentKind === SpanKind.CLIENT && parent.children.size === 1) {
-    parent.skipToChild = parent.operation.indexOf(service) === 0 || parentPeerSvc.indexOf(service) === 0;
+    // Keep skipToChild already set by skipAnnotationSpans (or an earlier span).
+    parent.skipToChild ||= parent.operation.indexOf(service) === 0 || parentPeerSvc.indexOf(service) === 0;
   }
 }
 
@@ -108,7 +109,8 @@ function skipClientSpans(denseSpan: TDenseSpan, map: Map<string, TDenseSpan>) {
     return;
   }
 
-  denseSpan.skipToChild =
+  // Do not clobber skipToChild=true from skipAnnotationSpans when this rule does not apply.
+  denseSpan.skipToChild ||=
     child.span.kind === SpanKind.CLIENT && parent.span.resource.serviceName === span.resource.serviceName;
 }
 
