@@ -226,6 +226,49 @@ describe('OTLP trace contract materializer', () => {
     ).toEqual([[spanIDForWire('a'), spanIDForWire('c')], [spanIDForWire('b')]]);
   });
 
+  it('gives the spans of a service one resource for each list of span resource attributes', () => {
+    const instance = (id: string) => [{ key: 'service.instance.id', value: id }];
+    const wire = specToWireOTLP({
+      ...spec,
+      resourceAttributes: [{ key: 'deployment.environment', value: 'test' }],
+      spans: [
+        { spanID: 'a', name: 'a', resourceAttributes: instance('1') },
+        { spanID: 'b', name: 'b', resourceAttributes: instance('2') },
+        { spanID: 'c', name: 'c', resourceAttributes: instance('1') },
+        { spanID: 'd', name: 'd' },
+        { spanID: 'e', name: 'e', resourceAttributes: [] },
+      ],
+    });
+    expect(() => validateTracesData(wire)).not.toThrow();
+
+    const serviceName = { key: 'service.name', value: { stringValue: 'serviceName' } };
+    const environment = { key: 'deployment.environment', value: { stringValue: 'test' } };
+    const resources = wire.resourceSpans!;
+    expect(resources.map(group => group.resource!.attributes)).toEqual([
+      [serviceName, environment, { key: 'service.instance.id', value: { stringValue: '1' } }],
+      [serviceName, environment, { key: 'service.instance.id', value: { stringValue: '2' } }],
+      [serviceName, environment],
+    ]);
+    expect(
+      resources.map(group => group.scopeSpans.flatMap(scopes => scopes.spans.map(span => span.spanId)))
+    ).toEqual([
+      [spanIDForWire('a'), spanIDForWire('c')],
+      [spanIDForWire('b')],
+      [spanIDForWire('d'), spanIDForWire('e')],
+    ]);
+  });
+
+  it('gives spans one resource when their resource attributes differ only in the order of the fields', () => {
+    const wire = specToWireOTLP({
+      ...spec,
+      spans: [
+        { spanID: 'a', name: 'a', resourceAttributes: [{ key: 'service.instance.id', value: '1' }] },
+        { spanID: 'b', name: 'b', resourceAttributes: [{ value: '1', key: 'service.instance.id' }] },
+      ],
+    });
+    expect(wire.resourceSpans).toHaveLength(1);
+  });
+
   it('renders a span that omits its service name in a resource without service.name', () => {
     const wire = specToWireOTLP({
       ...spec,
