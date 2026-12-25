@@ -5,49 +5,57 @@ import { CriticalPathSection } from '../../../types/critical_path';
 import { IOtelSpan, IOtelTrace } from '../../../types/otel';
 import { TreeMode } from '../spanFilter';
 
+/**
+ * The critical path sections of a span and all its descendants, with consecutive sections merged
+ * into one. It walks the subtree and not the whole critical path, because it runs for every
+ * collapsed row on every render. The walk uses no recursion, because a trace can be a chain that
+ * is deeper than the call stack.
+ */
 function mergeChildrenCriticalPath(
-  trace: IOtelTrace,
-  spanID: string,
-  criticalPath: CriticalPathSection[]
+  span: IOtelSpan,
+  criticalPath: CriticalPathSection[],
+  positionsBySpanID: ReadonlyMap<string, ReadonlyArray<number>>
 ): CriticalPathSection[] {
-  if (!criticalPath) {
-    return [];
-  }
-  // Define an array to store the IDs of the span and its descendants (if the span is collapsed)
-  const allRequiredSpanIds = new Set<string>([spanID]);
-
-  // Use pre-built spanMap
-  const spanMap = trace.spanMap;
-
-  // If the span is collapsed, recursively find all of its descendants.
-  const findAllDescendants = (span: IOtelSpan) => {
-    if (span.hasChildren && span.childSpans.length > 0) {
-      span.childSpans.forEach(child => {
-        allRequiredSpanIds.add(child.spanID);
-        findAllDescendants(child);
-      });
+  const positions: number[] = [];
+  const spansToVisit: IOtelSpan[] = [span];
+  while (spansToVisit.length > 0) {
+    const current = spansToVisit.pop()!;
+    for (const position of positionsBySpanID.get(current.spanID) ?? []) {
+      positions.push(position);
     }
-  };
-
-  // Start from the initially selected span
-  const startingSpan = spanMap.get(spanID);
-  if (startingSpan) {
-    findAllDescendants(startingSpan);
+    for (const child of current.childSpans) {
+      spansToVisit.push(child);
+    }
   }
+  positions.sort((a, b) => a - b);
 
-  const criticalPathSections: CriticalPathSection[] = [];
-  criticalPath.forEach(each => {
-    if (allRequiredSpanIds.has(each.spanID)) {
-      if (criticalPathSections.length !== 0 && each.sectionEnd === criticalPathSections[0].sectionStart) {
-        // Merge Critical Paths if they are consecutive
-        criticalPathSections[0].sectionStart = each.sectionStart;
-      } else {
-        criticalPathSections.unshift({ ...each });
-      }
+  // The critical path runs from the end of the trace to its start, so a section continues the
+  // previous one when it ends where that one starts.
+  const merged: CriticalPathSection[] = [];
+  for (const position of positions) {
+    const section = criticalPath[position];
+    const previous = merged[merged.length - 1];
+    if (previous && section.sectionEnd === previous.sectionStart) {
+      previous.sectionStart = section.sectionStart;
+    } else {
+      merged.push({ ...section });
+    }
+  }
+  return merged.reverse();
+}
+
+/** The positions in the critical path of the sections of each span. */
+function buildPositionIndex(criticalPath: CriticalPathSection[]): ReadonlyMap<string, ReadonlyArray<number>> {
+  const result = new Map<string, number[]>();
+  criticalPath?.forEach((section, position) => {
+    const positions = result.get(section.spanID);
+    if (positions) {
+      positions.push(position);
+    } else {
+      result.set(section.spanID, [position]);
     }
   });
-
-  return criticalPathSections;
+  return result;
 }
 
 function buildCriticalPathIndex(criticalPath: CriticalPathSection[]) {
@@ -77,16 +85,20 @@ function buildPrunedCriticalPaths(
 
   // In lift mode a visible descendant of a filtered-out span has its own bar, so the walk stops at it
   // and only the filtered-out spans' sections bubble up to the nearest visible ancestor.
-  const collectFromSubtree = (s: IOtelSpan, sections: CriticalPathSection[]) => {
-    const spanSections = pathBySpanID.get(s.spanID);
-    if (spanSections) {
-      for (const section of spanSections) {
+  // The walk visits a span before its children and the children in order, and uses no recursion,
+  // because a filtered-out subtree can be deeper than the call stack.
+  const collectFromSubtree = (subtreeRoot: IOtelSpan, sections: CriticalPathSection[]) => {
+    const spansToVisit: IOtelSpan[] = [subtreeRoot];
+    while (spansToVisit.length > 0) {
+      const current = spansToVisit.pop()!;
+      for (const section of pathBySpanID.get(current.spanID) ?? []) {
         sections.push({ ...section });
       }
-    }
-    for (const child of s.childSpans) {
-      if (treeMode === 'lift' && !filteredOutSpanIDs.has(child.spanID)) continue;
-      collectFromSubtree(child, sections);
+      for (let i = current.childSpans.length - 1; i >= 0; i--) {
+        const child = current.childSpans[i];
+        if (treeMode === 'lift' && !filteredOutSpanIDs.has(child.spanID)) continue;
+        spansToVisit.push(child);
+      }
     }
   };
 
@@ -120,14 +132,14 @@ function buildPrunedCriticalPaths(
 function getVisibleCriticalPathSections(
   isCollapsed: boolean,
   hasFilteredOutChildren: boolean,
-  trace: IOtelTrace,
   span: IOtelSpan,
   criticalPath: CriticalPathSection[],
+  positionsBySpanID: ReturnType<typeof buildPositionIndex>,
   pathBySpanID: ReturnType<typeof buildCriticalPathIndex>,
   prunedPaths: Map<string, CriticalPathSection[]>
 ) {
   if (isCollapsed) {
-    return mergeChildrenCriticalPath(trace, span.spanID, criticalPath);
+    return mergeChildrenCriticalPath(span, criticalPath, positionsBySpanID);
   }
 
   const ownSections = pathBySpanID.get(span.spanID) ?? [];
@@ -154,6 +166,7 @@ export function makeCriticalPathContext(
   treeMode: TreeMode = 'remove'
 ): CriticalPathContext {
   const index = buildCriticalPathIndex(criticalPath);
+  const positions = buildPositionIndex(criticalPath);
   const pruned = buildPrunedCriticalPaths(index, filteredOutSpanIDs, trace.spans, treeMode);
 
   return {
@@ -161,9 +174,9 @@ export function makeCriticalPathContext(
       return getVisibleCriticalPathSections(
         isCollapsed,
         hasFilteredOutChildren,
-        trace,
         span,
         criticalPath,
+        positions,
         index,
         pruned
       );
