@@ -16,9 +16,9 @@ export default defineConfig({
       'packages/*/dist/',
       'packages/*/build/',
       'packages/jaeger-ui/index.d.ts',
-      // Copies of files of the jaeger repository, kept byte for byte by scripts/sync-service-hops.ts.
-      'packages/jaeger-ui/src/model/service-hops/fixtures/',
-      'packages/jaeger-ui/src/model/service-hops/derivations.json',
+      // Files written by scripts/sync-service-hops.ts; the copies of files of the jaeger repository
+      // are kept byte for byte.
+      'packages/jaeger-ui/src/model/service-hops/synced/',
       'scripts/release-notes.py',
       'scripts/draft-release.py',
       'docs/',
