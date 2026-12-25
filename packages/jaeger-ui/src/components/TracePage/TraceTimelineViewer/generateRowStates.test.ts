@@ -91,6 +91,26 @@ describe('generateRowStates', () => {
     expect(rows.map(r => r.span.spanID)).toEqual([SPAN_0_ID, SPAN_1_ID, SPAN_2_ID, SPAN_3_ID]);
   });
 
+  it('draws the focused span as a root and indents its child by one level', () => {
+    const [parent, root, child] = makeTestSpans();
+    root.parentSpan = parent;
+    child.parentSpan = root;
+    const { tree } = generateRowStates(
+      [root, child],
+      new Set(),
+      new Set(),
+      new Map(),
+      'inline',
+      'remove',
+      root
+    );
+
+    expect(tree.parentOf(root)).toBeNull();
+    expect(tree.parentOf(child)).toBe(root);
+    expect(tree.depthOf(root)).toBe(0);
+    expect(tree.depthOf(child)).toBe(1);
+  });
+
   it('collapses children when span is in collapsedSpanIDs', () => {
     const spans = makeTestSpans();
     const rows = rowsOf(spans, new Set([SPAN_1_ID]), new Set(), new Map(), 'inline');

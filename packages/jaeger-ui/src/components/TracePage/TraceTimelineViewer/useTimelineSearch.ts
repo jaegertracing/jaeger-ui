@@ -10,13 +10,7 @@ import { TOnSearchResults } from '../types';
 import { TNil } from '../../../types';
 import { IOtelSpan } from '../../../types/otel';
 
-/**
- * A search match is a span whose text matches `uiFind`. `searchMatchIDs` holds the search matches
- * that the span filter leaves; `filteredOutSearchMatchCount` counts the ones it removes.
- */
-type TTimelineSearch = { searchMatchIDs: Set<string> | TNil; filteredOutSearchMatchCount: number };
-
-const NO_SEARCH: TTimelineSearch = { searchMatchIDs: null, filteredOutSearchMatchCount: 0 };
+const NO_SEARCH = { textMatches: null, searchMatchIDs: null };
 
 /**
  * The timeline's search: the search matches without the spans that the filter removes, so that the
@@ -28,7 +22,8 @@ export default function useTimelineSearch(
   uiFind: string | TNil,
   spans: ReadonlyArray<IOtelSpan>,
   filteredOutSpanIDs: ReadonlySet<string>,
-  onSearchResults: TOnSearchResults
+  onSearchResults: TOnSearchResults,
+  focusedSpanIDs?: ReadonlySet<string>
 ): Set<string> | TNil {
   // A filter change keeps the text matches, so only the filtered-out spans are taken out again.
   const filterSpansMemo = useMemo(() => memoizeOne(filterSpans), []);
@@ -36,15 +31,36 @@ export default function useTimelineSearch(
     if (!uiFind) return NO_SEARCH;
     const textMatches = filterSpansMemo(uiFind, spans);
     const searchMatchIDs = withoutFilteredOutSpans(textMatches, filteredOutSpanIDs);
-    return {
-      searchMatchIDs,
-      filteredOutSearchMatchCount: (textMatches?.size ?? 0) - (searchMatchIDs?.size ?? 0),
-    };
+    return { textMatches, searchMatchIDs };
   }, [uiFind, spans, filteredOutSpanIDs, filterSpansMemo]);
 
-  useEffect(() => {
-    onSearchResults(search.searchMatchIDs, search.filteredOutSearchMatchCount);
-  }, [search, onSearchResults]);
+  // Scope both header counts to the focus, keeping the full filtered set for Hide and Keep.
+  const { focusedMatches, filteredOutSearchMatchCount } = useMemo(() => {
+    const { textMatches, searchMatchIDs } = search;
+    if (!focusedSpanIDs || !textMatches || !searchMatchIDs) {
+      return {
+        focusedMatches: searchMatchIDs,
+        filteredOutSearchMatchCount: (textMatches?.size ?? 0) - (searchMatchIDs?.size ?? 0),
+      };
+    }
+    const visible = new Set<string>();
+    let hidden = 0;
+    for (const id of textMatches) {
+      if (!focusedSpanIDs.has(id)) continue;
+      if (searchMatchIDs.has(id)) visible.add(id);
+      else hidden++;
+    }
+    return { focusedMatches: visible, filteredOutSearchMatchCount: hidden };
+  }, [search, focusedSpanIDs]);
 
-  return search.searchMatchIDs;
+  useEffect(() => {
+    const { searchMatchIDs } = search;
+    if (focusedMatches === searchMatchIDs) {
+      onSearchResults(searchMatchIDs, filteredOutSearchMatchCount);
+    } else {
+      onSearchResults(focusedMatches, filteredOutSearchMatchCount, searchMatchIDs);
+    }
+  }, [search, focusedMatches, filteredOutSearchMatchCount, onSearchResults]);
+
+  return focusedMatches;
 }

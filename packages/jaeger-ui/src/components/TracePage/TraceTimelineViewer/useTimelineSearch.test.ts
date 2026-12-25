@@ -65,6 +65,19 @@ describe('useTimelineSearch', () => {
     expect(onSearchResults).toHaveBeenLastCalledWith(result.current, 1);
   });
 
+  it('ignores a hidden sibling but counts hidden matches inside the focused subtree', () => {
+    const report = vi.fn();
+    const hidden = new Set(['b']);
+    filterSpansMock.mockReturnValue(new Set(['b']));
+    const { rerender } = renderHook(focus => useTimelineSearch('sibling', spans, hidden, report, focus), {
+      initialProps: new Set(['a']),
+    });
+    expect(report).toHaveBeenLastCalledWith(new Set(), 0, new Set());
+
+    rerender(new Set(['a', 'b']));
+    expect(report).toHaveBeenLastCalledWith(new Set(), 1, new Set());
+  });
+
   it('reports an empty set, not null, when the filter hides every match', () => {
     const { result, onSearchResults } = renderSearch({
       uiFind: 'x',

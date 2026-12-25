@@ -40,7 +40,11 @@ vi.mock('../SpanDetail', () =>
       linksGetter([], 0);
       return (
         <div data-testid="span-detail-mock" data-span-id={span.spanID}>
-          <button data-testid="focus-span-button" type="button" onClick={() => focusSpan('test-find')} />
+          <button
+            data-testid="focus-span-button"
+            type="button"
+            onClick={() => focusSpan(span.parentSpan.spanID)}
+          />
         </div>
       );
     })
@@ -53,6 +57,8 @@ vi.mock('../store.track');
 
 const mockZustandState = vi.hoisted(() => ({
   detailStates: new Map(),
+  focusedSubtreeSpanID: null,
+  setFocusedSubtreeSpanID: vi.fn(),
   detailLogItemToggle: jest.fn(),
   detailProcessToggle: jest.fn(),
   detailTabSelect: jest.fn(),
@@ -65,7 +71,9 @@ vi.mock('../store', async importOriginal => {
   const actual = await importOriginal();
   return {
     ...actual,
-    useTraceTimelineStore: selector => selector(mockZustandState),
+    useTraceTimelineStore: Object.assign(selector => selector(mockZustandState), {
+      getState: () => mockZustandState,
+    }),
   };
 });
 
@@ -83,6 +91,7 @@ describe('<SpanDetailSidePanel>', () => {
     };
     // reset Zustand mock state
     mockZustandState.detailStates = new Map();
+    mockZustandState.focusedSubtreeSpanID = null;
     vi.clearAllMocks();
     Object.values(mockZustandState).forEach(v => typeof v === 'function' && v.mockReset?.());
   });
@@ -101,10 +110,16 @@ describe('<SpanDetailSidePanel>', () => {
     expect(SpanDetail.mock.lastCall[0].detailState).toBe(detailState);
   });
 
-  it('calls focusUiFindMatches when focusSpan is invoked', () => {
-    render(<SpanDetailSidePanel {...baseProps} />, { wrapper: MemoryRouter });
+  it('clears subtree focus before navigating to an ancestor', () => {
+    const [root, child] = trace.spans;
+    mockZustandState.focusedSubtreeSpanID = child.spanID;
+    render(<SpanDetailSidePanel {...baseProps} span={child} />, { wrapper: MemoryRouter });
     fireEvent.click(screen.getByTestId('focus-span-button'));
-    expect(mockZustandState.focusUiFindMatches).toHaveBeenCalledWith(baseProps.trace, 'test-find', false);
+    expect(mockZustandState.setFocusedSubtreeSpanID).toHaveBeenCalledWith(null);
+    expect(mockZustandState.focusUiFindMatches).toHaveBeenCalledWith(trace, root.spanID, false);
+    expect(mockZustandState.setFocusedSubtreeSpanID.mock.invocationCallOrder[0]).toBeLessThan(
+      mockZustandState.focusUiFindMatches.mock.invocationCallOrder[0]
+    );
   });
 
   it('tracks each section toggle before updating the store', () => {

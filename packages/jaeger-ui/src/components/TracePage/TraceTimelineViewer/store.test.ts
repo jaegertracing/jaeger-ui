@@ -857,6 +857,34 @@ describe('trace timeline zustand stores', () => {
     });
 
     describe('setTrace', () => {
+      it('clears focus when the refreshed span is hidden by the existing filter', () => {
+        const span = makeOtelSpan({ spanID: 'focused' });
+        const { setTrace, setSpanFilter, setFocusedSubtreeSpanID } = useTraceTimelineStore.getState();
+        setTrace(makeTrace('same', [span]));
+        setSpanFilter(withHiddenServices(EMPTY_SPAN_FILTER, new Set(['hidden'])));
+        setFocusedSubtreeSpanID(span.spanID);
+
+        const refreshed = { ...span, resource: { ...span.resource, serviceName: 'hidden' } };
+        setTrace(makeTrace('same', [refreshed]));
+
+        expect(useTraceTimelineStore.getState().focusedSubtreeSpanID).toBeNull();
+      });
+
+      it('keeps a visible focus across a reload and clears it when the filter hides it', () => {
+        const span = makeSpan({ spanID: 'focused' });
+        const trace = makeTrace('same', [span]);
+        const { setTrace, setFocusedSubtreeSpanID, setSpanFilter } = useTraceTimelineStore.getState();
+        setTrace(trace);
+        setFocusedSubtreeSpanID(span.spanID);
+        setTrace(makeTrace('same', [makeSpan({ spanID: span.spanID })]));
+        expect(useTraceTimelineStore.getState().focusedSubtreeSpanID).toBe(span.spanID);
+
+        const hideFocus = withHiddenServices(EMPTY_SPAN_FILTER, new Set([span.resource.serviceName]));
+        setSpanFilter(hideFocus);
+        expect(useTraceTimelineStore.getState().focusedSubtreeSpanID).toBeNull();
+        setSpanFilter(EMPTY_SPAN_FILTER);
+        expect(useTraceTimelineStore.getState().focusedSubtreeSpanID).toBeNull();
+      });
       it.each(['', null, undefined])('does not focus find matches when uiFind is %s', uiFind => {
         useTraceTimelineStore
           .getState()
@@ -1207,6 +1235,20 @@ describe('trace timeline zustand stores', () => {
       });
     });
 
+    it('toggles all parent spans in a subtree without changing its collapsed sibling', () => {
+      const leaf = makeSpan({ spanID: 'leaf' });
+      const child = makeSpan({ spanID: 'child', hasChildren: true, childSpans: [leaf] });
+      const parent = makeSpan({ spanID: 'parent', hasChildren: true, childSpans: [child] });
+      useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['sibling']) });
+      const { toggleSubtreeCollapse } = useTraceTimelineStore.getState();
+      toggleSubtreeCollapse(parent);
+      expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(
+        new Set(['sibling', 'parent', 'child'])
+      );
+      toggleSubtreeCollapse(parent);
+      expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(new Set(['sibling']));
+    });
+
     describe('expandAll', () => {
       it('keeps an empty collapsed set empty', () => {
         useTraceTimelineStore.getState().expandAll();
@@ -1216,6 +1258,11 @@ describe('trace timeline zustand stores', () => {
         useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['a', 'b', 'c']) });
         useTraceTimelineStore.getState().expandAll();
         expect(useTraceTimelineStore.getState().collapsedSpanIDs.size).toBe(0);
+      });
+      it('keeps collapsed branches outside the supplied spans', () => {
+        useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['focused', 'sibling']) });
+        useTraceTimelineStore.getState().expandAll([makeSpan({ spanID: 'focused', hasChildren: true })]);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(new Set(['sibling']));
       });
     });
 
@@ -1279,7 +1326,7 @@ describe('trace timeline zustand stores', () => {
         expect(useTraceTimelineStore.getState().collapsedSpanIDs.has('parent')).toBe(true);
       });
 
-      it('collapses when the collapsed set has one ID per parent but the wrong IDs', () => {
+      it('collapses the supplied parents while preserving IDs outside the scope', () => {
         const spans = [
           makeSpan({ spanID: 'parent-a', hasChildren: true }),
           makeSpan({ spanID: 'parent-b', hasChildren: true }),
@@ -1464,6 +1511,42 @@ describe('trace timeline zustand stores', () => {
       });
     });
 
+    describe('side-panel edits', () => {
+      const { startTime: timestamp, attributes } = makeOtelSpan();
+      const event = { name: 'log', timestamp, attributes };
+      const defaults = DetailState.forDetailPanelMode('sidepanel');
+
+      it.each([
+        [
+          'accordion',
+          () => useTraceTimelineStore.getState().detailTagsToggle('focused'),
+          defaults.toggleTags(),
+        ],
+        [
+          'event',
+          () => useTraceTimelineStore.getState().detailLogItemToggle('focused', event),
+          defaults.toggleLogItem(event),
+        ],
+        [
+          'tab',
+          () => useTraceTimelineStore.getState().detailTabSelect('focused', 'links'),
+          defaults.selectTab('links'),
+        ],
+      ] as const)('selects the focused fallback after an %s edit', (_kind, edit, expected) => {
+        useDisplayedLayoutStore.setState({ detailPanelMode: 'sidepanel' });
+        const { detailToggle, setFocusedSubtreeSpanID } = useTraceTimelineStore.getState();
+        detailToggle('previous');
+        setFocusedSubtreeSpanID('focused');
+
+        edit();
+        setFocusedSubtreeSpanID(null);
+
+        const { detailStates } = useTraceTimelineStore.getState();
+        expect(detailStates).toEqual(new Map([['focused', expected]]));
+        expect(getSelectedSpanID(detailStates)).toBe('focused');
+      });
+    });
+
     describe('detail subsection toggles', () => {
       it('detailTagsToggle creates and toggles attributes', () => {
         useTraceTimelineStore.getState().detailTagsToggle('span-a');
@@ -1594,6 +1677,26 @@ describe('trace timeline zustand stores', () => {
     });
 
     describe('focusUiFindMatches', () => {
+      it('opens matches inside the focused subtree and preserves other collapsed branches', () => {
+        const match = makeOtelSpan({ spanID: 'match', depth: 1 });
+        const root = makeOtelSpan({ spanID: 'focused', hasChildren: true, childSpans: [match] });
+        const sibling = makeOtelSpan({ spanID: 'sibling', hasChildren: true });
+        const trace = makeTrace('t1', [root, match, sibling]);
+        const { setTrace, setFocusedSubtreeSpanID, childrenToggle, focusUiFindMatches } =
+          useTraceTimelineStore.getState();
+        setTrace(trace);
+        setFocusedSubtreeSpanID(root.spanID);
+        childrenToggle(sibling.spanID);
+        childrenToggle(root.spanID);
+        vi.mocked(spanAncestorIds).mockReturnValue([root.spanID]);
+
+        focusUiFindMatches(trace, new Set([match.spanID, sibling.spanID]));
+
+        const state = useTraceTimelineStore.getState();
+        expect([...state.detailStates.keys()]).toEqual([match.spanID]);
+        expect(state.collapsedSpanIDs).toEqual(new Set([sibling.spanID]));
+      });
+
       it.each(['', null, undefined])('is a no-op when uiFind is %s', uiFind => {
         const stateBefore = useTraceTimelineStore.getState();
         useTraceTimelineStore.getState().focusUiFindMatches(makeTrace(), uiFind);

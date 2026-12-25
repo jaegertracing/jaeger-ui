@@ -7,6 +7,7 @@ import '@testing-library/jest-dom';
 import { describe, expect, it, vi } from 'vitest';
 
 import PrunedSpanRow from './PrunedSpanRow';
+import { RECORDED_TREE } from './generateRowStates';
 import { IOtelSpan } from '../../../types/otel';
 
 vi.mock('./SpanTreeOffset', () =>
@@ -34,6 +35,7 @@ describe('PrunedSpanRow', () => {
         prunedErrorCount={0}
         nameColumnWidth={0.5}
         timelineBarsVisible={true}
+        tree={RECORDED_TREE}
       />
     );
     expect(screen.getByText('1 span pruned')).toBeInTheDocument();
@@ -47,6 +49,7 @@ describe('PrunedSpanRow', () => {
         prunedErrorCount={0}
         nameColumnWidth={0.5}
         timelineBarsVisible={true}
+        tree={RECORDED_TREE}
       />
     );
     expect(screen.getByText('5 spans pruned')).toBeInTheDocument();
@@ -60,6 +63,7 @@ describe('PrunedSpanRow', () => {
         prunedErrorCount={0}
         nameColumnWidth={0.5}
         timelineBarsVisible={true}
+        tree={RECORDED_TREE}
       />
     );
     const offset = screen.getByTestId('span-tree-offset');
@@ -75,6 +79,7 @@ describe('PrunedSpanRow', () => {
         prunedErrorCount={0}
         nameColumnWidth={0.5}
         timelineBarsVisible={true}
+        tree={RECORDED_TREE}
       />
     );
     const small = container.querySelector('.endpoint-name');
@@ -90,6 +95,7 @@ describe('PrunedSpanRow', () => {
         prunedErrorCount={2}
         nameColumnWidth={0.5}
         timelineBarsVisible={true}
+        tree={RECORDED_TREE}
       />
     );
     expect(screen.getByText('5 spans pruned, 2 errors')).toBeInTheDocument();
@@ -103,6 +109,7 @@ describe('PrunedSpanRow', () => {
         prunedErrorCount={1}
         nameColumnWidth={0.5}
         timelineBarsVisible={true}
+        tree={RECORDED_TREE}
       />
     );
     expect(screen.getByText('3 spans pruned, 1 error')).toBeInTheDocument();
@@ -116,6 +123,7 @@ describe('PrunedSpanRow', () => {
         prunedErrorCount={2}
         nameColumnWidth={0.5}
         timelineBarsVisible={true}
+        tree={RECORDED_TREE}
       />
     );
     const icon = container.querySelector('.SpanBarRow--errorIcon');
@@ -131,6 +139,7 @@ describe('PrunedSpanRow', () => {
         prunedErrorCount={0}
         nameColumnWidth={0.5}
         timelineBarsVisible={true}
+        tree={RECORDED_TREE}
       />
     );
     expect(container.querySelector('.SpanBarRow--errorIcon')).not.toBeInTheDocument();

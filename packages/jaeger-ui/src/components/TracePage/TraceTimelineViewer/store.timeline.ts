@@ -5,12 +5,13 @@ import { create } from 'zustand';
 import DetailState, { SpanDetailTabKey } from './SpanDetail/DetailState';
 import { useDisplayedLayoutStore } from './store.layout';
 import { TNil } from '../../../types';
-import { IOtelTrace, IEvent } from '../../../types/otel';
-import { EMPTY_SPAN_FILTER, ISpanFilter } from '../spanFilter';
+import { IOtelSpan, IOtelTrace, IEvent } from '../../../types/otel';
+import { EMPTY_SPAN_FILTER, evaluateSpanFilter, ISpanFilter } from '../spanFilter';
 import {
   applyDetailSubsectionToggle,
   calculateFocusedFindRowStates,
   CollapseTarget,
+  getSubtree,
   shouldDisableCollapse,
   trimFocusedDetailStatesForSidePanel,
   updateDetailState,
@@ -20,6 +21,9 @@ type TraceTimelineInteractionStore = {
   traceID: string | null;
   traceSpans: IOtelTrace['spans'] | null;
   collapsedSpanIDs: ReadonlySet<string>;
+  focusedSubtreeSpanID: string | null;
+  setFocusedSubtreeSpanID: (spanID: string | null) => void;
+  toggleSubtreeCollapse: (span: IOtelSpan) => void;
   detailStates: Map<string, DetailState>;
   shouldScrollToFirstUiFindMatch: boolean;
   // The active span filter (RFC 0009). Consumers evaluate it over the trace they render.
@@ -34,7 +38,7 @@ type TraceTimelineInteractionStore = {
   // open and not a reload.
   clearTrace: () => void;
   childrenToggle: (spanID: string) => void;
-  expandAll: () => void;
+  expandAll: (spans?: ReadonlyArray<CollapseTarget>) => void;
   expandOne: (spans: ReadonlyArray<CollapseTarget>) => void;
   collapseAll: (spans: ReadonlyArray<CollapseTarget>) => void;
   collapseOne: (spans: ReadonlyArray<CollapseTarget>) => void;
@@ -56,6 +60,7 @@ type TraceTimelineInteractionStore = {
 
 const emptyEphemeralFields = () => ({
   collapsedSpanIDs: new Set<string>(),
+  focusedSubtreeSpanID: null,
   detailStates: new Map<string, DetailState>(),
   shouldScrollToFirstUiFindMatch: false,
 });
@@ -66,9 +71,27 @@ export const useTraceTimelineStore = create<TraceTimelineInteractionStore>()((se
   ...emptyEphemeralFields(),
   spanFilter: EMPTY_SPAN_FILTER,
 
-  setSpanFilter: (filter: ISpanFilter) => set({ spanFilter: filter }),
+  setSpanFilter: (spanFilter: ISpanFilter) => {
+    const { focusedSubtreeSpanID, traceSpans } = get();
+    const hidesFocus =
+      focusedSubtreeSpanID &&
+      evaluateSpanFilter(traceSpans, spanFilter).filteredOutSpanIDs.has(focusedSubtreeSpanID);
+    set({ spanFilter, focusedSubtreeSpanID: hidesFocus ? null : focusedSubtreeSpanID });
+  },
+  setFocusedSubtreeSpanID: focusedSubtreeSpanID => set({ focusedSubtreeSpanID }),
+  toggleSubtreeCollapse: span => {
+    const current = get().collapsedSpanIDs;
+    const collapsedSpanIDs = new Set(current);
+    const expand = current.has(span.spanID);
+    for (const descendant of getSubtree(span).spans) {
+      if (!descendant.hasChildren) continue;
+      if (expand) collapsedSpanIDs.delete(descendant.spanID);
+      else collapsedSpanIDs.add(descendant.spanID);
+    }
+    set({ collapsedSpanIDs });
+  },
   setTrace: (trace: IOtelTrace, matches?: string | ReadonlySet<string> | TNil) => {
-    const { traceID: currentTraceID, traceSpans } = get();
+    const { traceID: currentTraceID, traceSpans, focusedSubtreeSpanID, spanFilter } = get();
     if (trace.traceID === currentTraceID && trace.spans === traceSpans) return;
 
     const detailPanelMode = useDisplayedLayoutStore.getState().detailPanelMode;
@@ -88,6 +111,13 @@ export const useTraceTimelineStore = create<TraceTimelineInteractionStore>()((se
       Object.assign(base, emptyEphemeralFields());
     } else {
       const validSpanIDs = trace.spanMap;
+      if (
+        focusedSubtreeSpanID &&
+        (!validSpanIDs.has(focusedSubtreeSpanID) ||
+          evaluateSpanFilter(trace.spans, spanFilter).filteredOutSpanIDs.has(focusedSubtreeSpanID))
+      ) {
+        base.focusedSubtreeSpanID = null;
+      }
       const currentDetailStates = get().detailStates;
       let hasDropped = false;
       for (const id of currentDetailStates.keys()) {
@@ -130,8 +160,14 @@ export const useTraceTimelineStore = create<TraceTimelineInteractionStore>()((se
     set({ collapsedSpanIDs });
   },
 
-  expandAll: () => {
-    set({ collapsedSpanIDs: new Set<string>() });
+  expandAll: spans => {
+    if (!spans) {
+      set({ collapsedSpanIDs: new Set<string>() });
+      return;
+    }
+    const collapsedSpanIDs = new Set(get().collapsedSpanIDs);
+    for (const span of spans) collapsedSpanIDs.delete(span.spanID);
+    set({ collapsedSpanIDs });
   },
 
   expandOne: (spans: ReadonlyArray<CollapseTarget>) => {
@@ -268,7 +304,18 @@ export const useTraceTimelineStore = create<TraceTimelineInteractionStore>()((se
   ) => {
     if (!matches || (typeof matches !== 'string' && matches.size === 0)) return;
     const detailPanelMode = useDisplayedLayoutStore.getState().detailPanelMode;
-    let focused = calculateFocusedFindRowStates(matches, trace.spans, allowCollapse);
+    const { traceID, focusedSubtreeSpanID, collapsedSpanIDs } = get();
+    const root =
+      trace.traceID === traceID && focusedSubtreeSpanID ? trace.spanMap.get(focusedSubtreeSpanID) : undefined;
+    const subtree = root ? getSubtree(root) : undefined;
+    let focused = calculateFocusedFindRowStates(matches, subtree?.spans ?? trace.spans, allowCollapse);
+    if (subtree) {
+      const nextCollapsed = new Set(focused.collapsedSpanIDs);
+      for (const id of collapsedSpanIDs) {
+        if (!subtree.spanIDs.has(id)) nextCollapsed.add(id);
+      }
+      focused = { ...focused, collapsedSpanIDs: nextCollapsed };
+    }
     focused = trimFocusedDetailStatesForSidePanel(focused, detailPanelMode);
     set(focused);
   },

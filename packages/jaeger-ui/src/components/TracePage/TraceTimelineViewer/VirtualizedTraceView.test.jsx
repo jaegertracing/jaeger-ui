@@ -311,8 +311,8 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const accessors = mockProps.registerAccessors.mock.calls[0][0];
       expect(accessors).toHaveProperty('getViewRange');
       expect(accessors).toHaveProperty('getSearchMatchIDs');
-      expect(accessors).toHaveProperty('mapRowIndexToSpanIndex');
-      expect(accessors).toHaveProperty('mapSpanIndexToRowIndex');
+      expect(accessors).toHaveProperty('getRows');
+      expect(accessors.getScrollTop()).toBe(window.scrollY);
     });
 
     it('invokes when registerAccessors changes', () => {
@@ -370,69 +370,69 @@ describe('<VirtualizedTraceViewImpl>', () => {
     expect(accessors.getSearchMatchIDs()).toBe(searchMatchIDs);
   });
 
-  describe('mapRowIndexToSpanIndex() maps row index to span index', () => {
+  describe('getRows() returns the displayed rows', () => {
     it('returns undefined for every row when the filter hides every span', () => {
       const filteredOutSpanIDs = new Set(trace.spans.map(s => s.spanID));
       render(<VirtualizedTraceViewImpl {...{ ...mockProps, filteredOutSpanIDs }} />);
       const accessors = mockProps.registerAccessors.mock.calls[0][0];
-      expect(accessors.mapRowIndexToSpanIndex(0)).toBeUndefined();
+      expect(accessors.getRows()[0]?.spanIndex).toBeUndefined();
     });
 
     it('works when nothing is collapsed or expanded', () => {
       render(<VirtualizedTraceViewImpl {...mockProps} />);
       const accessors = mockProps.registerAccessors.mock.calls[0][0];
       const i = trace.spans.length - 1;
-      expect(accessors.mapRowIndexToSpanIndex(i)).toBe(i);
+      expect(accessors.getRows()[i]?.spanIndex).toBe(i);
     });
 
     it('works when a span is expanded', () => {
       const { props } = expandRow(1);
       render(<VirtualizedTraceViewImpl {...props} />);
       const accessors = props.registerAccessors.mock.calls[0][0];
-      expect(accessors.mapRowIndexToSpanIndex(0)).toBe(0);
-      expect(accessors.mapRowIndexToSpanIndex(1)).toBe(1);
-      expect(accessors.mapRowIndexToSpanIndex(2)).toBe(1);
-      expect(accessors.mapRowIndexToSpanIndex(3)).toBe(2);
+      expect(accessors.getRows()[0]?.spanIndex).toBe(0);
+      expect(accessors.getRows()[1]?.spanIndex).toBe(1);
+      expect(accessors.getRows()[2]?.spanIndex).toBe(1);
+      expect(accessors.getRows()[3]?.spanIndex).toBe(2);
     });
 
     it('works when a parent span is collapsed', () => {
       const { props } = addSpansAndCollapseTheirParent();
       render(<VirtualizedTraceViewImpl {...props} />);
       const accessors = props.registerAccessors.mock.calls[0][0];
-      expect(accessors.mapRowIndexToSpanIndex(0)).toBe(0);
-      expect(accessors.mapRowIndexToSpanIndex(1)).toBe(1);
-      expect(accessors.mapRowIndexToSpanIndex(2)).toBe(4);
-      expect(accessors.mapRowIndexToSpanIndex(3)).toBe(5);
+      expect(accessors.getRows()[0]?.spanIndex).toBe(0);
+      expect(accessors.getRows()[1]?.spanIndex).toBe(1);
+      expect(accessors.getRows()[2]?.spanIndex).toBe(4);
+      expect(accessors.getRows()[3]?.spanIndex).toBe(5);
     });
   });
 
-  describe('mapSpanIndexToRowIndex() maps span index to row index', () => {
+  describe('getRows() preserves the order of available spans', () => {
     it('works when nothing is collapsed or expanded', () => {
       render(<VirtualizedTraceViewImpl {...mockProps} />);
       const accessors = mockProps.registerAccessors.mock.calls[0][0];
       const i = trace.spans.length - 1;
-      expect(accessors.mapSpanIndexToRowIndex(i)).toBe(i);
+      expect(accessors.getRows().findIndex(row => row.spanIndex === i)).toBe(i);
     });
 
     it('works when a span is expanded', () => {
       const { props } = expandRow(1);
       render(<VirtualizedTraceViewImpl {...props} />);
       const accessors = props.registerAccessors.mock.calls[0][0];
-      expect(accessors.mapSpanIndexToRowIndex(0)).toBe(0);
-      expect(accessors.mapSpanIndexToRowIndex(1)).toBe(1);
-      expect(accessors.mapSpanIndexToRowIndex(2)).toBe(3);
-      expect(accessors.mapSpanIndexToRowIndex(3)).toBe(4);
+      expect(accessors.getRows().findIndex(row => row.spanIndex === 0)).toBe(0);
+      expect(accessors.getRows().findIndex(row => row.spanIndex === 1)).toBe(1);
+      expect(accessors.getRows().findIndex(row => row.spanIndex === 2)).toBe(3);
+      expect(accessors.getRows().findIndex(row => row.spanIndex === 3)).toBe(4);
     });
 
     it('works when a parent span is collapsed', () => {
       const { props } = addSpansAndCollapseTheirParent();
       render(<VirtualizedTraceViewImpl {...props} />);
       const accessors = props.registerAccessors.mock.calls[0][0];
-      expect(accessors.mapSpanIndexToRowIndex(0)).toBe(0);
-      expect(accessors.mapSpanIndexToRowIndex(1)).toBe(1);
-      expect(accessors.mapSpanIndexToRowIndex(2)).toBeUndefined();
-      expect(accessors.mapSpanIndexToRowIndex(3)).toBeUndefined();
-      expect(accessors.mapSpanIndexToRowIndex(4)).toBe(2);
+      expect(accessors.getRows().findIndex(row => row.spanIndex === 0)).toBe(0);
+      expect(accessors.getRows().findIndex(row => row.spanIndex === 1)).toBe(1);
+      expect(accessors.getRows().some(row => row.spanIndex === 2)).toBe(false);
+      expect(accessors.getRows().some(row => row.spanIndex === 3)).toBe(false);
+      expect(accessors.getRows().findIndex(row => row.spanIndex === 4)).toBe(2);
     });
 
     it('gives a filtered-out span no row and its lifted child one, whatever the collapse state of the span', () => {
@@ -445,8 +445,8 @@ describe('<VirtualizedTraceViewImpl>', () => {
       };
       render(<VirtualizedTraceViewImpl {...liftProps} />);
       const accessors = mockProps.registerAccessors.mock.calls[0][0];
-      expect(accessors.mapSpanIndexToRowIndex(0)).toBeUndefined();
-      expect(accessors.mapSpanIndexToRowIndex(1)).toBe(0);
+      expect(accessors.getRows().some(row => row.spanIndex === 0)).toBe(false);
+      expect(accessors.getRows().findIndex(row => row.spanIndex === 1)).toBe(0);
     });
   });
 

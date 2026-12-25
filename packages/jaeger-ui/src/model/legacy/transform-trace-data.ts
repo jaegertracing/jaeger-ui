@@ -27,6 +27,7 @@ export default function transformTraceData(data: TraceData & { spans: SpanData[]
   let traceStartTime = Number.MAX_SAFE_INTEGER;
   const spanIdCounts = new Map<string, number>();
   const spanMap = new Map<string, Span>();
+  let originalSpanIDs: Map<Span, string> | undefined;
 
   // Spans with no usable startTime (missing/NaN, or 0 — the Unix epoch, which no
   // real span emits) are kept rather than dropped, so the span tree still renders
@@ -48,6 +49,7 @@ export default function transformTraceData(data: TraceData & { spans: SpanData[]
         console.warn('\t two spans with same ID have `isEqual(...) === true`');
       }
       spanIdCounts.set(spanID, idCount + 1);
+      (originalSpanIDs ??= new Map()).set(span, spanID);
       spanID = `${spanID}_${idCount}`;
       span.spanID = spanID;
     } else {
@@ -217,7 +219,7 @@ export default function transformTraceData(data: TraceData & { spans: SpanData[]
 
     asOtelTrace() {
       if (!this._otelFacade) {
-        this._otelFacade = new OtelTraceFacade(this);
+        this._otelFacade = new OtelTraceFacade(this, originalSpanIDs);
       }
       return this._otelFacade!;
     },
