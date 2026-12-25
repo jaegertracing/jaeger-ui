@@ -532,6 +532,7 @@ describe('<SearchTracePage> handleTracesLoaded and diffCohort', () => {
     const summary = { traceID: 'uploaded-1' };
     queryClient.setQueryData(['uploadedSummaries'], [summary]);
     queryClient.setQueryData(['uploadedRawTraces'], [{ traceID: 'uploaded-1' }]);
+    queryClient.setQueryDefaults(['trace', 'uploaded-1'], { gcTime: Infinity });
     queryClient.setQueryData(['trace', 'uploaded-1'], { traceID: 'uploaded-1' });
     queryClient.setQueryData(['trace', 'backend-1'], { traceID: 'backend-1' });
 
@@ -547,6 +548,7 @@ describe('<SearchTracePage> handleTracesLoaded and diffCohort', () => {
     expect(queryClient.getQueryData(['uploadedSummaries'])).toEqual([]);
     expect(queryClient.getQueryData(['uploadedRawTraces'])).toEqual([]);
     expect(queryClient.getQueryData(['trace', 'uploaded-1'])).toBeUndefined();
+    expect(queryClient.getQueryDefaults(['trace', 'uploaded-1']).gcTime).toBeUndefined();
     expect(queryClient.getQueryData(['trace', 'backend-1'])).toBeDefined();
   });
 });

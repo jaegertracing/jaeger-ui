@@ -17,8 +17,15 @@ export function getCachedTrace(id: string): IOtelTrace | undefined {
   return queryClient.getQueryData<IOtelTrace>(TRACE_QUERY_KEY(id));
 }
 
+// Only uploads are written here. An upload is kept for as long as the upload registry lists it,
+// not just the default gcTime, so its ID never falls back to a backend copy while the page still
+// treats it as uploaded; useClearUploadedTraces drops both. A copy already cached keeps the gcTime
+// it was created with, so it is removed first.
 export function populateTraceCache(trace: IOtelTrace): void {
-  queryClient.setQueryData(TRACE_QUERY_KEY(trace.traceID), trace);
+  const queryKey = TRACE_QUERY_KEY(trace.traceID);
+  queryClient.removeQueries({ queryKey, exact: true });
+  queryClient.setQueryDefaults(queryKey, { gcTime: Infinity });
+  queryClient.setQueryData(queryKey, trace);
 }
 
 // Jaeger may return a partial trace. The user can reload it from the Incomplete warning;

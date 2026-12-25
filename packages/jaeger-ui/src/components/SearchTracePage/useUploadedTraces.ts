@@ -58,10 +58,12 @@ export function useClearUploadedTraces(): () => void {
   return useCallback(() => {
     // Uploaded traces share the ['trace', id] cache key with backend traces.
     // Evict their cached copies alongside the registry so a later visit
-    // refetches instead of showing a guard-less upload.
+    // refetches instead of showing a guard-less upload, and let a later backend
+    // copy expire like any other trace (populateTraceCache keeps uploads forever).
     const summaries = queryClient.getQueryData<TraceSummary[]>(UPLOADED_SUMMARIES_QUERY_KEY) ?? [];
     summaries.forEach(summary => {
       queryClient.removeQueries({ queryKey: ['trace', summary.traceID], exact: true });
+      queryClient.setQueryDefaults(['trace', summary.traceID], {});
     });
     queryClient.setQueryData(UPLOADED_SUMMARIES_QUERY_KEY, []);
     queryClient.setQueryData(UPLOADED_RAW_TRACES_QUERY_KEY, []);
