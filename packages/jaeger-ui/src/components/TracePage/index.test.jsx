@@ -50,6 +50,7 @@ let capturedArchiveNotifierProps = {};
 let capturedGraphProps = {};
 let capturedTimelineViewerProps = {};
 let capturedStatisticsProps = {};
+let capturedFlamegraphProps = {};
 
 let capturedSpanPillActions = null;
 
@@ -93,7 +94,8 @@ vi.mock('./TraceSpanView/index', async () => {
 });
 
 vi.mock('./TraceFlamegraph/index', async () => {
-  return mockDefault(function MockTraceFlamegraph() {
+  return mockDefault(function MockTraceFlamegraph(props) {
+    capturedFlamegraphProps = props;
     return <div data-testid="mock-trace-flamegraph">TraceFlamegraph</div>;
   });
 });
@@ -330,6 +332,7 @@ describe('<TracePage>', () => {
     capturedArchiveNotifierProps = {};
     capturedGraphProps = {};
     capturedStatisticsProps = {};
+    capturedFlamegraphProps = {};
     mockTraceTimelineStore.focusUiFindMatches.mockClear();
   });
 
@@ -748,6 +751,17 @@ describe('<TracePage>', () => {
 
     act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.TraceTimelineViewer));
     expect(capturedHeaderProps.searchMatchCount).toBe(2);
+  });
+
+  it('passes the spans Find matched to the flamegraph', () => {
+    mockHeaderHeight();
+    const matched = new Set(trace.spans.slice(0, 2).map(s => s.spanID));
+    filterSpansSpy.mockReturnValue(matched);
+    render(<TracePage {...defaultProps} uiFind="http.response.status_code=500" />);
+
+    act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.TraceFlamegraph));
+    expect(capturedHeaderProps.searchMatchCount).toBe(2);
+    expect(capturedFlamegraphProps.findMatchesIDs).toEqual(matched);
   });
 
   it('keeps the matches when a trace without GenAI spans switches between the timeline and GenAI views', () => {

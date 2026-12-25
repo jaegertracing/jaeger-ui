@@ -22,13 +22,23 @@ import { IFlamegraphTableRow } from './generateTableData';
 type Props = {
   data: IFlamegraphTableRow[];
   searchQuery: string;
+  // Rows to show when there is no search query: the spans the trace page's Find matched.
+  findNames?: ReadonlySet<string> | null;
   selectedItem: string | null;
   onRowClick: (name: string) => void;
   maxSelf: number;
   maxTotal: number;
 };
 
-const FlamegraphTable = ({ data, searchQuery, selectedItem, onRowClick, maxSelf, maxTotal }: Props) => {
+const FlamegraphTable = ({
+  data,
+  searchQuery,
+  findNames,
+  selectedItem,
+  onRowClick,
+  maxSelf,
+  maxTotal,
+}: Props) => {
   const { useOpenTelemetryTerms } = useConfig();
   const [sortState, setSortState] = useState<{ field: string; order: 'ascend' | 'descend' }>({
     field: 'self',
@@ -36,10 +46,10 @@ const FlamegraphTable = ({ data, searchQuery, selectedItem, onRowClick, maxSelf,
   });
 
   const filteredData = useMemo(() => {
-    if (!searchQuery) return data;
+    if (!searchQuery) return findNames ? data.filter(row => findNames.has(row.name)) : data;
     const q = searchQuery.toLowerCase();
     return data.filter(row => row.name.toLowerCase().includes(q));
-  }, [data, searchQuery]);
+  }, [data, searchQuery, findNames]);
 
   const handleTableChange = (
     _pagination: any,

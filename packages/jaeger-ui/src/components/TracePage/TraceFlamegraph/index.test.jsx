@@ -134,6 +134,28 @@ describe('<TraceFlamegraph />', () => {
     expect(screen.queryByText('FindNearestVehicle')).not.toBeInTheDocument();
   });
 
+  it('highlights the spans the trace page Find matched until its own search takes over', () => {
+    const matched = otelTrace.spans.filter(span => span.name === 'OrderVehicle');
+    const name = `${matched[0].resource.serviceName}: OrderVehicle`;
+    const { rerender } = render(
+      <TraceFlamegraph trace={otelTrace} findMatchesIDs={new Set(matched.map(span => span.spanID))} />
+    );
+    expect(screen.getByTestId('flamegraph-search')).toHaveValue('');
+    expect(screen.getByText('OrderVehicle')).toBeInTheDocument();
+    expect(screen.queryByText('FindNearestVehicle')).not.toBeInTheDocument();
+    expect(mockChart.search).toHaveBeenLastCalledWith(new Set([name]));
+
+    fireEvent.change(screen.getByTestId('flamegraph-search'), { target: { value: 'FindNearest' } });
+    expect(screen.getByText('FindNearestVehicle')).toBeInTheDocument();
+    expect(mockChart.search).toHaveBeenLastCalledWith('FindNearest');
+
+    fireEvent.change(screen.getByTestId('flamegraph-search'), { target: { value: '' } });
+    rerender(<TraceFlamegraph trace={otelTrace} findMatchesIDs={null} />);
+    expect(screen.getByText('OrderVehicle')).toBeInTheDocument();
+    expect(screen.getByText('FindNearestVehicle')).toBeInTheDocument();
+    expect(mockChart.clear).toHaveBeenCalled();
+  });
+
   it('reset button is disabled when state is clean', () => {
     render(<TraceFlamegraph trace={otelTrace} />);
     expect(screen.getByTestId('flamegraph-reset')).toBeDisabled();
@@ -316,6 +338,12 @@ describe('<TraceFlamegraph />', () => {
       expect(callbacks.searchMatch({ data: { name: 'Load-Generator: Op' } }, 'load')).toBe(true);
       expect(callbacks.searchMatch({ data: { name: 'Load-Generator: Op' } }, 'LOAD')).toBe(true);
       expect(callbacks.searchMatch({ data: { name: 'Load-Generator: Op' } }, 'xyz')).toBe(false);
+    });
+
+    it('searchMatch matches whole names when given the names of the spans Find matched', () => {
+      const names = new Set(['Load-Generator: Op']);
+      expect(callbacks.searchMatch({ data: { name: 'Load-Generator: Op' } }, names)).toBe(true);
+      expect(callbacks.searchMatch({ data: { name: 'Load-Generator: Op2' } }, names)).toBe(false);
     });
 
     it('searchMatch returns false for empty term or missing data', () => {
