@@ -107,6 +107,28 @@ describe('<DAG>', () => {
     expect(edgesData.textContent).toContain('child-id');
   });
 
+  it('declares the edge labels as an HTML edges layer after the nodes layer', () => {
+    const data = {
+      nodes: [{ key: 'parent-id' }, { key: 'child-id' }],
+      edges: [{ from: 'parent-id', to: 'child-id', label: '1' }],
+    };
+    let layers;
+    Digraph.mockImplementationOnce(props => {
+      layers = props.layers;
+      return <div data-testid="digraph" />;
+    });
+
+    render(<DAG data={data} />);
+
+    expect(layers.map(layer => layer.key)).toEqual(['edges', 'nodes', 'edge-labels']);
+    expect(layers[2]).toEqual({
+      key: 'edge-labels',
+      edges: true,
+      layerType: 'html',
+      setOnEdge: { className: 'DAG--edgeLabel' },
+    });
+  });
+
   it('does not show nodes with empty strings or string with only spaces', () => {
     const data = { nodes: [], edges: [] };
 
