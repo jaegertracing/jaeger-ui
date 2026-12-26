@@ -114,9 +114,12 @@ export function TraceDiffImpl({ a, b, cohort }: TUrlProps & TOwnProps) {
     setHeaderHeightCallback();
   }, [setHeaderHeightCallback]);
 
-  const traceA = a ? tracesData.get(a) || { id: a } : null;
-  const traceB = b ? tracesData.get(b) || { id: b } : null;
-  const cohortData: FetchedTrace[] = cohort.map(id => tracesData.get(id) || { id });
+  const traceA = React.useMemo(() => (a ? tracesData.get(a) || { id: a } : null), [a, tracesData]);
+  const traceB = React.useMemo(() => (b ? tracesData.get(b) || { id: b } : null), [b, tracesData]);
+  const cohortData: FetchedTrace[] = React.useMemo(
+    () => cohort.map(id => tracesData.get(id) || { id }),
+    [cohort, tracesData]
+  );
 
   return (
     <React.Fragment>
@@ -164,7 +167,12 @@ export function getTraceDiffProps(ownProps: TOwnProps): TUrlProps {
 }
 
 function TraceDiffRoute(props: TOwnProps) {
-  return <TraceDiffImpl {...props} {...getTraceDiffProps(props)} />;
+  const { a, b, cohort: rawCohort } = getTraceDiffProps(props);
+  const cohortKey = JSON.stringify(rawCohort);
+  // Stabilize cohort by value across search-only URL changes (e.g. ?uiFind=),
+  // so cohortData and diffSetUrl/diffSetA/diffSetB do not invalidate TraceDiffHeader's memo.
+  const cohort = React.useMemo<string[]>(() => JSON.parse(cohortKey), [cohortKey]);
+  return <TraceDiffImpl {...props} a={a} b={b} cohort={cohort} />;
 }
 
 export default withRouteProps(TraceDiffRoute);

@@ -206,6 +206,23 @@ A pull request that deletes more test lines than it adds, or that shows a test f
 
 When a change matches an item under [Operational risk](./REVIEW.md#operational-risk), the PR description says what fails when the new code misbehaves and for whom, how the change is turned off or rolled back, and whether state stored by the new version survives the rollback.
 
+### Screenshots of a visual change
+
+A PR that changes how a page looks shows it in a `## Screenshots` section of its description: an image of the page on the base of the PR ("before") beside an image of the same state on its head ("after"). A state that the base does not have is shown with an "after" image only. One command takes the images. The PR supplies a capture file, which says which pages to open, how to bring each page to the state to show, and what to capture.
+
+1. Write the capture file outside the repository, from a copy of `scripts/pr-screenshots/example.ts`. Its default export is a function that the command calls once for each theme with three things: `openPage(path)`, which opens a page of the UI by its path and returns the Playwright `Page`; `takeScreenshot(page, name, captureArea?)`; and `traceID`, the ID of a generated trace that Jaeger holds. Between the two calls the function brings the page to its state with the Playwright API of the page: `click`, `hover`, `fill`, a drag, a wait. Take each selector from the source of the component or from an image of the page.
+2. Run the command from the checkout of the head. It needs Docker and the ports 16686, 4318, 5173 and 5174 free. `--base` names the commit that the "before" images come from, and without it the command takes "after" images only. `--pr` uploads the images and writes their tables into the `## Screenshots` section of that PR.
+
+   ```bash
+   pnpm run pr-screenshots <capture file> --base <ref> --pr <number>
+   ```
+
+   The command prints the output directory. When the function fails, the command saves an image of the page at that moment as `failure.<before|after>.<theme>.png` in that directory.
+
+3. Look at each image. The command fails on an uncaught error of a page, except an error thrown from a timer callback, and it does not check what a page shows: a page without its data gives an image of an empty page.
+
+The pages show generated data only: never send a trace or a name from a real system to the Jaeger of the command. Never commit an image, the capture file or the output directory.
+
 ## Commits
 
 - Sign all commits with DCO (`git commit -s`)
