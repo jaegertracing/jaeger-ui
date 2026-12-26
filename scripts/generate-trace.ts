@@ -11,17 +11,24 @@
 //   --<parameter> N      every field of ICallTreeParams in kebab case: --service-count,
 //                        --callees-per-visit, --max-span-count, --seed and so on. The flags are
 //                        made from CALL_TREE_PARAM_NAMES, so the script keeps no list of them.
-//   --trace-id HEX       default: a trace ID made from the seed
+//   --trace-id HEX       default: a random trace ID with --send, so that a trace of an earlier
+//                        run is not taken for this one, and else a trace ID made from the seed
 //   --out FILE           writes OTLP TracesData JSON, which the Upload tab accepts
-//   --send               POSTs the trace to an OTLP/HTTP receiver
+//   --send               POSTs the trace to an OTLP/HTTP receiver and fails unless Jaeger then
+//                        returns the trace with every span. The last line of the output is the
+//                        trace ID alone, for a shell script to read.
 //   --traces-url URL     the receiver, default DEFAULT_OTLP_TRACES_URL
+//   --query-url URL      the Jaeger that --send asks for the trace, default http://localhost:16686
 //   --start-now          the trace starts at the current time and not at
 //                        DEFAULT_TRACE_START_TIME, so that a search in Jaeger with the default
 //                        lookback finds it
 
+import { randomBytes } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 
+import type { TracesDataWire } from '../packages/jaeger-ui/src/api/v3/schemas';
 import { specToWireOTLP } from '../packages/jaeger-ui/src/model/test/spec-to-wire-otlp.ts';
 import {
   type ICallTreeParams,
@@ -52,6 +59,7 @@ interface ICommandOptions {
   outputFile?: string;
   shouldSend: boolean;
   tracesUrl: string;
+  queryUrl: string;
   shouldStartNow: boolean;
 }
 
@@ -67,6 +75,7 @@ function parseCommandOptions(argv: string[]): ICommandOptions {
       out: { type: 'string' },
       send: { type: 'boolean', default: false },
       'traces-url': { type: 'string', default: DEFAULT_OTLP_TRACES_URL },
+      'query-url': { type: 'string', default: 'http://localhost:16686' },
       'start-now': { type: 'boolean', default: false },
     },
   });
@@ -96,13 +105,47 @@ function parseCommandOptions(argv: string[]): ICommandOptions {
 
   return {
     params: { ...params, serviceCount, callDepth },
-    // The first digit keeps the ID of seed 0 from being all zeros, which is not a trace ID.
-    traceID: values['trace-id'] ?? `a${(params.seed ?? DEFAULT_SEED).toString(16).padStart(31, '0')}`,
+    traceID:
+      values['trace-id'] ??
+      (values.send
+        ? randomBytes(16).toString('hex')
+        : // The first digit keeps the ID of seed 0 from being all zeros, which is not a trace ID.
+          `a${(params.seed ?? DEFAULT_SEED).toString(16).padStart(31, '0')}`),
     outputFile: values.out,
     shouldSend: values.send,
     tracesUrl: values['traces-url'],
+    queryUrl: values['query-url'],
     shouldStartNow: values['start-now'],
   };
+}
+
+const countSpans = (tracesData: TracesDataWire) =>
+  (tracesData.resourceSpans ?? [])
+    .flatMap(resourceSpans => resourceSpans.scopeSpans ?? [])
+    .reduce((count, scopeSpans) => count + (scopeSpans.spans ?? []).length, 0);
+
+// Jaeger stores a trace some time after its receiver accepts the trace, so the trace is
+// downloaded again until it has every span that was sent, for at most 10 seconds.
+async function checkJaegerHasTrace(traceID: string, sentSpanCount: number, queryUrl: string) {
+  const deadline = Date.now() + 10_000;
+  let storedSpanCount = 0;
+  while (Date.now() < deadline) {
+    const response = await fetch(`${queryUrl}/api/v3/traces/${traceID}`).catch(() => undefined);
+    if (response?.ok) {
+      // Jaeger returns a large trace as several JSON objects, one on each line.
+      const lines = (await response.text()).split('\n').filter(line => line !== '');
+      storedSpanCount = lines.reduce((count, line) => count + countSpans(JSON.parse(line).result), 0);
+      if (storedSpanCount === sentSpanCount) {
+        console.log(`Jaeger has ${storedSpanCount} spans of ${queryUrl}/trace/${traceID}`);
+        console.log(traceID);
+        return;
+      }
+    }
+    await delay(500);
+  }
+  throw new Error(
+    `Jaeger at ${queryUrl} has ${storedSpanCount} of the ${sentSpanCount} spans sent in trace ${traceID}`
+  );
 }
 
 async function main() {
@@ -112,7 +155,10 @@ async function main() {
   if (options.outputFile !== undefined) {
     await writeFile(options.outputFile, `${JSON.stringify(tracesData, null, 2)}\n`);
   }
-  if (options.shouldSend) await postTracesData(tracesData, options.tracesUrl);
+  if (options.shouldSend) {
+    await postTracesData(tracesData, options.tracesUrl);
+    await checkJaegerHasTrace(options.traceID, countSpans(tracesData), options.queryUrl);
+  }
 }
 
 await main();
