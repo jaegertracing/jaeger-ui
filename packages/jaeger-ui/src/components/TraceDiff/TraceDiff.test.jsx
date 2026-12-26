@@ -30,6 +30,7 @@ const { useTracesMock, mockTraceDiffHeaderSpy } = vi.hoisted(() => ({
 }));
 
 vi.mock('../../hooks/useTraceLoading', () => ({
+  getCachedTrace: vi.fn(),
   useTraces: (...args) => useTracesMock(...args),
 }));
 

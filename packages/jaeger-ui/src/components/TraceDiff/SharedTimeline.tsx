@@ -7,7 +7,7 @@ import { Link } from 'react-router-dom';
 import queryString from 'query-string';
 
 import { fetchedState } from '../../constants';
-import { useTraces } from '../../hooks/useTraceLoading';
+import { getCachedTrace, useTraces } from '../../hooks/useTraceLoading';
 import type { IOtelTrace } from '../../types/otel';
 import type { Microseconds } from '../../types/units';
 import { toTraceIdHex } from '../../utils/trace-id';
@@ -48,8 +48,9 @@ function TimelineBar({ start, end, range }: { start: Microseconds; end: Microsec
 
 function TraceGroup({ trace, range }: { trace: IOtelTrace; range: ITimeRange }) {
   const [expanded, setExpanded] = React.useState(false);
-  const [page, setPage] = React.useState(1);
+  const [selectedPage, setPage] = React.useState(1);
   const rowsId = React.useId();
+  const page = Math.min(selectedPage, Math.max(1, Math.ceil(trace.spans.length / SPANS_PER_PAGE)));
   const offset = (page - 1) * SPANS_PER_PAGE;
 
   return (
@@ -100,10 +101,20 @@ function TraceGroup({ trace, range }: { trace: IOtelTrace; range: ITimeRange }) 
 }
 
 export default function SharedTimeline({ cohort }: { cohort: string[] }) {
-  const traceIDs = React.useMemo(
-    () => Array.from(new Set(cohort.map(id => toTraceIdHex(id).toLowerCase()))),
-    [cohort]
-  );
+  const traceIDs = React.useMemo(() => {
+    const keys = new Map<string, string>();
+    for (const id of cohort) {
+      const canonical = toTraceIdHex(id).toLowerCase();
+      // FileLoader caches legacy imports under their original IDs. Prefer that
+      // exact key over a backend lookup, while sharing one query across aliases.
+      if (id !== canonical && getCachedTrace(id)) {
+        keys.set(canonical, id);
+      } else if (!keys.has(canonical)) {
+        keys.set(canonical, canonical);
+      }
+    }
+    return Array.from(keys.values());
+  }, [cohort]);
   const traces = useTraces(traceIDs);
   const ready = React.useMemo(() => {
     const byId = new Map<string, IOtelTrace>();
