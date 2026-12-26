@@ -11,6 +11,9 @@ const MAX_TOTAL_COLLAPSED_WIDTH = 0.5;
 // A gap drawn narrower than this share of the visible width gets no marker, so a trace with
 // thousands of gaps still draws at most 500 markers in each row. Zooming in widens the gaps.
 const MIN_MARKER_WIDTH = 0.002;
+// How far, as a share of MIN_MARKER_WIDTH, the shared gap width may be from it for the gaps to be
+// checked one by one. Rounding moves a gap's width by far less than this.
+const CUTOFF_TOLERANCE = 1e-9;
 
 /** The part of a span that the gap search reads. */
 interface ITimeRange {
@@ -269,8 +272,11 @@ function computeVisibleGaps(scale: ITimelineScale, viewStart: number, viewEnd: n
   add(first);
   // The gaps between the first and the last are wholly in view and drawn at the same width, so
   // either each of them gets a marker or none does, and those that do not are counted at once.
+  // Rounding makes their widths differ in the last digits, so a view in which that width is right
+  // at the cutoff checks each gap, as the gaps that are drawn are then few enough to visit.
   if (last - first > 2) {
-    if (scale.gapDisplayWidth / displayWindow >= MIN_MARKER_WIDTH) {
+    const width = scale.gapDisplayWidth / displayWindow;
+    if (width >= MIN_MARKER_WIDTH * (1 - CUTOFF_TOLERANCE)) {
       for (let i = first + 1; i < last - 1; i++) add(i);
     } else {
       hidden.count += last - first - 2;
