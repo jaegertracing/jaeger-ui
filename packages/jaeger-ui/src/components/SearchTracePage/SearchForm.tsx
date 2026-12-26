@@ -43,6 +43,14 @@ import {
 } from '../../utils/time-range-options';
 
 const FormItem = Form.Item;
+
+const TIME_RANGE_ERROR_ID = 'SearchForm-timeRangeError';
+const DURATION_RANGE_ERROR_ID = 'SearchForm-durationRangeError';
+
+// Marks an input as invalid and points screen readers at the message that says why.
+function errorAriaProps(error: string | undefined, id: string) {
+  return error ? { 'aria-invalid': true, 'aria-describedby': id } : {};
+}
 const Option = Select.Option;
 
 const ADJUST_TIME_ENABLED_KEY = 'jaeger-ui/search-adjust-time-enabled';
@@ -160,6 +168,29 @@ export function validateDurationFields(value: string | null | undefined): Valida
       };
 }
 
+const MICROSECONDS_PER_UNIT: Record<string, number> = { us: 1, ms: 1e3, s: 1e6, m: 6e7, h: 3.6e9 };
+
+// Sums the parts of a value that validateDurationFields accepted, e.g. "1h30m".
+function durationToMicroseconds(value: string): number {
+  let total = 0;
+  for (const [, amount, unit] of value.matchAll(/(\d+(?:\.\d*)?|\.\d+)\s*(us|ms|s|m|h)/g)) {
+    total += parseFloat(amount) * MICROSECONDS_PER_UNIT[unit];
+  }
+  // Whole microseconds, so that float error cannot make equal values differ, e.g. "1.001ms" and "1001us".
+  return Math.round(total);
+}
+
+export function validateDurationRange(
+  minDuration: string | null | undefined,
+  maxDuration: string | null | undefined
+): string | undefined {
+  if (!minDuration || !maxDuration) return undefined;
+  if (validateDurationFields(minDuration) || validateDurationFields(maxDuration)) return undefined;
+  return durationToMicroseconds(minDuration) > durationToMicroseconds(maxDuration)
+    ? 'Min Duration must not exceed Max Duration'
+    : undefined;
+}
+
 interface QueryParams {
   start?: string;
   end?: string;
@@ -204,6 +235,18 @@ export function applyAdjustTime(endTimestamp: number, adjustTime: string | null 
   }
   const adjustedEnd = lookbackToTimestamp(adjustTime, endTimestamp / 1000);
   return adjustedEnd;
+}
+
+// A blank date or time makes dayjs return NaN, which compares false and so is not flagged here.
+export function validateTimeRange({
+  startDate,
+  startDateTime,
+  endDate,
+  endDateTime,
+}: Partial<TimeStampParams>): string | undefined {
+  const start = dayjs(`${startDate} ${startDateTime}`, 'YYYY-MM-DD HH:mm').valueOf();
+  const end = dayjs(`${endDate} ${endDateTime}`, 'YYYY-MM-DD HH:mm').valueOf();
+  return end < start ? 'End time must not be before start time' : undefined;
 }
 
 interface ISearchFormFields {
@@ -466,6 +509,8 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
   const tz = selectedLookback === 'custom' ? new Date().toTimeString().replace(/^.*?GMT/, 'UTC') : null;
   const invalidDuration =
     validateDurationFields(formData.minDuration) || validateDurationFields(formData.maxDuration);
+  const durationRangeError = validateDurationRange(formData.minDuration, formData.maxDuration);
+  const timeRangeError = selectedLookback === 'custom' ? validateTimeRange(formData) : undefined;
 
   if (isLoadingServices && services.length === 0 && !servicesError) {
     return <LoadingIndicator />;
@@ -698,6 +743,8 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
 
         <FormItem
           key="end"
+          validateStatus={timeRangeError ? 'error' : undefined}
+          help={timeRangeError && <span id={TIME_RANGE_ERROR_ID}>{timeRangeError}</span>}
           label={
             <div>
               End Time{' '}
@@ -711,6 +758,7 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
             <Col className="gutter-row" span={14}>
               <Input
                 name="endDate"
+                {...errorAriaProps(timeRangeError, TIME_RANGE_ERROR_ID)}
                 value={formData.endDate}
                 disabled={submitting}
                 type="date"
@@ -722,6 +770,7 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
             <Col className="gutter-row" span={10}>
               <Input
                 name="endDateTime"
+                {...errorAriaProps(timeRangeError, TIME_RANGE_ERROR_ID)}
                 value={formData.endDateTime}
                 disabled={submitting}
                 type="time"
@@ -749,9 +798,14 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
         </Col>
 
         <Col className="gutter-row" span={12}>
-          <FormItem label="Max Duration">
+          <FormItem
+            label="Max Duration"
+            validateStatus={durationRangeError ? 'error' : undefined}
+            help={durationRangeError && <span id={DURATION_RANGE_ERROR_ID}>{durationRangeError}</span>}
+          >
             <ValidatedFormField
               name="maxDuration"
+              {...errorAriaProps(durationRangeError, DURATION_RANGE_ERROR_ID)}
               value={formData.maxDuration}
               disabled={submitting}
               validate={validateDurationFields}
@@ -788,7 +842,9 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
           isOperationValidationPending ||
           noSelectedService ||
           invalid ||
-          invalidDuration !== undefined
+          invalidDuration !== undefined ||
+          durationRangeError !== undefined ||
+          timeRangeError !== undefined
         }
         data-test={markers.SUBMIT_BTN}
       >
