@@ -1,7 +1,7 @@
 // Copyright (c) 2017 Uber Technologies, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import React, { useRef } from 'react';
+import React, { useRef, useSyncExternalStore } from 'react';
 import cx from 'classnames';
 
 import { RECORDED_TREE, VisibleTree } from './generateRowStates';
@@ -26,7 +26,7 @@ export function getAncestorGuides(span: IOtelSpan, tree: VisibleTree = RECORDED_
   let child = span;
   let current = tree.parentOf(span);
   while (current) {
-    guides.unshift({
+    guides.push({
       spanID: current.spanID,
       color: colorGenerator.getColorByKey(current.resource.serviceName),
       isTerminated: tree.isLastChild(child),
@@ -34,7 +34,7 @@ export function getAncestorGuides(span: IOtelSpan, tree: VisibleTree = RECORDED_
     child = current;
     current = tree.parentOf(current);
   }
-  return guides;
+  return guides.reverse();
 }
 
 type TProps = {
@@ -49,6 +49,25 @@ type TProps = {
   childrenToggleDescribedBy?: string;
 };
 
+// A guide is `--indent-guide-width` wide, which is 28 pixels at the default font size of the browser.
+// The lower value here leaves room for a smaller font size.
+const MIN_INDENT_GUIDE_WIDTH = 24;
+
+/**
+ * The number of ancestors, counted from the root, whose guides a row draws at most. One guide per
+ * ancestor in every row freezes the page on a very deep trace, so a row draws only as many as fit
+ * on the screen. The name column is at most as wide as the window, and it cuts off the rest. The
+ * width of the screen counts too, so that resizing a window within its screen redraws no row.
+ */
+export function getMaxIndentGuides(): number {
+  return Math.ceil(Math.max(window.screen.width, window.innerWidth) / MIN_INDENT_GUIDE_WIDTH);
+}
+
+function subscribeToResize(onResize: () => void): () => void {
+  window.addEventListener('resize', onResize);
+  return () => window.removeEventListener('resize', onResize);
+}
+
 const SpanTreeOffset: React.FC<TProps> = ({
   isCollapsed = false,
   onClick = undefined,
@@ -59,6 +78,11 @@ const SpanTreeOffset: React.FC<TProps> = ({
   color,
   childrenToggleDescribedBy,
 }) => {
+  // The rows are memoized, so a row has to notice by itself that the window became wider than its
+  // guides, for example on a wider screen or when the browser is zoomed out.
+  const maxIndentGuides = useSyncExternalStore(subscribeToResize, getMaxIndentGuides);
+  const omittedGuideCount = Math.max(0, ancestors.length - maxIndentGuides);
+
   const hasChildren = childCount > 0;
   // The arrow key whose current press toggled the children.
   const handledArrow = useRef<string | null>(null);
@@ -114,7 +138,7 @@ const SpanTreeOffset: React.FC<TProps> = ({
 
   return (
     <span className={`SpanTreeOffset ${hasChildren ? 'is-parent' : ''}`} {...wrapperProps}>
-      {ancestors.map((ancestor, index) => {
+      {ancestors.slice(0, maxIndentGuides).map((ancestor, index) => {
         const isLastAncestor = index === ancestors.length - 1;
 
         return (
@@ -142,6 +166,13 @@ const SpanTreeOffset: React.FC<TProps> = ({
           </span>
         );
       })}
+      {omittedGuideCount > 0 && (
+        <span
+          className="SpanTreeOffset--omittedGuides"
+          style={{ '--omitted-guide-count': omittedGuideCount } as React.CSSProperties}
+          data-testid="omitted-guides"
+        />
+      )}
       {isDetailRow && hasChildren && (
         <span className="SpanTreeOffset--indentGuide" style={{ color }} data-testid="detail-row-self-guide" />
       )}

@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import React from 'react';
-import { render, fireEvent } from '@testing-library/react';
+import { act, render, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
-import SpanTreeOffset, { getAncestorGuides } from './SpanTreeOffset';
+import SpanTreeOffset, { getAncestorGuides, getMaxIndentGuides } from './SpanTreeOffset';
 import { RECORDED_TREE } from './generateRowStates';
 
 // Derives the tree props from a span the same way SpanBarRow and SpanDetailRow do.
@@ -69,6 +69,105 @@ describe('SpanTreeOffset', () => {
       expect(indentGuides.length).toBe(2); // rootSpan and parentSpan
       expect(indentGuides[0].getAttribute('data-testid')).toBe(`indent-guide-${rootSpanID}`);
       expect(indentGuides[1].getAttribute('data-testid')).toBe(`indent-guide-${parentSpanID}`);
+    });
+
+    describe('in a very deep row', () => {
+      const maxIndentGuides = getMaxIndentGuides();
+
+      afterEach(() => vi.unstubAllGlobals());
+
+      // A chain of spans, root first. The last one has as many ancestors as asked for.
+      const makeChain = ancestorCount => {
+        const spans = [];
+        for (let depth = 0; depth <= ancestorCount; depth++) {
+          const span = {
+            spanID: `span-${depth}`,
+            childSpans: [],
+            parentSpan: spans[depth - 1] ?? null,
+            resource: { serviceName: 'service' },
+          };
+          spans[depth - 1]?.childSpans.push(span);
+          spans.push(span);
+        }
+        return spans;
+      };
+      const renderDeepest = (ancestorCount, extraProps) => {
+        const { container, queryByTestId } = render(
+          <SpanTreeOffset
+            {...props}
+            {...treeProps(makeChain(ancestorCount)[ancestorCount])}
+            {...extraProps}
+          />
+        );
+        return {
+          guideIDs: [...container.querySelectorAll('.SpanTreeOffset--indentGuide')].map(guide =>
+            guide.getAttribute('data-testid')
+          ),
+          horizontalLine: container.querySelector('.SpanTreeOffset--horizontalLine'),
+          omittedGuides: queryByTestId('omitted-guides'),
+        };
+      };
+
+      it('draws every guide up to the limit', () => {
+        const { guideIDs, horizontalLine, omittedGuides } = renderDeepest(maxIndentGuides);
+        expect(guideIDs).toHaveLength(maxIndentGuides);
+        expect(horizontalLine).not.toBeNull();
+        expect(omittedGuides).toBeNull();
+      });
+
+      it.each([
+        ['a span bar row', {}],
+        ['a detail row', { isDetailRow: true }],
+      ])('draws the outermost guides and keeps the indentation of %s beyond the limit', (_, extraProps) => {
+        const { guideIDs, omittedGuides } = renderDeepest(maxIndentGuides + 3, extraProps);
+        expect(guideIDs).toEqual(
+          Array.from({ length: maxIndentGuides }, (_guide, depth) => `indent-guide-span-${depth}`)
+        );
+        expect(omittedGuides.style.getPropertyValue('--omitted-guide-count')).toBe('3');
+      });
+
+      it.each([
+        ['the screen is wider than the window', 3840, 1000],
+        ['the window spans several screens', 1000, 3840],
+      ])('draws enough guides to fill the name column when %s', (_, screenWidth, windowWidth) => {
+        vi.stubGlobal('screen', { width: screenWidth });
+        vi.stubGlobal('innerWidth', windowWidth);
+        const { guideIDs } = renderDeepest(500);
+        // A guide is 28 pixels wide.
+        expect(guideIDs.length * 28).toBeGreaterThanOrEqual(3840);
+        expect(guideIDs.length).toBeLessThan(500);
+      });
+
+      it('draws more guides when the window becomes wider than the screen was', () => {
+        vi.stubGlobal('screen', { width: 1000 });
+        vi.stubGlobal('innerWidth', 1000);
+        const { container } = render(<SpanTreeOffset {...props} {...treeProps(makeChain(500)[500])} />);
+        const countGuides = () => container.querySelectorAll('.SpanTreeOffset--indentGuide').length;
+        const initialCount = countGuides();
+
+        vi.stubGlobal('innerWidth', 3840);
+        act(() => window.dispatchEvent(new Event('resize')));
+        expect(countGuides()).toBeGreaterThan(initialCount);
+        expect(countGuides()).toBe(getMaxIndentGuides());
+      });
+
+      it('limits the guides by the depth in the drawn tree, not by the recorded depth', () => {
+        // Every span between the root and the deepest one is filtered out and lifted past.
+        const spans = makeChain(maxIndentGuides + 3);
+        const deepest = spans[spans.length - 1];
+        const tree = {
+          parentOf: span => (span === deepest ? spans[0] : null),
+          isLastChild: span => span === deepest,
+          depthOf: span => (span === deepest ? 1 : 0),
+          childCount: span => (span === spans[0] ? 1 : 0),
+          liftedPast: () => [],
+          filteredOutErrors: () => [],
+          filteredOutErrorIDs: () => new Set(),
+        };
+        const { guideIDs, omittedGuides } = renderDeepest(0, treeProps(deepest, tree));
+        expect(guideIDs).toEqual(['indent-guide-span-0']);
+        expect(omittedGuides).toBeNull();
+      });
     });
 
     describe('is-last class (last-child span)', () => {
