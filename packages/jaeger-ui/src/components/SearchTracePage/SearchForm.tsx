@@ -2,7 +2,7 @@
 // Copyright (c) 2017 Uber Technologies, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { Input, Button, Tooltip, Select, Row, Col, Form, Switch } from 'antd';
 import logfmtParser from 'logfmt/lib/logfmt_parser';
 import { stringify as logfmtStringify } from 'logfmt/lib/stringify';
@@ -43,6 +43,14 @@ import {
 } from '../../utils/time-range-options';
 
 const FormItem = Form.Item;
+
+const TIME_RANGE_ERROR_ID = 'SearchForm-timeRangeError';
+const DURATION_RANGE_ERROR_ID = 'SearchForm-durationRangeError';
+
+// Marks an input as invalid and points screen readers at the message that says why.
+function errorAriaProps(error: string | undefined, id: string) {
+  return error ? { 'aria-invalid': true, 'aria-describedby': id } : {};
+}
 const Option = Select.Option;
 
 const ADJUST_TIME_ENABLED_KEY = 'jaeger-ui/search-adjust-time-enabled';
@@ -168,7 +176,8 @@ function durationToMicroseconds(value: string): number {
   for (const [, amount, unit] of value.matchAll(/(\d+(?:\.\d*)?|\.\d+)\s*(us|ms|s|m|h)/g)) {
     total += parseFloat(amount) * MICROSECONDS_PER_UNIT[unit];
   }
-  return total;
+  // Whole microseconds, so that float error cannot make equal values differ, e.g. "1.001ms" and "1001us".
+  return Math.round(total);
 }
 
 export function validateDurationRange(
@@ -389,7 +398,8 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
   const currentService = formData.service;
   const {
     data: spanNamesData,
-    isLoading: isLoadingSpanNames,
+    isFetching: isFetchingSpanNames,
+    isSuccess: isSpanNamesSuccess,
     error: spanNamesError,
   } = useSpanNames(
     currentService && currentService !== '-' && currentService !== ALL_SERVICES ? currentService : null
@@ -407,15 +417,58 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
     return store.getBool(ADJUST_TIME_ENABLED_KEY, Boolean(searchAdjustEndTime));
   });
 
+  const [pendingServiceChange, setPendingServiceChange] = useState<{
+    service: string;
+    operation: string;
+  } | null>(null);
+  const isOperationValidationPending = pendingServiceChange !== null;
+
   const handleChange = useCallback((fieldData: Partial<ISearchFormFields>) => {
-    setFormData(prev => {
-      const nextFormData = { ...prev, ...fieldData };
-      if (fieldData.service) {
-        nextFormData.operation = ALL_OPERATIONS;
-      }
-      return nextFormData;
-    });
+    setFormData(prev => ({ ...prev, ...fieldData }));
   }, []);
+
+  const { operation } = formData;
+  const handleServiceChange = useCallback(
+    (service: string) => {
+      if (service === '-' || service === ALL_SERVICES) {
+        setPendingServiceChange(null);
+        handleChange({ service, operation: ALL_OPERATIONS });
+        return;
+      }
+      setPendingServiceChange(operation && operation !== ALL_OPERATIONS ? { service, operation } : null);
+      handleChange({ service });
+    },
+    [operation, handleChange]
+  );
+
+  const handleOperationChange = useCallback(
+    (operation: string) => {
+      setPendingServiceChange(null);
+      handleChange({ operation });
+    },
+    [handleChange]
+  );
+
+  useEffect(() => {
+    if (
+      !pendingServiceChange ||
+      pendingServiceChange.service !== currentService ||
+      isFetchingSpanNames ||
+      (!spanNamesError && !isSpanNamesSuccess)
+    ) {
+      return;
+    }
+    const operation = pendingServiceChange.operation;
+    handleOperationChange(spanNamesError || !spanNames.includes(operation) ? ALL_OPERATIONS : operation);
+  }, [
+    currentService,
+    handleOperationChange,
+    isFetchingSpanNames,
+    isSpanNamesSuccess,
+    pendingServiceChange,
+    spanNames,
+    spanNamesError,
+  ]);
 
   const handleAdjustTimeToggle = useCallback((checked: boolean) => {
     setAdjustTimeEnabled(checked);
@@ -425,15 +478,27 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
   const handleSubmit = useCallback(
     (e: React.FormEvent<HTMLFormElement>) => {
       e.preventDefault();
+      if (isOperationValidationPending) {
+        return;
+      }
       const fields = formData as ISearchFormFields;
       const url = submitFormHandler(fields, searchAdjustEndTime, adjustTimeEnabled);
       clearUploadedTraces();
       navigate(url);
     },
-    [formData, searchAdjustEndTime, adjustTimeEnabled, submitFormHandler, navigate, clearUploadedTraces]
+    [
+      formData,
+      searchAdjustEndTime,
+      adjustTimeEnabled,
+      submitFormHandler,
+      navigate,
+      clearUploadedTraces,
+      isOperationValidationPending,
+    ]
   );
 
   const handleReset = useCallback(() => {
+    setPendingServiceChange(null);
     setFormData(prev =>
       defaultFormData({ service: prev.service }, searchConfig?.defaultLookback, allowAllServices)
     );
@@ -468,7 +533,7 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
           placeholder="Select A Service"
           disabled={submitting}
           loading={isLoadingServices}
-          onChange={(value: string) => handleChange({ service: value })}
+          onChange={handleServiceChange}
         >
           {allowAllServices && (
             <Option key={ALL_SERVICES} value={ALL_SERVICES}>
@@ -508,10 +573,10 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
           data-testid="operation"
           value={formData.operation}
           disabled={submitting || noSelectedService}
-          loading={isLoadingSpanNames}
+          loading={isFetchingSpanNames}
           placeholder={useOtelTerms ? 'Select A Span Name' : 'Select An Operation'}
           allowCustomValue
-          onChange={(value: string) => handleChange({ operation: value })}
+          onChange={handleOperationChange}
         >
           <Option key={ALL_OPERATIONS} value={ALL_OPERATIONS}>
             {useOtelTerms ? 'All Span Names' : 'All Operations'}
@@ -679,7 +744,7 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
         <FormItem
           key="end"
           validateStatus={timeRangeError ? 'error' : undefined}
-          help={timeRangeError}
+          help={timeRangeError && <span id={TIME_RANGE_ERROR_ID}>{timeRangeError}</span>}
           label={
             <div>
               End Time{' '}
@@ -693,6 +758,7 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
             <Col className="gutter-row" span={14}>
               <Input
                 name="endDate"
+                {...errorAriaProps(timeRangeError, TIME_RANGE_ERROR_ID)}
                 value={formData.endDate}
                 disabled={submitting}
                 type="date"
@@ -704,6 +770,7 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
             <Col className="gutter-row" span={10}>
               <Input
                 name="endDateTime"
+                {...errorAriaProps(timeRangeError, TIME_RANGE_ERROR_ID)}
                 value={formData.endDateTime}
                 disabled={submitting}
                 type="time"
@@ -734,10 +801,11 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
           <FormItem
             label="Max Duration"
             validateStatus={durationRangeError ? 'error' : undefined}
-            help={durationRangeError}
+            help={durationRangeError && <span id={DURATION_RANGE_ERROR_ID}>{durationRangeError}</span>}
           >
             <ValidatedFormField
               name="maxDuration"
+              {...errorAriaProps(durationRangeError, DURATION_RANGE_ERROR_ID)}
               value={formData.maxDuration}
               disabled={submitting}
               validate={validateDurationFields}
@@ -771,6 +839,7 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
         className="SearchForm--submit"
         disabled={
           submitting ||
+          isOperationValidationPending ||
           noSelectedService ||
           invalid ||
           invalidDuration !== undefined ||
@@ -810,7 +879,9 @@ export function getSearchFormProps(search = '') {
     const { operation: lastOp, service: lastSvc } = lastSearch;
     if (lastSvc && lastSvc !== '-') {
       lastSearchService = lastSvc;
-      if (lastOp && lastOp !== '-') {
+      // Only restore the persisted operation when the URL does not switch to a different service.
+      const urlService = Array.isArray(service) ? service[0] : service;
+      if (lastOp && lastOp !== '-' && (!urlService || urlService === lastSvc)) {
         lastSearchOperation = normalizeOperation(lastOp);
       }
     }

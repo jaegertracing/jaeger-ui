@@ -56,5 +56,22 @@ describe('TraceDiff/url', () => {
         expect(result).toMatch(`cohort=${cohortEntry}`);
       });
     });
+
+    it('percent-encodes traceIds containing special characters in the path segment', () => {
+      const a = 'ABEiM0RVZneImaq7zN3u/w==';
+      const b = 'abc+def/ghijklmnop==';
+      const result = getUrl({ a, b, cohort: [a, b] });
+      const [pathname, search] = result.split('?');
+      expect(pathname).toBe(`/trace/${encodeURIComponent(a)}...${encodeURIComponent(b)}`);
+      expect(search).toContain(`cohort=${encodeURIComponent(a)}`);
+      expect(search).toContain(`cohort=${encodeURIComponent(b)}`);
+    });
+
+    it('percent-encodes a single traceId containing / in the path segment', () => {
+      const a = 'ABEiM0RVZneImaq7zN3u/w==';
+      expect(getUrl({ cohort: [a] })).toBe(
+        `/trace/${encodeURIComponent(a)}...?cohort=${encodeURIComponent(a)}`
+      );
+    });
   });
 });

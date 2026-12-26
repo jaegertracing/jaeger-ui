@@ -6,6 +6,9 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { DockerComposeEnvironment, Wait } from 'testcontainers';
 
+import type { TracesDataWire } from '../packages/jaeger-ui/src/api/v3/schemas';
+import { postTracesData } from './utils/post-traces-data.ts';
+
 const API_DIR = path.resolve(import.meta.dirname, '../packages/jaeger-ui/src/api/v3');
 const INPUT_FILE = path.join(API_DIR, 'v3-trace-input.json');
 const OUTPUT_FILE = path.join(API_DIR, 'v3-trace-output.json');
@@ -119,11 +122,7 @@ async function captureTrace(
   queryUrl: string,
   collectorUrl: string
 ) {
-  await request(`${collectorUrl}/v1/traces`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(input),
-  });
+  await postTracesData(input as TracesDataWire, `${collectorUrl}/v1/traces`);
 
   return waitFor(`all ${expectedSpans} spans`, 30, async () => {
     try {

@@ -11,7 +11,7 @@ export interface ISpecAttribute {
  * The pipeline adds wire-format boilerplate when it materializes the spec. Timing defaults to 1
  * microsecond; explicit undefined omits either timing field, and explicit numeric values are preserved.
  */
-interface ISpanSpec {
+export interface ISpanSpec {
   spanID: string;
   name: string;
   /** OTLP span kind; omission exercises the UNSPECIFIED fallback. */
@@ -23,6 +23,18 @@ interface ISpanSpec {
   links?: { spanID: string; traceID?: string; attributes?: ISpecAttribute[] }[];
   /** The span's service; defaults to the trace's serviceName. */
   serviceName?: string;
+  /**
+   * When true, the span names no service: its OTLP resource has no service.name, and its legacy
+   * span has no process. `serviceName` is then ignored.
+   */
+  isServiceNameOmitted?: boolean;
+  /**
+   * Attributes of the span's OTLP resource, after service.name and the trace's resourceAttributes.
+   * Spans of one service whose lists differ get separate resources, which is how the wire tells
+   * the instances of a service apart (service.instance.id). The legacy materializer gives a
+   * service one process and does not read this field.
+   */
+  resourceAttributes?: ISpecAttribute[];
   startTime?: number;
   duration?: number;
   attributes?: ISpecAttribute[];

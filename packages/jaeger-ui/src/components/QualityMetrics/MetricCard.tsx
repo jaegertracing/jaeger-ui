@@ -18,6 +18,7 @@ type TProps = {
 };
 
 const dividToFixedFloorPercentage = (pass: number, fail: number) => {
+  if (pass + fail === 0) return '0.0%';
   const str = `${(pass / (pass + fail)) * 100}.0`;
   return `${str.substring(0, str.indexOf('.') + 2)}%`;
 };
@@ -40,9 +41,9 @@ const MetricCard: React.FC<TProps> = ({ metric }) => {
     <div className="MetricCard">
       <div className="MetricCard--CircularProgressbarWrapper">
         <CircularProgressbar
-          backgroundHue={passCount === 0 ? 0 : undefined}
+          backgroundHue={passCount === 0 && failureCount > 0 ? 0 : undefined}
           decorationHue={passCount === 0 ? 0 : 120}
-          maxValue={passCount + failureCount}
+          maxValue={passCount + failureCount || 1}
           text={dividToFixedFloorPercentage(passCount, failureCount)}
           value={passCount}
         />

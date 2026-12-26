@@ -7,6 +7,7 @@
     "jsx": "react-jsx",
     "isolatedModules": false,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "types": ["vitest/globals", "node"],
     "paths": {
       "@jaegertracing/plexus": ["../plexus/src/index.ts"],

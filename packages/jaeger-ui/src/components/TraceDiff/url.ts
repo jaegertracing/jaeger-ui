@@ -27,5 +27,7 @@ export function matches(path: string) {
 export function getUrl(state: TTraceDiffState) {
   const { a = undefined, b = undefined, cohort } = getValidState(state);
   const search = queryString.stringify({ cohort });
-  return prefixUrl(`/trace/${a || ''}...${b || ''}${search ? '?' : ''}${search}`);
+  const encodedA = a ? encodeURIComponent(a) : '';
+  const encodedB = b ? encodeURIComponent(b) : '';
+  return prefixUrl(`/trace/${encodedA}...${encodedB}${search ? '?' : ''}${search}`);
 }
