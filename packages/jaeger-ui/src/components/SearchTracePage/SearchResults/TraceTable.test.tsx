@@ -192,10 +192,11 @@ describe('Start Time display toggle', () => {
         <TraceTable {...defaultProps} />
       </MemoryRouter>
     );
-    const widths = Array.from(container.querySelectorAll('colgroup col')).map(
-      col => (col as HTMLElement).style.width
-    );
-    expect(widths).toContain('240px');
+    const headers = Array.from(container.querySelectorAll('thead th'));
+    const startTimeIndex = headers.findIndex(th => th.textContent?.includes('Start Time'));
+    expect(startTimeIndex).toBeGreaterThanOrEqual(0);
+    const cols = container.querySelectorAll('colgroup col');
+    expect((cols[startTimeIndex] as HTMLElement).style.width).toBe('240px');
   });
 
   it.each([
