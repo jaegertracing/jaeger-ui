@@ -134,6 +134,21 @@ describe('TraceDiff', () => {
     });
   });
 
+  it('preserves an empty left slot when returning from a right-only timeline link', () => {
+    useTracesMock.mockReturnValue(new Map());
+    render(
+      <MemoryRouter initialEntries={['/trace/...right?cohort=other&view=timeline']}>
+        <Routes>
+          <Route path="/trace/:id" element={<TraceDiff />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    expect(screen.getByRole('link', { name: 'View Comparison' })).toHaveAttribute(
+      'href',
+      '/trace/...right?cohort=right&cohort=other'
+    );
+  });
+
   it('renders one timeline row for different IDs that resolve to the same trace', () => {
     const data = { traceID: 'abcd', startTime: 100, endTime: 200, spans: [] };
     useTracesMock.mockReturnValue(

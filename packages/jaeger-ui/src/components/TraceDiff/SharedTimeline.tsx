@@ -4,12 +4,13 @@
 import * as React from 'react';
 import { Button, Pagination } from 'antd';
 import { Link } from 'react-router-dom';
+import queryString from 'query-string';
 
-import { getUrl } from './url';
 import { fetchedState } from '../../constants';
 import { useTraces } from '../../hooks/useTraceLoading';
 import type { IOtelTrace } from '../../types/otel';
 import type { Microseconds } from '../../types/units';
+import { toTraceIdHex } from '../../utils/trace-id';
 import { formatDuration } from '../../utils/date';
 import Ticks from '../TracePage/TraceTimelineViewer/Ticks';
 import { getTracePageLink } from '../TracePage/url';
@@ -99,7 +100,11 @@ function TraceGroup({ trace, range }: { trace: IOtelTrace; range: ITimeRange }) 
 }
 
 export default function SharedTimeline({ cohort }: { cohort: string[] }) {
-  const traces = useTraces(cohort);
+  const traceIDs = React.useMemo(
+    () => Array.from(new Set(cohort.map(id => toTraceIdHex(id).toLowerCase()))),
+    [cohort]
+  );
+  const traces = useTraces(traceIDs);
   const ready = React.useMemo(() => {
     const byId = new Map<string, IOtelTrace>();
     for (const { data } of traces.values()) {
@@ -120,7 +125,8 @@ export default function SharedTimeline({ cohort }: { cohort: string[] }) {
   return (
     <section className="SharedTimeline" aria-labelledby="shared-timeline-title">
       <h1 id="shared-timeline-title">Shared Trace Timeline</h1>
-      {cohort.length > 1 && <Link to={getUrl({ cohort })}>View Comparison</Link>}
+      {/* Keep the current path so an empty comparison slot stays empty. */}
+      {cohort.length > 1 && <Link to={{ search: queryString.stringify({ cohort }) }}>View Comparison</Link>}
       {[...traces.values()].map(({ id, state, data }) => {
         if (data) return null;
         if (state === fetchedState.ERROR) {
