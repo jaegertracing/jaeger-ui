@@ -117,6 +117,38 @@ describe('TraceDiff', () => {
     });
   });
 
+  it('restores the global Compare selection from a fresh timeline deep link', () => {
+    useTraceDiffStore.setState({ a: null, b: null, cohort: [] });
+    useTracesMock.mockReturnValue(new Map());
+    render(
+      <MemoryRouter initialEntries={['/trace/first...second?cohort=third&view=timeline']}>
+        <Routes>
+          <Route path="/trace/:id" element={<TraceDiff />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    expect(useTraceDiffStore.getState()).toMatchObject({
+      a: 'first',
+      b: 'second',
+      cohort: ['first', 'second', 'third'],
+    });
+  });
+
+  it('renders one timeline row for different IDs that resolve to the same trace', () => {
+    const data = { traceID: 'abcd', startTime: 100, endTime: 200, spans: [] };
+    useTracesMock.mockReturnValue(
+      new Map(['ABCD', 'abcd'].map(id => [id, { id, state: fetchedState.DONE, data: { ...data } }]))
+    );
+    render(
+      <MemoryRouter initialEntries={['/trace/ABCD...abcd?view=timeline']}>
+        <Routes>
+          <Route path="/trace/:id" element={<TraceDiff />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    expect(screen.getAllByRole('region', { name: 'Trace abcd' })).toHaveLength(1);
+  });
+
   it('uses a common time origin and identifies traces that could not be loaded', async () => {
     const makeTrace = (id, startTime, endTime) => ({
       id,

@@ -100,13 +100,13 @@ function TraceGroup({ trace, range }: { trace: IOtelTrace; range: ITimeRange }) 
 
 export default function SharedTimeline({ cohort }: { cohort: string[] }) {
   const traces = useTraces(cohort);
-  const ready = React.useMemo(
-    () =>
-      Array.from(traces.values())
-        .flatMap(result => (result.data ? [result.data] : []))
-        .sort((a, b) => a.startTime - b.startTime),
-    [traces]
-  );
+  const ready = React.useMemo(() => {
+    const byId = new Map<string, IOtelTrace>();
+    for (const { data } of traces.values()) {
+      if (data) byId.set(data.traceID, data);
+    }
+    return Array.from(byId.values()).sort((a, b) => a.startTime - b.startTime);
+  }, [traces]);
   const range = ready.reduce(
     ({ start, end }, trace) => ({
       start: Math.min(start, trace.startTime),
