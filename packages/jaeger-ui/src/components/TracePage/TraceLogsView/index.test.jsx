@@ -168,6 +168,23 @@ describe('<TraceLogsView>', () => {
     );
   });
 
+  it('highlights the events of the spans that match the search', () => {
+    const trace = specToTrace(baseTraceSpec);
+    const { container } = render(
+      <TraceLogsView trace={trace} findMatchesIDs={new Set([ROOT_SPAN_ID])} useOtelTerms={false} />
+    );
+    const highlighted = Array.from(container.querySelectorAll('.ant-table-row.is-search-match')).map(
+      row => row.querySelector('a').textContent
+    );
+    expect(highlighted).toEqual([ROOT_SPAN_ID, ROOT_SPAN_ID]);
+  });
+
+  it('does not highlight any event without a search', () => {
+    const trace = specToTrace(baseTraceSpec);
+    const { container } = render(<TraceLogsView trace={trace} useOtelTerms={false} />);
+    expect(container.querySelector('.is-search-match')).toBeNull();
+  });
+
   it('renders the table with correct columns', () => {
     const trace = specToTrace(baseTraceSpec);
     render(<TraceLogsView trace={trace} useOtelTerms={false} />);

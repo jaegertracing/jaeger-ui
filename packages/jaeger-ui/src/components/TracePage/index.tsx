@@ -625,7 +625,9 @@ export function TracePageImpl(props: TProps) {
   } else if (ETraceViewType.TraceFlamegraph === viewType && headerHeight) {
     view = <TraceFlamegraph trace={traceData} />;
   } else if (ETraceViewType.TraceLogs === viewType && headerHeight) {
-    view = <TraceLogsView trace={traceData} useOtelTerms={useOtelTerms} />;
+    view = (
+      <TraceLogsView trace={traceData} findMatchesIDs={spanSearchMatchIDs} useOtelTerms={useOtelTerms} />
+    );
   }
 
   return (
