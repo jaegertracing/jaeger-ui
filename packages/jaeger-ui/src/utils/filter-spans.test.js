@@ -338,6 +338,11 @@ describe('filterSpans', () => {
       expect(filterSpans('payload={"status":"ok"}', [span])).toEqual(new Set(['obj-span']));
     });
 
+    it('supports key=value search for object values containing spaces', () => {
+      const span = makeOtelSpan('obj-span', [{ key: 'payload', value: { message: 'hello world' } }]);
+      expect(filterSpans('payload={"message":"hello world"}', [span])).toEqual(new Set(['obj-span']));
+    });
+
     it('does not throw on circular reference values, falls back to String()', () => {
       const circular = {};
       circular.self = circular;

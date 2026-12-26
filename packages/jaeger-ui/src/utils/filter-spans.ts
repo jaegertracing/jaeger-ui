@@ -51,12 +51,12 @@ export default function filterSpans(textFilter: string, spans: ReadonlyArray<IOt
   // key="quoted value" pair, remove empty strings, and extract includeFilters and excludeKeys
   const regex = /(?:[^\s"]|"[^"]*")+/g;
   const match = textFilter.match(regex);
-  // Strip grouping quotes (whole-token quotes, quotes after "=", or quotes
-  // around text with spaces); keep quotes that are literal value content,
-  // such as in payload={"status":"ok"}.
+  // Strip grouping quotes (whole-token quotes or quotes right after "=").
+  // Quotes that are literal value content, such as in
+  // payload={"status":"ok"} or {"message":"hello world"}, are preserved.
   const stripGroupingQuotes = (token: string) =>
     token.replace(/"([^"]*)"/g, (whole, inner: string, offset: number) =>
-      offset === 0 || token[offset - 1] === '=' || /\s/.test(inner) ? inner : whole
+      offset === 0 || token[offset - 1] === '=' ? inner : whole
     );
   const results = match ? match.map(stripGroupingQuotes) : [];
 

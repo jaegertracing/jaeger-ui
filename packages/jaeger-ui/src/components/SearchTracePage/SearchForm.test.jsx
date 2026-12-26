@@ -188,6 +188,14 @@ describe('conversion utils', () => {
     it('accepts spaces around "="', () => {
       expect(convTagsLogfmt('error = true')).toBe(JSON.stringify({ error: 'true' }));
     });
+
+    it('keeps literal apostrophes in unquoted values', () => {
+      expect(convTagsLogfmt("label='hello'")).toBe(JSON.stringify({ label: "'hello'" }));
+    });
+
+    it('decodes backslash escapes in unquoted values', () => {
+      expect(convTagsLogfmt('message=hello\\ world')).toBe(JSON.stringify({ message: 'hello world' }));
+    });
   });
 
   describe('traceIDsToQuery()', () => {

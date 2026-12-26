@@ -103,11 +103,10 @@ function parseTagsLogfmt(tags: string): Record<string, string | boolean> {
     i += 1;
     skipSpaces();
     let value: string;
-    if (tags[i] === '"' || tags[i] === "'") {
-      const quote = tags[i];
+    if (tags[i] === '"') {
       i += 1;
       let unquoted = '';
-      while (i < tags.length && tags[i] !== quote) {
+      while (i < tags.length && tags[i] !== '"') {
         if (tags[i] === '\\' && i + 1 < tags.length) {
           unquoted += tags[i + 1];
           i += 2;
@@ -119,9 +118,17 @@ function parseTagsLogfmt(tags: string): Record<string, string | boolean> {
       i += 1;
       value = unquoted;
     } else {
-      const valueStart = i;
-      while (i < tags.length && !/\s/.test(tags[i])) i += 1;
-      value = tags.slice(valueStart, i);
+      let unescaped = '';
+      while (i < tags.length && !/\s/.test(tags[i])) {
+        if (tags[i] === '\\' && i + 1 < tags.length) {
+          unescaped += tags[i + 1];
+          i += 2;
+        } else {
+          unescaped += tags[i];
+          i += 1;
+        }
+      }
+      value = unescaped;
     }
     if (key) data[key] = value;
     skipSpaces();
