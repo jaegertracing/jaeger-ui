@@ -50,6 +50,7 @@ let capturedArchiveNotifierProps = {};
 let capturedGraphProps = {};
 let capturedTimelineViewerProps = {};
 let capturedStatisticsProps = {};
+let capturedLogsProps = {};
 
 let capturedSpanPillActions = null;
 
@@ -99,7 +100,8 @@ vi.mock('./TraceFlamegraph/index', async () => {
 });
 
 vi.mock('./TraceLogsView/index', async () => {
-  return mockDefault(function MockTraceLogsView() {
+  return mockDefault(function MockTraceLogsView(props) {
+    capturedLogsProps = props;
     return <div data-testid="mock-trace-logs-view">TraceLogsView</div>;
   });
 });
@@ -330,6 +332,7 @@ describe('<TracePage>', () => {
     capturedArchiveNotifierProps = {};
     capturedGraphProps = {};
     capturedStatisticsProps = {};
+    capturedLogsProps = {};
     mockTraceTimelineStore.focusUiFindMatches.mockClear();
   });
 
@@ -731,6 +734,17 @@ describe('<TracePage>', () => {
     } finally {
       mockTraceTimelineStore.spanFilter = EMPTY_SPAN_FILTER;
     }
+  });
+
+  it('passes matched span IDs to the logs view', () => {
+    mockHeaderHeight();
+    const matched = new Set(trace.spans.slice(0, 2).map(s => s.spanID));
+    filterSpansSpy.mockReturnValue(matched);
+    render(<TracePage {...defaultProps} uiFind="http.response.status_code=500" />);
+
+    act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.TraceLogs));
+    expect(capturedHeaderProps.searchMatchCount).toBe(2);
+    expect(capturedLogsProps.findMatchesIDs).toEqual(matched);
   });
 
   it('passes matched span IDs via findMatchesIDs and preserves search count when switching between timeline and statistics', () => {
