@@ -107,11 +107,12 @@ export default function SharedTimeline({ cohort }: { cohort: string[] }) {
   const traces = useTraces(traceIDs);
   const ready = React.useMemo(() => {
     const byId = new Map<string, IOtelTrace>();
-    for (const { data } of traces.values()) {
+    for (const id of traceIDs) {
+      const data = traces.get(id)?.data;
       if (data) byId.set(data.traceID, data);
     }
     return Array.from(byId.values()).sort((a, b) => a.startTime - b.startTime);
-  }, [traces]);
+  }, [traces, traceIDs]);
   const range = ready.reduce(
     ({ start, end }, trace) => ({
       start: Math.min(start, trace.startTime),
@@ -127,9 +128,10 @@ export default function SharedTimeline({ cohort }: { cohort: string[] }) {
       <h1 id="shared-timeline-title">Shared Trace Timeline</h1>
       {/* Keep the current path so an empty comparison slot stays empty. */}
       {cohort.length > 1 && <Link to={{ search: queryString.stringify({ cohort }) }}>View Comparison</Link>}
-      {[...traces.values()].map(({ id, state, data }) => {
-        if (data) return null;
-        if (state === fetchedState.ERROR) {
+      {traceIDs.map(id => {
+        const trace = traces.get(id);
+        if (trace?.data) return null;
+        if (trace?.state === fetchedState.ERROR) {
           return (
             <p key={id} role="alert">
               Could not load trace {id}.

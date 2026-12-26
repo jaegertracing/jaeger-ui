@@ -152,10 +152,10 @@ describe('TraceDiff', () => {
   it('renders one timeline row for different IDs that resolve to the same trace', () => {
     const data = { traceID: 'abcd', startTime: 100, endTime: 200, spans: [] };
     useTracesMock.mockReturnValue(
-      new Map(['ABCD', 'abcd'].map(id => [id, { id, state: fetchedState.DONE, data: { ...data } }]))
+      new Map(['alias-one', 'alias-two'].map(id => [id, { id, state: fetchedState.DONE, data: { ...data } }]))
     );
     render(
-      <MemoryRouter initialEntries={['/trace/ABCD...abcd?view=timeline']}>
+      <MemoryRouter initialEntries={['/trace/alias-one...alias-two?view=timeline']}>
         <Routes>
           <Route path="/trace/:id" element={<TraceDiff />} />
         </Routes>
@@ -209,7 +209,7 @@ describe('TraceDiff', () => {
   });
 
   it('distinguishes simultaneous zero-duration traces with the same name', () => {
-    const ids = ['aaaaaaaa12345678', 'aaaaaaaa87654321'];
+    const ids = ['aaaaaaaa12345678', 'aaaaaaaa87654321'].map(id => id.padStart(32, '0'));
     useTracesMock.mockReturnValue(
       new Map(
         ids.map(id => [
