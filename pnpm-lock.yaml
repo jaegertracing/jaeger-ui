@@ -232,6 +232,9 @@ importers:
       openapi-zod-client:
         specifier: 1.18.3
         version: 1.18.3(debug@4.4.3(supports-color@7.2.0))(react@19.3.0)(supports-color@7.2.0)
+      playwright-core:
+        specifier: 1.63.0
+        version: 1.63.0
       testcontainers:
         specifier: 12.2.1
         version: 12.2.1(supports-color@7.2.0)
@@ -4601,6 +4604,11 @@ packages:
   pidtree@0.6.1:
     resolution: {integrity: sha512-e0F9AOF1JMrCfBsyJOwU9lNvQ0WtXTq0j/4jk0BQ5JSI9VAybPXmDpPRw/2FQ3e5d3ZFN1mLh7jW99m/jjaptw==}
     engines: {node: '>=0.10'}
+    hasBin: true
+
+  playwright-core@1.63.0:
+    resolution: {integrity: sha512-rYCsBF/M5HjUch52bbtVONEFjv6Xu8sm8h72dNlR5bzIE1fvC/bxgspzkjSfU+MweEMmPM8KJebG6nnyxo5mCg==}
+    engines: {node: '>=20'}
     hasBin: true
 
   pngjs@7.0.0:
@@ -9302,6 +9310,8 @@ snapshots:
   picomatch@4.0.7: {}
 
   pidtree@0.6.1: {}
+
+  playwright-core@1.63.0: {}
 
   pngjs@7.0.0: {}
 

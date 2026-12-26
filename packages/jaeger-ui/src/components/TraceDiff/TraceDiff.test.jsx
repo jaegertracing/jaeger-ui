@@ -6,7 +6,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import userEvent from '@testing-library/user-event';
 import queryString from 'query-string';
-import { BrowserRouter, MemoryRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Link, MemoryRouter, Routes, Route } from 'react-router-dom';
 
 import TraceDiff, { getTraceDiffProps, TraceDiffImpl } from './TraceDiff';
 import * as TraceDiffUrl from './url';
@@ -23,8 +23,9 @@ vi.mock('react-router-dom', async () => {
   };
 });
 
-const { useTracesMock } = vi.hoisted(() => ({
+const { useTracesMock, mockTraceDiffHeaderSpy } = vi.hoisted(() => ({
   useTracesMock: jest.fn(),
+  mockTraceDiffHeaderSpy: vi.fn(),
 }));
 
 vi.mock('../../hooks/useTraceLoading', () => ({
@@ -33,6 +34,7 @@ vi.mock('../../hooks/useTraceLoading', () => ({
 
 vi.mock('./TraceDiffHeader', async () => {
   return mockDefault(function MockTraceDiffHeader(props) {
+    mockTraceDiffHeaderSpy(props);
     return (
       <div data-testid="trace-diff-header">
         <button type="button" data-testid="diff-set-a-btn" onClick={() => props.diffSetA('newAValue')}>
@@ -87,6 +89,7 @@ describe('TraceDiff', () => {
     useTracesMock.mockReturnValue(new Map(defaultCohort.map(id => [id, { id, state: fetchedState.DONE }])));
     getUrlSpy.mockClear();
     mockNavigate.mockClear();
+    mockTraceDiffHeaderSpy.mockClear();
     useTraceDiffStore.setState({
       a: defaultA,
       b: defaultB,
@@ -112,6 +115,56 @@ describe('TraceDiff', () => {
       b: 'second',
       cohort: ['first', 'second', 'third'],
     });
+  });
+
+  it('preserves TraceDiffHeader prop references across search-only URL updates', async () => {
+    useTracesMock.mockReturnValue(
+      new Map(['first', 'second', 'third'].map(id => [id, { id, state: fetchedState.DONE }]))
+    );
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/trace/first...second?cohort=first&cohort=third&uiFind=foo']}>
+        <Routes>
+          <Route
+            path="/trace/:id"
+            element={
+              <>
+                <TraceDiff />
+                <Link to="/trace/first...second?cohort=first&cohort=third&uiFind=bar">Search</Link>
+                <Link to="/trace/first...second?cohort=first&cohort=third&cohort=fourth&uiFind=bar">
+                  Add Cohort
+                </Link>
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const callsBeforeSearch = mockTraceDiffHeaderSpy.mock.calls.length;
+    const beforeProps = mockTraceDiffHeaderSpy.mock.calls[callsBeforeSearch - 1][0];
+
+    await user.click(screen.getByRole('link', { name: 'Search' }));
+
+    const callsAfterSearch = mockTraceDiffHeaderSpy.mock.calls.length;
+    expect(callsAfterSearch).toBeGreaterThan(callsBeforeSearch);
+    const afterSearchProps = mockTraceDiffHeaderSpy.mock.calls[callsAfterSearch - 1][0];
+
+    expect(afterSearchProps.a).toBe(beforeProps.a);
+    expect(afterSearchProps.b).toBe(beforeProps.b);
+    expect(afterSearchProps.cohort).toBe(beforeProps.cohort);
+    expect(afterSearchProps.diffSetA).toBe(beforeProps.diffSetA);
+    expect(afterSearchProps.diffSetB).toBe(beforeProps.diffSetB);
+
+    useTracesMock.mockReturnValue(
+      new Map(['first', 'second', 'third', 'fourth'].map(id => [id, { id, state: fetchedState.DONE }]))
+    );
+    await user.click(screen.getByRole('link', { name: 'Add Cohort' }));
+
+    const afterCohortProps =
+      mockTraceDiffHeaderSpy.mock.calls[mockTraceDiffHeaderSpy.mock.calls.length - 1][0];
+    expect(afterCohortProps.cohort).not.toBe(afterSearchProps.cohort);
+    expect(afterCohortProps.cohort.map(trace => trace.id)).toEqual(['first', 'second', 'third', 'fourth']);
   });
 
   describe('syncStates', () => {
@@ -221,6 +274,19 @@ describe('TraceDiff', () => {
 
       expect(screen.getByTestId('trace-diff-header')).toBeInTheDocument();
       expect(screen.getByTestId('trace-diff-graph')).toBeInTheDocument();
+    });
+
+    it('memoizes traceA, traceB, and cohortData across re-renders when comparison data is unchanged', () => {
+      useTracesMock.mockReturnValue(new Map());
+      const { rerender } = render(<TraceDiffImpl {...defaultProps} />, { wrapper: BrowserRouter });
+      const firstCallProps = mockTraceDiffHeaderSpy.mock.calls[0][0];
+
+      rerender(<TraceDiffImpl {...defaultProps} />);
+      const secondCallProps = mockTraceDiffHeaderSpy.mock.calls[1][0];
+
+      expect(secondCallProps.a).toBe(firstCallProps.a);
+      expect(secondCallProps.b).toBe(firstCallProps.b);
+      expect(secondCallProps.cohort).toBe(firstCallProps.cohort);
     });
   });
 
