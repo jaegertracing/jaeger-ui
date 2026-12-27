@@ -2,12 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import React, { useCallback, useEffect } from 'react';
-import { Checkbox, Popover, Radio } from 'antd';
+import { Checkbox, Radio } from 'antd';
 import { CheckboxChangeEvent } from 'antd/es/checkbox';
 import { RadioChangeEvent } from 'antd/es/radio';
 
-import settingsIcon from './settingsIcon';
-import ChevronDown from '../ChevronDown';
+import DisplayOptions, { EDisplayGroup, TDisplayGroups } from '../../../common/DisplayOptions';
 import { EDdgDensity } from '../../../../model/ddg/types';
 import { trackDensityChange, trackToggleShowOp } from '../../index.track';
 
@@ -97,66 +96,41 @@ const LayoutSettings: React.FC<TProps> = ({ density, setDensity, showOperations,
     [toggleShowOperations]
   );
 
-  const content = (
-    <table className={cssCls('optionsTable')}>
-      <tbody>
-        <tr>
-          <td className={cssCls('optionGroupTitle')}>Aggregations</td>
-          <td>
-            <Checkbox
-              className={cssCls('option')}
-              checked={showOperations}
-              onChange={handleToggleShowOperations}
-            >
-              <div className={cssCls('optionDescription')}>
-                <h4>Show operations</h4>
-                <p>
-                  Controls whether or not the operations are considered when creating nodes for the graph.
-                </p>
-              </div>
-            </Checkbox>
-          </td>
-        </tr>
-      </tbody>
-      <tbody>
-        {densityOptions.map((config, i) => (
-          <tr key={config.option}>
-            {i === 0 && (
-              <td className={cssCls('optionGroupTitle')} rowSpan={densityOptions.length}>
-                Graph density
-              </td>
-            )}
-            <td>
-              <Radio
-                className={cssCls('option')}
-                onChange={handleUpdateDensity}
-                value={config.option}
-                checked={density === config.option}
-              >
-                <div className={cssCls('optionDescription')}>
-                  <h4>{config.title}</h4>
-                  <p>
-                    {config.note && <em className={cssCls('optionNote')}>{config.note}</em>}
-                    {config.note && ' – '}
-                    {config.description}
-                  </p>
-                </div>
-              </Radio>
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-  return (
-    <Popover arrow={{ pointAtCenter: true }} content={content} placement="bottomLeft" title="Layout settings">
-      <div className={cssCls()}>
-        {settingsIcon}
-        Layout
-        <ChevronDown className="ub-ml2" />
+  const nodeOptions = (
+    <Checkbox className={cssCls('option')} checked={showOperations} onChange={handleToggleShowOperations}>
+      <div className={cssCls('optionDescription')}>
+        <h4>Show operations</h4>
+        <p>Controls whether or not the operations are considered when creating nodes for the graph.</p>
       </div>
-    </Popover>
+    </Checkbox>
   );
+  const densityRadios = (
+    <>
+      {densityOptions.map(config => (
+        <Radio
+          key={config.option}
+          className={cssCls('option')}
+          onChange={handleUpdateDensity}
+          value={config.option}
+          checked={density === config.option}
+        >
+          <div className={cssCls('optionDescription')}>
+            <h4>{config.title}</h4>
+            <p>
+              {config.note && <em className={cssCls('optionNote')}>{config.note}</em>}
+              {config.note && ' – '}
+              {config.description}
+            </p>
+          </div>
+        </Radio>
+      ))}
+    </>
+  );
+  const groups: TDisplayGroups = {
+    [EDisplayGroup.Nodes]: nodeOptions,
+    [EDisplayGroup.GraphDensity]: densityRadios,
+  };
+  return <DisplayOptions className={cssCls()} groups={groups} />;
 };
 
 export default React.memo(LayoutSettings);
