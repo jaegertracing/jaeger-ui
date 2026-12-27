@@ -5,6 +5,7 @@ import * as React from 'react';
 import { JsonView, allExpanded, collapseAllNested } from 'react-json-view-lite';
 
 import jsonViewStyles from '../../../../utils/jsonViewStyles';
+import { parseJsonPreservingLargeIntegers } from '../../../../utils/parse-json-preserving-integers';
 
 import { AttributeValue } from '../../../../types/otel';
 
@@ -14,7 +15,7 @@ function tryParseJson(value: string) {
   // if the value is a string representing actual json object or array, then use json-markup
   // otherwise just return as is
   try {
-    return jsonObjectOrArrayStartRegex.test(value) ? JSON.parse(value) : value;
+    return jsonObjectOrArrayStartRegex.test(value) ? parseJsonPreservingLargeIntegers(value) : value;
   } catch {
     return value;
   }
