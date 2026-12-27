@@ -4,8 +4,6 @@
 
 ## RFCs in This Repository
 
-Each entry is marked with the RFC's status: ✅ Implemented · 🚧 Partially implemented · 📝 Draft · ♻️ Superseded. The RFC's own `Status` header is the source of truth; open the document for the milestone-level detail.
-
 - 📝 [RFC 0001: Jaeger UI as an Embedded Web Component](./0001-embedded-web-component.md) - Extending Jaeger UI from an SPA into a reusable Custom Element with Shadow DOM isolation, with a Grafana panel plugin as the reference integration
 - 🚧 [RFC 0002: Making Jaeger UI OpenTelemetry-Native](./0002-otel-native-jaeger-ui.md) - A facade over the legacy data model, incremental component migration to OTEL nomenclature, then a switch to `/api/v3/` OTLP endpoints; extracted from ADR-0002, which records the facade design that resulted
 - ✅ [RFC 0003: Span Color Palette for Trace Visualization](./0003-span-color-palette.md) - IBM Carbon, Grafana Classic, and Tableau 20 weighed as a theme-aware 20-color span palette; extracted from ADR-0003, which records the outcome
