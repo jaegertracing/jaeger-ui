@@ -32,6 +32,13 @@ interface IScroller {
   scrollBy: (yDelta: number, appendToLast?: boolean) => void;
 }
 
+type TSearchMatch = { spanID: string; spanIndex: number };
+type TSearchMatchCache = {
+  spans: IOtelTrace['spans'];
+  searchMatchIDs: ReadonlySet<string>;
+  matches: TSearchMatch[];
+};
+
 /**
  * ScrollManager is intended for scrolling the TracePage. Has two modes, paging
  * and scrolling to the previous or next visible span.
@@ -40,11 +47,13 @@ export default class ScrollManager {
   _trace: IOtelTrace | TNil;
   _scroller: IScroller | TNil;
   _accessors: Accessors | TNil;
+  _searchMatchCache: TSearchMatchCache | null;
 
   constructor(trace: IOtelTrace | TNil, scroller: IScroller) {
     this._trace = trace;
     this._scroller = scroller;
     this._accessors = undefined;
+    this._searchMatchCache = null;
   }
 
   _scrollPast(rowIndex: number, direction: 1 | -1) {
@@ -179,6 +188,75 @@ export default class ScrollManager {
   };
 
   /**
+   * The search matches in tree order, cached for the current trace and match set. Whether a match
+   * has a row is checked when stepping, because collapsing a span changes the row mapping without
+   * changing the search.
+   */
+  _searchMatches(): ReadonlyArray<TSearchMatch> {
+    const xrs = this._accessors;
+    /* istanbul ignore next */
+    if (!xrs) {
+      throw new Error('Accessors not set');
+    }
+    const searchMatchIDs = xrs.getSearchMatchIDs();
+    if (!this._trace || !searchMatchIDs || searchMatchIDs.size === 0) return [];
+    const { spans } = this._trace;
+    const cache = this._searchMatchCache;
+    if (cache && cache.spans === spans && cache.searchMatchIDs === searchMatchIDs) {
+      return cache.matches;
+    }
+    const matches: TSearchMatch[] = [];
+    spans.forEach(({ spanID }, spanIndex) => {
+      if (searchMatchIDs.has(spanID)) matches.push({ spanID, spanIndex });
+    });
+    this._searchMatchCache = { spans, searchMatchIDs, matches };
+    return matches;
+  }
+
+  _scrollToSearchMatch(direction: 1 | -1, currentSpanID?: string | null): string | null {
+    const xrs = this._accessors;
+    /* istanbul ignore next */
+    if (!xrs) {
+      throw new Error('Accessors not set');
+    }
+    const matches = this._searchMatches();
+    if (matches.length === 0) return null;
+    const currentIndex = currentSpanID ? matches.findIndex(match => match.spanID === currentSpanID) : -1;
+    let index =
+      currentIndex === -1
+        ? direction > 0
+          ? 0
+          : matches.length - 1
+        : (currentIndex + direction + matches.length) % matches.length;
+    // A match hidden by a filter or a collapsed ancestor has no row to scroll to or mark, so keep
+    // moving in the same direction until a match with a row is found, wrapping at most once.
+    for (let checked = 0; checked < matches.length; checked++) {
+      const match = matches[index];
+      const rowIndex = xrs.mapSpanIndexToRowIndex(match.spanIndex);
+      if (rowIndex !== undefined) {
+        this._scrollPast(rowIndex, direction);
+        return match.spanID;
+      }
+      index = (index + direction + matches.length) % matches.length;
+    }
+    return null;
+  }
+
+  /**
+   * Moves to the next search match with a row, wrapping from the last match to the first, and
+   * returns the span ID of the new current match, or null when no match has a row.
+   */
+  scrollToNextSearchMatch = (currentSpanID?: string | null): string | null =>
+    this._scrollToSearchMatch(1, currentSpanID);
+
+  /**
+   * Moves to the previous search match with a row, wrapping from the first match to the last, and
+   * returns the span ID of the new current match, or null when no match has a row.
+   */
+  scrollToPrevSearchMatch = (currentSpanID?: string | null): string | null =>
+    this._scrollToSearchMatch(-1, currentSpanID);
+
+  /**
    * Scrolls to the next visible span, ignoring spans that do not match the
    * search text, if there is one. It is bounds in the ctor, so it can
    * be used as a keyboard shortcut handler.
@@ -204,5 +282,6 @@ export default class ScrollManager {
     this._trace = undefined;
     this._scroller = undefined;
     this._accessors = undefined;
+    this._searchMatchCache = null;
   }
 }

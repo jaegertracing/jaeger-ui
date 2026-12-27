@@ -22,6 +22,9 @@ type TraceTimelineInteractionStore = {
   collapsedSpanIDs: ReadonlySet<string>;
   detailStates: Map<string, DetailState>;
   shouldScrollToFirstUiFindMatch: boolean;
+  // The search match that the previous and next buttons last moved to, outlined in the timeline.
+  activeSearchMatchID: string | null;
+  setActiveSearchMatchID: (spanID: string | null) => void;
   // The active span filter (RFC 0009). Consumers evaluate it over the trace they render.
   spanFilter: ISpanFilter;
   setSpanFilter: (filter: ISpanFilter) => void;
@@ -58,6 +61,7 @@ const emptyEphemeralFields = () => ({
   collapsedSpanIDs: new Set<string>(),
   detailStates: new Map<string, DetailState>(),
   shouldScrollToFirstUiFindMatch: false,
+  activeSearchMatchID: null,
 });
 
 export const useTraceTimelineStore = create<TraceTimelineInteractionStore>()((set, get) => ({
@@ -66,6 +70,9 @@ export const useTraceTimelineStore = create<TraceTimelineInteractionStore>()((se
   ...emptyEphemeralFields(),
   spanFilter: EMPTY_SPAN_FILTER,
 
+  setActiveSearchMatchID: (spanID: string | null) => {
+    if (get().activeSearchMatchID !== spanID) set({ activeSearchMatchID: spanID });
+  },
   setSpanFilter: (filter: ISpanFilter) => set({ spanFilter: filter }),
   setTrace: (trace: IOtelTrace, matches?: string | ReadonlySet<string> | TNil) => {
     const { traceID: currentTraceID, traceSpans } = get();

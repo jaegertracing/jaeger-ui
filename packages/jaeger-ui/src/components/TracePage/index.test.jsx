@@ -110,6 +110,8 @@ vi.mock('./ScrollManager', async () => {
       return {
         scrollToNextVisibleSpan: jest.fn(),
         scrollToPrevVisibleSpan: jest.fn(),
+        scrollToNextSearchMatch: jest.fn(() => null),
+        scrollToPrevSearchMatch: jest.fn(() => null),
         setTrace: jest.fn(),
         destroy: jest.fn(),
         setAccessors: jest.fn(),
@@ -169,6 +171,8 @@ const {
     focusUiFindMatches: jest.fn(),
     clearTrace: jest.fn(),
     setSpanFilter: jest.fn(),
+    activeSearchMatchID: null,
+    setActiveSearchMatchID: jest.fn(),
     detailStates: new Map(),
     spanFilter: { clauses: [], treeMode: 'lift' },
   },
@@ -331,6 +335,9 @@ describe('<TracePage>', () => {
     capturedGraphProps = {};
     capturedStatisticsProps = {};
     mockTraceTimelineStore.focusUiFindMatches.mockClear();
+    mockTraceTimelineStore.setActiveSearchMatchID.mockClear();
+    mockTraceTimelineStore.activeSearchMatchID = null;
+    mockTraceTimelineStore.spanFilter = EMPTY_SPAN_FILTER;
   });
 
   it.each([ETraceViewType.TraceGraph, ETraceViewType.TraceStatistics, ETraceViewType.TraceFlamegraph])(
@@ -514,11 +521,24 @@ describe('<TracePage>', () => {
         trackNextSpy.mockReset();
       });
 
-      it('calls scrollToNextVisibleSpan and tracks it', () => {
-        render(<TracePage {...defaultProps} />);
+      it('moves to the next search match and stores it as the current match', () => {
+        mockTraceTimelineStore.activeSearchMatchID = trace.spans[0].spanID;
+        render(<TracePage {...defaultProps} uiFind="match" />);
+        const scrollManager = ScrollManager.mock.results[0].value;
+        scrollManager.scrollToNextSearchMatch.mockReturnValue(trace.spans[1].spanID);
         capturedHeaderProps.nextResult();
         expect(trackNextSpy).toHaveBeenCalledTimes(1);
-        expect(ScrollManager.mock.results[0].value.scrollToNextVisibleSpan).toHaveBeenCalledTimes(1);
+        expect(scrollManager.scrollToNextSearchMatch).toHaveBeenCalledWith(trace.spans[0].spanID);
+        expect(mockTraceTimelineStore.setActiveSearchMatchID).toHaveBeenLastCalledWith(trace.spans[1].spanID);
+      });
+
+      it('clears the current match when there is no next match', () => {
+        mockTraceTimelineStore.activeSearchMatchID = trace.spans[0].spanID;
+        render(<TracePage {...defaultProps} uiFind="match" />);
+        const scrollManager = ScrollManager.mock.results[0].value;
+        scrollManager.scrollToNextSearchMatch.mockReturnValue(null);
+        capturedHeaderProps.nextResult();
+        expect(mockTraceTimelineStore.setActiveSearchMatchID).toHaveBeenLastCalledWith(null);
       });
     });
 
@@ -533,12 +553,55 @@ describe('<TracePage>', () => {
         trackPrevSpy.mockReset();
       });
 
-      it('calls scrollToPrevVisibleSpan and tracks it', () => {
-        render(<TracePage {...defaultProps} />);
+      it('moves to the previous search match and stores it as the current match', () => {
+        mockTraceTimelineStore.activeSearchMatchID = trace.spans[1].spanID;
+        render(<TracePage {...defaultProps} uiFind="match" />);
+        const scrollManager = ScrollManager.mock.results[0].value;
+        scrollManager.scrollToPrevSearchMatch.mockReturnValue(trace.spans[0].spanID);
         capturedHeaderProps.prevResult();
         expect(trackPrevSpy).toHaveBeenCalledTimes(1);
-        expect(ScrollManager.mock.results[0].value.scrollToPrevVisibleSpan).toHaveBeenCalledTimes(1);
+        expect(scrollManager.scrollToPrevSearchMatch).toHaveBeenCalledWith(trace.spans[1].spanID);
+        expect(mockTraceTimelineStore.setActiveSearchMatchID).toHaveBeenLastCalledWith(trace.spans[0].spanID);
       });
+
+      it('clears the current match when there is no previous match', () => {
+        mockTraceTimelineStore.activeSearchMatchID = trace.spans[1].spanID;
+        render(<TracePage {...defaultProps} uiFind="match" />);
+        const scrollManager = ScrollManager.mock.results[0].value;
+        scrollManager.scrollToPrevSearchMatch.mockReturnValue(null);
+        capturedHeaderProps.prevResult();
+        expect(mockTraceTimelineStore.setActiveSearchMatchID).toHaveBeenLastCalledWith(null);
+      });
+    });
+
+    it('clears the current match when the search or the filter changes', () => {
+      const { rerender } = render(<TracePage {...defaultProps} uiFind="first" />);
+      expect(mockTraceTimelineStore.setActiveSearchMatchID).toHaveBeenLastCalledWith(null);
+      mockTraceTimelineStore.setActiveSearchMatchID.mockClear();
+
+      // An unrelated rerender keeps the current match.
+      rerender(<TracePage {...defaultProps} uiFind="first" />);
+      expect(mockTraceTimelineStore.setActiveSearchMatchID).not.toHaveBeenCalled();
+
+      rerender(<TracePage {...defaultProps} uiFind="second" />);
+      expect(mockTraceTimelineStore.setActiveSearchMatchID).toHaveBeenCalledWith(null);
+
+      mockTraceTimelineStore.setActiveSearchMatchID.mockClear();
+      mockTraceTimelineStore.spanFilter = withHiddenServices(EMPTY_SPAN_FILTER, new Set(['driver']));
+      rerender(<TracePage {...defaultProps} uiFind="second" />);
+      expect(mockTraceTimelineStore.setActiveSearchMatchID).toHaveBeenCalledWith(null);
+    });
+
+    it('clears the current match when the trace or the view changes', () => {
+      const { rerender } = render(<TracePage {...defaultProps} uiFind="match" />);
+      mockTraceTimelineStore.setActiveSearchMatchID.mockClear();
+
+      rerender(<TracePage {...defaultProps} uiFind="match" params={{ id: notDefaultPropsId }} />);
+      expect(mockTraceTimelineStore.setActiveSearchMatchID).toHaveBeenCalledWith(null);
+
+      mockTraceTimelineStore.setActiveSearchMatchID.mockClear();
+      act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.TraceStatistics));
+      expect(mockTraceTimelineStore.setActiveSearchMatchID).toHaveBeenCalledWith(null);
     });
   });
 
@@ -1043,6 +1106,8 @@ describe('<TracePage>', () => {
       return {
         scrollToNextVisibleSpan: jest.fn(),
         scrollToPrevVisibleSpan: jest.fn(),
+        scrollToNextSearchMatch: jest.fn(() => null),
+        scrollToPrevSearchMatch: jest.fn(() => null),
         setAccessors: jest.fn(),
         scrollToFirstVisibleSpan: jest.fn(),
         destroy: jest.fn(),
@@ -1063,6 +1128,8 @@ describe('<TracePage>', () => {
     const scrollManagerMock = {
       scrollToNextVisibleSpan: jest.fn(),
       scrollToPrevVisibleSpan: jest.fn(),
+      scrollToNextSearchMatch: jest.fn(() => null),
+      scrollToPrevSearchMatch: jest.fn(() => null),
       setAccessors: jest.fn(),
       scrollToFirstVisibleSpan: jest.fn(),
       destroy: destroyMock,

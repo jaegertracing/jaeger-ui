@@ -193,6 +193,7 @@ export function TracePageImpl(props: TProps) {
   } = useLayoutSettings(location, enableSidePanel);
   const zustandFocusUiFindMatches = useTraceTimelineStore(s => s.focusUiFindMatches);
   const zustandClearTrace = useTraceTimelineStore(s => s.clearTrace);
+  const setActiveSearchMatchID = useTraceTimelineStore(s => s.setActiveSearchMatchID);
   // Read the trace's own verdict rather than re-deriving it here. It is computed
   // once from each span's cached genAIKind, so re-scanning attributes is both
   // redundant and free to drift away from classifySpan as the detector evolves.
@@ -379,6 +380,12 @@ export function TracePageImpl(props: TProps) {
   // to another view and back must keep the collapses and the selection.
   useEffect(() => zustandClearTrace, [zustandClearTrace]);
 
+  // The current-match outline belongs to one query, trace, filter and view; clearing it on any of
+  // those changes keeps an old match from being outlined under a new search.
+  useEffect(() => {
+    setActiveSearchMatchID(null);
+  }, [uiFind, spanFilter, id, viewType, setActiveSearchMatchID]);
+
   useEffect(() => {
     if (prevIdRef.current !== id) {
       prevIdRef.current = id;
@@ -466,13 +473,17 @@ export function TracePageImpl(props: TProps) {
 
   const nextResult = useCallback(() => {
     trackNextMatch();
-    scrollManagerRef.current.scrollToNextVisibleSpan();
-  }, []);
+    const currentMatchID = useTraceTimelineStore.getState().activeSearchMatchID;
+    const nextMatchID = scrollManagerRef.current.scrollToNextSearchMatch(currentMatchID);
+    setActiveSearchMatchID(nextMatchID ?? null);
+  }, [setActiveSearchMatchID]);
 
   const prevResult = useCallback(() => {
     trackPrevMatch();
-    scrollManagerRef.current.scrollToPrevVisibleSpan();
-  }, []);
+    const currentMatchID = useTraceTimelineStore.getState().activeSearchMatchID;
+    const prevMatchID = scrollManagerRef.current.scrollToPrevSearchMatch(currentMatchID);
+    setActiveSearchMatchID(prevMatchID ?? null);
+  }, [setActiveSearchMatchID]);
 
   // Each toggle tracks before it updates the layout.
   const onDetailPanelModeToggle = useCallback(() => {

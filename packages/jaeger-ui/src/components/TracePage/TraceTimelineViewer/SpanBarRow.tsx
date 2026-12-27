@@ -31,6 +31,8 @@ type SpanBarRowProps = {
   isCollapsed: boolean;
   isDetailExpanded: boolean;
   isSearchMatch: boolean;
+  // The match that the previous and next buttons moved to, outlined on top of the search highlight.
+  isActiveSearchMatch?: boolean;
   collapsedSearchMatchCount?: number;
   isSelected?: boolean;
   timelineBarsVisible: boolean;
@@ -93,9 +95,14 @@ export function SpanListTooltip({ heading, spans }: { heading: string; spans: Re
  * The tooltip and accessible name of the search match badge, which a row shows when its span is a
  * search match, when it stands for collapsed search matches, or both. Null for a row with no badge.
  */
-function getSearchMatchBadgeLabel(isSearchMatch: boolean, collapsedSearchMatchCount: number): string | null {
+function getSearchMatchBadgeLabel(
+  isSearchMatch: boolean,
+  collapsedSearchMatchCount: number,
+  isActiveSearchMatch = false
+): string | null {
   const parts: string[] = [];
-  if (isSearchMatch) parts.push('Matches the search');
+  if (isActiveSearchMatch) parts.push('Current search match');
+  else if (isSearchMatch) parts.push('Matches the search');
   if (collapsedSearchMatchCount > 0) {
     const matchNoun = collapsedSearchMatchCount === 1 ? 'search match' : 'search matches';
     parts.push(`${collapsedSearchMatchCount} ${matchNoun} hidden in this collapsed span`);
@@ -138,6 +145,7 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
   isCollapsed,
   isDetailExpanded,
   isSearchMatch,
+  isActiveSearchMatch = false,
   collapsedSearchMatchCount = 0,
   isSelected,
   timelineBarsVisible,
@@ -237,7 +245,12 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
 
   const shouldShowServiceName =
     showServiceName || Boolean(rpc) || Boolean(noInstrumentedServer) || !operationName;
-  const searchMatchBadgeLabel = getSearchMatchBadgeLabel(isSearchMatch, collapsedSearchMatchCount);
+  const isActiveMatch = isSearchMatch && isActiveSearchMatch;
+  const searchMatchBadgeLabel = getSearchMatchBadgeLabel(
+    isSearchMatch,
+    collapsedSearchMatchCount,
+    isActiveMatch
+  );
   const searchMatchBadgeId = useId();
 
   return (
@@ -247,6 +260,7 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
           ${className || ''}
           ${isDetailExpanded ? 'is-expanded' : ''}
           ${isSearchMatch ? 'is-search-match' : ''}
+          ${isActiveMatch ? 'is-active-search-match' : ''}
           ${isSelected ? 'is-selected' : ''}
         `}
     >
