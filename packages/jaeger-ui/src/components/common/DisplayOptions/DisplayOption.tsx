@@ -1,0 +1,51 @@
+// Copyright (c) 2026 The Jaeger Authors.
+// SPDX-License-Identifier: Apache-2.0
+
+import * as React from 'react';
+import { Tooltip } from 'antd';
+import { IoHelpCircleOutline } from 'react-icons/io5';
+
+import './index.css';
+
+type TProps = {
+  description: string;
+  // The control of the option, which shows the name of the option.
+  children: React.ReactNode;
+};
+
+// DisplayOption draws one option of the popover as a row: the control, then a help icon. The description
+// stays out of the popover until the user asks for it, so that the popover lists short names. The icon is a
+// button so that Tab reaches it.
+export default function DisplayOption({ description, children }: TProps): React.ReactElement {
+  const id = React.useId();
+  const nameId = `${id}-name`;
+  const helpId = `${id}-help`;
+  return (
+    <div className="DisplayOptions--option">
+      <span id={nameId}>{children}</span>
+      <Tooltip
+        // The tooltip is in the row, and not at the end of the body, so that a pointer on the tooltip counts as
+        // over the popover. The popover would otherwise close when a press on the tooltip, which starts a
+        // selection of its text, takes the focus from an option.
+        getPopupContainer={icon => icon.parentElement as HTMLElement}
+        // The tooltip opens beside the icon, where it covers only the ends of longer neighbouring rows. Above
+        // or below the icon it covers whole rows.
+        placement="right"
+        title={description}
+        trigger={['hover', 'focus']}
+      >
+        <button
+          // The accessible name is "Help:" followed by the name of the option, which tells the icons of the
+          // popover apart.
+          aria-label="Help:"
+          aria-labelledby={`${helpId} ${nameId}`}
+          className="DisplayOptions--optionHelp"
+          id={helpId}
+          type="button"
+        >
+          <IoHelpCircleOutline />
+        </button>
+      </Tooltip>
+    </div>
+  );
+}
