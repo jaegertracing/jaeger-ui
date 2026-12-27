@@ -40,6 +40,7 @@ const defaultProps = {
   getLink: (traceID: string) => ({ pathname: `/trace/${traceID}` }),
   disableComparisons: true,
   cohortIds: new Set<string>(),
+  uploadedTraceIDs: new Set<string>(),
   toggleComparison: vi.fn(),
 };
 
@@ -58,6 +59,41 @@ describe('TraceTable', () => {
     );
     const rows = screen.getAllByText(/Trace [a-e]/);
     expect(rows).toHaveLength(5);
+  });
+
+  it('only warns for a positive orphan count and suggests reloading a backend trace', async () => {
+    const traces = [
+      makeTrace('a'),
+      { ...makeTrace('b'), orphanSpanCount: undefined },
+      { ...makeTrace('c'), orphanSpanCount: 2 },
+    ];
+    render(
+      <MemoryRouter>
+        <TraceTable {...defaultProps} traceSummaries={traces} />
+      </MemoryRouter>
+    );
+    const warning = screen.getByRole('img', { name: 'Incomplete trace' });
+    expect(screen.getByRole('row', { name: /Trace c/ })).toContainElement(warning);
+    fireEvent.mouseEnter(warning);
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('2 spans have missing parent spans');
+    expect(tooltip).toHaveTextContent('reloading');
+  });
+
+  it('explains an incomplete upload without suggesting a reload', async () => {
+    render(
+      <MemoryRouter>
+        <TraceTable
+          {...defaultProps}
+          traceSummaries={[{ ...makeTrace('a'), orphanSpanCount: 1 }]}
+          uploadedTraceIDs={new Set(['a'])}
+        />
+      </MemoryRouter>
+    );
+    fireEvent.focus(screen.getByRole('img', { name: 'Incomplete trace' }));
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('1 span has missing parent span');
+    expect(tooltip).not.toHaveTextContent('reloading');
   });
 
   it('shows correct error count for traces with errored spans', () => {

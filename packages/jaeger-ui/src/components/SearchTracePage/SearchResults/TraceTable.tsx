@@ -9,7 +9,8 @@ import type { ColumnsType, ColumnType, TableProps } from 'antd/es/table';
 import type { SorterResult, SortOrder } from 'antd/es/table/interface';
 import Overflow from '@rc-component/overflow';
 import _sortBy from 'lodash/sortBy';
-import { IoSwapHorizontalOutline } from 'react-icons/io5';
+import { IoSwapHorizontalOutline, IoWarning } from 'react-icons/io5';
+import { getIncompleteTraceTooltip } from '../../../model/trace-display-helpers';
 import { TraceSummary } from '../../../types/trace-summary';
 import {
   formatDuration,
@@ -35,6 +36,7 @@ type TraceTableProps = {
   getLink: (traceID: string) => TracePageLink;
   disableComparisons: boolean;
   cohortIds: Set<string>;
+  uploadedTraceIDs: ReadonlySet<string>;
   toggleComparison: (traceID: string, isInDiffCohort: boolean) => void;
 };
 
@@ -72,6 +74,7 @@ export default function TraceTable({
   getLink,
   disableComparisons,
   cohortIds,
+  uploadedTraceIDs,
   toggleComparison,
 }: TraceTableProps) {
   const navigate = useNavigate();
@@ -98,21 +101,39 @@ export default function TraceTable({
           const link = getLink(trace.traceID);
           const label = name || trace.traceID;
           return (
-            <Tooltip title={label}>
-              <Link
-                to={link.pathname + (link.search ? `?${link.search}` : '')}
-                state={link.state}
-                onClick={e => e.stopPropagation()}
-                style={{
-                  display: 'block',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {label}
-              </Link>
-            </Tooltip>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <Tooltip title={label}>
+                <Link
+                  to={link.pathname + (link.search ? `?${link.search}` : '')}
+                  state={link.state}
+                  onClick={e => e.stopPropagation()}
+                  style={{
+                    display: 'block',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {label}
+                </Link>
+              </Tooltip>
+              {trace.orphanSpanCount != null && trace.orphanSpanCount > 0 && (
+                <Tooltip
+                  title={getIncompleteTraceTooltip(
+                    trace.orphanSpanCount,
+                    !uploadedTraceIDs.has(trace.traceID)
+                  )}
+                  trigger={['hover', 'focus']}
+                >
+                  <IoWarning
+                    role="img"
+                    aria-label="Incomplete trace"
+                    tabIndex={0}
+                    style={{ color: 'var(--feedback-warning)', flexShrink: 0 }}
+                  />
+                </Tooltip>
+              )}
+            </div>
           );
         },
         sorter: true,
@@ -270,6 +291,7 @@ export default function TraceTable({
     getLink,
     disableComparisons,
     cohortIds,
+    uploadedTraceIDs,
     toggleComparison,
     showServicesColumn,
     showSpansColumn,
