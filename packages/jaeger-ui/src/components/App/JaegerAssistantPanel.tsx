@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import * as React from 'react';
-import { context, SpanStatusCode, trace } from '@opentelemetry/api';
+import { context, SpanStatusCode, trace, type Context } from '@opentelemetry/api';
 import { HttpAgent } from '@ag-ui/client';
 import { useAgUiRuntime } from '@assistant-ui/react-ag-ui';
 import {
@@ -26,42 +26,50 @@ import { sharedMarkdownOptions } from '../../utils/markdownOptions';
 
 import './JaegerAssistantPanel.css';
 
+type AgentRunInput = Parameters<HttpAgent['run']>[0];
+const turnContexts = new WeakMap<AgentRunInput, Context>();
+
+class TracedHttpAgent extends HttpAgent {
+  override async runAgent(...args: Parameters<HttpAgent['runAgent']>) {
+    const parent = context.active();
+    const span = trace.getTracer('jaeger-ui').startSpan('assistant.turn');
+    const turn = trace.setSpan(parent, span);
+    try {
+      return await context.with(turn, () => super.runAgent(...args));
+    } catch (error) {
+      // Export a fixed type because client errors can include interrupt IDs or timestamps.
+      span.recordException({ name: 'AssistantRunError' });
+      span.setStatus({ code: SpanStatusCode.ERROR });
+      throw error;
+    } finally {
+      span.end();
+    }
+  }
+
+  protected override prepareRunAgentInput(parameters?: Parameters<HttpAgent['runAgent']>[0]) {
+    // The client prepares a distinct input synchronously, before its initialization await.
+    const input = super.prepareRunAgentInput(parameters);
+    turnContexts.set(input, context.active());
+    return input;
+  }
+
+  override run(input: AgentRunInput): ReturnType<HttpAgent['run']> {
+    const turn = turnContexts.get(input);
+    // HttpAgent.run subscribes to its HTTP source synchronously, starting fetch here.
+    return turn ? context.with(turn, () => super.run(input)) : super.run(input);
+  }
+}
+
 /**
  * Creates the long-lived AG-UI runtime for the dock. Page loads this module lazily,
  * so the runtime and its libraries are fetched only when the assistant capability is on.
  */
 function JaegerAssistantRuntimeProvider({ children }: { children: React.ReactNode }) {
   const url = getJaegerAGUIUrl();
-
-  // HttpAgent stores the supplied fetch as `this.fetch` and later invokes it as a method,
-  // so the bare global `fetch` would be called with `this === HttpAgent` and throw
-  // "Illegal invocation". Wrap it to detach the receiver.
-  //
-  // Trace runAgent rather than observing React's isRunning state. The AG-UI runtime starts
-  // the request immediately after changing that state, before a React effect can observe it.
-  // Keeping the active context around runAgent guarantees that fetch instrumentation sees
-  // assistant.turn as its parent and gives each concurrent or superseded run its own span.
-  const agent = React.useMemo(() => {
-    const httpAgent = new HttpAgent({
-      url,
-      fetch: (input, init) => fetch(input, init),
-    });
-    const runAgent = httpAgent.runAgent.bind(httpAgent);
-    httpAgent.runAgent = async (...args) => {
-      const span = trace.getTracer('jaeger-ui').startSpan('assistant.turn');
-      try {
-        return await context.with(trace.setSpan(context.active(), span), () => runAgent(...args));
-      } catch (error) {
-        const exception = error instanceof Error ? error : new Error(String(error));
-        span.recordException(exception);
-        span.setStatus({ code: SpanStatusCode.ERROR, message: exception.message });
-        throw error;
-      } finally {
-        span.end();
-      }
-    };
-    return httpAgent;
-  }, [url]);
+  const agent = React.useMemo(
+    () => new TracedHttpAgent({ url, fetch: (input, init) => fetch(input, init) }),
+    [url]
+  );
   const runtime = useAgUiRuntime({
     agent,
     showThinking: true,

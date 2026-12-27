@@ -27,10 +27,7 @@ const partsMock = vi.hoisted(() => ({
 
 const capturedAgUiOnError = vi.hoisted(() => ({ fn: /** @type {null | ((e: unknown) => void)} */ (null) }));
 
-const httpAgentMock = vi.hoisted(() => ({
-  instance: null,
-  runAgent: vi.fn(),
-}));
+const capturedAgent = vi.hoisted(() => ({ instance: null }));
 
 const runtimeMock = vi.hoisted(() => {
   const state = {
@@ -53,7 +50,15 @@ const otelMock = vi.hoisted(() => {
   const state = {
     spans: [],
     activeContext: {},
-    contextWith: vi.fn((_ctx, fn) => fn()),
+    contextWith: vi.fn((ctx, fn) => {
+      const previous = state.activeContext;
+      state.activeContext = ctx;
+      try {
+        return fn();
+      } finally {
+        state.activeContext = previous;
+      }
+    }),
     setSpan: vi.fn((ctx, span) => ({ ctx, span })),
     startSpan: null,
   };
@@ -90,17 +95,10 @@ vi.mock('../../hooks/useJaegerAssistant', () => ({
   useJaegerAssistantEnabled: () => agUiMock.configured,
 }));
 
-vi.mock('@ag-ui/client', () => ({
-  HttpAgent: vi.fn().mockImplementation(function MockHttpAgent() {
-    const instance = { runAgent: httpAgentMock.runAgent };
-    httpAgentMock.instance = instance;
-    return instance;
-  }),
-}));
-
 vi.mock('@assistant-ui/react-ag-ui', () => ({
   useAgUiRuntime: opts => {
     capturedAgUiOnError.fn = opts?.onError ?? null;
+    capturedAgent.instance = opts?.agent ?? null;
     return runtimeMock.runtime;
   },
 }));
@@ -428,6 +426,17 @@ describe('JaegerAssistantDock', () => {
   });
 });
 
+function completedRunResponse(init) {
+  const { threadId, runId } = JSON.parse(init.body);
+  const events = [
+    { type: 'RUN_STARTED', threadId, runId },
+    { type: 'RUN_FINISHED', threadId, runId },
+  ];
+  return new Response(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join(''), {
+    headers: { 'Content-Type': 'text/event-stream' },
+  });
+}
+
 describe('JaegerAssistantRuntimeProvider', () => {
   beforeEach(() => {
     agUiMock.configured = false;
@@ -435,10 +444,9 @@ describe('JaegerAssistantRuntimeProvider', () => {
     runtimeMock.state.isRunning = false;
     runtimeMock.state.listener = null;
     runtimeMock.runtime.thread = runtimeMock.thread;
-    httpAgentMock.instance = null;
+    capturedAgent.instance = null;
     otelMock.spans.length = 0;
     vi.clearAllMocks();
-    httpAgentMock.runAgent.mockResolvedValue({ newMessages: [], result: undefined });
   });
 
   it('does not wrap with AssistantRuntimeProvider when assistant is not configured', () => {
@@ -449,7 +457,7 @@ describe('JaegerAssistantRuntimeProvider', () => {
       </JaegerAssistantProvider>
     );
     expect(screen.queryByTestId('AssistantRuntimeProvider')).not.toBeInTheDocument();
-    expect(HttpAgent).not.toHaveBeenCalled();
+    expect(capturedAgent.instance).toBeNull();
   });
 
   it('wraps with AssistantRuntimeProvider when assistant is configured', () => {
@@ -477,17 +485,16 @@ describe('JaegerAssistantRuntimeProvider', () => {
         <JaegerAssistantDock />
       </JaegerAssistantProvider>
     );
-    expect(HttpAgent).toHaveBeenCalledTimes(1);
-    const opts = HttpAgent.mock.calls[0][0];
-    expect(typeof opts.fetch).toBe('function');
+    const agent = capturedAgent.instance;
+    expect(agent).toBeInstanceOf(HttpAgent);
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(undefined);
-    const receiver = { fetch: opts.fetch };
-    await receiver.fetch('/x', { method: 'POST' });
+    await agent.fetch('/x', { method: 'POST' });
     expect(fetchSpy).toHaveBeenCalledWith('/x', { method: 'POST' });
+    expect(fetchSpy.mock.contexts[0]).not.toBe(agent);
     fetchSpy.mockRestore();
   });
 
-  it('creates one assistant turn span around each AG-UI run', async () => {
+  it('makes the turn span active when the real AG-UI client fetches after initialization', async () => {
     agUiMock.configured = true;
     render(
       <JaegerAssistantProvider>
@@ -495,69 +502,94 @@ describe('JaegerAssistantRuntimeProvider', () => {
       </JaegerAssistantProvider>
     );
 
-    expect(otelMock.startSpan).not.toHaveBeenCalled();
-    const agent = httpAgentMock.instance;
-    const result = await agent.runAgent({ runId: 'run-1' });
-
-    expect(otelMock.startSpan).toHaveBeenCalledWith('assistant.turn');
-    expect(otelMock.spans).toHaveLength(1);
-    expect(otelMock.setSpan).toHaveBeenCalledWith(otelMock.activeContext, otelMock.spans[0]);
-    expect(otelMock.contextWith).toHaveBeenCalledTimes(1);
-    expect(httpAgentMock.runAgent).toHaveBeenCalledWith({ runId: 'run-1' });
-    expect(result).toEqual({ newMessages: [], result: undefined });
-    expect(otelMock.spans[0].end).toHaveBeenCalledTimes(1);
-  });
-
-  it('records an AG-UI failure, ends the span, and preserves the rejection', async () => {
-    agUiMock.configured = true;
-    const err = new Error('ag-ui-failure');
-    httpAgentMock.runAgent.mockRejectedValue(err);
-    render(
-      <JaegerAssistantProvider>
-        <JaegerAssistantDock />
-      </JaegerAssistantProvider>
-    );
-
-    const agent = httpAgentMock.instance;
-    await expect(agent.runAgent({ runId: 'run-1' })).rejects.toBe(err);
-    expect(otelMock.spans[0].recordException).toHaveBeenCalledWith(err);
-    expect(otelMock.spans[0].setStatus).toHaveBeenCalledWith({
-      code: 2,
-      message: 'ag-ui-failure',
+    const initialization = Promise.withResolvers();
+    const parent = otelMock.activeContext;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => {
+      expect(otelMock.activeContext.span).toBe(otelMock.spans[0]);
+      return Promise.resolve(completedRunResponse(init));
     });
-    expect(otelMock.spans[0].end).toHaveBeenCalledTimes(1);
+    try {
+      expect(otelMock.startSpan).not.toHaveBeenCalled();
+      const run = capturedAgent.instance.runAgent(
+        { runId: 'run-1' },
+        { onRunInitialized: () => initialization.promise }
+      );
+      expect(otelMock.startSpan).toHaveBeenCalledExactlyOnceWith('assistant.turn');
+      expect(otelMock.activeContext).toBe(parent);
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      initialization.resolve();
+      await expect(run).resolves.toEqual({ newMessages: [], result: undefined });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(otelMock.activeContext).toBe(parent);
+      expect(otelMock.spans[0].end).toHaveBeenCalledTimes(1);
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 
-  it('keeps overlapping AG-UI runs in separate spans', async () => {
+  it('records a fixed failure category, ends the span, and preserves the original rejection', async () => {
     agUiMock.configured = true;
-    const pending = [];
-    httpAgentMock.runAgent.mockImplementation(
-      () =>
-        new Promise(resolve => {
-          pending.push(resolve);
-        })
-    );
     render(
       <JaegerAssistantProvider>
         <JaegerAssistantDock />
       </JaegerAssistantProvider>
     );
 
-    const agent = httpAgentMock.instance;
-    const first = agent.runAgent({ runId: 'run-1' });
-    const second = agent.runAgent({ runId: 'run-2' });
-    expect(otelMock.spans).toHaveLength(2);
-    expect(otelMock.spans[0].end).not.toHaveBeenCalled();
-    expect(otelMock.spans[1].end).not.toHaveBeenCalled();
+    const agent = capturedAgent.instance;
+    const err = new Error('Interrupt test-id expired at 2026-12-27T10:00:00Z');
+    const prepare = vi.spyOn(agent, 'prepareRunAgentInput').mockImplementation(() => {
+      throw err;
+    });
+    try {
+      await expect(agent.runAgent({ runId: 'run-1' })).rejects.toBe(err);
+      expect(otelMock.spans[0].recordException).toHaveBeenCalledExactlyOnceWith({
+        name: 'AssistantRunError',
+      });
+      expect(otelMock.spans[0].setStatus).toHaveBeenCalledExactlyOnceWith({ code: 2 });
+      expect(otelMock.spans[0].end).toHaveBeenCalledTimes(1);
+    } finally {
+      prepare.mockRestore();
+    }
+  });
 
-    pending[1]({ newMessages: [], result: 'second' });
-    await second;
-    expect(otelMock.spans[1].end).toHaveBeenCalledTimes(1);
-    expect(otelMock.spans[0].end).not.toHaveBeenCalled();
+  it('preserves each overlapping run’s fetch parent when initialization finishes out of order', async () => {
+    agUiMock.configured = true;
+    render(
+      <JaegerAssistantProvider>
+        <JaegerAssistantDock />
+      </JaegerAssistantProvider>
+    );
 
-    pending[0]({ newMessages: [], result: 'first' });
-    await first;
-    expect(otelMock.spans[0].end).toHaveBeenCalledTimes(1);
+    const firstInitialization = Promise.withResolvers();
+    const fetchParents = [];
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => {
+      fetchParents.push([JSON.parse(init.body).runId, otelMock.activeContext.span]);
+      return Promise.resolve(completedRunResponse(init));
+    });
+    try {
+      const agent = capturedAgent.instance;
+      const first = agent.runAgent(
+        { runId: 'run-1' },
+        { onRunInitialized: () => firstInitialization.promise }
+      );
+      const second = agent.runAgent({ runId: 'run-2' });
+      expect(otelMock.spans).toHaveLength(2);
+
+      await second;
+      expect(otelMock.spans[1].end).toHaveBeenCalledTimes(1);
+      expect(otelMock.spans[0].end).not.toHaveBeenCalled();
+
+      firstInitialization.resolve();
+      await first;
+      expect(fetchParents).toEqual([
+        ['run-2', otelMock.spans[1]],
+        ['run-1', otelMock.spans[0]],
+      ]);
+      expect(otelMock.spans[0].end).toHaveBeenCalledTimes(1);
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 
   it('useAgUiRuntime onError logs AG-UI errors (lines 29–30)', () => {

@@ -133,7 +133,7 @@ parents under the most specific currently-active root.
 | **How** | Manual `tracer.startActiveSpan(name, attrs, fn)` at the operation's entry point. All work inside the callback parents under the named span. |
 | **Pros** | Cleanest data shape: honest name and accurate boundaries because the app code knows what it's doing. Extends to any other named operation worth timing (search, DAG layout, etc.). |
 | **Cons** | Requires app-code edits at each named entry point. |
-| **Status** | ✅ The AI Assistant wraps each `@ag-ui/client` `HttpAgent.runAgent()` call in an `assistant.turn` span. The span is active before the AG-UI fetch starts, ends when the run settles or is cancelled, and records run failures. Fetch instrumentation therefore attaches the request to the turn span instead of emitting a single-span trace. |
+| **Status** | ✅ The AI Assistant wraps each `@ag-ui/client` `HttpAgent.runAgent()` call in an `assistant.turn` span. The client subscribes to each AG-UI request in its own turn context after asynchronous initialization, so the fetch span is a child of the turn span. The turn span ends when the run settles and records failures using a fixed exception category. |
 
 ### Fetch/XHR fallback — ✅ implemented
 
