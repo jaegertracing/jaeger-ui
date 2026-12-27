@@ -10,10 +10,14 @@ SPDX-License-Identifier: Apache-2.0
   flex: none;
 }
 
+.SpanRowControls--action {
+  display: inline-flex;
+}
+
 @media (hover: hover) {
   .span-row:not(:hover):not(:focus-within)
     .SpanRowControls:not(.is-menu-open)
-    .SpanRowControls--button:not(.is-active) {
+    .SpanRowControls--action:not(.is-active) {
     display: none;
   }
 }

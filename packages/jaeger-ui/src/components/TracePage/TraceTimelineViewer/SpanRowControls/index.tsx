@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import React, { useState } from 'react';
-import { Dropdown, Tooltip, message } from 'antd';
+import { Dropdown, message } from 'antd';
 import type { MenuProps } from 'antd';
 import { LuCopy, LuEllipsis, LuFocus, LuLink, LuListCollapse } from 'react-icons/lu';
 import copy from 'copy-to-clipboard';
@@ -10,6 +10,7 @@ import cx from 'classnames';
 
 import { IOtelSpan } from '../../../../types/otel';
 import { getSpanDeepLink } from '../../url';
+import LazyTooltip from '../LazyTooltip';
 import { useTraceTimelineStore } from '../store';
 import { trackChildrenToggle } from '../store.track';
 
@@ -75,10 +76,9 @@ export const SpanRowControls: React.FC<SpanRowControlsProps> = ({ span, hasVisib
       data-testid="span-row-controls"
     >
       {hasVisibleChildren && (
-        <Tooltip
+        <LazyTooltip
           title={isSubtreeCollapsed ? 'Expand subtree' : 'Collapse subtree'}
-          placement="top"
-          mouseLeaveDelay={0}
+          className="SpanRowControls--action"
         >
           <button
             type="button"
@@ -90,13 +90,12 @@ export const SpanRowControls: React.FC<SpanRowControlsProps> = ({ span, hasVisib
           >
             <LuListCollapse />
           </button>
-        </Tooltip>
+        </LazyTooltip>
       )}
 
-      <Tooltip
+      <LazyTooltip
         title={isFocused ? 'Reset subtree focus' : 'Focus subtree'}
-        placement="top"
-        mouseLeaveDelay={0}
+        className={cx('SpanRowControls--action', { 'is-active': isFocused })}
       >
         <button
           type="button"
@@ -110,18 +109,18 @@ export const SpanRowControls: React.FC<SpanRowControlsProps> = ({ span, hasVisib
         >
           <LuFocus />
         </button>
-      </Tooltip>
+      </LazyTooltip>
 
-      <Dropdown
-        menu={{ items: menuItems }}
-        trigger={['click']}
-        placement="bottomRight"
-        arrow={{ pointAtCenter: true }}
-        open={menuOpen}
-        onOpenChange={setMenuOpen}
-        autoFocus
-      >
-        <Tooltip title="More actions" placement="top" mouseLeaveDelay={0}>
+      <LazyTooltip title="More actions" className="SpanRowControls--action">
+        <Dropdown
+          menu={{ items: menuItems }}
+          trigger={['click']}
+          placement="bottomRight"
+          arrow={{ pointAtCenter: true }}
+          open={menuOpen}
+          onOpenChange={setMenuOpen}
+          autoFocus
+        >
           <button
             type="button"
             className="SpanRowControls--button"
@@ -132,8 +131,8 @@ export const SpanRowControls: React.FC<SpanRowControlsProps> = ({ span, hasVisib
           >
             <LuEllipsis />
           </button>
-        </Tooltip>
-      </Dropdown>
+        </Dropdown>
+      </LazyTooltip>
     </div>
   );
 };

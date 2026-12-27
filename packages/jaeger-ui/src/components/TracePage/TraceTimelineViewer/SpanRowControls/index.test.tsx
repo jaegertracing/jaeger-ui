@@ -74,6 +74,15 @@ describe('<SpanRowControls>', () => {
     });
   });
 
+  it('mounts tooltips only when their controls are hovered', () => {
+    const { container } = render(<SpanRowControls span={mockParentSpan} hasVisibleChildren />);
+
+    expect(container.querySelector('.LazyTooltip--anchor')).not.toBeInTheDocument();
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'More actions' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('More actions');
+    expect(container.querySelectorAll('.LazyTooltip--anchor')).toHaveLength(1);
+  });
+
   it('renders collapse, focus, and more actions buttons for parent span', () => {
     render(<SpanRowControls span={mockParentSpan} hasVisibleChildren />);
 
