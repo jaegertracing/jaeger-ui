@@ -25,7 +25,7 @@ interface IDAGOptionsProps {
   onDepthChange: (value: number | null) => void;
   selectedService?: string;
   selectedLayout?: string;
-  selectedDepth?: number;
+  selectedDepth: number | null;
   onReset: () => void;
   isHierarchicalDisabled: boolean;
   selectedDataSource: DataSource;
@@ -47,7 +47,7 @@ const DAGOptions: React.FC<IDAGOptionsProps> = ({
   onDepthChange,
   selectedService,
   selectedLayout = 'dot',
-  selectedDepth = 0,
+  selectedDepth,
   onReset,
   isHierarchicalDisabled,
   selectedDataSource,

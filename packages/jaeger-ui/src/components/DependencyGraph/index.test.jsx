@@ -242,8 +242,8 @@ describe('<DependencyGraphPage>', () => {
       act(() => {
         lastDAGOptionsProps.onDepthChange(null);
       });
-      expect(lastDAGOptionsProps.selectedDepth).toBeUndefined();
-      expect(lastDAGProps.selectedDepth).toBe(0);
+      expect(lastDAGOptionsProps.selectedDepth).toBeNull();
+      expect(lastDAGProps.selectedDepth).toBeNull();
     });
 
     it('handles depth change with undefined value', () => {
@@ -251,7 +251,7 @@ describe('<DependencyGraphPage>', () => {
       act(() => {
         lastDAGOptionsProps.onDepthChange(undefined);
       });
-      expect(lastDAGOptionsProps.selectedDepth).toBeUndefined();
+      expect(lastDAGOptionsProps.selectedDepth).toBeNull();
     });
 
     it('handles reset', () => {
@@ -294,6 +294,63 @@ describe('<DependencyGraphPage>', () => {
         });
 
         expect(lastDAGProps.selectedDepth).toBe(depth);
+      });
+
+      it('applies depth 0 after the depth is cleared', () => {
+        renderPage();
+        act(() => {
+          lastDAGOptionsProps.onServiceSelect(parentId);
+          lastDAGOptionsProps.onDepthChange(null);
+        });
+        expect(lastDAGProps.selectedDepth).toBeNull();
+        expect(lastDAGProps.data.nodes).toHaveLength(2);
+
+        act(() => {
+          lastDAGOptionsProps.onDepthChange(0);
+        });
+        act(() => {
+          jest.advanceTimersByTime(1000);
+        });
+
+        expect(lastDAGOptionsProps.selectedDepth).toBe(0);
+        expect(lastDAGProps.selectedDepth).toBe(0);
+        expect(lastDAGProps.data.nodes).toEqual([{ key: parentId }]);
+      });
+
+      it.each([
+        ['cleared', null, null],
+        ['set to an invalid value', -1, 0],
+      ])('drops a pending depth change when the depth is %s', (_, value, expected) => {
+        renderPage();
+        act(() => {
+          lastDAGOptionsProps.onDepthChange(1);
+        });
+        act(() => {
+          lastDAGOptionsProps.onDepthChange(value);
+        });
+        act(() => {
+          jest.advanceTimersByTime(1000);
+        });
+
+        expect(lastDAGOptionsProps.selectedDepth).toBe(expected);
+        expect(lastDAGProps.selectedDepth).toBe(expected);
+      });
+
+      it('drops a pending depth change on reset', () => {
+        renderPage();
+        act(() => {
+          lastDAGOptionsProps.onServiceSelect(parentId);
+          lastDAGOptionsProps.onDepthChange(1);
+        });
+        act(() => {
+          lastDAGOptionsProps.onReset();
+        });
+        act(() => {
+          jest.advanceTimersByTime(1000);
+        });
+
+        expect(lastDAGOptionsProps.selectedDepth).toBe(5);
+        expect(lastDAGProps.selectedDepth).toBe(5);
       });
     });
 

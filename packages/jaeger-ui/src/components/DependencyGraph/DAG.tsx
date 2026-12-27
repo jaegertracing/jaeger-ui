@@ -20,7 +20,7 @@ type TProps = {
     edges: TEdge[];
   };
   selectedLayout: string;
-  selectedDepth: number;
+  selectedDepth: number | null;
   selectedService: string;
   uiFind?: string;
   onServiceSelect?: (service: string) => void;

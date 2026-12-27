@@ -301,10 +301,10 @@ describe('DAGOptions', () => {
     expect(screen.getByText('Hierarchical Layout')).toBeInTheDocument();
   });
 
-  it('handles undefined depth selection', () => {
-    render(<DAGOptions {...defaultProps} selectedDepth={undefined} />);
+  it('keeps the depth input empty when the depth is null', () => {
+    render(<DAGOptions {...defaultProps} selectedDepth={null} />);
 
-    expect(screen.getByDisplayValue('0')).toBeInTheDocument();
+    expect(screen.getByTestId('depth-input')).toHaveValue('');
   });
 
   it('renders data source selector in development mode', () => {
