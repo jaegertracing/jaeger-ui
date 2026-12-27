@@ -161,6 +161,23 @@ describe('layout preference hydration', () => {
     expect((await rehydrateLayoutPrefs()).timelineBarsVisible).toBe(true);
   });
 
+  it('reads collapseGapsEnabled from localStorage and defaults it to false', async () => {
+    expect((await rehydrateLayoutPrefs()).collapseGapsEnabled).toBe(false);
+    localStorage.setItem(
+      'jaeger.layout',
+      JSON.stringify({ state: { collapseGapsEnabled: true }, version: 1 })
+    );
+    expect((await rehydrateLayoutPrefs()).collapseGapsEnabled).toBe(true);
+  });
+
+  it('ignores a collapseGapsEnabled value that is not a boolean', async () => {
+    localStorage.setItem(
+      'jaeger.layout',
+      JSON.stringify({ state: { collapseGapsEnabled: 'yes' }, version: 1 })
+    );
+    expect((await rehydrateLayoutPrefs()).collapseGapsEnabled).toBe(false);
+  });
+
   it('defaults detailPanelMode to inline when enableSidePanel is false', async () => {
     localStorage.setItem('detailPanelMode', 'sidepanel');
     vi.mocked(getConfig).mockReturnValue({
@@ -654,10 +671,16 @@ describe('trace timeline zustand stores', () => {
       });
 
       it('updates the view without saving when persist is false', () => {
-        useDisplayedLayoutStore.getState().setTimelineBarsVisible(false, { persist: false });
-        expect(useDisplayedLayoutStore.getState().timelineBarsVisible).toBe(false);
-        expect(useSavedLayoutPrefsStore.getState()).toEqual({});
-        expect(JSON.parse(localStorage.getItem('jaeger.layout')!)).toEqual({ state: {}, version: 1 });
+        const setItem = vi.spyOn(Storage.prototype, 'setItem');
+        try {
+          useDisplayedLayoutStore.getState().setTimelineBarsVisible(false, { persist: false });
+          expect(useDisplayedLayoutStore.getState().timelineBarsVisible).toBe(false);
+          expect(useSavedLayoutPrefsStore.getState()).toEqual({});
+          expect(JSON.parse(localStorage.getItem('jaeger.layout')!)).toEqual({ state: {}, version: 1 });
+          expect(setItem).not.toHaveBeenCalled();
+        } finally {
+          setItem.mockRestore();
+        }
       });
     });
 
@@ -677,6 +700,29 @@ describe('trace timeline zustand stores', () => {
         });
       });
     });
+
+    describe('toggleCollapseGaps', () => {
+      it('flips collapseGapsEnabled and persists it to localStorage', () => {
+        useDisplayedLayoutStore.setState({ collapseGapsEnabled: false });
+        useDisplayedLayoutStore.getState().toggleCollapseGaps();
+        expect(useDisplayedLayoutStore.getState().collapseGapsEnabled).toBe(true);
+        expect(JSON.parse(localStorage.getItem('jaeger.layout')!).state.collapseGapsEnabled).toBe(true);
+
+        useDisplayedLayoutStore.getState().toggleCollapseGaps();
+        expect(useDisplayedLayoutStore.getState().collapseGapsEnabled).toBe(false);
+        expect(JSON.parse(localStorage.getItem('jaeger.layout')!).state.collapseGapsEnabled).toBe(false);
+      });
+
+      it('saves only collapseGapsEnabled after temporary layout changes', () => {
+        useDisplayedLayoutStore.setState({ collapseGapsEnabled: false });
+        useDisplayedLayoutStore.getState().setTimelineBarsVisible(false, { persist: false });
+        useDisplayedLayoutStore.getState().applyDetailPanelModeToLayout('sidepanel', { persist: false });
+        useDisplayedLayoutStore.getState().toggleCollapseGaps();
+        expect(JSON.parse(localStorage.getItem('jaeger.layout')!).state).toEqual({
+          collapseGapsEnabled: true,
+        });
+      });
+    });
   });
 
   describe('setDetailPanelMode coordinator', () => {
@@ -693,11 +739,17 @@ describe('trace timeline zustand stores', () => {
           ['span-2', new DetailState()],
         ]),
       });
-      setDetailPanelMode('sidepanel', { persist: false });
-      expect(useDisplayedLayoutStore.getState().detailPanelMode).toBe('sidepanel');
-      expect([...useTraceTimelineStore.getState().detailStates.keys()]).toEqual(['span-1']);
-      expect(useSavedLayoutPrefsStore.getState()).toEqual({});
-      expect(JSON.parse(localStorage.getItem('jaeger.layout')!)).toEqual({ state: {}, version: 1 });
+      const setItem = vi.spyOn(Storage.prototype, 'setItem');
+      try {
+        setDetailPanelMode('sidepanel', { persist: false });
+        expect(useDisplayedLayoutStore.getState().detailPanelMode).toBe('sidepanel');
+        expect([...useTraceTimelineStore.getState().detailStates.keys()]).toEqual(['span-1']);
+        expect(useSavedLayoutPrefsStore.getState()).toEqual({});
+        expect(JSON.parse(localStorage.getItem('jaeger.layout')!)).toEqual({ state: {}, version: 1 });
+        expect(setItem).not.toHaveBeenCalled();
+      } finally {
+        setItem.mockRestore();
+      }
     });
 
     it('keeps the clamped width after a temporary sidepanel switches back to inline', () => {
@@ -1235,7 +1287,21 @@ describe('trace timeline zustand stores', () => {
         ];
         useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['parent-a', 'stray']) });
         useTraceTimelineStore.getState().collapseAll(spans);
-        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(new Set(['parent-a', 'parent-b']));
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(
+          new Set(['parent-a', 'stray', 'parent-b'])
+        );
+      });
+
+      it('keeps the collapse state of spans that are not among the targets', () => {
+        const spans = [
+          makeSpan({ spanID: 'visible-parent', hasChildren: true }),
+          makeSpan({ spanID: 'visible-child' }),
+        ];
+        useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['hidden-parent']) });
+        useTraceTimelineStore.getState().collapseAll(spans);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(
+          new Set(['hidden-parent', 'visible-parent'])
+        );
       });
     });
 

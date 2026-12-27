@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import OtelTraceFacade from './OtelTraceFacade';
-import { Trace } from '../types/trace';
-import { IOtelTrace } from '../types/otel';
+import { Trace } from './types';
+import { IOtelTrace } from '../../types/otel';
 
 describe('OtelFacade Benchmarks', () => {
   const numSpans = 10000;
@@ -30,6 +30,8 @@ describe('OtelFacade Benchmarks', () => {
       tags: [{ key: 'span.kind', value: 'server' }],
       references:
         i > 0 ? [{ refType: 'CHILD_OF', spanID: `span-${i - 1}`, traceID: 'test-trace', span: null }] : [],
+      isStartTimeRepaired: false,
+      isServiceNameRepaired: false,
       depth: i,
       hasChildren: true,
       process: { serviceName: 'test-service', tags: [] },

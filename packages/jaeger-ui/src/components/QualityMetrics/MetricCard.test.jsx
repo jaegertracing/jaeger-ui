@@ -76,6 +76,19 @@ describe('MetricCard', () => {
     expect(screen.getByText('Passing')).toBeInTheDocument();
   });
 
+  it('renders 0.0% instead of NaN.0% when both passCount and failureCount are zero', () => {
+    const { container } = render(<MetricCard metric={{ ...metric, passCount: 0, failureCount: 0 }} />);
+    expect(screen.getByText('0.0%')).toBeInTheDocument();
+    expect(screen.queryByText(/NaN/)).not.toBeInTheDocument();
+    const trail = container.querySelector('.CircularProgressbar-trail');
+    expect(trail).toHaveStyle({ stroke: 'rgba(0, 0, 0, 0)' });
+  });
+
+  it('renders 100.0% when passCount is nonzero and failureCount is zero', () => {
+    render(<MetricCard metric={{ ...metric, passCount: 10, failureCount: 0 }} />);
+    expect(screen.getByText('100.0%')).toBeInTheDocument();
+  });
+
   it('renders documentation link with accessible name and target="_blank"', () => {
     render(<MetricCard metric={metric} />);
     const link = screen.getByRole('link', { name: `${metric.name} documentation in a new window` });

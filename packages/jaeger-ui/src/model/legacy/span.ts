@@ -1,7 +1,7 @@
 // Copyright (c) 2017 The Jaeger Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-import { SpanData, SpanReference } from '../types/trace';
+import { SpanData, SpanReference } from './types';
 
 function getParentSpanReference(span: SpanData): SpanReference | undefined {
   const references = span.references ?? [];

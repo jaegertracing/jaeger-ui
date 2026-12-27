@@ -1,8 +1,8 @@
 // Copyright (c) 2026 The Jaeger Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-import { Process, SpanData, SpanReference, TraceData } from '../../types/trace';
-import { ITraceSpec } from './trace-contract-spec';
+import { Process, SpanData, SpanReference, TraceData } from '../types';
+import { ITraceSpec } from '../../test/trace-contract-spec';
 
 /** Renders a trace spec as the legacy /api/traces JSON that transformTraceData() reads. */
 export function specToWireLegacy({
@@ -16,7 +16,7 @@ export function specToWireLegacy({
   const processIDByService = new Map<string, string>();
   for (const span of spans) {
     const spanServiceName = span.serviceName ?? serviceName;
-    if (processIDByService.has(spanServiceName)) continue;
+    if (span.isServiceNameOmitted || processIDByService.has(spanServiceName)) continue;
     const processID = `p${processIDByService.size + 1}`;
     processIDByService.set(spanServiceName, processID);
     // Legacy process tags are typed as string values, but the facade reads them as-is.
@@ -92,7 +92,10 @@ export function specToWireLegacy({
             ...(event.name === undefined ? [] : [{ key: 'event', value: event.name }]),
           ],
         })),
-        processID: processIDByService.get(span.serviceName ?? serviceName)!,
+        // A span that names no service refers to a process that the trace does not have.
+        processID: span.isServiceNameOmitted
+          ? 'missing-process'
+          : processIDByService.get(span.serviceName ?? serviceName)!,
         // transformTraceData appends to this array, so the spec's copy stays unchanged.
         ...(warnings === undefined ? {} : { warnings: [...warnings] }),
       } as SpanData;

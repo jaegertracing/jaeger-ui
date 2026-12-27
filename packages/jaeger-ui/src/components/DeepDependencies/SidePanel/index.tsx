@@ -86,6 +86,7 @@ const SidePanel: React.FC<TProps> = props => {
           className={`Ddg--SidePanel--closeBtn ${selectedVertex && selectedSchema ? '' : 'is-hidden'}`}
           type="button"
           onClick={handleClearSelected}
+          aria-label="Close details panel"
         >
           <IoExitOutline />
         </button>
@@ -109,7 +110,12 @@ const SidePanel: React.FC<TProps> = props => {
             Clear
           </button>
         </div>
-        <button className="Ddg--SidePanel--infoBtn" onClick={handleOpenInfoModal} type="button">
+        <button
+          className="Ddg--SidePanel--infoBtn"
+          onClick={handleOpenInfoModal}
+          type="button"
+          aria-label="Show decoration options"
+        >
           <IoInformationCircleOutline />
         </button>
       </div>

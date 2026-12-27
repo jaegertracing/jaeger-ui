@@ -41,6 +41,20 @@ it('renders one process per service in first-appearance order', () => {
   expect(trace.spans.map(span => span.processID)).toEqual(['p1', 'p2', 'p1']);
 });
 
+it('renders a span that omits its service name with the ID of a process that the trace lacks', () => {
+  const trace = specToWireLegacy({
+    traceID: 'trace',
+    serviceName: 'service',
+    spans: [
+      { spanID: 'root', name: 'root' },
+      { spanID: 'child', name: 'child', parentSpanID: 'root', isServiceNameOmitted: true },
+    ],
+  });
+
+  expect(trace.processes).toEqual({ p1: { serviceName: 'service', tags: [] } });
+  expect(trace.spans.map(span => span.processID)).toEqual(['p1', 'missing-process']);
+});
+
 it('renders an error status as the legacy error tag', () => {
   const trace = specToWireLegacy({
     traceID: 'trace',
