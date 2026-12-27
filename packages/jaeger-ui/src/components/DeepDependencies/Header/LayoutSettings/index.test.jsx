@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 
 import LayoutSettings, { densityOptions } from '.';
 import * as track from '../../index.track';
@@ -152,6 +152,22 @@ describe('LayoutSettings', () => {
     const popoverProps = mockPopover.mock.calls[0][0];
     expect(popoverProps.arrow).toEqual({ pointAtCenter: true });
     expect(popoverProps.placement).toBe('bottomLeft');
-    expect(popoverProps.title).toBe('Layout settings');
+    expect(popoverProps.title).toBe('Display');
+  });
+
+  it('shows the checkbox under "Nodes", the radio buttons under "Graph density", and no other group', () => {
+    render(<LayoutSettings {...props} />);
+
+    const [nodesRow, densityRow, ...otherRows] = screen.getAllByRole('row');
+    expect(otherRows).toEqual([]);
+    expect(within(nodesRow).getByText('Nodes')).not.toBeNull();
+    expect(within(nodesRow).getAllByRole('checkbox')).toHaveLength(1);
+    expect(within(nodesRow).queryAllByRole('radio')).toEqual([]);
+    expect(within(densityRow).getByText('Graph density')).not.toBeNull();
+    expect(within(densityRow).getAllByRole('radio')).toHaveLength(densityOptions.length);
+    expect(within(densityRow).queryAllByRole('checkbox')).toEqual([]);
+    expect(screen.queryByText('Color by')).toBeNull();
+    expect(screen.queryByText('Annotations')).toBeNull();
+    expect(screen.queryByText('Layout')).toBeNull();
   });
 });
