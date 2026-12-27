@@ -18,6 +18,7 @@ import {
   getHelpTable,
 } from './OpNode';
 import { TSumSpan } from './types';
+import denseMemberSpans from '../../../model/trace-dag/denseMemberSpans';
 import { TDenseSpanMembers } from '../../../model/trace-dag/types';
 import TDagPlexusVertex from '../../../model/trace-dag/types/TDagPlexusVertex';
 import { TNil } from '../../../types';
@@ -187,7 +188,7 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
 
   const ev = React.useMemo(() => calculateTraceDagEV(trace), [trace]);
   const uiFindVertexKeys = React.useMemo(() => {
-    return uiFind ? getUiFindVertexKeys(uiFind, ev.vertices) : null;
+    return uiFind ? getUiFindVertexKeys(uiFind, ev.vertices, denseMemberSpans) : null;
   }, [uiFind, ev]);
 
   React.useEffect(() => {
