@@ -483,6 +483,30 @@ describe('GenAITab', () => {
     expect(screen.queryByText(/Part 1 of 1/)).not.toBeInTheDocument();
   });
 
+  it('keeps a reasoning part in the reasoning styling when its view is switched to JSON', () => {
+    const { container } = render(
+      <GenAITab
+        span={makeSpan([
+          {
+            key: 'gen_ai.output.messages',
+            value: [
+              {
+                role: 'assistant',
+                parts: [{ type: 'reasoning', content: '{"answer": "check the regions"}' }],
+              },
+            ],
+          },
+        ])}
+      />
+    );
+    chooseView(screen.getByLabelText(/Content format/), 'JSON');
+    // The muted-italic rules in index.css key off .GenAITab--messagePart-reasoning,
+    // including its .GenAITab--json descendants, so the JSON tree must render inside it.
+    const reasoningPart = container.querySelector('.GenAITab--messagePart-reasoning');
+    expect(reasoningPart?.querySelector('.GenAITab--json .json-markup-string')).not.toBeNull();
+    expect(reasoningPart).toHaveTextContent('check the regions');
+  });
+
   it('renders markdown formatting once the user switches the format dropdown to Markdown', () => {
     const { container } = render(
       <GenAITab
