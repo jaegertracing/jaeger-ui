@@ -223,6 +223,120 @@ describe('zoom/utils', () => {
       expect(transform.y + transform.k * 100).toBeLessThanOrEqual(viewHeight);
       expect(constrainZoom(transform, 100, 100, 500, viewHeight, fitOptions)).toBe(transform);
     });
+
+    describe('with an opening point', () => {
+      const fitOptions = { ...DEFAULT_ZOOM_FIT_OPTIONS, openingScaleMin: 0.6, bottomMargin: 100 };
+
+      // The graph is 400 by 2000 and its scaled size is 240 by 1200, in a view of 1000 by 500 above the
+      // margin. The graph fits on the x axis, where x = (1000 - 240) / 2 whatever the point is.
+      it.each([
+        {
+          name: 'centers the view on a point in the middle of the height',
+          point: { x: 50, y: 1000 },
+          y: -350,
+        },
+        { name: 'ends the view at the top edge for a point near that edge', point: { x: 50, y: 100 }, y: 0 },
+        {
+          name: 'ends the view at the bottom edge for a point near that edge',
+          point: { x: 350, y: 1950 },
+          y: -700,
+        },
+      ])('for a graph that is too tall, $name', ({ point, y }) => {
+        // y = 500 / 2 - 0.6 * point.y, limited to [500 - 1200, 0]
+        const transform = getOpeningTransform(400, 2000, 1000, 600, fitOptions, point);
+        expect(transform.k).toBe(0.6);
+        expect(transform.x).toBe(380);
+        expect(transform.y).toBe(y);
+        expect(constrainZoom(transform, 400, 2000, 1000, 600, fitOptions)).toBe(transform);
+      });
+
+      // The graph is 2000 by 400 and its scaled size is 1200 by 240. The graph fits on the y axis, where
+      // y = (500 - 240) / 2 whatever the point is.
+      it.each([
+        {
+          name: 'centers the view on a point in the middle of the width',
+          point: { x: 1000, y: 50 },
+          x: -100,
+        },
+        { name: 'ends the view at the left edge for a point near that edge', point: { x: 100, y: 50 }, x: 0 },
+        {
+          name: 'ends the view at the right edge for a point near that edge',
+          point: { x: 1950, y: 350 },
+          x: -200,
+        },
+      ])('for a graph that is too wide, $name', ({ point, x }) => {
+        // x = 1000 / 2 - 0.6 * point.x, limited to [1000 - 1200, 0]
+        const transform = getOpeningTransform(2000, 400, 1000, 600, fitOptions, point);
+        expect(transform.k).toBe(0.6);
+        expect(transform.x).toBe(x);
+        expect(transform.y).toBe(130);
+        expect(constrainZoom(transform, 2000, 400, 1000, 600, fitOptions)).toBe(transform);
+      });
+
+      it.each([
+        { name: 'the top edge', point: { x: 50, y: 100 }, y: 16 },
+        { name: 'the bottom edge', point: { x: 350, y: 1950 }, y: -716 },
+      ])(
+        'keeps the padding between $name of a graph that is too tall and the edge of the view',
+        ({ point, y }) => {
+          const paddedOptions = { ...fitOptions, openingPadding: 16 };
+          // y = 500 / 2 - 0.6 * point.y, limited to [500 - 1200 - 16, 16]
+          const transform = getOpeningTransform(400, 2000, 1000, 600, paddedOptions, point);
+          expect(transform.y).toBe(y);
+          expect(constrainZoom(transform, 400, 2000, 1000, 600, paddedOptions)).toBe(transform);
+        }
+      );
+
+      it('centers a graph that fits at the opening scale, whatever the point is', () => {
+        const fittingOptions = {
+          fitDivisor: 1,
+          openingScaleMin: 0.6,
+          openingScaleMax: 1,
+          bottomMargin: 100,
+          openingPadding: 16,
+        };
+        // fitted scale = 0.95, so the centered graph has y = (500 - 475) / 2, which is less than the padding
+        const transform = getOpeningTransform(1000, 500, 1000, 600, fittingOptions, { x: 900, y: 400 });
+        expect(transform.y).toBeCloseTo(12.5);
+        expect(transform).toEqual(getOpeningTransform(1000, 500, 1000, 600, fittingOptions));
+      });
+
+      describe('for a graph that the floor opens above its fitted scale and that fits in the view', () => {
+        const openingPadding = 16;
+        const paddedOptions = { ...fitOptions, openingPadding };
+
+        it('centers the graph when it has less than two paddings to spare, whatever the point is', () => {
+          // scaled size = 990 by 480, in a view of 1000 by 500 above the margin
+          const transform = getOpeningTransform(1650, 800, 1000, 600, paddedOptions, { x: 1650, y: 800 });
+          expect(transform.k).toBe(0.6);
+          expect(transform.x).toBe(5);
+          expect(transform.y).toBe(10);
+        });
+
+        it('centers the graph when it has room for two paddings, whatever the point is', () => {
+          // scaled size = 960 by 420, in a view of 1000 by 500 above the margin
+          const transform = getOpeningTransform(1600, 700, 1000, 600, paddedOptions, { x: 1600, y: 700 });
+          expect(transform.x).toBe(20);
+          expect(transform.y).toBe(40);
+          expect(transform.x + 960).toBeLessThanOrEqual(1000 - openingPadding);
+          expect(transform.y + 420).toBeLessThanOrEqual(500 - openingPadding);
+        });
+      });
+    });
+
+    describe('with a graph that is too tall for the smallest scale', () => {
+      // The graph is 400 by 100000. Its fitted scale is 0.03, the smallest scale, at which its size is
+      // 12 by 3000 in a view of 1000 by 600. The graph fits on the x axis, where x = (1000 - 12) / 2.
+      it('centers the view on an opening point', () => {
+        const point = { x: 50, y: 30000 };
+        const transform = getOpeningTransform(400, 100000, 1000, 600, DEFAULT_ZOOM_FIT_OPTIONS, point);
+        expect(transform.k).toBe(0.03);
+        expect(transform.x).toBeCloseTo(494);
+        // y = 600 / 2 - 0.03 * 30000, within [600 - 3000, 0]. The centered graph has y = -1200.
+        expect(transform.y).toBeCloseTo(-600);
+        expect(constrainZoom(transform, 400, 100000, 1000, 600, DEFAULT_ZOOM_FIT_OPTIONS)).toBe(transform);
+      });
+    });
   });
 
   describe('constrainZoom', () => {
