@@ -200,8 +200,8 @@ describe('AnyValue recursive one-of', () => {
     expect(refinedAnyValue.parse({ doubleValue: wireValue }).doubleValue).toBe(expected);
   });
 
-  it('rejects empty object (no value field)', () => {
-    expect(() => refinedAnyValue.parse({})).toThrow(z.ZodError);
+  it('accepts empty object (no value field) as an empty AnyValue', () => {
+    expect(refinedAnyValue.parse({})).toEqual({});
   });
 
   it('rejects multiple value fields', () => {
@@ -221,7 +221,11 @@ describe('AnyValue recursive one-of', () => {
       },
     };
     expect(() => refinedAnyValue.parse(nested)).not.toThrow();
-    const badNested = { kvlistValue: { values: [{ key: 'child', value: {} as any }] } };
+    const emptyNested = { kvlistValue: { values: [{ key: 'child', value: {} }] } };
+    expect(() => refinedAnyValue.parse(emptyNested)).not.toThrow();
+    const badNested = {
+      kvlistValue: { values: [{ key: 'child', value: { stringValue: 'x', boolValue: false } as any }] },
+    };
     expect(() => refinedAnyValue.parse(badNested)).toThrow(z.ZodError);
   });
 

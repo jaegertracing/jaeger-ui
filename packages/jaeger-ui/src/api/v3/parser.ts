@@ -131,8 +131,8 @@ function toAttributeValue(value: AnyValueWire): AttributeValue {
     return result;
   }
 
-  // refinedAnyValue rejects every other shape at the API boundary.
-  throw new Error(`Unsupported OTLP attribute value: ${JSON.stringify(value)}`);
+  // Empty AnyValue (no field set) is valid in OTLP. Show it as an empty string.
+  return '';
 }
 
 function toAttributes(attributes: ReadonlyArray<KeyValueWire> | undefined): IAttributes {

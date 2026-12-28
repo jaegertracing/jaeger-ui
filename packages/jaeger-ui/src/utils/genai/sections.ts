@@ -673,7 +673,8 @@ function toPart(part: unknown): GenAiPart {
       return { text: `\u2192 ${name}(${stringifyToolValue(args)})` };
     }
     case 'tool_call_response':
-      return { text: `\u2190 ${stringifyToolValue(rec.response)}` };
+      // OTel GenAI uses `response`. Pydantic AI emits the same part with `result`.
+      return { text: `\u2190 ${stringifyToolValue(rec.response ?? rec.result)}` };
     case 'server_tool_call_response':
       return { text: `\u2190 ${stringifyToolValue(rec.server_tool_call_response)}` };
     // The three attachment part types, worked through with examples at
