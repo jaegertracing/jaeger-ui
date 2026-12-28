@@ -33,9 +33,16 @@ function compareAttributeText(a: string, b: string): number {
   if (rankA !== rankB) return rankA - rankB;
   if (rankA === 1) {
     if (Number(a) !== Number(b)) return Number(a) < Number(b) ? -1 : 1;
-    // Integers too large for Number to tell apart still need their exact, signed order.
-    const isInteger = (text: string) => /^\s*[+-]?\d+\s*$/.test(text);
-    if (isInteger(a) && isInteger(b) && BigInt(a) !== BigInt(b)) return BigInt(a) < BigInt(b) ? -1 : 1;
+    // Values that are equal as Numbers: integers go first, in exact signed order, so that
+    // large ones stay apart and the ordering stays consistent with other numeric formats.
+    const toInteger = (text: string) => {
+      const match = /^\s*([+-]?\d+)(\.0*)?\s*$/.exec(text);
+      return match ? BigInt(match[1]) : null;
+    };
+    const intA = toInteger(a);
+    const intB = toInteger(b);
+    if ((intA === null) !== (intB === null)) return intA === null ? 1 : -1;
+    if (intA !== null && intB !== null && intA !== intB) return intA < intB ? -1 : 1;
   }
   return a.localeCompare(b, undefined, { numeric: true });
 }
