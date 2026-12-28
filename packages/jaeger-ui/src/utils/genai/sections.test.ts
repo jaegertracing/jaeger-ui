@@ -341,6 +341,45 @@ describe('extractGenAiSections', () => {
       );
     });
 
+    it('marks a reasoning part as reasoning, without changing the joined message content', () => {
+      const sections = extractGenAiSections(
+        attrs({
+          'gen_ai.output.messages': [
+            {
+              role: 'assistant',
+              parts: [
+                { type: 'reasoning', content: 'The user asks how many regions Ethiopia has.' },
+                { type: 'tool_call', id: 'c9', name: 'list_regions', arguments: {} },
+              ],
+            },
+          ],
+        })
+      );
+      const message = section(sections, 'conversation')?.outputMessages[0];
+      // The flag is what lets a view tell the model's thinking from its reply; the joined
+      // content (Copy, previews) keeps reading exactly as the parts' text, flag or not.
+      expect(message?.parts[0].reasoning).toBe(true);
+      expect(message?.parts[1].reasoning).toBeUndefined();
+      expect(message?.content).toBe('The user asks how many regions Ethiopia has.\n\n→ list_regions({})');
+    });
+
+    it('does not read a reasoning part that looks like a media link as an attachment', () => {
+      const sections = extractGenAiSections(
+        attrs({
+          'gen_ai.output.messages': [
+            {
+              role: 'assistant',
+              parts: [{ type: 'reasoning', content: 'https://example.com/photo.png' }],
+            },
+          ],
+        })
+      );
+      const part = section(sections, 'conversation')?.outputMessages[0].parts[0];
+      expect(part?.reasoning).toBe(true);
+      expect(part?.media).toBeUndefined();
+      expect(part?.text).toBe('https://example.com/photo.png');
+    });
+
     it('renders a tool_call part as a compact function-call string', () => {
       const sections = extractGenAiSections(
         attrs({

@@ -76,6 +76,11 @@ export type GenAiPart = {
   // What this part reads as. For an attachment whose bytes cannot be shown in place, a
   // description of it - see blobSummary.
   text: string;
+  // True only for a `reasoning` part: the model's thinking, which precedes its reply or
+  // tool call and must not read as either. Other part types need no flag - a text part is
+  // the reply itself, and a tool call already reads as one. Kept on the part (rather than
+  // derived afresh in each view) so every renderer of a message can tell them apart.
+  reasoning?: boolean;
   // An image or audio clip this part carries, if it carries one: where to load it from
   // (a uri part's URI, a data: URI built from a blob's payload, or the whole text of a
   // part that is itself a link) and which of the two it is. Loading it needs both, so
@@ -660,8 +665,15 @@ function toPart(part: unknown): GenAiPart {
         ? textPart(rec.content)
         : { text: 'Conversation compacted' };
     case 'text':
-    case 'reasoning':
       return textPart(typeof rec.content === 'string' ? rec.content : stringifyValue(rec.content ?? rec));
+    // Reasoning is the model's thinking, not its reply, so it keeps its type instead of
+    // collapsing into the text branch. It goes through the same content handling, but not
+    // textPart: a reasoning text that happens to look like a media link is still prose.
+    case 'reasoning':
+      return {
+        text: typeof rec.content === 'string' ? rec.content : stringifyValue(rec.content ?? rec),
+        reasoning: true,
+      };
     case 'tool_call':
     case 'server_tool_call': {
       const name = typeof rec.name === 'string' ? rec.name : 'unknown_tool';

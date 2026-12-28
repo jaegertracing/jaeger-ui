@@ -439,6 +439,50 @@ describe('GenAITab', () => {
     expect(content?.querySelector('strong')).toBeNull();
   });
 
+  it('labels a reasoning part as reasoning beside its position, styled apart from the reply', () => {
+    const { container } = render(
+      <GenAITab
+        span={makeSpan([
+          {
+            key: 'gen_ai.output.messages',
+            value: [
+              {
+                role: 'assistant',
+                parts: [
+                  { type: 'reasoning', content: 'The user asks how many regions Ethiopia has.' },
+                  { type: 'tool_call', id: 'c9', name: 'list_regions', arguments: {} },
+                ],
+              },
+            ],
+          },
+        ])}
+      />
+    );
+    expect(screen.getByText('Part 1 of 2 · Reasoning')).toBeInTheDocument();
+    expect(screen.getByText('Part 2 of 2')).toBeInTheDocument();
+    const reasoningPart = container.querySelector('.GenAITab--messagePart-reasoning');
+    expect(reasoningPart).not.toBeNull();
+    expect(reasoningPart).toHaveTextContent('The user asks how many regions Ethiopia has.');
+    // The class is what the muted-italic styling in index.css keys off; the stylesheet
+    // itself is not loaded here, so the class is the render contract under test.
+    expect(container.querySelectorAll('.GenAITab--messagePart-reasoning')).toHaveLength(1);
+  });
+
+  it('labels a message whose only part is reasoning simply "Reasoning"', () => {
+    render(
+      <GenAITab
+        span={makeSpan([
+          {
+            key: 'gen_ai.output.messages',
+            value: [{ role: 'assistant', parts: [{ type: 'reasoning', content: 'Thinking it over.' }] }],
+          },
+        ])}
+      />
+    );
+    expect(screen.getByText('Reasoning')).toBeInTheDocument();
+    expect(screen.queryByText(/Part 1 of 1/)).not.toBeInTheDocument();
+  });
+
   it('renders markdown formatting once the user switches the format dropdown to Markdown', () => {
     const { container } = render(
       <GenAITab
