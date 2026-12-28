@@ -262,7 +262,7 @@ Layers are configured through plain JavaScript objects and the `layers` prop on 
 
 A layer can generate either HTML elements or SVG elements but **not a combination** of the two.
 
-**Note:** We didn't see a practical reason to support edge layers that generate HTML. So, only SVG is supported for edge layers, at this time.
+**Note:** An SVG edges layer draws the paths of the edges. An HTML edges layer draws the label of each edge at the midpoint of its path. See [Edges layer](#edges-layer).
 
 Layers have a containing element to group the elements they render. For HTML layers this is a `div`; for SVG layers this is a `g`.
 
@@ -388,8 +388,11 @@ type TEdge<T = {}> = T & {
   from: TVertexKey;
   to: TVertexKey;
   isBidirectional?: boolean;
+  label?: string;
 };
 ```
+
+An SVG edges layer does not draw the `label`. An [HTML edges layer](#html-edges-layer) draws it.
 
 ### Data augmented with layout information
 
@@ -689,23 +692,21 @@ type TRenderNodeFn = (layoutVertex: TLayoutVertex, utils: TRendererUtils) => Rea
 
 #### Edges layer
 
-Any number of edges layers can be configured for a `Digraph`. Edges layers are more restrictive (or less mature) than nodes layers, at present:
+Any number of edges layers can be configured for a `Digraph`. The `layerType` of an edges layer decides what the layer draws:
 
-- The `layerType` of edges layers must be `"svg"`
-- Edges layers do not afford a `renderEdge` equivalent to the `renderNode`.
+- An SVG edges layer draws the path of each edge, based on the `pathPoints` field of the `TLayoutEdge` being rendered.
+- An [HTML edges layer](#html-edges-layer) draws the `label` of each edge in an HTML element, centered on the midpoint of the path. A graph with labelled edges therefore has two edges layers: an SVG layer for the paths and an HTML layer for the labels.
 
-Thus, edges are less configurable than nodes (for now). If you need additional functionality, please [file a ticket](https://github.com/jaegertracing/jaeger-ui/issues/new?labels=plexus&title=Plexus+edge+enhancements).
+If you need additional functionality, please [file a ticket](https://github.com/jaegertracing/jaeger-ui/issues/new?labels=plexus&title=Plexus+edge+enhancements).
 
-The builtin renderer for edges draws a path based on the `pathPoints` field of the `TLayoutEdge` being rendered.
-
-In addition to the common layer configuration fields, the following fields are also available:
+In addition to the common layer configuration fields, the following fields are available on an SVG edges layer:
 
 | Name | Type and description |
 | :-- | :-- |
 | edges | `true` |
 |  | **Required**<br>Indicates the layer will render edges.<br>&nbsp; |
 | layerType | `"svg"` |
-|  | **Required**<br>Edges must be SVG layers.<br>&nbsp; |
+|  | **Required**<br>The layer draws the paths of the edges.<br>&nbsp; |
 | markerEndId | `string` |
 |  | This field should refer to an element to use as the [`marker-end`](https://developer.mozilla.org/en-US/docs/Web/SVG/Attribute/marker-end) for the edge `<path>`. A typical scenario matches the `markerEndId` to the `localId` of a `TDefEntry`. Each of the `localId` and `markerEndId` are passed through the `getLocalId()` util (TODO: reaname the util) to generate an ID unique within the document.<br>&nbsp; |
 | markerStartId | `string` |
@@ -722,6 +723,31 @@ type TEdgePropsSetter = Record<string, unknown> | TEdgesPropsFn | (TEdgesPropsFn
 
 type TEdgesPropsFn = (edge: TLayoutEdge, utils: TRendererUtils) => Record<string, unknown> | null;
 ```
+
+#### HTML edges layer
+
+An HTML edges layer draws one `div` for each edge that has a `label`, and the `div` holds the `label`. The `div` is centered on the point at half the length of the drawn path, so the label of a curved edge is on the curve and the center of the label of a self-loop is at the far point of the loop. The layer must be a top-level layer of the `Digraph`; an HTML layers group does not take edges layers.
+
+Layers are drawn in the order of the `layers` prop, so an HTML edges layer that is listed after the nodes layer draws its elements above the nodes:
+
+```tsx
+layers={[
+  { key: 'edges', edges: true, layerType: 'svg', defs: [{ localId: 'arrow' }], markerEndId: 'arrow' },
+  { key: 'nodes', layerType: 'html', measurable: true, renderNode },
+  { key: 'edge-labels', edges: true, layerType: 'html', setOnEdge: { className: 'my-edge-label' } },
+]}
+```
+
+When `setOnEdge` sets no `className`, the label is drawn in a box with a thin border in the CSS system colors `Canvas` and `CanvasText`. Those colors follow the `color-scheme` of the page, so on a page that themes itself without declaring `color-scheme` the box stays light. When `setOnEdge` sets a `className`, that class owns the background, border, color and padding of the box.
+
+| Name      | Type and description                                                          |
+| :-------- | :---------------------------------------------------------------------------- |
+| edges     | `true`                                                                        |
+|           | **Required**<br>Indicates the layer will render edges.<br>&nbsp;              |
+| layerType | `"html"`                                                                      |
+|           | **Required**<br>The layer draws the labels of the edges.<br>&nbsp;            |
+| setOnEdge | `TEdgePropsSetter`                                                            |
+|           | Allows props to be defined or generated for the `div` of each edge.<br>&nbsp; |
 
 #### HTML and SVG layers group
 

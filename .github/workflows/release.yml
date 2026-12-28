@@ -15,6 +15,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      hashes: ${{ steps.hash.outputs.hashes }}
 
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -28,6 +30,13 @@ jobs:
         run: tar -czvf ./assets.tar.gz --strip-components=3  packages/jaeger-ui/build/
         if: steps.npm-build.outcome == 'success'
 
+      - name: Generate subject for provenance
+        id: hash
+        shell: bash
+        run: |
+          hashes=$(sha256sum assets.tar.gz | base64 -w0)
+          echo "hashes=$hashes" >> "$GITHUB_OUTPUT"
+
       - name: Upload artifacts
         uses: svenstaro/upload-release-action@1beeb572c19a9242f4361f4cee78f8e0d9aec5df
         with:
@@ -36,3 +45,47 @@ jobs:
           tag: ${{ github.ref }}
           repo_token: ${{ secrets.GITHUB_TOKEN }}
         if: steps.package-artifacts.outcome == 'success'
+
+      - name: Remove stale provenance from previous run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          assets=$(gh release view --repo "$GITHUB_REPOSITORY" \
+            --json assets --jq '.assets[].name' -- "$GITHUB_REF_NAME")
+          if printf '%s\n' "$assets" | grep -qx 'attestations.intoto.jsonl'; then
+            gh release delete-asset --repo "$GITHUB_REPOSITORY" --yes \
+              -- "$GITHUB_REF_NAME" attestations.intoto.jsonl
+          fi
+
+  generate-provenance:
+    needs: publish-release
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    uses: slsa-framework/actions/.github/workflows/attest_actions.yml@319b4deaa17afa912337a6f797b78fbe611eaf0a # v0.2.3
+    with:
+      # Watching every job would also wait for upload-provenance, which depends on this job.
+      watch-jobs: publish-release
+      collect-artifacts: false
+      base64-subjects: ${{ needs.publish-release.outputs.hashes }}
+      build-from-source: false
+      version: v0.1.2
+      verify: true
+
+  upload-provenance:
+    needs: generate-provenance
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: slsa-attestations
+
+      - name: Upload provenance to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv provenance.intoto.json attestations.intoto.jsonl
+          gh release upload --repo "$GITHUB_REPOSITORY" --clobber -- "$GITHUB_REF_NAME" attestations.intoto.jsonl
