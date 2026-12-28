@@ -3,7 +3,7 @@
 
 import React from 'react';
 import { act, render, waitFor } from '@testing-library/react';
-import { vi } from 'vitest';
+import { assertType, vi } from 'vitest';
 import Digraph from './index';
 import { TLayer } from './types';
 import LayoutManager from '../LayoutManager';
@@ -26,6 +26,12 @@ const renderEdgeLayer: TLayer = {
   edges: true,
   key: 'edges',
   layerType: 'svg',
+};
+
+const renderEdgeLabelLayer: TLayer = {
+  edges: true,
+  key: 'edge-labels',
+  layerType: 'html',
 };
 
 const createMeasurableLayer = (key = 'nodes') =>
@@ -475,5 +481,76 @@ describe('Digraph', () => {
     } finally {
       setContentSize.mockRestore();
     }
+  });
+
+  it('moves and scales an edge label with its edge when the graph is zoomed', async () => {
+    const { layoutManager, resolveLayout } = createPendingLayoutManager();
+    const setElement = vi.spyOn(ZoomManager.prototype, 'setElement');
+    const labelledEdges: TEdge[] = [{ from: 'a', to: 'b', label: '7' }];
+
+    try {
+      const { container } = render(
+        <Digraph
+          edges={labelledEdges}
+          layers={[renderEdgeLayer, createMeasurableLayer(), renderEdgeLabelLayer]}
+          layoutManager={layoutManager as unknown as LayoutManager}
+          measurableNodesKey="nodes"
+          vertices={vertices}
+          zoom
+        />
+      );
+      const zoomManager = setElement.mock.instances[0] as ZoomManager;
+      await waitFor(() => expect(layoutManager.getLayout).toHaveBeenCalledTimes(1));
+      expect(container.querySelector('.plexus-Digraph--HtmlEdgesLayer')).toBeNull();
+
+      await act(async () =>
+        resolveLayout({
+          ...completedLayout,
+          edges: [
+            {
+              edge: labelledEdges[0],
+              pathPoints: [
+                [0, 0],
+                [5, 0],
+                [15, 0],
+                [20, 0],
+              ],
+            },
+          ],
+        })
+      );
+
+      const getLabelLayer = () => container.querySelector<HTMLElement>('.plexus-Digraph--HtmlEdgesLayer')!;
+      const getEdgeTransform = () =>
+        container
+          .querySelector('.plexus-Digraph--SvgEdgesLayer')!
+          .closest('g[transform]')!
+          .getAttribute('transform');
+      await waitFor(() => expect(getLabelLayer()).not.toBeNull());
+      expect(getLabelLayer().querySelector('.plexus-Digraph--HtmlEdge')!.textContent).toBe('7');
+      // The label layer comes after the nodes layer, so labels are drawn above nodes.
+      expect(getLabelLayer().previousElementSibling!.className).toContain('MeasurableNodesLayer');
+
+      const transformBeforeZoom = getLabelLayer().style.transform;
+      act(() => zoomManager.zoomIn());
+      const { x, y, k } = zoomManager.getTransform();
+
+      expect(getLabelLayer().style.transform).not.toBe(transformBeforeZoom);
+      expect(getLabelLayer().style.transform).toBe(
+        `translate(${x.toFixed()}px, ${y.toFixed()}px) scale(${k})`
+      );
+      expect(getEdgeTransform()).toBe(`translate(${x.toFixed()},${y.toFixed()}) scale(${k})`);
+    } finally {
+      setElement.mockRestore();
+    }
+  });
+
+  // `pnpm run tsc-lint` runs this test: `assertType` does nothing at run time.
+  it('takes markers on an SVG edges layer and rejects them on an HTML edges layer', () => {
+    assertType<TLayer>({ edges: true, key: 'e', layerType: 'svg', markerEndId: 'a', markerStartId: 'b' });
+    // @ts-expect-error An HTML edges layer draws no path, so it takes no end marker.
+    assertType<TLayer>({ edges: true, key: 'e', layerType: 'html', markerEndId: 'a' });
+    // @ts-expect-error An HTML edges layer draws no path, so it takes no start marker.
+    assertType<TLayer>({ edges: true, key: 'e', layerType: 'html', markerStartId: 'b' });
   });
 });

@@ -1,0 +1,68 @@
+/*
+Copyright (c) 2026 The Jaeger Authors.
+Copyright (c) 2019 Uber Technologies, Inc.
+SPDX-License-Identifier: Apache-2.0
+*/
+
+.DisplayOptions {
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+}
+
+.DisplayOptions--settingsIcon {
+  height: 18px;
+  margin-bottom: -4px;
+  margin-right: 0.3em;
+  width: 18px;
+}
+
+.DisplayOptions--chevron {
+  color: var(--text-muted);
+  height: 0.7em;
+  margin-left: 0.5rem;
+  padding-bottom: 0.15em;
+  width: 0.7em;
+}
+
+.DisplayOptions--groups {
+  padding: 0.25em 0;
+}
+
+.DisplayOptions--group:not(:first-child) {
+  border-top: 1px solid var(--border-default);
+  margin-top: 0.75em;
+  padding-top: 0.75em;
+}
+
+.DisplayOptions--groupHeading {
+  color: var(--text-muted);
+  font-size: 0.85em;
+  margin-bottom: 0.5em;
+}
+
+.DisplayOptions--option {
+  align-items: center;
+  display: flex;
+}
+
+.DisplayOptions--option:not(:first-child) {
+  margin-top: 0.75em;
+}
+
+.DisplayOptions--optionHelp {
+  background: none;
+  border: 0;
+  color: var(--text-muted);
+  cursor: help;
+  display: inline-flex;
+  font-size: 1.15em;
+  padding: 0;
+}
+
+.DisplayOptions--optionHelp:hover,
+.DisplayOptions--optionHelp:focus-visible {
+  color: var(--text-primary);
+}

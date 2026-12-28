@@ -6,6 +6,7 @@ import { Card, Button, Tooltip } from 'antd';
 import { IoClose, IoHelpCircleOutline } from 'react-icons/io5';
 import cx from 'classnames';
 import { Digraph, LayoutManager, cacheAs } from '@jaegertracing/plexus';
+import { TAnyProps } from '@jaegertracing/plexus/lib/Digraph/types';
 
 import {
   getNodeRenderer,
@@ -38,6 +39,39 @@ type Props = {
 };
 
 const { classNameIsSmall, scaleOpacity, scaleStrokeOpacity } = Digraph.propsFactories;
+
+const ARROWHEAD_WIDTH_PX = 10;
+const ARROWHEAD_HEIGHT_PX = 7;
+
+// The marker divides its size by the zoom scale, so that the arrowhead keeps its size on screen
+// beside an edge whose width does not scale either. In a browser that rejects `context-stroke`,
+// which is the color of the edge, the arrowhead keeps the fill of the `.TraceGraph--dag marker *`
+// rule. The path sets `stroke: none` because it inherits `stroke: currentColor` from the edges
+// layer, which would outline the arrowhead in the text color.
+function renderArrowhead(
+  { zoomTransform }: { zoomTransform: { k: number } },
+  entryProps: TAnyProps | null,
+  id: string
+) {
+  return (
+    <marker
+      id={id}
+      markerHeight={ARROWHEAD_HEIGHT_PX / zoomTransform.k}
+      markerUnits="userSpaceOnUse"
+      markerWidth={ARROWHEAD_WIDTH_PX / zoomTransform.k}
+      orient="auto"
+      refX={ARROWHEAD_WIDTH_PX}
+      refY={ARROWHEAD_HEIGHT_PX / 2}
+      viewBox={`0 0 ${ARROWHEAD_WIDTH_PX} ${ARROWHEAD_HEIGHT_PX}`}
+      {...entryProps}
+    >
+      <path
+        d={`M0,0 L0,${ARROWHEAD_HEIGHT_PX} L${ARROWHEAD_WIDTH_PX},${ARROWHEAD_HEIGHT_PX / 2} z`}
+        style={{ fill: 'context-stroke', stroke: 'none' }}
+      />
+    </marker>
+  );
+}
 
 export function setOnEdgePath(e: any) {
   return e.isNonBlocking ? { strokeDasharray: 4 } : {};
@@ -129,7 +163,7 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
     layoutManagerRef.current = new LayoutManager({
       totalMemory: traceGraphConfig?.layoutManagerMemory,
       useDotEdges: true,
-      splines: 'polyline',
+      splines: 'true',
     });
   }
 
@@ -170,7 +204,7 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
             key: 'edges',
             edges: true,
             layerType: 'svg',
-            defs: [{ localId: 'arrow' }],
+            defs: [{ localId: 'arrow', renderEntry: renderArrowhead }],
             markerEndId: 'arrow',
             setOnContainer: [scaleOpacity, scaleStrokeOpacity],
             setOnEdge: setOnEdgePath,
