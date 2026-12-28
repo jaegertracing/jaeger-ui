@@ -53,13 +53,17 @@ describe('MiniMap', () => {
 
     fireEvent.click(buttons[0]);
     expect(props.zoomIn).toHaveBeenCalledTimes(1);
-    expect(props.zoomOut).not.toHaveBeenCalled();
-    expect(props.viewAll).not.toHaveBeenCalled();
+    expect(props.zoomOut).toHaveBeenCalledTimes(0);
+    expect(props.viewAll).toHaveBeenCalledTimes(0);
 
     fireEvent.click(buttons[1]);
+    expect(props.zoomIn).toHaveBeenCalledTimes(1);
     expect(props.zoomOut).toHaveBeenCalledTimes(1);
+    expect(props.viewAll).toHaveBeenCalledTimes(0);
 
     fireEvent.click(buttons[2]);
+    expect(props.zoomIn).toHaveBeenCalledTimes(1);
+    expect(props.zoomOut).toHaveBeenCalledTimes(1);
     expect(props.viewAll).toHaveBeenCalledTimes(1);
   });
 
