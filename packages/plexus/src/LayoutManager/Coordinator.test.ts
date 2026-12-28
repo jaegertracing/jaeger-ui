@@ -10,7 +10,7 @@ import {
   TWorkerInputMessage,
   TWorkerOutputMessage,
 } from './types';
-import { TEdge, TSizeVertex } from '../types';
+import { TEdge, TLayoutGraph, TLayoutVertex, TSizeVertex } from '../types';
 
 class MockWorker {
   static instances: MockWorker[] = [];
@@ -87,6 +87,8 @@ describe('Coordinator', () => {
 
     expect(MockWorker.instances).toHaveLength(1);
     const worker = MockWorker.instances[0];
+    expect(String(worker.url)).toContain('layout.worker');
+    expect(worker.options).toEqual({ type: 'module' });
     expect(worker.id).toBe(0);
     expect(worker.postMessage).toHaveBeenCalledTimes(1);
 
@@ -184,6 +186,53 @@ describe('Coordinator', () => {
     expect(worker.postMessage).toHaveBeenCalledTimes(1);
   });
 
+  it('forwards layout options to the worker and applies custom dpi when converting coordinates', () => {
+    const callback = vi.fn();
+    const coordinator = new Coordinator(callback);
+    const options = { dpi: 96, useDotEdges: true };
+
+    coordinator.getLayout(2, sampleEdges, sampleVertices, options);
+
+    const worker = MockWorker.instances[0];
+    expect(worker.postMessage).toHaveBeenCalledTimes(1);
+    expect(worker.postMessage.mock.calls[0][0]).toEqual({
+      options,
+      edges: [{ from: '0', to: '1', isBidirectional: undefined }],
+      vertices: [
+        { vertex: { key: '0' }, width: 0.75, height: 0.375 },
+        { vertex: { key: '1' }, width: 0.75, height: 0.375 },
+      ],
+      meta: { phase: EWorkerPhase.DotOnly, layoutId: 2, workerId: 0 },
+    });
+
+    worker.emitMessage({
+      type: EWorkerPhase.DotOnly,
+      meta: { phase: EWorkerPhase.DotOnly, layoutId: 2, workerId: 0 },
+      graph: dotGraph,
+      vertices: dotVertices,
+      edges: dotEdges,
+    });
+
+    expect(callback).toHaveBeenLastCalledWith({
+      type: ECoordinatorPhase.Done,
+      layoutId: 2,
+      graph: { scale: 1, width: 384, height: 192 },
+      vertices: [
+        { vertex: sampleVertices[0].vertex, left: 48, top: 72, width: 96, height: 48 },
+        { vertex: sampleVertices[1].vertex, left: 240, top: 72, width: 96, height: 48 },
+      ],
+      edges: [
+        {
+          edge: sampleEdges[0],
+          pathPoints: [
+            [144, 96],
+            [240, 96],
+          ],
+        },
+      ],
+    });
+  });
+
   it('terminates busy workers when a new layout starts and terminates all workers on stopAndRelease', () => {
     const coordinator = new Coordinator(vi.fn());
 
@@ -197,7 +246,7 @@ describe('Coordinator', () => {
     const secondWorker = MockWorker.instances[1];
     expect(secondWorker.id).toBe(1);
 
-    // Finish layout 2 so secondWorker becomes idle, then start layout 3 and spawn a busy worker.
+    // Finish layout 2 so secondWorker becomes idle.
     secondWorker.emitMessage({
       type: EWorkerPhase.DotOnly,
       meta: { phase: EWorkerPhase.DotOnly, layoutId: 2, workerId: 1 },
@@ -207,7 +256,7 @@ describe('Coordinator', () => {
     });
     expect(coordinator.idleWorkers).toEqual([secondWorker]);
 
-    // Move secondWorker to idle and add a separate busy worker via stopAndRelease test.
+    // Reuse secondWorker as a busy worker for layout 3 and add a separate idle worker so stopAndRelease terminates both lists.
     coordinator.getLayout(3, sampleEdges, sampleVertices);
     expect(coordinator.busyWorkers).toEqual([secondWorker]);
 
@@ -349,7 +398,7 @@ describe('Coordinator', () => {
 
     coordinator.getLayout(1, sampleEdges, sampleVertices);
 
-    // Mismatched workerId / phase
+    // Mismatched workerId
     coordinator._processResult(EWorkerPhase.Positions, {
       type: EWorkerPhase.Positions,
       meta: { phase: EWorkerPhase.Positions, layoutId: 1, workerId: 999 },
@@ -358,6 +407,39 @@ describe('Coordinator', () => {
       edges: null,
     });
     expect(consoleErrorSpy).toHaveBeenCalledWith('Have work results, but in an invalid state');
+
+    // Mismatched phase (status is Positions, result claims Edges)
+    consoleErrorSpy.mockClear();
+    coordinator._processResult(EWorkerPhase.Edges, {
+      type: EWorkerPhase.Edges,
+      meta: { phase: EWorkerPhase.Edges, layoutId: 1, workerId: 0 },
+      graph: dotGraph,
+      vertices: dotVertices,
+      edges: dotEdges,
+    });
+    expect(consoleErrorSpy).toHaveBeenCalledWith('Have work results, but in an invalid state');
+
+    // Missing vertices
+    consoleErrorSpy.mockClear();
+    coordinator._processResult(EWorkerPhase.Positions, {
+      type: EWorkerPhase.Positions,
+      meta: { phase: EWorkerPhase.Positions, layoutId: 1, workerId: 0 },
+      graph: dotGraph,
+      vertices: null as unknown as TLayoutVertex[],
+      edges: null,
+    });
+    expect(consoleErrorSpy).toHaveBeenCalledWith('Have work results, but recieved invalid result data');
+
+    // Missing graph
+    consoleErrorSpy.mockClear();
+    coordinator._processResult(EWorkerPhase.Positions, {
+      type: EWorkerPhase.Positions,
+      meta: { phase: EWorkerPhase.Positions, layoutId: 1, workerId: 0 },
+      graph: null as unknown as TLayoutGraph,
+      vertices: dotVertices,
+      edges: null,
+    });
+    expect(consoleErrorSpy).toHaveBeenCalledWith('Have work results, but recieved invalid result data');
 
     // Missing edges when required for DotOnly phase (layout 2 spawned workerId 1)
     consoleErrorSpy.mockClear();

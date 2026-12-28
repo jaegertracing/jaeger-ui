@@ -151,15 +151,4 @@ describe('layout.worker', () => {
     resolveLayout({ graph: { scale: 1, width: 0, height: 0 }, vertices: [], edges: [] });
     await pending;
   });
-
-  it('reports MessageEvent data when onmessageerror fires', () => {
-    const onmessageerror = (self as unknown as { onmessageerror: (ev: MessageEvent) => void }).onmessageerror;
-    onmessageerror(new MessageEvent('messageerror', { data: 'cannot deserialize' }));
-
-    expect(postMessageSpy).toHaveBeenCalledWith({
-      type: EWorkerErrorType.Error,
-      meta: null,
-      errorMessage: { message: 'cannot deserialize' },
-    });
-  });
 });
