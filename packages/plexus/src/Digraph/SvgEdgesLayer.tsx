@@ -7,7 +7,10 @@ import SvgEdges from './SvgEdges';
 import SvgLayer from './SvgLayer';
 import { TExposedGraphState, TStandaloneEdgesLayer } from './types';
 
-type TProps<T = {}, U = {}> = Omit<TStandaloneEdgesLayer<T, U>, 'edges' | 'layerType' | 'key'> & {
+type TProps<T = {}, U = {}> = Omit<
+  Extract<TStandaloneEdgesLayer<T, U>, { layerType: 'svg' }>,
+  'edges' | 'layerType' | 'key'
+> & {
   getClassName: (name: string) => string;
   graphState: TExposedGraphState<T, U>;
   standalone?: boolean;
