@@ -238,6 +238,11 @@ describe('formatRelativeDate', () => {
     input.setDate(currentDate.getDate() - 1);
     expect(formatRelativeDate(input)).toBe('Yesterday');
   });
+  it('Displays YESTERDAY for December 31 when today is January 1', () => {
+    jest.setSystemTime(new Date(2024, 0, 1, 10, 30));
+    expect(formatRelativeDate(new Date(2023, 11, 31, 23, 0))).toBe('Yesterday');
+    expect(formatRelativeDate(new Date(2023, 11, 30, 23, 0))).toBe('Dec 30, 2023');
+  });
   it('Displays MMM-DD (Same month different date)', () => {
     const input = new Date(currentTimestamp);
     input.setDate(currentDate.getDate() - 4);
