@@ -43,6 +43,7 @@ describe('getLayout', () => {
     expect(mockRenderString).toHaveBeenCalledTimes(1);
     const [dot, options] = mockRenderString.mock.calls[0];
     expect(dot).toContain('digraph G {');
+    expect(dot).toContain('"0"->{ "1" };');
     expect(options).toEqual({ totalMemory: undefined, engine: 'dot', format: 'plain' });
 
     expect(result).toEqual({
@@ -132,6 +133,34 @@ stop
     const result = await getLayout(EWorkerPhase.Edges, [], positionedVertices, null);
     expect(result).not.toHaveProperty('layoutError');
     expect(result).not.toHaveProperty('layoutErrorMessage');
+  });
+
+  it('rejects relative size error at the exact 0.015 boundary and accepts just below it', async () => {
+    const boundaryPlain = `graph 1 400 200
+node 0 100 100 200 100 "" solid box black lightgrey
+stop
+`;
+    mockRenderString.mockReturnValue(boundaryPlain);
+
+    // |203 - 200| / 200 === 0.015 exactly; isCloseEnough requires strict < 0.015.
+    const atCutoff = await getLayout(
+      EWorkerPhase.DotOnly,
+      [],
+      [{ vertex: { key: '0' }, width: 203, height: 100 }],
+      null
+    );
+    expect(atCutoff.layoutError).toBe(true);
+    expect(atCutoff.layoutErrorMessage).toBe('Vertex 0 failed size threshhold check (0.015)');
+
+    // |202.9 - 200| / 200 === 0.0145 < 0.015.
+    const justBelow = await getLayout(
+      EWorkerPhase.DotOnly,
+      [],
+      [{ vertex: { key: '0' }, width: 202.9, height: 100 }],
+      null
+    );
+    expect(justBelow).not.toHaveProperty('layoutError');
+    expect(justBelow).not.toHaveProperty('layoutErrorMessage');
   });
 
   it('returns layoutError when output contains an extra vertex', async () => {

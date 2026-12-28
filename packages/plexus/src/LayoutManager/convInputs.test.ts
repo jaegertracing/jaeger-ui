@@ -114,21 +114,21 @@ describe('convInputs', () => {
   });
 
   it('separates multi-digit mapped edge endpoints unambiguously', () => {
-    // Vertices 0..12 ensure edge 0->12 and edge 1->2 produce distinct internal keys.
+    // Vertices 0..12 ensure edge 1->12 and edge 11->2 both concatenate to "112" without the \v separator.
     const srcVertices: TSizeVertex[] = Array.from({ length: 13 }, (_, i) => ({
       vertex: { key: `v${i}` },
       width: 10,
       height: 10,
     }));
     const srcEdges: TEdge<TCustomEdge>[] = [
-      { from: 'v0', to: 'v12', weight: 10 },
-      { from: 'v1', to: 'v2', weight: 20 },
+      { from: 'v1', to: 'v12', weight: 10 },
+      { from: 'v11', to: 'v2', weight: 20 },
     ];
     const { unmapEdges } = convInputs(srcEdges, srcVertices);
 
     const unmapped = unmapEdges([
-      { edge: { from: '0', to: '12' }, pathPoints: [[0, 0]] },
-      { edge: { from: '1', to: '2' }, pathPoints: [[1, 1]] },
+      { edge: { from: '1', to: '12' }, pathPoints: [[0, 0]] },
+      { edge: { from: '11', to: '2' }, pathPoints: [[1, 1]] },
     ]);
     expect(unmapped[0].edge).toBe(srcEdges[0]);
     expect(unmapped[1].edge).toBe(srcEdges[1]);
