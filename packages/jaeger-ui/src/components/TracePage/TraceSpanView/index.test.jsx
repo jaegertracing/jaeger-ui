@@ -228,6 +228,11 @@ describe('<TraceSpanView>', () => {
       ['integers', ['10', '9', '100'], ['9', '10', '100']],
       ['negatives and decimals', ['1.5', '-5', '1.25', '-10'], ['-10', '-5', '1.25', '1.5']],
       ['numbers mixed with text and blanks', ['abc', '2', '', '-1'], ['', '-1', '2', 'abc']],
+      [
+        'integers beyond Number precision',
+        ['9007199254740993', '-9007199254740992', '9007199254740992', '-9007199254740993'],
+        ['-9007199254740993', '-9007199254740992', '9007199254740992', '9007199254740993'],
+      ],
     ])('sorts attribute values: %s', (_, values, sorted) => {
       const spans = values.map((value, i) => {
         const span = Object.create(trace.spans[i]);
