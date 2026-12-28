@@ -12,6 +12,11 @@ SPDX-License-Identifier: Apache-2.0
   padding: 8px 12px;
 }
 
+/* A tab bar sits directly under the timeline header row, with the padding of its labels only. */
+.SpanDetailSidePanel--body:has(> .SpanDetail--tabs) {
+  padding-top: 0;
+}
+
 /* In the side panel the whole panel scrolls, so accordion sections must not cap their own height. */
 .SpanDetailSidePanel .KeyValueTable,
 .SpanDetailSidePanel .ReferencesList,

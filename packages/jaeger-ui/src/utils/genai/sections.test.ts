@@ -1197,6 +1197,14 @@ describe('extractGenAiSections', () => {
       expect(conversation?.inputMessages[0].content).toBe('Earlier turns, summarized.');
     });
 
+    it('keeps a toolCall section for an empty-string tool name or call id', () => {
+      for (const key of ['gen_ai.tool.name', 'gen_ai.tool.call.id']) {
+        const sections = extractGenAiSections(attrs({ [key]: '' }));
+        expect(section(sections, 'toolCall')).toBeDefined();
+        expect(section(sections, 'other')).toBeUndefined();
+      }
+    });
+
     it('produces no toolCall section when no tool attributes are present', () => {
       const sections = extractGenAiSections(attrs({ 'gen_ai.usage.input_tokens': 10 }));
       expect(section(sections, 'toolCall')).toBeUndefined();

@@ -6,6 +6,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
 import TimelineHeaderRow from './TimelineHeaderRow';
+import { createTimelineScaleForTrace, getCollapsedTickLabels } from '../collapsedGaps';
 
 vi.mock('../TimelineRow', () => {
   const TimelineRowMock = ({ children, className }) => (
@@ -32,8 +33,9 @@ vi.mock('./TimelineViewingLayer', () => ({
 }));
 
 vi.mock('../Ticks', () => ({
-  default: ({ numTicks, startTime, endTime, showLabels }) => (
+  default: ({ numTicks, startTime, endTime, showLabels, tickLabels }) => (
     <div
+      data-tick-labels={tickLabels ? JSON.stringify(tickLabels) : undefined}
       data-testid="ticks"
       data-num-ticks={numTicks}
       data-start-time={startTime}
@@ -126,13 +128,14 @@ describe('<TimelineHeaderRow>', () => {
       ...props,
       sidePanelVisible: true,
       sidePanelWidth,
-      sidePanelLabel: 'Span Details',
+      sidePanelTitle: <span>title of the side panel</span>,
       resizerMax: 1 - sidePanelWidth,
     };
 
-    it('renders the side panel header cell', () => {
-      render(<TimelineHeaderRow {...sidePanelProps} />);
-      expect(screen.getByText('Span Details')).toBeInTheDocument();
+    it('renders the side panel title in the side panel header cell', () => {
+      const { container } = render(<TimelineHeaderRow {...sidePanelProps} />);
+      const cell = container.querySelector('.TimelineHeaderRow--sidePanelCell');
+      expect(cell).toContainElement(screen.getByText('title of the side panel'));
     });
 
     it.each([true, false])('places dividers after the side-panel header with bars visible=%s', visible => {
@@ -143,9 +146,9 @@ describe('<TimelineHeaderRow>', () => {
       }
     });
 
-    it('renders a custom side panel label when provided', () => {
-      render(<TimelineHeaderRow {...sidePanelProps} sidePanelLabel="Trace Root" />);
-      expect(screen.getByText('Trace Root')).toBeInTheDocument();
+    it('renders no side panel title when the side panel is hidden', () => {
+      render(<TimelineHeaderRow {...sidePanelProps} sidePanelVisible={false} />);
+      expect(screen.queryByText('title of the side panel')).toBeNull();
     });
 
     it.each([0.3, 0.56])('places the side-panel divider on the column boundary at width %s', width => {
@@ -286,7 +289,7 @@ describe('<TimelineHeaderRow>', () => {
         sidePanelVisible: true,
         nameColumnWidth: 0.25,
         sidePanelWidth: 0.75,
-        sidePanelLabel: 'Span Details',
+        sidePanelTitle: <span>title of the side panel</span>,
         resizerMax: 0.8,
       };
 
@@ -296,6 +299,103 @@ describe('<TimelineHeaderRow>', () => {
         expect(resizers).toHaveLength(1);
         expect(resizers[0]).not.toHaveClass('is-flipped');
       });
+    });
+  });
+
+  describe('with collapsed gaps', () => {
+    // Spans cover 0-20µs and 1000-1010µs of a 1010µs trace; the gap between them is collapsed.
+    const scale = createTimelineScaleForTrace({
+      spans: [
+        { startTime: 0, endTime: 20 },
+        { startTime: 1000, endTime: 1010 },
+      ],
+      startTime: 0,
+      endTime: 1010,
+    });
+
+    it('labels the page tear with the skipped duration', () => {
+      render(
+        <TimelineHeaderRow
+          {...props}
+          duration={1010}
+          viewRangeTime={{ current: [0, 1] }}
+          timelineScale={scale}
+        />
+      );
+      expect(screen.getByTestId('collapsed-gap')).toHaveTextContent('980μs skipped');
+    });
+
+    it('says how many gaps are too narrow for a marker, so the collapsed timeline never looks linear', () => {
+      // 300 one-microsecond spans a second apart: at full view each of the 299 gaps is drawn
+      // narrower than a marker, so none gets one.
+      const spans = Array.from({ length: 300 }, (_, i) => ({ startTime: i * 1e6, endTime: i * 1e6 + 1 }));
+      const duration = 299 * 1e6 + 1;
+      const manyGaps = createTimelineScaleForTrace({ spans, startTime: 0, endTime: duration });
+      const { rerender } = render(
+        <TimelineHeaderRow
+          {...props}
+          duration={duration}
+          viewRangeTime={{ current: [0, 1] }}
+          timelineScale={manyGaps}
+        />
+      );
+      expect(screen.queryByTestId('collapsed-gap')).not.toBeInTheDocument();
+      expect(screen.getByRole('note')).toHaveTextContent(
+        '+299 gaps too narrow to draw, 4m 59s skipped; zoom in to see them'
+      );
+
+      // Zoomed in to a few of them, they are wide enough for markers and the note goes away.
+      const viewEnd = manyGaps.fromDisplay(0.01);
+      rerender(
+        <TimelineHeaderRow
+          {...props}
+          duration={duration}
+          viewRangeTime={{ current: [0, viewEnd] }}
+          timelineScale={manyGaps}
+        />
+      );
+      expect(screen.getAllByTestId('collapsed-gap').length).toBeGreaterThan(0);
+      expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    });
+
+    it('draws the page tear under the cursor guide and the drag selection', () => {
+      render(
+        <TimelineHeaderRow
+          {...props}
+          duration={1010}
+          viewRangeTime={{ current: [0, 1] }}
+          timelineScale={scale}
+        />
+      );
+      const tear = screen.getByTestId('collapsed-gap');
+      const viewingLayer = screen.getByTestId('timeline-viewing-layer');
+      // Later siblings paint on top, so the viewing layer must come after the tear.
+      expect(tear.compareDocumentPosition(viewingLayer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('draws no page tear without a scale', () => {
+      render(<TimelineHeaderRow {...props} />);
+      expect(screen.queryByTestId('collapsed-gap')).not.toBeInTheDocument();
+    });
+
+    it('passes the collapsed tick labels to the Ticks', () => {
+      render(
+        <TimelineHeaderRow
+          {...props}
+          duration={1010}
+          viewRangeTime={{ current: [0, 1] }}
+          timelineScale={scale}
+        />
+      );
+      expect(screen.getByTestId('ticks')).toHaveAttribute(
+        'data-tick-labels',
+        JSON.stringify(getCollapsedTickLabels(scale, 0, 1, 1010, props.numTicks))
+      );
+    });
+
+    it('passes no tick labels without a scale', () => {
+      render(<TimelineHeaderRow {...props} />);
+      expect(screen.getByTestId('ticks')).not.toHaveAttribute('data-tick-labels');
     });
   });
 });

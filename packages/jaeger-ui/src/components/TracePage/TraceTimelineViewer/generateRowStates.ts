@@ -437,3 +437,53 @@ export default function generateRowStates(
   const rows = prunedStats ? insertPrunedPlaceholders(visibleRows, prunedStats) : visibleRows;
   return { rows, tree: RECORDED_TREE, spanIndexToRowIndex: buildSpanIndexToRowIndex(rows) };
 }
+
+function hasSameSpanIDs(
+  detailStates: Map<string, DetailState | TNil>,
+  otherDetailStates: Map<string, DetailState | TNil>
+): boolean {
+  if (detailStates.size !== otherDetailStates.size) return false;
+  for (const spanID of detailStates.keys()) {
+    if (!otherDetailStates.has(spanID)) return false;
+  }
+  return true;
+}
+
+let lastStableDetailStates: Map<string, DetailState | TNil> | undefined;
+
+// The store replaces the map of detail states on every change inside a detail, such as a tab choice, but
+// generateRowStates() reads only its span IDs, and only outside side panel mode. stableDetailStates()
+// returns the map that its previous call returned while the rows stay the same, so that the row cache keeps
+// them, and memoizeOne() limits the comparison of span IDs to one for each new pair of map and mode.
+const stableDetailStates = memoizeOne(
+  (detailStates: Map<string, DetailState | TNil>, detailPanelMode: 'inline' | 'sidepanel') => {
+    if (
+      !lastStableDetailStates ||
+      (detailPanelMode !== 'sidepanel' && !hasSameSpanIDs(detailStates, lastStableDetailStates))
+    ) {
+      lastStableDetailStates = detailStates;
+    }
+    return lastStableDetailStates;
+  }
+);
+
+const memoizedRowStatesOfStableDetailStates = memoizeOne(generateRowStates);
+
+/** generateRowStates() with a cache of its last result, which a change inside a detail does not clear. */
+export function memoizedGenerateRowStates(
+  spans: ReadonlyArray<IOtelSpan> | TNil,
+  collapsedSpanIDs: ReadonlySet<string>,
+  filteredOutSpanIDs: ReadonlySet<string>,
+  detailStates: Map<string, DetailState | TNil>,
+  detailPanelMode: 'inline' | 'sidepanel',
+  treeMode: TreeMode = 'remove'
+): RowStates {
+  return memoizedRowStatesOfStableDetailStates(
+    spans,
+    collapsedSpanIDs,
+    filteredOutSpanIDs,
+    stableDetailStates(detailStates, detailPanelMode),
+    detailPanelMode,
+    treeMode
+  );
+}

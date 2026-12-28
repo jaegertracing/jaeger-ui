@@ -32,7 +32,7 @@ jobs:
         # repository only when the SHA is bumped in a reviewed pull request.
         # The action predates any release tag, so this pins a commit on that
         # repository's main branch.
-        uses: jaegertracing/jaeger/.github/actions/pr-quota-manager@d75a722b57bd40d80dacaff17cf83192aebd33c1
+        uses: jaegertracing/jaeger/.github/actions/pr-quota-manager@5ca428b8f7af89641d50c071c28eee4c22bb0cb8
         with:
           # The default GITHUB_TOKEN suffices: the pull_request_target trigger runs in
           # the base repo context, so the job-level issues/pull-requests write

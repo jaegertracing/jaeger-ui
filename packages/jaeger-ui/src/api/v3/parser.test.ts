@@ -565,6 +565,38 @@ describe('transformOtelTrace', () => {
     expect(span.events[0].name).toBe('log');
   });
 
+  it('keeps the received nanosecond times of a span that is not aligned to a microsecond', () => {
+    const span = transformOtelTrace(
+      traces([makeSpan({ startTimeUnixNano: '1100', endTimeUnixNano: '2999' })])
+    )!.spans[0];
+
+    expect(span.startTimeUnixNano).toBe(1100n);
+    expect(span.endTimeUnixNano).toBe(2999n);
+    expect(span.startTime).toBe(1);
+    expect(span.duration).toBe(1);
+    expect(span.endTime).toBe(2);
+  });
+
+  it('gives 0n as the end time in nanoseconds of a span whose payload has no end time', () => {
+    const span = transformOtelTrace(
+      traces([makeSpan({ startTimeUnixNano: '2000000', endTimeUnixNano: undefined })])
+    )!.spans[0];
+
+    expect(span.startTimeUnixNano).toBe(2000000n);
+    expect(span.endTimeUnixNano).toBe(0n);
+  });
+
+  it('marks the resource of a span whose service.name is not a string', () => {
+    const data = traces([makeSpan()]);
+    data.resourceSpans![0].resource = { attributes: [{ key: 'service.name', value: { intValue: '5' } }] };
+
+    const { resource } = transformOtelTrace(data)!.spans[0];
+
+    expect(resource.serviceName).toBe('unknown-service');
+    expect(resource.isServiceNameRepaired).toBe(true);
+    expect(resource.attributes.getValue('service.name')).toBe(5);
+  });
+
   it('builds sorted parent-child relationships, inbound links, and service counts', () => {
     const parent = makeSpan({ spanId: ROOT_ID, startTimeUnixNano: '1000000', endTimeUnixNano: '9000000' });
     const lateChild = makeSpan({
