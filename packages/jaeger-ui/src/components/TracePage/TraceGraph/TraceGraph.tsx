@@ -5,7 +5,7 @@ import * as React from 'react';
 import { Card, Button, Tooltip } from 'antd';
 import { IoClose, IoHelpCircleOutline } from 'react-icons/io5';
 import cx from 'classnames';
-import { Digraph, LayoutManager, cacheAs } from '@jaegertracing/plexus';
+import { Digraph, LayoutManager, cacheAs, MINIMAP_MAX_LENGTH_PX } from '@jaegertracing/plexus';
 import { TAnyProps } from '@jaegertracing/plexus/lib/Digraph/types';
 
 import {
@@ -39,6 +39,17 @@ type Props = {
 };
 
 const { classNameIsSmall, scaleOpacity, scaleStrokeOpacity } = Digraph.propsFactories;
+
+// The distance in px from the bottom of the view to the bottom of the minimap. It must match the
+// `bottom: 1rem` of `.u-miniMap` in `common/utils.css`, at a root font size of 16px.
+export const MINIMAP_BOTTOM_OFFSET_PX = 16;
+
+// The graph opens at its natural size or smaller, and clear of the minimap and the zoom buttons.
+const ZOOM_FIT_OPTIONS = {
+  fitDivisor: 1,
+  openingScaleMax: 1,
+  bottomMargin: MINIMAP_BOTTOM_OFFSET_PX + MINIMAP_MAX_LENGTH_PX,
+};
 
 const ARROWHEAD_WIDTH_PX = 10;
 const ARROWHEAD_HEIGHT_PX = 7;
@@ -190,6 +201,7 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
       <Digraph<TDagPlexusVertex<TSumSpan & TDenseSpanMembers>>
         minimap
         zoom
+        zoomFitOptions={ZOOM_FIT_OPTIONS}
         className="TraceGraph--dag"
         minimapClassName="u-miniMap"
         layoutManager={layoutManagerRef.current}
