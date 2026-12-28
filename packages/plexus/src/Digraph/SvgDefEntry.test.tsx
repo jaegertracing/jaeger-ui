@@ -70,6 +70,7 @@ describe('SvgDefEntry', () => {
     const setOnEntry = vi.fn(() => ({
       className: 'custom-arrow',
       fill: '#333',
+      orient: 'auto-start-reverse',
       'data-marker': 'primary',
     }));
 
@@ -90,6 +91,7 @@ describe('SvgDefEntry', () => {
     const marker = container.querySelector('marker');
     expect(marker?.getAttribute('class')).toBe('Plexus--DefEntry custom-arrow');
     expect(marker?.getAttribute('fill')).toBe('#333');
+    expect(marker?.getAttribute('orient')).toBe('auto-start-reverse');
     expect(marker?.getAttribute('data-marker')).toBe('primary');
   });
 

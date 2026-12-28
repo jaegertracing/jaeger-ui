@@ -7,7 +7,7 @@ import { zoomIdentity } from 'd3-zoom';
 
 import MeasurableNodesLayer from './MeasurableNodesLayer';
 import { ELayerType, ELayoutPhase, TExposedGraphState } from './types';
-import { TVertex } from '../types';
+import { TLayoutVertex, TVertex } from '../types';
 
 type TTestVertex = { key: string; label: string };
 
@@ -22,14 +22,15 @@ const getClassName = (name: string) => `Plexus--${name}`;
 
 function makeGraphState(
   layoutPhase: ELayoutPhase,
-  vertices: TVertex<TTestVertex>[] = verticesA
+  vertices: TVertex<TTestVertex>[] = verticesA,
+  layoutVertices: TLayoutVertex<TTestVertex>[] | null = null
 ): TExposedGraphState<TTestVertex> {
   return {
     edges: [],
     layoutEdges: null,
     layoutGraph: null,
     layoutPhase,
-    layoutVertices: null,
+    layoutVertices,
     renderUtils: {
       getGlobalId: (name: string) => `id-${name}`,
       getZoomTransform: () => zoomIdentity,
@@ -63,6 +64,7 @@ describe('MeasurableNodesLayer', () => {
         layerType={ELayerType.Html}
         renderNode={v => <span>{v.label}</span>}
         senderKey="nodes-html"
+        setOnContainer={{ 'data-layer': 'custom-container' }}
         setOnNode={v => ({ 'data-vertex': v.key })}
         setSizeVertices={setSizeVertices}
       />
@@ -71,6 +73,7 @@ describe('MeasurableNodesLayer', () => {
     const layer = container.querySelector('.Plexus--MeasurableNodesLayer');
     expect(layer).not.toBeNull();
     expect(layer?.tagName).toBe('DIV');
+    expect(layer?.getAttribute('data-layer')).toBe('custom-container');
     expect(container.querySelector('[data-vertex="v1"]')?.textContent).toBe('First');
     expect(container.querySelector('[data-vertex="v2"]')?.textContent).toBe('Second');
 
@@ -118,21 +121,28 @@ describe('MeasurableNodesLayer', () => {
     }
   });
 
-  it('does not call setSizeVertices outside CalcSizes', () => {
+  it('does not call setSizeVertices outside CalcSizes and forwards layoutVertices to nodes', () => {
     const setSizeVertices = vi.fn();
+    const layoutVertices: TLayoutVertex<TTestVertex>[] = [
+      { vertex: verticesA[0], left: 15, top: 25, width: 110, height: 42 },
+      { vertex: verticesA[1], left: 150, top: 25, width: 110, height: 42 },
+    ];
 
-    render(
+    const { container } = render(
       <MeasurableNodesLayer<TTestVertex>
         getClassName={getClassName}
-        graphState={makeGraphState(ELayoutPhase.Done)}
+        graphState={makeGraphState(ELayoutPhase.Done, verticesA, layoutVertices)}
         layerType={ELayerType.Html}
         renderNode={v => <span>{v.label}</span>}
         senderKey="nodes-done"
+        setOnNode={v => ({ 'data-vertex': v.key })}
         setSizeVertices={setSizeVertices}
       />
     );
 
     expect(setSizeVertices).not.toHaveBeenCalled();
+    const firstNode = container.querySelector('[data-vertex="v1"]') as HTMLElement;
+    expect(firstNode.style.transform).toBe('translate(15px,25px)');
   });
 
   it('supports custom measureNode with wrapper and wrapper-size utilities', () => {
@@ -178,6 +188,52 @@ describe('MeasurableNodesLayer', () => {
       { vertex: verticesA[0], width: 120, height: 50 },
       { vertex: verticesA[1], width: 130, height: 50 },
     ]);
+  });
+
+  it('provides svgWrapper and Svg layerType to custom measureNode in SVG mode', () => {
+    const setSizeVertices = vi.fn();
+    const origGetBBox = (SVGElement.prototype as unknown as { getBBox?: () => DOMRect }).getBBox;
+    (SVGElement.prototype as unknown as { getBBox: () => DOMRect }).getBBox = vi.fn(
+      () => ({ width: 64, height: 24 }) as DOMRect
+    );
+
+    const seenWrappers: Array<SVGGElement | null | undefined> = [];
+    const measureNode: NonNullable<
+      React.ComponentProps<typeof MeasurableNodesLayer<TTestVertex>>['measureNode']
+    > = vi.fn((_vertex, utils) => {
+      expect(utils.layerType).toBe(ELayerType.Svg);
+      const wrapper = utils.getWrapper();
+      seenWrappers.push('svgWrapper' in wrapper ? wrapper.svgWrapper : undefined);
+      const measured = utils.getWrapperSize();
+      return { width: measured.width + 6, height: measured.height + 4 };
+    });
+
+    try {
+      render(
+        <svg>
+          <MeasurableNodesLayer<TTestVertex>
+            getClassName={getClassName}
+            graphState={makeGraphState(ELayoutPhase.CalcSizes, verticesB)}
+            layerType={ELayerType.Svg}
+            measureNode={measureNode}
+            renderNode={v => <text>{v.label}</text>}
+            senderKey="nodes-svg-custom"
+            setSizeVertices={setSizeVertices}
+          />
+        </svg>
+      );
+
+      expect(seenWrappers[0]?.tagName).toBe('g');
+      expect(setSizeVertices).toHaveBeenCalledWith('nodes-svg-custom', [
+        { vertex: verticesB[0], width: 70, height: 28 },
+      ]);
+    } finally {
+      if (origGetBBox) {
+        (SVGElement.prototype as unknown as { getBBox: () => DOMRect }).getBBox = origGetBBox;
+      } else {
+        delete (SVGElement.prototype as unknown as { getBBox?: () => DOMRect }).getBBox;
+      }
+    }
   });
 
   it('recreates node refs and re-measures when the vertices prop grows', () => {

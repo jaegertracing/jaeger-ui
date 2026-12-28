@@ -83,6 +83,20 @@ describe('Node', () => {
 
     wrapper = container.firstChild as HTMLElement;
     expect(wrapper.style.transform).toBe('');
+
+    const zeroOrigin = { ...layoutVertex, left: 0, top: 0 };
+    rerender(
+      <Node
+        getClassName={getClassName}
+        layerType={ELayerType.Html}
+        layoutVertex={zeroOrigin}
+        renderNode={() => <span>origin</span>}
+        renderUtils={renderUtils}
+      />
+    );
+
+    wrapper = container.firstChild as HTMLElement;
+    expect(wrapper.style.transform).toBe('translate(0px,0px)');
   });
 
   it('renders an SVG g wrapper with translate attribute and no HTML inline positioning style', () => {
@@ -100,6 +114,7 @@ describe('Node', () => {
       </svg>
     );
 
+    expect(renderNode).toHaveBeenCalledWith(layoutVertex, renderUtils);
     const group = container.querySelector('g');
     expect(group).not.toBeNull();
     expect(group?.getAttribute('class')).toBe('Plexus--Node');
