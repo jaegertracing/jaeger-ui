@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import React from 'react';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
@@ -483,7 +486,7 @@ describe('GenAITab', () => {
     expect(screen.queryByText(/Part 1 of 1/)).not.toBeInTheDocument();
   });
 
-  it('keeps a reasoning part in the reasoning styling when its view is switched to JSON', () => {
+  it('renders reasoning text muted and italic in the JSON view, unlike a plain text part', () => {
     const { container } = render(
       <GenAITab
         span={makeSpan([
@@ -492,19 +495,49 @@ describe('GenAITab', () => {
             value: [
               {
                 role: 'assistant',
-                parts: [{ type: 'reasoning', content: '{"answer": "check the regions"}' }],
+                parts: [
+                  { type: 'reasoning', content: '{"answer": "thinking"}' },
+                  { type: 'text', content: '{"answer": "reply"}' },
+                ],
               },
             ],
           },
         ])}
       />
     );
-    chooseView(screen.getByLabelText(/Content format/), 'JSON');
-    // The muted-italic rules in index.css key off .GenAITab--messagePart-reasoning,
-    // including its .GenAITab--json descendants, so the JSON tree must render inside it.
-    const reasoningPart = container.querySelector('.GenAITab--messagePart-reasoning');
-    expect(reasoningPart?.querySelector('.GenAITab--json .json-markup-string')).not.toBeNull();
-    expect(reasoningPart).toHaveTextContent('check the regions');
+    const controls = screen.getAllByLabelText(/Content format/);
+    expect(controls).toHaveLength(2);
+    chooseView(controls[0], 'JSON');
+    chooseView(controls[1], 'JSON');
+
+    const [reasoningPart, controlPart] = Array.from(container.querySelectorAll('.GenAITab--messagePart'));
+    expect(reasoningPart).toHaveClass('GenAITab--messagePart-reasoning');
+    expect(controlPart).not.toHaveClass('GenAITab--messagePart-reasoning');
+    // The JSON tree renders inside the reasoning part, which is what the muted-italic
+    // rules in index.css key off.
+    expect(reasoningPart.querySelector('.GenAITab--json .json-markup-string')).not.toBeNull();
+
+    // Vitest does not load stylesheets, so inject the real ones (theme tokens, the JSON
+    // token colours, then this tab's own rules) and assert on the computed styles. This
+    // fails if the token-colour overrides or the italic rule are removed.
+    const here = import.meta.dirname;
+    const style = document.createElement('style');
+    style.textContent = [
+      readFileSync(path.resolve(here, '../../../../common/vars.css'), 'utf8'),
+      readFileSync(path.resolve(here, '../../index.css'), 'utf8'),
+      readFileSync(path.resolve(here, 'index.css'), 'utf8'),
+    ].join('\n');
+    document.head.append(style);
+    try {
+      const reasoningToken = reasoningPart.querySelector('.json-markup-string')!;
+      const controlToken = controlPart.querySelector('.json-markup-string')!;
+      expect(getComputedStyle(reasoningToken).color).toBe('var(--text-muted)');
+      expect(getComputedStyle(controlToken).color).toBe('var(--syntax-string)');
+      expect(getComputedStyle(reasoningToken).fontStyle).toBe('italic');
+      expect(getComputedStyle(controlToken).fontStyle).toBe('normal');
+    } finally {
+      style.remove();
+    }
   });
 
   it('renders markdown formatting once the user switches the format dropdown to Markdown', () => {
