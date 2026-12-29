@@ -9,8 +9,9 @@
 //
 //   --preset NAME        one of PRESETS; a parameter flag replaces one parameter of the preset
 //   --<parameter> N      every field of ICallTreeParams in kebab case: --service-count,
-//                        --callees-per-visit, --max-span-count, --seed and so on. The flags are
-//                        made from CALL_TREE_PARAM_NAMES, so the script keeps no list of them.
+//                        --callees-per-service-call, --max-span-count, --seed and so on. The current
+//                        flags come from CALL_TREE_PARAM_NAMES, and the deprecated aliases come from
+//                        the table DEPRECATED_FLAG_ALIASES in this file.
 //   --trace-id HEX       default: a random trace ID with --send, so that a trace of an earlier
 //                        run is not taken for this one, and else a trace ID made from the seed
 //   --out FILE           writes OTLP TracesData JSON, which the Upload tab accepts
@@ -44,7 +45,7 @@ const PRESETS: Record<string, ICallTreeParams> = {
   '80k-spans': {
     serviceCount: 40,
     callDepth: 8,
-    calleesPerVisit: 4,
+    calleesPerServiceCall: 4,
     instancesPerService: 3,
     maxSpanCount: 80000,
   },
@@ -52,6 +53,12 @@ const PRESETS: Record<string, ICallTreeParams> = {
 
 const flagOfParam = (name: keyof ICallTreeParams) =>
   name.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`);
+
+// These aliases preserve existing CLI invocations. No removal date is set.
+const DEPRECATED_FLAG_ALIASES: Record<string, keyof ICallTreeParams> = {
+  'callees-per-visit': 'calleesPerServiceCall',
+  'internal-spans-per-visit': 'internalSpansPerServiceCall',
+};
 
 interface ICommandOptions {
   params: ICallTreeParams;
@@ -63,13 +70,17 @@ interface ICommandOptions {
   shouldStartNow: boolean;
 }
 
+// The deprecated aliases come first, so that a flag of the current name wins over them.
+const PARAM_FLAGS: [string, keyof ICallTreeParams][] = [
+  ...Object.entries(DEPRECATED_FLAG_ALIASES),
+  ...CALL_TREE_PARAM_NAMES.map((name): [string, keyof ICallTreeParams] => [flagOfParam(name), name]),
+];
+
 function parseCommandOptions(argv: string[]): ICommandOptions {
   const { values } = parseArgs({
     args: argv,
     options: {
-      ...Object.fromEntries(
-        CALL_TREE_PARAM_NAMES.map(name => [flagOfParam(name), { type: 'string' as const }])
-      ),
+      ...Object.fromEntries(PARAM_FLAGS.map(([flag]) => [flag, { type: 'string' as const }])),
       preset: { type: 'string' },
       'trace-id': { type: 'string' },
       out: { type: 'string' },
@@ -85,8 +96,7 @@ function parseCommandOptions(argv: string[]): ICommandOptions {
     throw new Error(`--preset is one of: ${Object.keys(PRESETS).join(', ')}`);
   }
   const params: Partial<ICallTreeParams> = { ...preset };
-  for (const name of CALL_TREE_PARAM_NAMES) {
-    const flag = flagOfParam(name);
+  for (const [flag, name] of PARAM_FLAGS) {
     const value = (values as Record<string, unknown>)[flag];
     if (typeof value !== 'string') continue;
     if (!/^\d+$/.test(value)) throw new Error(`--${flag} takes a whole number, not "${value}"`);

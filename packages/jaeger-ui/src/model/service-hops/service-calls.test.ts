@@ -2,14 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { spanKindWire, specToTrace, wireOTLPToTrace } from '../test/materializer-otlp';
-import { splitIntoVisits } from './visits';
+import { splitIntoServiceCalls } from './service-calls';
 
 const TRACE_ID = '4f5f97da5b4bd9a0ebeddfc55c8f3afe';
 
-// The tests below cover what the fixtures do not hold: two spans of one visit that have
+// The tests below cover what the fixtures do not hold: two spans of one service call that have
 // equal start times, a resource without a service name, and an attribute that is not a string.
-describe('splitIntoVisits', () => {
-  it('orders the spans of one visit that have equal start times by span ID', () => {
+describe('splitIntoServiceCalls', () => {
+  it('orders the spans of one service call that have equal start times by span ID', () => {
     const trace = specToTrace({
       traceID: TRACE_ID,
       serviceName: 'A',
@@ -20,9 +20,9 @@ describe('splitIntoVisits', () => {
       ],
     });
 
-    const visits = splitIntoVisits(trace);
+    const serviceCalls = splitIntoServiceCalls(trace);
 
-    expect(visits.map(visit => visit.spans.map(span => span.spanID))).toEqual([
+    expect(serviceCalls.map(serviceCall => serviceCall.spans.map(span => span.spanID))).toEqual([
       ['00000000000000a1', '00000000000000a2', '00000000000000a3'],
     ]);
   });
@@ -74,13 +74,13 @@ describe('splitIntoVisits', () => {
       ],
     });
 
-    const visits = splitIntoVisits(trace);
+    const serviceCalls = splitIntoServiceCalls(trace);
 
-    // The backend writes the integer service.name as '5', so it gives the span "work" a visit
-    // of its own. Here the span "work" has the empty service of its parent and stays in the visit of
+    // The backend writes the integer service.name as '5', so it gives the span "work" a service call
+    // of its own. Here the span "work" has the empty service of its parent and stays in the service call of
     // the parent.
     expect(
-      visits.map(({ service, isSynthetic, spans }) => ({
+      serviceCalls.map(({ service, isSynthetic, spans }) => ({
         service,
         isSynthetic,
         spanIDs: spans.map(span => span.spanID),
@@ -122,9 +122,9 @@ describe('splitIntoVisits', () => {
       ],
     });
 
-    const visits = splitIntoVisits(trace);
+    const serviceCalls = splitIntoServiceCalls(trace);
 
-    expect(visits.map(visit => visit.service)).toEqual(['A', 'postgresql']);
+    expect(serviceCalls.map(serviceCall => serviceCall.service)).toEqual(['A', 'postgresql']);
   });
 });
 
@@ -139,20 +139,20 @@ function otlpResource(service: string, spans: object[]) {
   };
 }
 
-function statisticsOf(visits: ReturnType<typeof splitIntoVisits>) {
-  return visits.map(({ endpoint, duration, selfTime }) => ({ endpoint, duration, selfTime }));
+function statisticsOf(serviceCalls: ReturnType<typeof splitIntoServiceCalls>) {
+  return serviceCalls.map(({ endpoint, duration, selfTime }) => ({ endpoint, duration, selfTime }));
 }
 
 // Each expectation below is the output of the Split function of the backend
 // (internal/servicehops of the jaeger repository) for the same OTLP JSON.
-describe('splitIntoVisits on the times and names as the spans were received', () => {
+describe('splitIntoServiceCalls on the times and names as the spans were received', () => {
   const A1 = '00000000000000a1';
   const A2 = '00000000000000a2';
   const A3 = '00000000000000a3';
   const B2 = '00000000000000b2';
   const B4 = '00000000000000b4';
 
-  it('orders visits and spans by start times that differ by less than a microsecond', () => {
+  it('orders service calls and spans by start times that differ by less than a microsecond', () => {
     const trace = wireOTLPToTrace({
       resourceSpans: [
         otlpResource('A', [
@@ -182,9 +182,12 @@ describe('splitIntoVisits on the times and names as the spans were received', ()
       ],
     });
 
-    const visits = splitIntoVisits(trace);
+    const serviceCalls = splitIntoServiceCalls(trace);
 
-    expect(visits.map(visit => visit.spans.map(span => span.spanID))).toEqual([[B2, B4, A3], [A1]]);
+    expect(serviceCalls.map(serviceCall => serviceCall.spans.map(span => span.spanID))).toEqual([
+      [B2, B4, A3],
+      [A1],
+    ]);
   });
 
   it('gives the duration and the self time in nanoseconds', () => {
@@ -214,7 +217,7 @@ describe('splitIntoVisits on the times and names as the spans were received', ()
       ],
     });
 
-    expect(statisticsOf(splitIntoVisits(trace))).toEqual([
+    expect(statisticsOf(splitIntoServiceCalls(trace))).toEqual([
       { endpoint: 'GET /', duration: 1999, selfTime: 1099 },
       { endpoint: 'first', duration: 600, selfTime: 600 },
       { endpoint: 'second', duration: 500, selfTime: 500 },
@@ -235,7 +238,7 @@ describe('splitIntoVisits on the times and names as the spans were received', ()
       ],
     });
 
-    expect(statisticsOf(splitIntoVisits(trace))).toEqual([
+    expect(statisticsOf(splitIntoServiceCalls(trace))).toEqual([
       { endpoint: 'unstarted', duration: 2999, selfTime: 2999 },
       { endpoint: 'started', duration: 1000, selfTime: 1000 },
     ]);
@@ -262,7 +265,7 @@ describe('splitIntoVisits on the times and names as the spans were received', ()
       ],
     });
 
-    expect(statisticsOf(splitIntoVisits(trace))).toEqual([
+    expect(statisticsOf(splitIntoServiceCalls(trace))).toEqual([
       { endpoint: 'GET /', duration: 0, selfTime: 0 },
       { endpoint: 'work', duration: 500, selfTime: 500 },
     ]);
@@ -280,12 +283,12 @@ describe('splitIntoVisits on the times and names as the spans were received', ()
       ],
     });
 
-    const visits = splitIntoVisits(trace);
+    const serviceCalls = splitIntoServiceCalls(trace);
 
-    expect(visits.map(visit => visit.endpoint)).toEqual(['GET /', '', 'no-name']);
+    expect(serviceCalls.map(serviceCall => serviceCall.endpoint)).toEqual(['GET /', '', 'no-name']);
   });
 
-  it('starts a visit with an empty service at a span that names no service', () => {
+  it('starts a service call with an empty service at a span that names no service', () => {
     const B1 = '00000000000000b1';
     const C1 = '00000000000000c1';
     const D1 = '00000000000000d1';
@@ -345,10 +348,10 @@ describe('splitIntoVisits on the times and names as the spans were received', ()
       ],
     });
 
-    const visits = splitIntoVisits(trace);
+    const serviceCalls = splitIntoServiceCalls(trace);
 
     expect(
-      visits.map(({ service, endpoint, isSynthetic, parentIndex }) => ({
+      serviceCalls.map(({ service, endpoint, isSynthetic, parentIndex }) => ({
         service,
         endpoint,
         isSynthetic,
@@ -363,7 +366,7 @@ describe('splitIntoVisits on the times and names as the spans were received', ()
     ]);
   });
 
-  it('computes the name of a synthetic visit from the empty name of a span without a name', () => {
+  it('computes the name of a synthetic service call from the empty name of a span without a name', () => {
     const trace = wireOTLPToTrace({
       resourceSpans: [
         {
@@ -378,9 +381,11 @@ describe('splitIntoVisits on the times and names as the spans were received', ()
       ],
     });
 
-    const visits = splitIntoVisits(trace);
+    const serviceCalls = splitIntoServiceCalls(trace);
 
-    expect(visits.map(({ service, endpoint, isSynthetic }) => ({ service, endpoint, isSynthetic }))).toEqual([
+    expect(
+      serviceCalls.map(({ service, endpoint, isSynthetic }) => ({ service, endpoint, isSynthetic }))
+    ).toEqual([
       { service: '', endpoint: '', isSynthetic: false },
       { service: 'synthetic-050c5d1f', endpoint: '', isSynthetic: true },
     ]);

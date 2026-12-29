@@ -1,9 +1,13 @@
 // Copyright (c) 2026 The Jaeger Authors.
 // SPDX-License-Identifier: Apache-2.0
 
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { StatusCode } from '../../../types/otel';
-import { splitIntoVisits } from '../../service-hops/visits';
+import { splitIntoServiceCalls } from '../../service-hops/service-calls';
 import { specToTrace } from '../materializer-otlp';
 import { specToWireOTLP } from '../spec-to-wire-otlp';
 import type { ISpanSpec } from '../trace-contract-spec';
@@ -24,23 +28,23 @@ describe('generateCallTreeSpec', () => {
     expect(new Set(trace.spans.map(span => span.resource.serviceName))).toEqual(
       new Set([ROOT_SERVICE_NAME, 'service-01', 'service-02', 'service-03', 'service-04'])
     );
-    // 1 + 2 + 4 + 8 visits, each with an entry span and one internal span.
+    // 1 + 2 + 4 + 8 service calls, each with an entry span and one internal span.
     expect(trace.spans).toHaveLength(30);
-    // The internal span of a visit at call depth 3 is the deepest span.
+    // The internal span of a service call at call depth 3 is the deepest span.
     expect(Math.max(...trace.spans.map(span => span.depth))).toBe(4);
     expect(trace.spans.filter(span => span.status.code === StatusCode.ERROR)).toHaveLength(1);
   });
 
-  it('makes every call a visit of the service hops model, also with fewer services than callees', () => {
-    const spec = generateCallTreeSpec(TRACE_ID, { serviceCount: 2, callDepth: 2, calleesPerVisit: 3 });
-    const visits = splitIntoVisits(specToTrace(spec));
+  it('makes every call a service call of the service hops model, also with fewer services than callees', () => {
+    const spec = generateCallTreeSpec(TRACE_ID, { serviceCount: 2, callDepth: 2, calleesPerServiceCall: 3 });
+    const serviceCalls = splitIntoServiceCalls(specToTrace(spec));
 
     // 1 + 3 + 9 calls.
     expect(entrySpans(spec.spans)).toHaveLength(13);
-    expect(visits).toHaveLength(13);
+    expect(serviceCalls).toHaveLength(13);
   });
 
-  it('generates the root visit alone when there is one service', () => {
+  it('generates the root service call alone when there is one service', () => {
     const { spans } = generateCallTreeSpec(TRACE_ID, { serviceCount: 1, callDepth: 3 });
     expect(spans.map(span => span.name)).toEqual(['GET /frontend', 'step-1']);
   });
@@ -71,11 +75,11 @@ describe('generateCallTreeSpec', () => {
     expect(second.map(span => span.duration)).not.toEqual(first.map(span => span.duration));
   });
 
-  it('calls each callee of a visit the stated number of times', () => {
+  it('calls each callee of a service call the stated number of times', () => {
     const { spans } = generateCallTreeSpec(TRACE_ID, {
       serviceCount: 4,
       callDepth: 1,
-      calleesPerVisit: 3,
+      calleesPerServiceCall: 3,
       callsPerCallee: 2,
     });
     const [root, ...callees] = entrySpans(spans);
@@ -95,7 +99,7 @@ describe('generateCallTreeSpec', () => {
     const { spans } = generateCallTreeSpec(TRACE_ID, {
       serviceCount: 3,
       callDepth: 1,
-      internalSpansPerVisit: 3,
+      internalSpansPerServiceCall: 3,
     });
 
     expect(spans.map(span => [span.kind, span.name, span.parentSpanID])).toEqual([
@@ -118,7 +122,7 @@ describe('generateCallTreeSpec', () => {
     const { spans } = generateCallTreeSpec(TRACE_ID, {
       serviceCount: 3,
       callDepth: 1,
-      internalSpansPerVisit: 0,
+      internalSpansPerServiceCall: 0,
     });
 
     expect(spans).toHaveLength(3);
@@ -142,11 +146,11 @@ describe('generateCallTreeSpec', () => {
     const { spans } = generateCallTreeSpec(TRACE_ID, {
       serviceCount: 5,
       callDepth: 3,
-      internalSpansPerVisit: 2,
+      internalSpansPerServiceCall: 2,
       maxSpanCount: 14,
     });
 
-    // The levels of 1 and 2 visits are whole, and the level of 4 visits holds 2, the second
+    // The levels of 1 and 2 service calls are whole, and the level of 4 service calls holds 2, the second
     // of them with one internal span of its two.
     expect(spans).toHaveLength(14);
     expect(entrySpans(spans).map(span => span.parentSpanID)).toEqual([
@@ -159,7 +163,11 @@ describe('generateCallTreeSpec', () => {
   });
 
   it('keeps every span inside its parent', () => {
-    const { spans } = generateCallTreeSpec(TRACE_ID, { serviceCount: 8, callDepth: 5, calleesPerVisit: 3 });
+    const { spans } = generateCallTreeSpec(TRACE_ID, {
+      serviceCount: 8,
+      callDepth: 5,
+      calleesPerServiceCall: 3,
+    });
     const spansByID = new Map(spans.map(span => [span.spanID, span]));
     const escapingSpans = spans.filter(span => {
       const parent = spansByID.get(span.parentSpanID ?? '');
@@ -174,7 +182,7 @@ describe('generateCallTreeSpec', () => {
     expect(escapingSpans).toEqual([]);
   });
 
-  it('spreads the visits of a service over its instances, each with its own resource', () => {
+  it('spreads the service calls of a service over its instances, each with its own resource', () => {
     const resourcesOf = (instancesPerService?: number) =>
       specToWireOTLP(
         generateCallTreeSpec(TRACE_ID, { serviceCount: 2, callDepth: 2, instancesPerService })
@@ -226,13 +234,50 @@ describe('generateCallTreeSpec', () => {
     const spec = generateCallTreeSpec(TRACE_ID, {
       serviceCount: 40,
       callDepth: 8,
-      calleesPerVisit: 4,
+      calleesPerServiceCall: 4,
       instancesPerService: 3,
       maxSpanCount: 80000,
     });
 
     expect(spec.spans).toHaveLength(80000);
     expect(specToWireOTLP(spec).resourceSpans).toHaveLength(120);
+  });
+});
+
+describe('generate-trace script flags', () => {
+  const SCRIPT = path.resolve(import.meta.dirname, '../../../../../../scripts/generate-trace.ts');
+  // Linux gives a child process's stdout as a socket, which /dev/stdout cannot reopen.
+  const generateTraceJSON = (flags: string[]) => {
+    const directory = mkdtempSync(path.join(os.tmpdir(), 'generate-trace-'));
+    try {
+      const outputFile = path.join(directory, 'trace.json');
+      execFileSync(
+        process.execPath,
+        [SCRIPT, '--service-count', '3', '--call-depth', '2', '--out', outputFile, ...flags],
+        { encoding: 'utf8' }
+      );
+      return readFileSync(outputFile, 'utf8');
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  };
+
+  it.each([
+    ['--callees-per-visit', '--callees-per-service-call'],
+    ['--internal-spans-per-visit', '--internal-spans-per-service-call'],
+  ])('accepts the deprecated %s as %s', (oldFlag, newFlag) => {
+    const withNewFlag = generateTraceJSON([newFlag, '3']);
+    expect(withNewFlag).not.toBe(generateTraceJSON([]));
+    expect(generateTraceJSON([oldFlag, '3'])).toBe(withNewFlag);
+  });
+
+  it.each([
+    ['--callees-per-visit', '--callees-per-service-call', '5', '2'],
+    ['--internal-spans-per-visit', '--internal-spans-per-service-call', '5', '2'],
+  ])('lets %s lose to %s when both are given', (oldFlag, newFlag, oldValue, newValue) => {
+    expect(generateTraceJSON([newFlag, newValue, oldFlag, oldValue])).toBe(
+      generateTraceJSON([newFlag, newValue])
+    );
   });
 });
 

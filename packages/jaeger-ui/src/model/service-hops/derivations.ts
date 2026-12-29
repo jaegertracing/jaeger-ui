@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import derivationsFile from './synced/derivations.json';
-import type { IVisit } from './visits';
+import type { IServiceCall } from './service-calls';
 
-// Each key field has the name of the field of IVisit that holds the value of the key field.
+// Each key field has the name of the field of IServiceCall that holds the value of the key field.
 const KEY_FIELDS = ['service', 'instance', 'endpoint'] as const;
 
 const OUTPUT_SHAPES = ['nodes', 'graph', 'paths', 'links'] as const;
@@ -13,7 +13,7 @@ export type TKeyField = (typeof KEY_FIELDS)[number];
 
 export type TOutputShape = (typeof OUTPUT_SHAPES)[number];
 
-// A derivation is one way to turn the visits of a trace into an output: a node key and the
+// A derivation is one way to turn the service calls of a trace into an output: a node key and the
 // shape of the output (RFC 0023 of the jaeger repository, section 5.2). derivations.json is
 // a copy of the file in that repository and is the only place that states the names and the
 // keys.
@@ -23,7 +23,7 @@ export interface IDerivation {
   output: TOutputShape;
 }
 
-// The node key of a visit: the values of the key fields of a derivation, in their order.
+// The node key of a service call: the values of the key fields of a derivation, in their order.
 export type TNodeKey = ReadonlyArray<string>;
 
 function isKeyField(field: string): field is TKeyField {
@@ -62,6 +62,6 @@ export function derivationByName(name: string): IDerivation {
   return derivation;
 }
 
-export function nodeKey(visit: IVisit, derivation: IDerivation): TNodeKey {
-  return derivation.key.map(field => visit[field]);
+export function nodeKey(serviceCall: IServiceCall, derivation: IDerivation): TNodeKey {
+  return derivation.key.map(field => serviceCall[field]);
 }

@@ -6,7 +6,7 @@ import type { AttributeValue, IOtelSpan, IOtelTrace } from '../../types/otel';
 import type { Nanoseconds } from '../../types/units';
 
 // The span attributes that name the callee of a call. The first one with a non-empty value
-// gives the name of a synthetic visit, and a renamed attribute has its newest name first
+// gives the name of a synthetic service call, and a renamed attribute has its newest name first
 // (RFC 0023 of the jaeger repository, section 3.3).
 const CALLEE_SERVICE_ATTRIBUTES = [
   'server.service.name',
@@ -21,34 +21,36 @@ const CALLEE_SERVICE_ATTRIBUTES = [
   'server.address',
 ];
 
-// A visit is the set of spans that one service instance produces while it handles one
-// inbound call. RFC 0023 of the jaeger repository calls it a "node"; the UI keeps "node"
-// for what a graph draws, which can stand for several visits.
-export interface IVisit {
-  // The span through which the call entered the service instance. A synthetic visit has none.
+// A service call is the set of spans that one service instance produces while it handles one
+// inbound call. RFC 0023 of the jaeger repository calls it a "node" and the call that leads to
+// it a "hop"; the UI keeps "node" for what a graph draws. A service instance that calls itself
+// starts a new service call only when a CLIENT or PRODUCER span is the parent of a SERVER or
+// CONSUMER span.
+export interface IServiceCall {
+  // The span through which the call entered the service instance. A synthetic service call has none.
   entrySpan?: IOtelSpan;
-  // Every span of the visit, the entry span included, by start time and then by span ID.
+  // Every span of the service call, the entry span included, by start time and then by span ID.
   spans: ReadonlyArray<IOtelSpan>;
-  // The index of the parent visit in the array that splitIntoVisits returns.
+  // The index of the parent service call in the array that splitIntoServiceCalls returns.
   parentIndex?: number;
-  // The span of the parent visit that made the call. Absent when parentIndex is.
+  // The span of the parent service call that made the call. Absent when parentIndex is.
   callerSpan?: IOtelSpan;
   // Empty when the entry span names no service.
   service: string;
   // Empty when the resource of the entry span has no service.instance.id.
   instance: string;
-  // The name of the entry span, or of the caller span for a synthetic visit.
+  // The name of the entry span, or of the caller span for a synthetic service call.
   endpoint: string;
-  // A synthetic visit stands for a callee that reported no spans.
+  // A synthetic service call stands for a callee that reported no spans.
   isSynthetic: boolean;
-  // The duration of the entry span, or of the caller span for a synthetic visit.
+  // The duration of the entry span, or of the caller span for a synthetic service call.
   duration: Nanoseconds;
-  // The duration minus the time during which the visit waits for its child visits.
+  // The duration minus the time during which the service call waits for its child service calls.
   selfTime: Nanoseconds;
   hasError: boolean;
 }
 
-type TVisitWithoutStatistics = Omit<IVisit, 'duration' | 'selfTime' | 'hasError'>;
+type TServiceCallWithoutStatistics = Omit<IServiceCall, 'duration' | 'selfTime' | 'hasError'>;
 
 // The start and the end of a span as it was received, in nanoseconds since the Unix epoch.
 // The end is the start for a span that ends before it starts, so such a span has no duration.
@@ -139,16 +141,16 @@ function isEntrySpan(span: IOtelSpan): boolean {
   return inDifferentInstances(span, parent) || (receivesCall && makesCall(parent));
 }
 
-// timingSpanOf returns the span that gives a visit its interval and its place among its
-// siblings: the entry span, or the caller span of a synthetic visit.
-function timingSpanOf(visit: TVisitWithoutStatistics): IOtelSpan {
-  return visit.entrySpan ?? visit.callerSpan!;
+// timingSpanOf returns the span that gives a service call its interval and its place among its
+// siblings: the entry span, or the caller span of a synthetic service call.
+function timingSpanOf(serviceCall: TServiceCallWithoutStatistics): IOtelSpan {
+  return serviceCall.entrySpan ?? serviceCall.callerSpan!;
 }
 
-// syntheticVisitCallers maps the caller span of each synthetic visit to the client spans below
-// the caller span in the same visit, because the attributes of those client spans can also name
+// syntheticServiceCallCallers maps the caller span of each synthetic service call to the client spans below
+// the caller span in the same service call, because the attributes of those client spans can also name
 // the callee (RFC 0023, section 3.3). A client span is a CLIENT or PRODUCER span.
-function syntheticVisitCallers(trace: IOtelTrace): Map<IOtelSpan, IOtelSpan[]> {
+function syntheticServiceCallCallers(trace: IOtelTrace): Map<IOtelSpan, IOtelSpan[]> {
   const { spans } = trace;
   // trace.spans lists a span before the spans below it, so the backward loop marks each
   // span that has an entry span below it.
@@ -161,7 +163,7 @@ function syntheticVisitCallers(trace: IOtelTrace): Map<IOtelSpan, IOtelSpan[]> {
   }
 
   // outermostClientSpanOf maps a span to the outermost client span that is the span itself or is
-  // above the span in the same visit.
+  // above the span in the same service call.
   const outermostClientSpanOf = new Map<IOtelSpan, IOtelSpan>();
   const clientSpansBelowOf = new Map<IOtelSpan, IOtelSpan[]>();
   for (const span of spans) {
@@ -189,7 +191,7 @@ function fnv1a32(text: string): number {
   return hash >>> 0;
 }
 
-// calleeService returns the service name of the synthetic visit of a caller span. The
+// calleeService returns the service name of the synthetic service call of a caller span. The
 // attributes are tried on the caller span first and then on each of clientSpansBelow, and
 // an attribute with an empty value names nothing.
 function calleeService(
@@ -213,38 +215,41 @@ function calleeService(
   return `synthetic-${hash.toString(16).padStart(8, '0')}`;
 }
 
-// inDepthFirstOrder returns the visits with each visit before its child visits, and with
-// the child visits of one visit, and the visits without a parent, ordered by compareSpans
-// on their timing spans.
+// inDepthFirstOrder returns the service calls with each service call before its child service
+// calls, and with the child service calls of one service call, and the service calls without a
+// parent, ordered by compareSpans on their timing spans.
 function inDepthFirstOrder(
-  visits: ReadonlyArray<TVisitWithoutStatistics>,
+  serviceCalls: ReadonlyArray<TServiceCallWithoutStatistics>,
   compareSpans: TCompareSpans
-): TVisitWithoutStatistics[] {
-  const childIndexesOf: number[][] = visits.map(() => []);
+): TServiceCallWithoutStatistics[] {
+  const childIndexesOf: number[][] = serviceCalls.map(() => []);
   const rootIndexes: number[] = [];
-  visits.forEach((visit, index) => {
-    const siblingIndexes = visit.parentIndex === undefined ? rootIndexes : childIndexesOf[visit.parentIndex];
+  serviceCalls.forEach((serviceCall, index) => {
+    const siblingIndexes =
+      serviceCall.parentIndex === undefined ? rootIndexes : childIndexesOf[serviceCall.parentIndex];
     siblingIndexes.push(index);
   });
-  // The last index of pendingIndexes is the next visit, so siblings are pushed last first.
+  // The last index of pendingIndexes is the next service call, so siblings are pushed last first.
   const compareLastFirst = (a: number, b: number) =>
-    compareSpans(timingSpanOf(visits[b]), timingSpanOf(visits[a]));
+    compareSpans(timingSpanOf(serviceCalls[b]), timingSpanOf(serviceCalls[a]));
 
-  const orderedVisits: TVisitWithoutStatistics[] = [];
+  const orderedServiceCalls: TServiceCallWithoutStatistics[] = [];
   const orderedIndexOf: number[] = [];
   const pendingIndexes = rootIndexes.sort(compareLastFirst);
   while (pendingIndexes.length > 0) {
     const index = pendingIndexes.pop()!;
-    const visit = visits[index];
-    orderedIndexOf[index] = orderedVisits.length;
-    orderedVisits.push(
-      visit.parentIndex === undefined ? visit : { ...visit, parentIndex: orderedIndexOf[visit.parentIndex] }
+    const serviceCall = serviceCalls[index];
+    orderedIndexOf[index] = orderedServiceCalls.length;
+    orderedServiceCalls.push(
+      serviceCall.parentIndex === undefined
+        ? serviceCall
+        : { ...serviceCall, parentIndex: orderedIndexOf[serviceCall.parentIndex] }
     );
     for (const childIndex of childIndexesOf[index].sort(compareLastFirst)) {
       pendingIndexes.push(childIndex);
     }
   }
-  return orderedVisits;
+  return orderedServiceCalls;
 }
 
 // unionDuration returns the time that the intervals cover, with the time that several of
@@ -262,36 +267,36 @@ function unionDuration(intervals: IInterval[]): bigint {
   return coveredDuration;
 }
 
-// withStatistics adds the duration, the self time and the error flag of each visit (RFC
+// withStatistics adds the duration, the self time and the error flag of each service call (RFC
 // 0023, section 4.2).
 function withStatistics(
-  visits: ReadonlyArray<TVisitWithoutStatistics>,
+  serviceCalls: ReadonlyArray<TServiceCallWithoutStatistics>,
   intervalOf: Map<IOtelSpan, IInterval>
-): IVisit[] {
-  const intervalOfVisits = visits.map(visit => intervalOf.get(timingSpanOf(visit))!);
-  // The parts of the interval of each visit during which it waits for a child visit.
-  const waitingIntervalsOf: IInterval[][] = visits.map(() => []);
-  visits.forEach((visit, index) => {
-    // The caller does not wait for a visit that a message started.
-    if (visit.parentIndex === undefined || timingSpanOf(visit).kind === SpanKind.CONSUMER) {
+): IServiceCall[] {
+  const intervalOfServiceCalls = serviceCalls.map(serviceCall => intervalOf.get(timingSpanOf(serviceCall))!);
+  // The parts of the interval of each service call during which it waits for a child service call.
+  const waitingIntervalsOf: IInterval[][] = serviceCalls.map(() => []);
+  serviceCalls.forEach((serviceCall, index) => {
+    // The caller does not wait for a service call that a message started.
+    if (serviceCall.parentIndex === undefined || timingSpanOf(serviceCall).kind === SpanKind.CONSUMER) {
       return;
     }
-    const interval = intervalOfVisits[index];
-    const parentInterval = intervalOfVisits[visit.parentIndex];
+    const interval = intervalOfServiceCalls[index];
+    const parentInterval = intervalOfServiceCalls[serviceCall.parentIndex];
     const start = interval.start > parentInterval.start ? interval.start : parentInterval.start;
     const end = interval.end < parentInterval.end ? interval.end : parentInterval.end;
     if (start < end) {
-      waitingIntervalsOf[visit.parentIndex].push({ start, end });
+      waitingIntervalsOf[serviceCall.parentIndex].push({ start, end });
     }
   });
 
-  return visits.map((visit, index) => {
-    const timingSpan = timingSpanOf(visit);
-    const { callerSpan } = visit;
-    const { start, end } = intervalOfVisits[index];
+  return serviceCalls.map((serviceCall, index) => {
+    const timingSpan = timingSpanOf(serviceCall);
+    const { callerSpan } = serviceCall;
+    const { start, end } = intervalOfServiceCalls[index];
     const duration = end - start;
     return {
-      ...visit,
+      ...serviceCall,
       duration: Number(duration) as Nanoseconds,
       selfTime: Number(duration - unionDuration(waitingIntervalsOf[index])) as Nanoseconds,
       // A CLIENT or PRODUCER caller span records how the call ended for the caller.
@@ -302,29 +307,29 @@ function withStatistics(
   });
 }
 
-// splitIntoVisits is the nodes derivation of RFC 0023: the visits of a trace, a visit
-// before its child visits, and siblings by start time and then by span ID.
-export function splitIntoVisits(trace: IOtelTrace): IVisit[] {
-  const visits: TVisitWithoutStatistics[] = [];
-  const spansOfVisits: IOtelSpan[][] = [];
-  const visitIndexOf = new Map<IOtelSpan, number>();
+// splitIntoServiceCalls is the nodes derivation of RFC 0023: the service calls of a trace, a service call
+// before its child service calls, and siblings by start time and then by span ID.
+export function splitIntoServiceCalls(trace: IOtelTrace): IServiceCall[] {
+  const serviceCalls: TServiceCallWithoutStatistics[] = [];
+  const spansOfServiceCalls: IOtelSpan[][] = [];
+  const serviceCallIndexOf = new Map<IOtelSpan, number>();
   const intervalOf = readIntervals(trace.spans);
   const compareSpans = spanComparator(intervalOf);
-  // trace.spans lists a span after its parent, so the visit of the parent is known.
+  // trace.spans lists a span after its parent, so the service call of the parent is known.
   for (const span of trace.spans) {
-    const parentVisitIndex = span.parentSpan && visitIndexOf.get(span.parentSpan);
+    const parentServiceCallIndex = span.parentSpan && serviceCallIndexOf.get(span.parentSpan);
     if (!isEntrySpan(span)) {
-      visitIndexOf.set(span, parentVisitIndex!);
-      spansOfVisits[parentVisitIndex!].push(span);
+      serviceCallIndexOf.set(span, parentServiceCallIndex!);
+      spansOfServiceCalls[parentServiceCallIndex!].push(span);
       continue;
     }
-    visitIndexOf.set(span, visits.length);
+    serviceCallIndexOf.set(span, serviceCalls.length);
     const spans = [span];
-    spansOfVisits.push(spans);
-    visits.push({
+    spansOfServiceCalls.push(spans);
+    serviceCalls.push({
       entrySpan: span,
       spans,
-      parentIndex: parentVisitIndex,
+      parentIndex: parentServiceCallIndex,
       callerSpan: span.parentSpan,
       service: receivedServiceOf(span),
       instance: instanceIdOf(span),
@@ -332,15 +337,15 @@ export function splitIntoVisits(trace: IOtelTrace): IVisit[] {
       isSynthetic: false,
     });
   }
-  for (const spans of spansOfVisits) {
+  for (const spans of spansOfServiceCalls) {
     spans.sort(compareSpans);
   }
 
-  for (const [callerSpan, clientSpansBelow] of syntheticVisitCallers(trace)) {
+  for (const [callerSpan, clientSpansBelow] of syntheticServiceCallCallers(trace)) {
     const callerSpanName = receivedNameOf(callerSpan);
-    visits.push({
+    serviceCalls.push({
       spans: [],
-      parentIndex: visitIndexOf.get(callerSpan),
+      parentIndex: serviceCallIndexOf.get(callerSpan),
       callerSpan,
       service: calleeService(callerSpan, callerSpanName, clientSpansBelow, compareSpans),
       instance: '',
@@ -348,5 +353,5 @@ export function splitIntoVisits(trace: IOtelTrace): IVisit[] {
       isSynthetic: true,
     });
   }
-  return withStatistics(inDepthFirstOrder(visits, compareSpans), intervalOf);
+  return withStatistics(inDepthFirstOrder(serviceCalls, compareSpans), intervalOf);
 }

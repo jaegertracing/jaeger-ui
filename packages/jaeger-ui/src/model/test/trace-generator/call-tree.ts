@@ -5,7 +5,7 @@ import type { ITraceSpec } from '../trace-contract-spec';
 import { type ISpanInput, type ITraceBuilder, createTraceBuilder } from './builder.ts';
 import { createRandom } from './random.ts';
 
-/** The service of the root visit of a call tree. The others are `service-01`, `service-02`, ... */
+/** The service of the root service call of a call tree. The others are `service-01`, `service-02`, ... */
 export const ROOT_SERVICE_NAME = 'frontend';
 
 export const DEFAULT_SEED = 1;
@@ -16,38 +16,44 @@ const MAX_LEAF_SPAN_DURATION = 50000;
 
 /**
  * The parameters of a call tree. A call tree is a tree of calls between services in which
- * every call produces one visit (model/service-hops/visits.ts): an entry span of kind `server`
- * in the called service, with internal spans and the calls to other services under it. The
- * root visit counts as a call.
+ * every call produces one service call (model/service-hops/service-calls.ts): an entry span of
+ * kind `server` in the called service, with internal spans and the calls to other services under
+ * it. The root service call is counted in the total, although nothing in the tree calls it.
  *
- * The root visit is in the root service. Each callee is the next service in turn that is not
+ * The root service call is in the root service. Each callee is the next service in turn that is not
  * the service of the caller, and the turn returns to the root service after the last service.
- * A tree of one service is therefore its root visit alone.
+ * A tree of one service is therefore its root service call alone.
  */
 export interface ICallTreeParams {
-  /** The number of services, the root service included. A tree with fewer visits than services uses fewer. */
+  /**
+   * The number of services, the root service included. A tree with fewer service calls than
+   * services uses fewer.
+   */
   serviceCount: number;
   /**
-   * The number of calls on the longest path from the root visit to a leaf visit. Every level
+   * The number of calls on the longest path from the root service call to a leaf service call. Every level
    * makes its enclosing span 1.1 times as long, so in a tree deeper than about 250 calls the
    * duration of the root span can leave the range of safe integers, and the conversion to OTLP
    * then rejects the spec.
    */
   callDepth: number;
-  /** The number of callees of each visit. With fewer other services, a callee repeats. Defaults to 2. */
-  calleesPerVisit?: number;
-  /** How many times a visit calls each of its callees. Defaults to 1. */
+  /**
+   * The number of callees of each service call. With fewer other services, a callee repeats.
+   * Defaults to 2.
+   */
+  calleesPerServiceCall?: number;
+  /** How many times a service call calls each of its callees. Defaults to 1. */
   callsPerCallee?: number;
   /**
-   * Defaults to 1. A service with more instances spreads its visits over them in turn, and
+   * Defaults to 1. A service with more instances spreads its service calls over them in turn, and
    * the spans of an instance carry the resource attribute `service.instance.id`.
    */
   instancesPerService?: number;
   /** The number of internal spans under each entry span. Defaults to 1. */
-  internalSpansPerVisit?: number;
+  internalSpansPerServiceCall?: number;
   /**
-   * The number of visits whose entry span has the status `error`. The seed picks them from all
-   * visits, the root visit included. Defaults to 0.
+   * The number of service calls whose entry span has the status `error`. The seed picks them from all
+   * service calls, the root service call included. Defaults to 0.
    */
   failedCallCount?: number;
   /**
@@ -63,83 +69,102 @@ export interface ICallTreeParams {
 export const CALL_TREE_PARAM_NAMES = Object.keys({
   serviceCount: 0,
   callDepth: 0,
-  calleesPerVisit: 0,
+  calleesPerServiceCall: 0,
   callsPerCallee: 0,
   instancesPerService: 0,
-  internalSpansPerVisit: 0,
+  internalSpansPerServiceCall: 0,
   failedCallCount: 0,
   maxSpanCount: 0,
   seed: 0,
 } satisfies Required<ICallTreeParams>) as (keyof ICallTreeParams)[];
 
-/** One visit of the tree, from the time the tree is planned until its spans are added. */
-interface IVisitPlan {
+/** One service call of the tree, from the time the tree is planned until its spans are added. */
+interface IServiceCallPlan {
   /** 0 is `ROOT_SERVICE_NAME`. */
   serviceIndex: number;
-  /** The number of calls between the root visit and this visit. */
+  /** The number of calls between the root service call and this service call. */
   callDepth: number;
   hasCalls: boolean;
-  /** The visit that makes the call. The root visit has none. */
-  caller?: IVisitPlan;
+  /** The service call that makes the call. The root service call has none. */
+  caller?: IServiceCallPlan;
   entrySpanID?: string;
 }
 
-/** Returns the visits of the tree one level after another, so that a caller precedes its callees. */
-function planVisits(
+/**
+ * Returns the service calls of the tree one level after another, so that a caller precedes its callees.
+ * Each callee is in a service other than its caller's. A service instance that calls itself starts a
+ * service call only when a CLIENT or PRODUCER span is the parent of a SERVER or CONSUMER span (the
+ * header of service-calls.ts), so the generator leaves such a call out.
+ */
+function planServiceCalls(
   {
     serviceCount,
     callDepth,
-    calleesPerVisit,
+    calleesPerServiceCall,
     callsPerCallee,
-  }: Required<Pick<ICallTreeParams, 'serviceCount' | 'callDepth' | 'calleesPerVisit' | 'callsPerCallee'>>,
-  maxVisitCount: number
-): IVisitPlan[] {
-  const visits: IVisitPlan[] = [{ serviceIndex: 0, callDepth: 0, hasCalls: false }];
+  }: Required<
+    Pick<ICallTreeParams, 'serviceCount' | 'callDepth' | 'calleesPerServiceCall' | 'callsPerCallee'>
+  >,
+  maxServiceCallCount: number
+): IServiceCallPlan[] {
+  const serviceCalls: IServiceCallPlan[] = [{ serviceIndex: 0, callDepth: 0, hasCalls: false }];
   let nextServiceIndex = 1;
-  for (let index = 0; serviceCount > 1 && index < visits.length && visits.length < maxVisitCount; index++) {
-    const caller = visits[index];
+  for (
+    let index = 0;
+    serviceCount > 1 && index < serviceCalls.length && serviceCalls.length < maxServiceCallCount;
+    index++
+  ) {
+    const caller = serviceCalls[index];
     if (caller.callDepth === callDepth) break;
-    for (let callee = 0; callee < calleesPerVisit && visits.length < maxVisitCount; callee++) {
+    for (
+      let callee = 0;
+      callee < calleesPerServiceCall && serviceCalls.length < maxServiceCallCount;
+      callee++
+    ) {
       let serviceIndex = nextServiceIndex++ % serviceCount;
-      // In the service hops model, a call inside one service is a visit only between two instances.
+      // The generator excludes calls within one service.
       if (serviceIndex === caller.serviceIndex) serviceIndex = nextServiceIndex++ % serviceCount;
-      for (let call = 0; call < callsPerCallee && visits.length < maxVisitCount; call++) {
-        visits.push({ serviceIndex, callDepth: caller.callDepth + 1, hasCalls: false, caller });
+      for (let call = 0; call < callsPerCallee && serviceCalls.length < maxServiceCallCount; call++) {
+        serviceCalls.push({ serviceIndex, callDepth: caller.callDepth + 1, hasCalls: false, caller });
         caller.hasCalls = true;
       }
     }
   }
-  return visits;
+  return serviceCalls;
 }
 
-/** Returns `count` of the visits, picked by the random sequence. */
-function sampleVisits(visits: IVisitPlan[], count: number, random: () => number): Set<IVisitPlan> {
+/** Returns `count` of the service calls, picked by the random sequence. */
+function sampleServiceCalls(
+  serviceCalls: IServiceCallPlan[],
+  count: number,
+  random: () => number
+): Set<IServiceCallPlan> {
   // A partial shuffle: after it, the first `count` entries are a random sample.
-  const shuffledVisits = [...visits];
+  const shuffledServiceCalls = [...serviceCalls];
   for (let index = 0; index < count; index++) {
-    const pickedIndex = index + Math.floor(random() * (shuffledVisits.length - index));
-    [shuffledVisits[index], shuffledVisits[pickedIndex]] = [
-      shuffledVisits[pickedIndex],
-      shuffledVisits[index],
+    const pickedIndex = index + Math.floor(random() * (shuffledServiceCalls.length - index));
+    [shuffledServiceCalls[index], shuffledServiceCalls[pickedIndex]] = [
+      shuffledServiceCalls[pickedIndex],
+      shuffledServiceCalls[index],
     ];
   }
-  return new Set(shuffledVisits.slice(0, count));
+  return new Set(shuffledServiceCalls.slice(0, count));
 }
 
 /**
- * Adds a call tree to a builder. With `parentSpanID` the root visit of the tree is a child of
- * that span, which puts a generated subtree under spans that were added by hand. The root visit
- * is then a visit of the service hops model only when that span is in another service than
+ * Adds a call tree to a builder. With `parentSpanID` the root service call of the tree is a child of
+ * that span, which puts a generated subtree under spans that were added by hand. The root service call
+ * is then a service call of the service hops model only when that span is in another service than
  * `ROOT_SERVICE_NAME`.
  */
 export function addCallTree(builder: ITraceBuilder, params: ICallTreeParams, parentSpanID?: string): void {
   const {
     serviceCount,
     callDepth,
-    calleesPerVisit = 2,
+    calleesPerServiceCall = 2,
     callsPerCallee = 1,
     instancesPerService = 1,
-    internalSpansPerVisit = 1,
+    internalSpansPerServiceCall = 1,
     failedCallCount = 0,
     maxSpanCount = Infinity,
     seed = DEFAULT_SEED,
@@ -148,46 +173,50 @@ export function addCallTree(builder: ITraceBuilder, params: ICallTreeParams, par
   const randomLeafSpanDuration = () =>
     MIN_LEAF_SPAN_DURATION + Math.floor(random() * (MAX_LEAF_SPAN_DURATION - MIN_LEAF_SPAN_DURATION));
 
-  // The visits are planned before any span is added, because the failed calls are picked from
+  // The service calls are planned before any span is added, because the failed calls are picked from
   // the whole tree and a span gets its status when it is added.
-  const visits = planVisits(
-    { serviceCount, callDepth, calleesPerVisit, callsPerCallee },
-    Math.ceil(maxSpanCount / (1 + internalSpansPerVisit))
+  const serviceCalls = planServiceCalls(
+    { serviceCount, callDepth, calleesPerServiceCall, callsPerCallee },
+    Math.ceil(maxSpanCount / (1 + internalSpansPerServiceCall))
   );
-  if (failedCallCount > visits.length) {
-    throw new Error(`failedCallCount is ${failedCallCount}, and the call tree has ${visits.length} calls`);
+  if (failedCallCount > serviceCalls.length) {
+    throw new Error(
+      `failedCallCount is ${failedCallCount}, and the call tree has ${serviceCalls.length} calls`
+    );
   }
-  const failedVisits = sampleVisits(visits, failedCallCount, random);
+  const failedServiceCalls = sampleServiceCalls(serviceCalls, failedCallCount, random);
 
-  const visitCountsByService = Array.from({ length: serviceCount }, () => 0);
+  const serviceCallCountsByService = Array.from({ length: serviceCount }, () => 0);
   let remainingSpanCount = maxSpanCount;
-  for (const visit of visits) {
+  for (const serviceCall of serviceCalls) {
     const serviceName =
-      visit.serviceIndex === 0 ? ROOT_SERVICE_NAME : `service-${String(visit.serviceIndex).padStart(2, '0')}`;
-    const instance = visitCountsByService[visit.serviceIndex]++ % instancesPerService;
+      serviceCall.serviceIndex === 0
+        ? ROOT_SERVICE_NAME
+        : `service-${String(serviceCall.serviceIndex).padStart(2, '0')}`;
+    const instance = serviceCallCountsByService[serviceCall.serviceIndex]++ % instancesPerService;
     const resource: Pick<ISpanInput, 'serviceName' | 'resourceAttributes'> = {
       serviceName,
       ...(instancesPerService > 1
         ? { resourceAttributes: [{ key: 'service.instance.id', value: `${serviceName}-${instance + 1}` }] }
         : {}),
     };
-    const internalSpanCount = Math.min(internalSpansPerVisit, remainingSpanCount - 1);
+    const internalSpanCount = Math.min(internalSpansPerServiceCall, remainingSpanCount - 1);
     remainingSpanCount -= 1 + internalSpanCount;
-    visit.entrySpanID = builder.addSpan({
+    serviceCall.entrySpanID = builder.addSpan({
       ...resource,
       name: `GET /${serviceName}`,
       kind: 'server',
-      parentSpanID: visit.caller ? visit.caller.entrySpanID : parentSpanID,
-      ...(failedVisits.has(visit) ? { status: { code: 'error' } } : {}),
+      parentSpanID: serviceCall.caller ? serviceCall.caller.entrySpanID : parentSpanID,
+      ...(failedServiceCalls.has(serviceCall) ? { status: { code: 'error' } } : {}),
       // An entry span with nothing under it would otherwise last zero microseconds.
-      ...(visit.hasCalls || internalSpanCount > 0 ? {} : { duration: randomLeafSpanDuration() }),
+      ...(serviceCall.hasCalls || internalSpanCount > 0 ? {} : { duration: randomLeafSpanDuration() }),
     });
     for (let index = 0; index < internalSpanCount; index++) {
       builder.addSpan({
         ...resource,
         name: `step-${index + 1}`,
         kind: 'internal',
-        parentSpanID: visit.entrySpanID,
+        parentSpanID: serviceCall.entrySpanID,
         duration: randomLeafSpanDuration(),
       });
     }
