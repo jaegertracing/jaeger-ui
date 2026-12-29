@@ -28,6 +28,7 @@ import './JaegerAssistantPanel.css';
 
 type AgentRunInput = Parameters<HttpAgent['run']>[0];
 const turnContexts = new WeakMap<AgentRunInput, Context>();
+const turnRequests = new WeakMap<Context, { signal: AbortSignal }>();
 
 class TracedHttpAgent extends HttpAgent {
   override async runAgent(...args: Parameters<HttpAgent['runAgent']>) {
@@ -36,6 +37,8 @@ class TracedHttpAgent extends HttpAgent {
     const turn = trace.setSpan(parent, span);
     const [params, subscriber] = args;
     const abortController = params?.abortController ?? new AbortController();
+    const request = { signal: abortController.signal };
+    turnRequests.set(turn, request);
     let outcome: 'finished' | 'cancelled' | 'failed' | undefined;
 
     try {
@@ -45,8 +48,7 @@ class TracedHttpAgent extends HttpAgent {
           {
             ...subscriber,
             onRunErrorEvent: event => {
-              outcome =
-                event.event.code === 'abort' && abortController.signal.aborted ? 'cancelled' : 'failed';
+              outcome = event.event.code === 'abort' && request.signal.aborted ? 'cancelled' : 'failed';
               return subscriber?.onRunErrorEvent?.(event);
             },
             onRunFinishedEvent: event => {
@@ -64,7 +66,7 @@ class TracedHttpAgent extends HttpAgent {
         // Export a fixed type because client and server errors can include private details.
         span.recordException({ name: 'AssistantRunError' });
         span.setStatus({ code: SpanStatusCode.ERROR });
-      } else if (outcome === 'cancelled' || (outcome === undefined && abortController.signal.aborted)) {
+      } else if (outcome === 'cancelled' || (outcome === undefined && request.signal.aborted)) {
         span.setAttribute('assistant.turn.cancelled', true);
       }
       span.end();
@@ -76,6 +78,14 @@ class TracedHttpAgent extends HttpAgent {
     const input = super.prepareRunAgentInput(parameters);
     turnContexts.set(input, context.active());
     return input;
+  }
+
+  protected override requestInit(input: AgentRunInput): RequestInit {
+    const init = super.requestInit(input);
+    // Another run can replace the client's controller during initialization.
+    const request = turnRequests.get(context.active());
+    if (request && init.signal) request.signal = init.signal;
+    return init;
   }
 
   override run(input: AgentRunInput): ReturnType<HttpAgent['run']> {

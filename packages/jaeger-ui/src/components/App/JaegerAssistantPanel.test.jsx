@@ -647,6 +647,52 @@ describe('JaegerAssistantRuntimeProvider', () => {
     }
   });
 
+  it('records cancellation using the request signal after overlapping initialization', async () => {
+    agUiMock.configured = true;
+    render(
+      <JaegerAssistantProvider>
+        <JaegerAssistantDock />
+      </JaegerAssistantProvider>
+    );
+
+    const firstInitialization = Promise.withResolvers();
+    const firstRequestStarted = Promise.withResolvers();
+    const firstController = new AbortController();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => {
+      if (JSON.parse(init.body).runId === 'run-2') {
+        return Promise.resolve(completedRunResponse(init));
+      }
+      return new Promise((_resolve, reject) => {
+        init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true });
+        firstRequestStarted.resolve(init.signal);
+      });
+    });
+    try {
+      const agent = capturedAgent.instance;
+      const first = agent.runAgent(
+        { runId: 'run-1', abortController: firstController },
+        { onRunInitialized: () => firstInitialization.promise }
+      );
+      await agent.runAgent({ runId: 'run-2' });
+      firstInitialization.resolve();
+
+      const requestSignal = await firstRequestStarted.promise;
+      agent.abortRun();
+      await first;
+
+      expect(requestSignal.aborted).toBe(true);
+      expect(firstController.signal.aborted).toBe(false);
+      const [firstSpan, secondSpan] = otelMock.spans;
+      expect(firstSpan.setAttribute).toHaveBeenCalledExactlyOnceWith('assistant.turn.cancelled', true);
+      expect(firstSpan.setStatus).not.toHaveBeenCalled();
+      expect(firstSpan.end).toHaveBeenCalledTimes(1);
+      expect(secondSpan.setAttribute).not.toHaveBeenCalled();
+      expect(secondSpan.end).toHaveBeenCalledTimes(1);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it('preserves each overlapping run’s fetch parent when initialization finishes out of order', async () => {
     agUiMock.configured = true;
     render(
