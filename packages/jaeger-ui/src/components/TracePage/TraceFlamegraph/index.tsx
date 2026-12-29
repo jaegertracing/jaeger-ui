@@ -80,7 +80,7 @@ const TraceFlamegraph = ({ trace, findMatchesIDs }: TraceFlamegraphProps) => {
   const maxSelf = useMemo(() => Math.max(...tableData.map(r => r.self), 1), [tableData]);
   const maxTotal = useMemo(() => Math.max(...tableData.map(r => r.total), 1), [tableData]);
   // Find also matches attributes, events and span IDs, which the names here do not show, so the
-  // nodes of its matched spans are highlighted rather than nodes whose name contains its text.
+  // table lists the rows of its matched spans rather than rows whose name contains its text.
   const findNames = useMemo(
     () =>
       trace && findMatchesIDs
@@ -156,7 +156,7 @@ const TraceFlamegraph = ({ trace, findMatchesIDs }: TraceFlamegraphProps) => {
       })
       .setSearchMatch((d: any, term: string | ReadonlySet<string>) => {
         if (!term || !d?.data?.name) return false;
-        if (typeof term !== 'string') return term.has(d.data.name);
+        if (typeof term !== 'string') return d.data.spanIDs.some((id: string) => term.has(id));
         return d.data.name.toLowerCase().includes(term.toLowerCase());
       });
 
@@ -214,8 +214,13 @@ const TraceFlamegraph = ({ trace, findMatchesIDs }: TraceFlamegraphProps) => {
     select(containerRef.current).datum(flameData).call(chartRef.current);
   }, [tableWidth, showChart, flameData]);
 
+  // A row selected before Find changed would hide the new matches in the chart.
   useEffect(() => {
-    const query = selectedItem || searchQuery || findNames;
+    setSelectedItem(null);
+  }, [findMatchesIDs]);
+
+  useEffect(() => {
+    const query = selectedItem || searchQuery || findMatchesIDs;
     searchActiveRef.current = Boolean(query);
     if (!chartRef.current) return;
     if (query) {
@@ -223,7 +228,7 @@ const TraceFlamegraph = ({ trace, findMatchesIDs }: TraceFlamegraphProps) => {
     } else {
       chartRef.current.clear();
     }
-  }, [searchQuery, selectedItem, findNames, viewMode, flameData, tableWidth]);
+  }, [searchQuery, selectedItem, findMatchesIDs, viewMode, flameData, tableWidth]);
 
   // Keep the resizer's minimum tied to the fixed first column's width, recomputing on layout
   // changes (mode switch, data change, window resize). Without this the table could be dragged
@@ -258,7 +263,6 @@ const TraceFlamegraph = ({ trace, findMatchesIDs }: TraceFlamegraphProps) => {
     zoomedNodeRef.current = null;
     if (chartRef.current) {
       chartRef.current.resetZoom();
-      chartRef.current.clear();
     }
   }, []);
 

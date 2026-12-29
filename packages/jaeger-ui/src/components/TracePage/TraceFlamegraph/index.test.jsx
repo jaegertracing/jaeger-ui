@@ -81,6 +81,7 @@ vi.mock('d3-selection', () => ({
 }));
 
 const otelTrace = wireOTLPToTrace(testTrace);
+const spanIDsNamed = name => new Set(otelTrace.spans.filter(s => s.name === name).map(s => s.spanID));
 
 describe('<TraceFlamegraph />', () => {
   beforeEach(() => {
@@ -135,15 +136,12 @@ describe('<TraceFlamegraph />', () => {
   });
 
   it('highlights the spans the trace page Find matched until its own search takes over', () => {
-    const matched = otelTrace.spans.filter(span => span.name === 'OrderVehicle');
-    const name = `${matched[0].resource.serviceName}: OrderVehicle`;
-    const { rerender } = render(
-      <TraceFlamegraph trace={otelTrace} findMatchesIDs={new Set(matched.map(span => span.spanID))} />
-    );
+    const findMatchesIDs = spanIDsNamed('OrderVehicle');
+    const { rerender } = render(<TraceFlamegraph trace={otelTrace} findMatchesIDs={findMatchesIDs} />);
     expect(screen.getByTestId('flamegraph-search')).toHaveValue('');
     expect(screen.getByText('OrderVehicle')).toBeInTheDocument();
     expect(screen.queryByText('FindNearestVehicle')).not.toBeInTheDocument();
-    expect(mockChart.search).toHaveBeenLastCalledWith(new Set([name]));
+    expect(mockChart.search).toHaveBeenLastCalledWith(findMatchesIDs);
 
     fireEvent.change(screen.getByTestId('flamegraph-search'), { target: { value: 'FindNearest' } });
     expect(screen.getByText('FindNearestVehicle')).toBeInTheDocument();
@@ -154,6 +152,48 @@ describe('<TraceFlamegraph />', () => {
     expect(screen.getByText('OrderVehicle')).toBeInTheDocument();
     expect(screen.getByText('FindNearestVehicle')).toBeInTheDocument();
     expect(mockChart.clear).toHaveBeenCalled();
+  });
+
+  it('highlights only the node that holds a matched span, not others with the same name', () => {
+    const data = structuredClone(testTrace);
+    const { scopeSpans } = data.resourceSpans[0];
+    const [orderVehicle, httpGet] = scopeSpans.flatMap(scope => scope.spans);
+    scopeSpans[0].spans.push(
+      { ...httpGet, spanId: '00000000000000a1', parentSpanId: orderVehicle.spanId, name: 'Charge' },
+      { ...httpGet, spanId: '00000000000000a2', parentSpanId: httpGet.spanId, name: 'Charge' }
+    );
+    render(<TraceFlamegraph trace={wireOTLPToTrace(data)} findMatchesIDs={new Set(['00000000000000a2'])} />);
+
+    const child = (node, name) => node.children.find(({ name: n }) => n === `load-generator: ${name}`);
+    const isHighlighted = node => callbacks.searchMatch({ data: node }, mockChart.search.mock.lastCall[0]);
+    const root = child(mockDatum.mock.lastCall[0], 'OrderVehicle');
+    expect(isHighlighted(child(child(root, 'HTTP GET'), 'Charge'))).toBe(true);
+    expect(isHighlighted(child(root, 'Charge'))).toBe(false);
+  });
+
+  it('drops the selected row when Find changes or is cleared', () => {
+    const { rerender } = render(
+      <TraceFlamegraph trace={otelTrace} findMatchesIDs={spanIDsNamed('OrderVehicle')} />
+    );
+    fireEvent.click(screen.getByText('OrderVehicle').closest('tr'));
+    expect(mockChart.search).toHaveBeenLastCalledWith('load-generator: OrderVehicle');
+
+    const findMatchesIDs = spanIDsNamed('BikeHandler');
+    rerender(<TraceFlamegraph trace={otelTrace} findMatchesIDs={findMatchesIDs} />);
+    expect(mockChart.search).toHaveBeenLastCalledWith(findMatchesIDs);
+
+    fireEvent.click(screen.getByText('BikeHandler').closest('tr'));
+    expect(mockChart.clear).not.toHaveBeenCalled();
+    rerender(<TraceFlamegraph trace={otelTrace} findMatchesIDs={null} />);
+    expect(mockChart.clear).toHaveBeenCalled();
+  });
+
+  it('reset keeps the spans Find matched highlighted', () => {
+    render(<TraceFlamegraph trace={otelTrace} findMatchesIDs={spanIDsNamed('OrderVehicle')} />);
+    act(() => callbacks.onClick({ parent: {}, data: { name: 'load-generator: OrderVehicle' } }));
+    fireEvent.click(screen.getByTestId('flamegraph-reset'));
+    expect(mockChart.resetZoom).toHaveBeenCalled();
+    expect(mockChart.clear).not.toHaveBeenCalled();
   });
 
   it('reset button is disabled when state is clean', () => {
@@ -338,12 +378,6 @@ describe('<TraceFlamegraph />', () => {
       expect(callbacks.searchMatch({ data: { name: 'Load-Generator: Op' } }, 'load')).toBe(true);
       expect(callbacks.searchMatch({ data: { name: 'Load-Generator: Op' } }, 'LOAD')).toBe(true);
       expect(callbacks.searchMatch({ data: { name: 'Load-Generator: Op' } }, 'xyz')).toBe(false);
-    });
-
-    it('searchMatch matches whole names when given the names of the spans Find matched', () => {
-      const names = new Set(['Load-Generator: Op']);
-      expect(callbacks.searchMatch({ data: { name: 'Load-Generator: Op' } }, names)).toBe(true);
-      expect(callbacks.searchMatch({ data: { name: 'Load-Generator: Op2' } }, names)).toBe(false);
     });
 
     it('searchMatch returns false for empty term or missing data', () => {

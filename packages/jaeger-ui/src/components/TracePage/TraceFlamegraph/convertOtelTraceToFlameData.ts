@@ -25,6 +25,8 @@ import { IOtelTrace, IOtelSpan } from '../../../types/otel';
 export interface IFlameNode {
   name: string;
   serviceName: string;
+  // The spans merged into this node.
+  spanIDs: string[];
   value: number;
   // Real aggregated duration for display. Equals `value` for leaf/grouped nodes,
   // but preserves the original when `ensureParentCoversChildren` inflates `value`.
@@ -38,6 +40,7 @@ export function convertOtelTraceToFlameData(trace: IOtelTrace): IFlameNode {
   const virtualRoot: IFlameNode = {
     name: 'total',
     serviceName: '',
+    spanIDs: [],
     value: 0,
     duration: 0,
     count: 1,
@@ -85,6 +88,7 @@ function buildSubtree(span: IOtelSpan): IFlameNode {
   return {
     name: `${span.resource.serviceName}: ${span.name}`,
     serviceName: span.resource.serviceName,
+    spanIDs: [span.spanID],
     value: span.duration,
     duration: span.duration,
     count: 1,
@@ -100,9 +104,11 @@ function groupChildrenByName(children: IFlameNode[]): IFlameNode[] {
       existing.value += child.value;
       existing.duration += child.duration;
       existing.count += child.count;
+      // Not spread into one push: a node can hold more spans than a call can take arguments.
+      child.spanIDs.forEach(id => existing.spanIDs.push(id));
       existing.children.push(...child.children);
     } else {
-      groups.set(child.name, { ...child, children: [...child.children] });
+      groups.set(child.name, { ...child, spanIDs: [...child.spanIDs], children: [...child.children] });
     }
   }
   for (const node of groups.values()) {
