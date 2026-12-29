@@ -34,6 +34,7 @@ describe('useSavedTraceGraphOptionsStore', () => {
       detailLevel: 'endpoint',
       splitByInstance: true,
       colorBy: 'selftime',
+      showCallOrder: true,
       spacing: 'comfortable',
     };
 
@@ -41,12 +42,14 @@ describe('useSavedTraceGraphOptionsStore', () => {
       detailLevel: EDetailLevel.Endpoint,
       splitByInstance: true,
       colorBy: EColorBy.SelfTime,
+      showCallOrder: true,
       spacing: EGraphSpacing.Comfortable,
     });
   });
 
   it.each([
     [{ detailLevel: 'operation', splitByInstance: 'on', colorBy: 'red', spacing: 'dense' }, {}],
+    [{ showCallOrder: 'on' }, {}],
     [{ colorBy: 'time', other: true }, { colorBy: EColorBy.Time }],
     ['service', {}],
     [null, {}],

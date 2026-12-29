@@ -15,6 +15,8 @@ describe('the options of the trace graph in the URL', () => {
     ['graphColor=service', { colorBy: EColorBy.Service }],
     ['graphColor=time', { colorBy: EColorBy.Time }],
     ['graphColor=selftime', { colorBy: EColorBy.SelfTime }],
+    ['graphCallOrder=on', { showCallOrder: true }],
+    ['graphCallOrder=off', { showCallOrder: false }],
     ['graphSpacing=compact', { spacing: EGraphSpacing.Compact }],
     ['graphSpacing=comfortable', { spacing: EGraphSpacing.Comfortable }],
     ['graphDetail=span&graphColor=time', { detailLevel: EDetailLevel.Span, colorBy: EColorBy.Time }],

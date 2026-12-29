@@ -15,8 +15,8 @@ type TSpanSpec = {
   name?: string;
   // A SERVER span when it is absent.
   kind?: ISpanSpec['kind'];
-  // Milliseconds from the start of the trace.
-  start: number;
+  // Milliseconds from the start of the trace. Without `start`, the span is received without a start time.
+  start?: number;
   end: number;
   attributes?: Record<string, string>;
   hasError?: boolean;
@@ -43,8 +43,8 @@ export function traceOfSpans(spans: TSpanSpec[], traceID = '4f5f97da5b4bd9a0ebed
         instance === undefined ? undefined : [{ key: 'service.instance.id', value: instance }],
       name: name ?? id,
       kind: kind ?? 'server',
-      startTime: toMicroseconds(start),
-      duration: toMicroseconds(end) - toMicroseconds(start),
+      startTime: start === undefined ? undefined : toMicroseconds(start),
+      duration: toMicroseconds(end) - (start === undefined ? 0 : toMicroseconds(start)),
       attributes: Object.entries(attributes ?? {}).map(([key, value]) => ({ key, value })),
       status: hasError ? { code: 'error' } : undefined,
     })),

@@ -4,7 +4,7 @@
 import * as React from 'react';
 import { Digraph, LayoutManager, MINIMAP_MAX_LENGTH_PX } from '@jaegertracing/plexus';
 import type { TEdge, TLayoutEdge, TLayoutVertex, TVertex, TVertexKey } from '@jaegertracing/plexus/lib/types';
-import { TAnyProps } from '@jaegertracing/plexus/lib/Digraph/types';
+import { TAnyProps, TLayer } from '@jaegertracing/plexus/lib/Digraph/types';
 
 import EmphasizedNode from '../../common/EmphasizedNode';
 
@@ -88,6 +88,9 @@ type TLevelGraphProps<T> = {
   renderNode: (vertex: TVertex<T>) => React.ReactNode;
   renderBorder: (layoutVertex: TLayoutVertex<T>) => React.ReactNode;
   uiFindVertexKeys: Set<TVertexKey> | null;
+  // The layers that are drawn over the nodes. Plexus draws a layer again when it gets other functions, so the
+  // caller keeps the layers while their content is the same.
+  overlayLayers: TLayer<any, any>[];
   layoutManager: LayoutManager;
 };
 
@@ -100,6 +103,7 @@ export function LevelGraph<T>({
   renderNode,
   renderBorder,
   uiFindVertexKeys,
+  overlayLayers,
   layoutManager,
 }: TLevelGraphProps<T>) {
   return (
@@ -141,6 +145,7 @@ export function LevelGraph<T>({
           measurable: true,
           renderNode,
         },
+        ...overlayLayers,
       ]}
       setOnGraph={classNameIsSmall}
       edges={edges}

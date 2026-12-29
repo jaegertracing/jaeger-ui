@@ -24,6 +24,7 @@ const data: TMergedServiceNodeData = {
   percentOfTrace: 10,
   percentSelfTime: 25,
   spans: [],
+  serviceNodeIndexes: [],
 };
 
 function linesOf(container: HTMLElement): (string | null)[] {

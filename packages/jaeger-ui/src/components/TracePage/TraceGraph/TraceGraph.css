@@ -74,6 +74,12 @@ SPDX-License-Identifier: Apache-2.0
   fill: var(--text-primary);
 }
 
+.TraceGraph--callOrderLegend {
+  align-items: center;
+  display: flex;
+  gap: 0.5rem;
+}
+
 .TraceGraph--dag {
   stroke-width: 0.8;
 }

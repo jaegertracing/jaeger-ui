@@ -37,6 +37,8 @@ export type TMergedServiceNodeData = {
   // A search finds the node when it matches one of these spans: the spans of the service nodes, and the
   // caller span of each synthetic service node, which has no spans of its own.
   spans: ReadonlyArray<IOtelSpan>;
+  // The indexes, in the array of all service nodes, of the service nodes that the merged node stands for.
+  serviceNodeIndexes: ReadonlyArray<number>;
 };
 
 export type TMergedServiceNodeVertex = {
@@ -100,6 +102,7 @@ export function buildMergedServiceNodeGraph(
         spans: memberServiceNodes.flatMap(serviceNode =>
           serviceNode.isSynthetic ? [serviceNode.callerSpan!] : serviceNode.spans
         ),
+        serviceNodeIndexes: mergedNode.serviceNodeIndexes,
       },
     });
     if (mergedNode.parentIndex !== undefined) {
