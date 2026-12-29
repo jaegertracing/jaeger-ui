@@ -148,7 +148,8 @@ const getGraphXDomain = (
 ): number[] => {
   const lastTimestamps = Object.values(serviceMetrics ?? {})
     .flat()
-    .map(metric => metric?.metricPoints.at(-1)?.x ?? endTime);
+    .map(metric => metric?.metricPoints.at(-1)?.x ?? endTime)
+    .filter(Number.isFinite);
   return [startTime, Math.max(endTime, ...lastTimestamps)];
 };
 

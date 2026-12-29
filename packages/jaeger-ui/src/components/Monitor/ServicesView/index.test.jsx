@@ -584,6 +584,20 @@ describe('<MonitorATMServicesView>', () => {
         }
       );
 
+      it('ignores a last data point with an invalid timestamp', () => {
+        const axes = renderAxes(endTs => ({
+          service_latencies: [metric(endTs, NaN)],
+          service_call_rate: metric(endTs + step),
+          service_error_rate: metric(endTs),
+        }));
+
+        expect(axes).toEqual([
+          [0, step],
+          [0, step],
+          [0, step],
+        ]);
+      });
+
       it('is the same for a chart whose metric has no data', () => {
         const axes = renderAxes(endTs => ({
           service_latencies: null,
