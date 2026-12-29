@@ -1,7 +1,7 @@
 // Copyright (c) 2017 Uber Technologies, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import React, { useCallback, useId, useRef } from 'react';
+import React, { useCallback, useId, useMemo, useRef } from 'react';
 import { Tooltip } from 'antd';
 import { IoAlert, IoGitNetwork, IoCloudUploadOutline, IoArrowForward, IoSearch } from 'react-icons/io5';
 import { RECORDED_TREE, VisibleTree } from './generateRowStates';
@@ -9,9 +9,10 @@ import LazyTooltip from './LazyTooltip';
 import ReferencesButton from './ReferencesButton';
 import TimelineRow from './TimelineRow';
 import { formatDurationCompact, ViewedBoundsFunctionType } from './utils';
-import SpanTreeOffset from './SpanTreeOffset';
+import SpanTreeOffset, { getAncestorGuides } from './SpanTreeOffset';
 import SpanBar from './SpanBar';
 import { SpanDecorationIcon } from './SpanDecorationIcon';
+import './CollapsedGapMarkers.css';
 import Ticks from './Ticks';
 
 import { TNil } from '../../../types';
@@ -62,6 +63,8 @@ type SpanBarRowProps = {
   useOtelTerms: boolean;
   // The tree the rows draw; it differs from the span tree when the filter lifts children.
   tree?: VisibleTree;
+  // Whether the timeline collapses gaps; the list's `--collapsed-gap-mask` says where they are.
+  showCollapsedGaps?: boolean;
 };
 
 // Hover text on the connector glyph and the hidden-errors badge names this many spans at most.
@@ -153,6 +156,7 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
   onChildrenToggled,
   useOtelTerms,
   tree = RECORDED_TREE,
+  showCollapsedGaps = false,
 }) => {
   const {
     duration,
@@ -207,6 +211,7 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
     },
     [onDetailToggled, onChildrenToggled, span.spanID, isParent, isCollapsed]
   );
+  const ancestorGuides = useMemo(() => getAncestorGuides(span, tree), [span, tree]);
   const pills = spanPillsEnabled ? getSpanPillsForSpan(span) : [];
   const decoration = getSpanDecorationIcon(span);
   const label = formatDurationCompact(duration);
@@ -249,8 +254,8 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
         <div className={`span-name-wrapper ${isSearchMatch ? 'is-search-match' : ''}`}>
           <SpanTreeOffset
             isCollapsed={isCollapsed}
-            span={span}
-            tree={tree}
+            childCount={tree.childCount(span)}
+            ancestors={ancestorGuides}
             onClick={isParent ? _childrenToggle : undefined}
             color={color}
             // The badge is not focusable, so the toggle, which is, announces the badge as its description.
@@ -394,6 +399,8 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
           onClick={_detailToggle}
         >
           <Ticks numTicks={numTicks} />
+          {/* One element per row; the list sets the mask that shows the gaps in the view. */}
+          {showCollapsedGaps && <div className="CollapsedGapBands" data-testid="collapsed-gap-bands" />}
           <SpanBar
             criticalPath={criticalPath}
             rpc={rpc}

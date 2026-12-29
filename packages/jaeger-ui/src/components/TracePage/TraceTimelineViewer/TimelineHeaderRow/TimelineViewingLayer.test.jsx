@@ -4,6 +4,7 @@
 import React from 'react';
 import { render, fireEvent, cleanup } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
+import { createTimelineScaleForTrace } from '../collapsedGaps';
 
 const { draggerInstances } = vi.hoisted(() => {
   const draggerInstances = [];
@@ -268,6 +269,54 @@ describe('<TimelineViewingLayer>', () => {
       const viewRangeTime = { ...props.viewRangeTime, shiftEnd: viewStart };
       const { container } = render(<TimelineViewingLayer {...props} viewRangeTime={viewRangeTime} />);
       expect(container.querySelector('.isDraggingLeft.isShiftDrag')).toBeInTheDocument();
+    });
+  });
+
+  describe('with collapsed gaps', () => {
+    // Spans cover 0-20µs and 1000-1010µs of a 1010µs trace; the gap between them is collapsed.
+    const scale = createTimelineScaleForTrace({
+      spans: [
+        { startTime: 0, endTime: 20 },
+        { startTime: 1000, endTime: 1010 },
+      ],
+      startTime: 0,
+      endTime: 1010,
+    });
+    const fullView = { current: [0, 1] };
+
+    it('maps the mouse position through the collapsed scale', () => {
+      const { container } = render(
+        <TimelineViewingLayer {...props} viewRangeTime={fullView} timelineScale={scale} />
+      );
+      fireEvent.mouseMove(getTimelineLayer(container), { clientX: 60 });
+      const { cursor } = props.updateNextViewRangeTime.mock.calls[0][0];
+      expect(cursor).toBeCloseTo(scale.fromDisplay(0.5));
+      // Linear mapping would put the cursor in the middle of the gap.
+      expect(cursor).toBeLessThan(0.02);
+    });
+
+    it('draws the cursor where the collapsed scale puts it', () => {
+      const cursor = scale.fromDisplay(0.25);
+      const { container } = render(
+        <TimelineViewingLayer {...props} viewRangeTime={{ ...fullView, cursor }} timelineScale={scale} />
+      );
+      const guide = container.querySelector('.TimelineViewingLayer--cursorGuide');
+      expect(parseFloat(guide.style.left)).toBeCloseTo(25);
+    });
+
+    it('draws the reframe drag where the collapsed scale puts it', () => {
+      const anchor = scale.fromDisplay(0.1);
+      const shift = scale.fromDisplay(0.9);
+      const { container } = render(
+        <TimelineViewingLayer
+          {...props}
+          viewRangeTime={{ ...fullView, reframe: { anchor, shift } }}
+          timelineScale={scale}
+        />
+      );
+      const dragged = container.querySelector('.TimelineViewingLayer--dragged');
+      expect(parseFloat(dragged.style.left)).toBeCloseTo(10);
+      expect(parseFloat(dragged.style.width)).toBeCloseTo(80);
     });
   });
 });
