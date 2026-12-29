@@ -5,6 +5,7 @@ import * as React from 'react';
 import { Popover } from 'antd';
 import { TLayoutVertex } from '@jaegertracing/plexus/lib/types';
 
+import { EColorBy } from './options';
 import { TSumSpan } from './types';
 import CopyIcon from '../../common/CopyIcon';
 import { TDenseSpanMembers } from '../../../model/trace-dag/types';
@@ -27,9 +28,9 @@ type Props = {
   useOtelTerms: boolean;
 };
 
-export const MODE_SERVICE = 'service';
-export const MODE_TIME = 'time';
-export const MODE_SELFTIME = 'selftime';
+export const MODE_SERVICE = EColorBy.Service;
+export const MODE_TIME = EColorBy.Time;
+export const MODE_SELFTIME = EColorBy.SelfTime;
 
 export const getHelpTable = (useOtelTerms: boolean) => (
   <table className="OpNode OpNode--legendNode">
