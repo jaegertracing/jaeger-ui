@@ -76,6 +76,7 @@ describe('attributeColumns', () => {
         ]),
         resource: {
           serviceName: 'checkout',
+          isServiceNameRepaired: false,
           attributes: makeAttributes([
             { key: 'service.version', value: '1.4.2' },
             { key: 'shared.key', value: 'from-resource' },
@@ -130,7 +131,7 @@ describe('attributeColumns', () => {
 
       const span = makeOtelSpan({
         attributes: spanAttrs,
-        resource: { serviceName: 'svc', attributes: resourceAttrs },
+        resource: { serviceName: 'svc', isServiceNameRepaired: false, attributes: resourceAttrs },
       });
 
       expect(getSpanAttributeColumnValue(span, 'customer.id')).toBe('c-42');
@@ -148,6 +149,7 @@ describe('attributeColumns', () => {
     it('counts unique spans per key without double-counting overlapping span, resource, and OTLP fields', () => {
       const sharedResource: IResource = {
         serviceName: 'frontend',
+        isServiceNameRepaired: false,
         attributes: makeAttributes([
           { key: 'service.version', value: '2.0.0' },
           { key: 'overlap.key', value: 'res-val' },
@@ -236,6 +238,7 @@ describe('attributeColumns', () => {
       const resourceKeysSpy = vi.fn(() => ['service.name', 'host.name']);
       const sharedResource: IResource = {
         serviceName: 'high-volume-svc',
+        isServiceNameRepaired: false,
         attributes: {
           getValue: (k: string) =>
             k === 'service.name' ? 'high-volume-svc' : k === 'host.name' ? 'host-1' : undefined,

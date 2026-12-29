@@ -8,6 +8,8 @@ import VerticalResizer from '../../../common/VerticalResizer';
 import TimelineCollapser from './TimelineCollapser';
 import TimelineViewingLayer from './TimelineViewingLayer';
 import Ticks from '../Ticks';
+import CollapsedGapMarkers from '../CollapsedGapMarkers';
+import { getCollapsedTickLabels, getVisibleCollapsedGaps, type ITimelineScale } from '../collapsedGaps';
 import TimelineRow from '../TimelineRow';
 import type { IAttributeColumn } from '../attributeColumns';
 import { TUpdateViewRangeTimeFunction, IViewRangeTime, ViewRangeTimeUpdate } from '../../types';
@@ -49,6 +51,8 @@ type TimelineHeaderRowProps = {
   // What the cell above the side panel shows, on one line.
   sidePanelTitle: React.ReactNode;
   timelineBarsVisible: boolean;
+  // Draws collapsed gaps narrower than their duration; null keeps the timeline linear.
+  timelineScale?: ITimelineScale | null;
   updateNextViewRangeTime: (update: ViewRangeTimeUpdate) => void;
   updateViewRangeTime: TUpdateViewRangeTimeFunction;
   viewRangeTime: IViewRangeTime;
@@ -75,6 +79,7 @@ export default function TimelineHeaderRow(props: TimelineHeaderRowProps) {
     sidePanelWidth,
     sidePanelTitle,
     timelineBarsVisible,
+    timelineScale = null,
     updateViewRangeTime,
     updateNextViewRangeTime,
     viewRangeTime,
@@ -87,6 +92,16 @@ export default function TimelineHeaderRow(props: TimelineHeaderRowProps) {
   const startTime = (viewStart * duration) as IOtelSpan['startTime'];
   const endTime = (viewEnd * duration) as IOtelSpan['endTime'];
   const totalAttrWidth = attributeColumns.reduce((sum, col) => sum + col.width, 0);
+  const tickLabels = React.useMemo(
+    () => getCollapsedTickLabels(timelineScale, viewStart, viewEnd, duration, numTicks),
+    [timelineScale, viewStart, viewEnd, duration, numTicks]
+  );
+  // One pass finds both the gaps to draw and those too narrow for a marker, and the span rows
+  // reuse it for the same view.
+  const { layout: collapsedGaps, hidden: hiddenGaps } = React.useMemo(
+    () => getVisibleCollapsedGaps(timelineScale, viewStart, viewEnd),
+    [timelineScale, viewStart, viewEnd]
+  );
   const timelineColumnWidth = 1 - nameColumnWidth - totalAttrWidth - (sidePanelVisible ? sidePanelWidth : 0);
   const hasRightColumns = timelineBarsVisible || sidePanelVisible;
 
@@ -98,7 +113,6 @@ export default function TimelineHeaderRow(props: TimelineHeaderRowProps) {
     attributeColumnBounds.push({ col, start, end });
     runningOffset = end;
   }
-
   return (
     <TimelineRow className="TimelineHeaderRow">
       <TimelineRow.Cell className="ub-flex ub-px2" width={nameColumnWidth}>
@@ -137,13 +151,23 @@ export default function TimelineHeaderRow(props: TimelineHeaderRowProps) {
       ))}
       {timelineBarsVisible && (
         <TimelineRow.Cell className="TimelineHeaderRow--timelineCell" width={timelineColumnWidth}>
+          {/* The page tears are drawn first, so that the cursor guide and the drag selection, and
+              a tick label that runs into a tear, stay on top of them. */}
+          <CollapsedGapMarkers gaps={collapsedGaps} hiddenGaps={hiddenGaps} showLabels />
           <TimelineViewingLayer
             boundsInvalidator={nameColumnWidth + totalAttrWidth}
             updateNextViewRangeTime={updateNextViewRangeTime}
             updateViewRangeTime={updateViewRangeTime}
             viewRangeTime={viewRangeTime}
+            timelineScale={timelineScale}
           />
-          <Ticks numTicks={numTicks} startTime={startTime} endTime={endTime} showLabels />
+          <Ticks
+            numTicks={numTicks}
+            startTime={startTime}
+            endTime={endTime}
+            tickLabels={tickLabels}
+            showLabels
+          />
         </TimelineRow.Cell>
       )}
       {sidePanelVisible && (
