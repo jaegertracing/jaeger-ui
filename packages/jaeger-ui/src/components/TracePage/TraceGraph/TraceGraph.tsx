@@ -16,7 +16,13 @@ import { buildMergedServiceNodeGraph, type TMergedServiceNodeVertex } from './me
 import { getNodeRenderer, renderNodeVectorBorder } from './OpNode';
 import { LevelGraph } from './LevelGraph';
 import { getHelpContent } from './TraceGraphHelp';
-import { EDetailLevel, EGraphSpacing } from './options';
+import {
+  EDetailLevel,
+  EGraphDirection,
+  EGraphSpacing,
+  layoutDirectionOf,
+  type TLayoutDirection,
+} from './options';
 import TraceGraphDisplayOptions from './TraceGraphDisplayOptions';
 import { TSumSpan } from './types';
 import { useTraceGraphOptions } from './useTraceGraphOptions';
@@ -42,6 +48,11 @@ type Props = {
   onSearchResults: TOnSearchResults;
   traceGraphConfig?: TraceGraphConfig;
   useOtelTerms: boolean;
+};
+
+const RANKDIR_OF_LAYOUT_DIRECTION: Record<TLayoutDirection, NonNullable<TLayoutOptions['rankdir']>> = {
+  [EGraphDirection.LeftToRight]: 'LR',
+  [EGraphDirection.TopDown]: 'TB',
 };
 
 // Comfortable sets no value, so that its spacing stays the default spacing of Plexus. The values of
@@ -86,21 +97,29 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
     [serviceLevelNodes]
   );
   const { options, setOption, urlOverridesUserDefaults, saveUrlOptions } = useTraceGraphOptions(heuristics);
-  const { detailLevel, splitByInstance, combineRepeatedNodes, colorBy, showCallOrder, spacing } = options;
+  const { detailLevel, splitByInstance, combineRepeatedNodes, colorBy, showCallOrder, direction, spacing } =
+    options;
   // The option has no effect at the Span level, whose nodes stand for spans and not for service nodes.
   const isCombinedGraph = detailLevel !== EDetailLevel.Span && combineRepeatedNodes;
 
-  // A manager lays out with the spacing that it was created with, so a change of the spacing creates
-  // another manager.
+  // The Span level always lays out from left to right, and the direction option does not apply to it.
+  const layoutDirection: TLayoutDirection =
+    detailLevel === EDetailLevel.Span
+      ? EGraphDirection.LeftToRight
+      : layoutDirectionOf(direction, isCombinedGraph);
+
+  // A manager lays out in the direction and with the spacing that it was created with, so a change of
+  // either creates another manager.
   const layoutManager = React.useMemo(
     () =>
       new LayoutManager({
         totalMemory: traceGraphConfig?.layoutManagerMemory,
         useDotEdges: true,
         splines: 'true',
+        rankdir: RANKDIR_OF_LAYOUT_DIRECTION[layoutDirection],
         ...LAYOUT_OPTIONS_OF_SPACING[spacing],
       }),
-    [spacing, traceGraphConfig?.layoutManagerMemory]
+    [layoutDirection, spacing, traceGraphConfig?.layoutManagerMemory]
   );
   React.useEffect(() => () => layoutManager.stopAndRelease(), [layoutManager]);
 
@@ -176,7 +195,7 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
         />
       ) : (
         <LevelGraph<TMergedServiceNodeVertex>
-          graphKey={`${trace.traceID}/${detailLevel}/${splitByInstance}/${isCombinedGraph}/${spacing}`}
+          graphKey={`${trace.traceID}/${detailLevel}/${splitByInstance}/${isCombinedGraph}/${layoutDirection}/${spacing}`}
           vertices={mergedServiceNodeGraph!.vertices}
           edges={mergedServiceNodeGraph!.edges}
           renderNode={cacheAs(

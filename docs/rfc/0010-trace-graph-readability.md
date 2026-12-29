@@ -339,7 +339,7 @@ Each milestone is one pull request, except milestones 6 and 7. Milestone 6 is tw
 8. ✅ **Errors** ([#5122](https://github.com/jaegertracing/jaeger-ui/pull/5122)). The red outline, the pill and the red edge. The node shows the number of failed calls as text, such as `2 errors`, and has no pill. Depends on 7.
 9. ✅ **Call order** ([#5123](https://github.com/jaegertracing/jaeger-ui/pull/5123)). The badge and its option. Depends on 7.
 10. ✅ **Combine repeated nodes** ([#5124](https://github.com/jaegertracing/jaeger-ui/pull/5124)). The combined graph in the hop module, its option, and its edge labels with the counts of hops and of failed hops. Depends on 4, 7 and 8.
-11. **Direction.** The option and the automatic choice. Depends on 7.
+11. ✅ **Direction** ([#5125](https://github.com/jaegertracing/jaeger-ui/pull/5125)). The option and the automatic choice. Depends on 7.
 
 ## Limitations
 
