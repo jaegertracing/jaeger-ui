@@ -1,0 +1,50 @@
+/*
+Copyright (c) 2026 The Jaeger Authors.
+SPDX-License-Identifier: Apache-2.0
+*/
+
+.MergedServiceNode {
+  background: var(--surface-primary);
+  color: var(--text-primary);
+  cursor: default;
+  white-space: nowrap;
+}
+
+.MergedServiceNode--body {
+  padding: 0.3rem 0.75rem;
+}
+
+.MergedServiceNode--instance {
+  margin-left: 0.5rem;
+}
+
+.MergedServiceNode--count,
+.MergedServiceNode--errors {
+  margin-right: 0.5rem;
+}
+
+/* The border is drawn in the SVG layer below the node, so only the half outside the node shows. */
+.MergedServiceNode--border {
+  fill: none;
+  stroke: var(--border-strongest);
+  stroke-width: 2;
+}
+
+.MergedServiceNode--border.is-synthetic {
+  stroke-dasharray: 4;
+}
+
+.MergedServiceNode--legend {
+  align-items: flex-start;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.MergedServiceNode--legendNode {
+  border: 1px solid var(--border-strongest);
+}
+
+.MergedServiceNode--legendNode.is-synthetic {
+  border-style: dashed;
+}
