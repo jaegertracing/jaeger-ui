@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import React, { useCallback, useEffect } from 'react';
-import { Checkbox, Popover, Radio } from 'antd';
+import { Checkbox, Radio } from 'antd';
 import { CheckboxChangeEvent } from 'antd/es/checkbox';
 import { RadioChangeEvent } from 'antd/es/radio';
 
-import settingsIcon from './settingsIcon';
-import ChevronDown from '../ChevronDown';
+import DisplayOptions, { EDisplayGroup, TDisplayGroups } from '../../../common/DisplayOptions';
+import DisplayOption from '../../../common/DisplayOptions/DisplayOption';
 import { EDdgDensity } from '../../../../model/ddg/types';
 import { trackDensityChange, trackToggleShowOp } from '../../index.track';
 
@@ -40,7 +40,7 @@ export const densityOptions = [
   },
   {
     option: EDdgDensity.UpstreamVsDownstream,
-    title: 'Separate upstream from downstream nodes',
+    title: 'Separate upstream from downstream',
     description:
       'This setting differentiates upstream nodes from downstream nodes. And, within the each section, a given resource is represented by only one node.',
   },
@@ -58,10 +58,10 @@ export const densityOptions = [
   },
   {
     option: EDdgDensity.ExternalVsInternal,
-    title: 'Separate internal from external nodes',
+    title: 'Separate internal from external',
     note: 'Most detailed',
     description:
-      'This is similar to the setting, above, but this setting also differentiates internal from external nodes.',
+      'Each unique path to the focal node, both upstream and downstream, is represented, and internal nodes are kept separate from external nodes.',
   },
 ];
 
@@ -97,66 +97,32 @@ const LayoutSettings: React.FC<TProps> = ({ density, setDensity, showOperations,
     [toggleShowOperations]
   );
 
-  const content = (
-    <table className={cssCls('optionsTable')}>
-      <tbody>
-        <tr>
-          <td className={cssCls('optionGroupTitle')}>Aggregations</td>
-          <td>
-            <Checkbox
-              className={cssCls('option')}
-              checked={showOperations}
-              onChange={handleToggleShowOperations}
-            >
-              <div className={cssCls('optionDescription')}>
-                <h4>Show operations</h4>
-                <p>
-                  Controls whether or not the operations are considered when creating nodes for the graph.
-                </p>
-              </div>
-            </Checkbox>
-          </td>
-        </tr>
-      </tbody>
-      <tbody>
-        {densityOptions.map((config, i) => (
-          <tr key={config.option}>
-            {i === 0 && (
-              <td className={cssCls('optionGroupTitle')} rowSpan={densityOptions.length}>
-                Graph density
-              </td>
-            )}
-            <td>
-              <Radio
-                className={cssCls('option')}
-                onChange={handleUpdateDensity}
-                value={config.option}
-                checked={density === config.option}
-              >
-                <div className={cssCls('optionDescription')}>
-                  <h4>{config.title}</h4>
-                  <p>
-                    {config.note && <em className={cssCls('optionNote')}>{config.note}</em>}
-                    {config.note && ' – '}
-                    {config.description}
-                  </p>
-                </div>
-              </Radio>
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+  const nodeOptions = (
+    <DisplayOption description="Controls whether or not the operations are considered when creating nodes for the graph.">
+      <Checkbox checked={showOperations} onChange={handleToggleShowOperations}>
+        Show operations
+      </Checkbox>
+    </DisplayOption>
   );
-  return (
-    <Popover arrow={{ pointAtCenter: true }} content={content} placement="bottomLeft" title="Layout settings">
-      <div className={cssCls()}>
-        {settingsIcon}
-        Layout
-        <ChevronDown className="ub-ml2" />
-      </div>
-    </Popover>
+  const densityRadios = (
+    <>
+      {densityOptions.map(config => (
+        <DisplayOption
+          key={config.option}
+          description={config.note ? `${config.note} – ${config.description}` : config.description}
+        >
+          <Radio onChange={handleUpdateDensity} value={config.option} checked={density === config.option}>
+            {config.title}
+          </Radio>
+        </DisplayOption>
+      ))}
+    </>
   );
+  const groups: TDisplayGroups = {
+    [EDisplayGroup.Nodes]: nodeOptions,
+    [EDisplayGroup.GraphDensity]: densityRadios,
+  };
+  return <DisplayOptions className={cssCls()} groups={groups} />;
 };
 
 export default React.memo(LayoutSettings);
