@@ -12,7 +12,8 @@ SPDX-License-Identifier: Apache-2.0
   font-weight: 800;
 }
 
-.span-kind-selector-header {
+.span-kind-selector-header,
+.dimension-selector-header {
   font-size: 18px;
   font-weight: 800;
 }
@@ -67,15 +68,20 @@ SPDX-License-Identifier: Apache-2.0
 }
 
 .service-span-kind-row {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
 }
 
 .service-filter-col {
-  flex: 1 1 auto;
+  flex: 1 1 240px;
   max-width: 420px;
 }
 
-.span-kind-filter-col {
+.span-kind-filter-col,
+.dimension-filter-col {
   flex: 0 0 auto;
   width: 200px;
+}
+
+.dimension-selector {
+  width: 100%;
 }

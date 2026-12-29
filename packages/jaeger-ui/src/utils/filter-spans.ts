@@ -24,11 +24,11 @@ export function otlpFieldsAsLegacyTags(span: IOtelSpan): IAttribute[] {
   return tags;
 }
 
-/** The text of an attribute value as the search and the span filter match it. */
+/** Formats an attribute value for search, filtering, and clipboard copy. */
 export function stringifyAttributeValue(value: unknown): string {
   if (typeof value === 'object' && value !== null && !(value instanceof Uint8Array)) {
     try {
-      return JSON.stringify(value);
+      return JSON.stringify(value, (_key, item) => (item instanceof Uint8Array ? Array.from(item) : item));
     } catch {
       return String(value);
     }

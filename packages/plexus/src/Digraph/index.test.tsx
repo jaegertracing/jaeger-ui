@@ -3,7 +3,7 @@
 
 import React from 'react';
 import { act, render, waitFor } from '@testing-library/react';
-import { vi } from 'vitest';
+import { assertType, vi } from 'vitest';
 import Digraph from './index';
 import { TLayer } from './types';
 import LayoutManager from '../LayoutManager';
@@ -26,6 +26,12 @@ const renderEdgeLayer: TLayer = {
   edges: true,
   key: 'edges',
   layerType: 'svg',
+};
+
+const renderEdgeLabelLayer: TLayer = {
+  edges: true,
+  key: 'edge-labels',
+  layerType: 'html',
 };
 
 const createMeasurableLayer = (key = 'nodes') =>
@@ -135,6 +141,55 @@ describe('Digraph', () => {
     });
   });
 
+  it.each([
+    {
+      description: 'one vertex',
+      edgelessVertices: vertices.slice(0, 1),
+      expectedTransforms: ['translate(0px,0px)'],
+    },
+    {
+      description: 'two unconnected vertices',
+      edgelessVertices: vertices,
+      expectedTransforms: ['translate(0px,0px)', 'translate(20px,0px)'],
+    },
+  ])(
+    'lays out and renders $description when there are no edges',
+    async ({ edgelessVertices, expectedTransforms }) => {
+      const { layoutManager, resolveLayout } = createPendingLayoutManager();
+      const noEdges: TEdge[] = [];
+      const { container } = render(
+        <Digraph
+          edges={noEdges}
+          layers={[renderEdgeLayer, createMeasurableLayer()]}
+          layoutManager={layoutManager as unknown as LayoutManager}
+          measurableNodesKey="nodes"
+          vertices={edgelessVertices}
+        />
+      );
+
+      await waitFor(() => {
+        expect(layoutManager.getLayout).toHaveBeenCalledWith(
+          noEdges,
+          edgelessVertices.map(vertex => ({ height: 10, vertex, width: 10 }))
+        );
+      });
+      await act(async () =>
+        resolveLayout({
+          ...completedLayout,
+          edges: [],
+          vertices: completedLayout.vertices.slice(0, edgelessVertices.length),
+        })
+      );
+
+      const nodes = Array.from(
+        container.querySelectorAll<HTMLElement>('.plexus-Digraph--MeasurableHtmlNode')
+      );
+      expect(nodes.map(node => node.style.transform)).toEqual(expectedTransforms);
+      expect(nodes.filter(node => node.style.visibility === 'hidden')).toEqual([]);
+      expect(container.querySelectorAll('.plexus-Digraph--SvgEdge')).toHaveLength(0);
+    }
+  );
+
   it('rejects measurements from a layer other than the configured one', () => {
     const layoutManager = createLayoutManager();
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -239,6 +294,127 @@ describe('Digraph', () => {
     } finally {
       setContentSize.mockRestore();
     }
+  });
+
+  it('opens the graph with the zoom fit options that it had when it mounted', async () => {
+    const { layoutManager, resolveLayout } = createPendingLayoutManager();
+    const measurableLayer = createMeasurableLayer();
+    const setElement = vi.spyOn(ZoomManager.prototype, 'setElement');
+    const clientWidth = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(500);
+    const clientHeight = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(500);
+
+    const renderGraph = (openingScaleMax: number) => (
+      <Digraph
+        edges={edges}
+        layers={[renderEdgeLayer, measurableLayer]}
+        layoutManager={layoutManager as unknown as LayoutManager}
+        measurableNodesKey="nodes"
+        vertices={vertices}
+        zoom
+        zoomFitOptions={{ openingScaleMax }}
+      />
+    );
+
+    try {
+      const { rerender } = render(renderGraph(1));
+      await waitFor(() => expect(layoutManager.getLayout).toHaveBeenCalledTimes(1));
+      const zoomManager = setElement.mock.instances[0] as ZoomManager;
+
+      await act(async () => resolveLayout(completedLayout));
+
+      // The graph is 20 by 10 and fits the view at a scale of 10, which the cap limits to 1.
+      // x = (500 - 20) / 2; y = (500 - 10) / 2
+      expect(zoomManager.getTransform()).toMatchObject({ k: 1, x: 240, y: 245 });
+
+      rerender(renderGraph(2));
+      act(() => zoomManager.resetZoom());
+      expect(zoomManager.getTransform()).toMatchObject({ k: 1, x: 240, y: 245 });
+    } finally {
+      clientHeight.mockRestore();
+      clientWidth.mockRestore();
+      setElement.mockRestore();
+    }
+  });
+
+  describe('with a graph that is too tall for the floor on the opening scale', () => {
+    // The view is 1000 by 500 above the bottom margin, and the graph is 240 by 1200 at the floor of 0.6.
+    // The center of vertex `b` is at (50, 1000).
+    const tallLayout: TTestLayoutDone = {
+      ...completedLayout,
+      graph: { height: 2000, scale: 1, width: 400 },
+      vertices: [
+        { height: 100, left: 0, top: 0, vertex: vertices[0], width: 100 },
+        { height: 100, left: 0, top: 950, vertex: vertices[1], width: 100 },
+      ],
+    };
+
+    // Mounts the graph with the first key. When a second key is given, the graph mounts without the
+    // layer that measures the nodes, and it gets that layer together with the second key, so that the
+    // layout is requested by a render that has the second key.
+    const openTallGraph = async (openingVertexKey?: string, openingVertexKeyAfterMount?: string) => {
+      const { layoutManager, resolveLayout } = createPendingLayoutManager();
+      const measurableLayer = createMeasurableLayer();
+      const setElement = vi.spyOn(ZoomManager.prototype, 'setElement');
+      const clientWidth = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1000);
+      const clientHeight = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600);
+      const renderGraph = (key: string | undefined, layers: [TLayer, ...TLayer[]]) => (
+        <Digraph
+          edges={edges}
+          layers={layers}
+          layoutManager={layoutManager as unknown as LayoutManager}
+          measurableNodesKey="nodes"
+          openingVertexKey={key}
+          vertices={vertices}
+          zoom
+          zoomFitOptions={{ openingScaleMin: 0.6, bottomMargin: 100 }}
+        />
+      );
+      try {
+        if (openingVertexKeyAfterMount === undefined) {
+          render(renderGraph(openingVertexKey, [renderEdgeLayer, measurableLayer]));
+        } else {
+          const { rerender } = render(renderGraph(openingVertexKey, [renderEdgeLayer]));
+          expect(layoutManager.getLayout).not.toHaveBeenCalled();
+          rerender(renderGraph(openingVertexKeyAfterMount, [renderEdgeLayer, measurableLayer]));
+        }
+        await waitFor(() => expect(layoutManager.getLayout).toHaveBeenCalledTimes(1));
+        const zoomManager = setElement.mock.instances[0] as ZoomManager;
+        await act(async () => resolveLayout(tallLayout));
+        const openingTransform = zoomManager.getTransform();
+        act(() => zoomManager.zoomIn());
+        act(() => zoomManager.resetZoom());
+        return { openingTransform, resetTransform: zoomManager.getTransform() };
+      } finally {
+        clientHeight.mockRestore();
+        clientWidth.mockRestore();
+        setElement.mockRestore();
+      }
+    };
+
+    it('opens with the vertex of the opening vertex key in the center, and resets the zoom to it', async () => {
+      const { openingTransform, resetTransform } = await openTallGraph('b');
+      // x = (1000 - 240) / 2; y = 500 / 2 - 0.6 * 1000
+      expect(openingTransform).toMatchObject({ k: 0.6, x: 380, y: -350 });
+      expect(resetTransform).toMatchObject({ k: 0.6, x: 380, y: -350 });
+    });
+
+    it('keeps the opening vertex key that it had when it mounted', async () => {
+      // With vertex `a`, whose center is at (50, 50), the view would end at the top edge, where y = 0.
+      const { openingTransform, resetTransform } = await openTallGraph('b', 'a');
+      expect(openingTransform).toMatchObject({ k: 0.6, x: 380, y: -350 });
+      expect(resetTransform).toMatchObject({ k: 0.6, x: 380, y: -350 });
+    });
+
+    it('opens on the top edge when the opening vertex key names no vertex', async () => {
+      const { openingTransform, resetTransform } = await openTallGraph('no-such-vertex');
+      expect(openingTransform).toMatchObject({ k: 0.6, x: 380, y: 0 });
+      expect(resetTransform).toMatchObject({ k: 0.6, x: 380, y: 0 });
+    });
+
+    it('opens on the top edge without an opening vertex key', async () => {
+      const { openingTransform } = await openTallGraph();
+      expect(openingTransform).toMatchObject({ k: 0.6, x: 380, y: 0 });
+    });
   });
 
   it('restores completed layout and zoom size after Activity reveals the graph', async () => {
@@ -475,5 +651,76 @@ describe('Digraph', () => {
     } finally {
       setContentSize.mockRestore();
     }
+  });
+
+  it('moves and scales an edge label with its edge when the graph is zoomed', async () => {
+    const { layoutManager, resolveLayout } = createPendingLayoutManager();
+    const setElement = vi.spyOn(ZoomManager.prototype, 'setElement');
+    const labelledEdges: TEdge[] = [{ from: 'a', to: 'b', label: '7' }];
+
+    try {
+      const { container } = render(
+        <Digraph
+          edges={labelledEdges}
+          layers={[renderEdgeLayer, createMeasurableLayer(), renderEdgeLabelLayer]}
+          layoutManager={layoutManager as unknown as LayoutManager}
+          measurableNodesKey="nodes"
+          vertices={vertices}
+          zoom
+        />
+      );
+      const zoomManager = setElement.mock.instances[0] as ZoomManager;
+      await waitFor(() => expect(layoutManager.getLayout).toHaveBeenCalledTimes(1));
+      expect(container.querySelector('.plexus-Digraph--HtmlEdgesLayer')).toBeNull();
+
+      await act(async () =>
+        resolveLayout({
+          ...completedLayout,
+          edges: [
+            {
+              edge: labelledEdges[0],
+              pathPoints: [
+                [0, 0],
+                [5, 0],
+                [15, 0],
+                [20, 0],
+              ],
+            },
+          ],
+        })
+      );
+
+      const getLabelLayer = () => container.querySelector<HTMLElement>('.plexus-Digraph--HtmlEdgesLayer')!;
+      const getEdgeTransform = () =>
+        container
+          .querySelector('.plexus-Digraph--SvgEdgesLayer')!
+          .closest('g[transform]')!
+          .getAttribute('transform');
+      await waitFor(() => expect(getLabelLayer()).not.toBeNull());
+      expect(getLabelLayer().querySelector('.plexus-Digraph--HtmlEdge')!.textContent).toBe('7');
+      // The label layer comes after the nodes layer, so labels are drawn above nodes.
+      expect(getLabelLayer().previousElementSibling!.className).toContain('MeasurableNodesLayer');
+
+      const transformBeforeZoom = getLabelLayer().style.transform;
+      act(() => zoomManager.zoomIn());
+      const { x, y, k } = zoomManager.getTransform();
+
+      expect(getLabelLayer().style.transform).not.toBe(transformBeforeZoom);
+      expect(getLabelLayer().style.transform).toBe(
+        `translate(${x.toFixed()}px, ${y.toFixed()}px) scale(${k})`
+      );
+      expect(getEdgeTransform()).toBe(`translate(${x.toFixed()},${y.toFixed()}) scale(${k})`);
+    } finally {
+      setElement.mockRestore();
+    }
+  });
+
+  // `pnpm run tsc-lint` runs this test: `assertType` does nothing at run time.
+  it('takes markers on an SVG edges layer and rejects them on an HTML edges layer', () => {
+    assertType<TLayer>({ edges: true, key: 'e', layerType: 'svg', markerEndId: 'a', markerStartId: 'b' });
+    // @ts-expect-error An HTML edges layer draws no path, so it takes no end marker.
+    assertType<TLayer>({ edges: true, key: 'e', layerType: 'html', markerEndId: 'a' });
+    // @ts-expect-error An HTML edges layer draws no path, so it takes no start marker.
+    assertType<TLayer>({ edges: true, key: 'e', layerType: 'html', markerStartId: 'b' });
   });
 });
