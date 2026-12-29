@@ -25,9 +25,11 @@ export type TDisplayGroups = Partial<Record<EDisplayGroup, React.ReactElement>>;
 type TProps = {
   groups: TDisplayGroups;
   className?: string;
+  // What a view shows under the groups, such as an action on the options as a whole.
+  footer?: React.ReactElement;
 };
 
-export default function DisplayOptions({ groups, className }: TProps): React.ReactElement {
+export default function DisplayOptions({ groups, className, footer }: TProps): React.ReactElement {
   const idPrefix = React.useId();
   const content = (
     <div className="DisplayOptions--groups">
@@ -44,6 +46,7 @@ export default function DisplayOptions({ groups, className }: TProps): React.Rea
             </div>
           );
         })}
+      {footer != null && <div className="DisplayOptions--footer">{footer}</div>}
     </div>
   );
   const [isOpen, setIsOpen] = React.useState(false);

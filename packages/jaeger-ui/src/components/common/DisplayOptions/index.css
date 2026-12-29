@@ -31,7 +31,8 @@ SPDX-License-Identifier: Apache-2.0
   padding: 0.25em 0;
 }
 
-.DisplayOptions--group:not(:first-child) {
+.DisplayOptions--group:not(:first-child),
+.DisplayOptions--footer {
   border-top: 1px solid var(--border-default);
   margin-top: 0.75em;
   padding-top: 0.75em;

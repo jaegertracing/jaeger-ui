@@ -9,13 +9,12 @@ import './index.css';
 
 type TProps = {
   description: string;
-  // The control of the option, which shows the name of the option.
+  // The control of the option or action, which shows its name.
   children: React.ReactNode;
 };
 
-// DisplayOption draws one option of the popover as a row: the control, then a help icon. The description
-// stays out of the popover until the user asks for it, so that the popover lists short names. The icon is a
-// button so that Tab reaches it.
+// DisplayOption draws one option or action of the popover as a row: the control, then a help icon that Tab
+// reaches. The description stays out of the popover until the user asks for it, so that the popover lists short names.
 export default function DisplayOption({ description, children }: TProps): React.ReactElement {
   const id = React.useId();
   const nameId = `${id}-name`;
