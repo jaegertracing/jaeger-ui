@@ -55,15 +55,20 @@ const STORAGE_KEY = 'jaeger.layout';
 const STORAGE_VERSION = 1;
 
 // The unprefixed keys that held each preference before `jaeger.layout`.
-const LEGACY_STORAGE_KEYS = ['spanNameColumnWidth', 'sidePanelWidth', 'detailPanelMode', 'timelineVisible'];
+const LEGACY_STORAGE_KEYS = {
+  spanNameColumnWidth: 'spanNameColumnWidth',
+  sidePanelWidth: 'sidePanelWidth',
+  detailPanelMode: 'detailPanelMode',
+  timelineBarsVisible: 'timelineVisible',
+};
 
 // Reads the legacy unprefixed keys into a partial LayoutSettings, or returns null when none are present.
 // Used as a one-time fallback on first load before the namespaced key exists.
 function readLegacyLayoutPrefs(): Partial<LayoutSettings> | null {
-  const rawSpanNameColumnWidth = storage.getItem('spanNameColumnWidth');
-  const rawSidePanelWidth = storage.getItem('sidePanelWidth');
-  const rawDetailPanelMode = storage.getItem('detailPanelMode');
-  const rawTimelineVisible = storage.getItem('timelineVisible');
+  const rawSpanNameColumnWidth = storage.getItem(LEGACY_STORAGE_KEYS.spanNameColumnWidth);
+  const rawSidePanelWidth = storage.getItem(LEGACY_STORAGE_KEYS.sidePanelWidth);
+  const rawDetailPanelMode = storage.getItem(LEGACY_STORAGE_KEYS.detailPanelMode);
+  const rawTimelineVisible = storage.getItem(LEGACY_STORAGE_KEYS.timelineBarsVisible);
 
   if (
     rawSpanNameColumnWidth === null &&
@@ -173,7 +178,7 @@ function readLayoutPrefs(value: unknown): Partial<LayoutSettings> {
 }
 
 function removeLegacyLayoutPrefs() {
-  LEGACY_STORAGE_KEYS.forEach(key => storage.removeItem(key));
+  Object.values(LEGACY_STORAGE_KEYS).forEach(key => storage.removeItem(key));
 }
 
 // Keep the stored version intact so persist can run migrations before resolving the layout.
