@@ -12,8 +12,8 @@ export interface IMergedNode {
   key: TNodeKey;
   // The index of the parent merged node in the array that mergeServiceNodes returns.
   parentIndex?: number;
-  // The number of service nodes.
-  count: number;
+  // The indexes, in the array given to mergeServiceNodes, of the service nodes that the node stands for.
+  serviceNodeIndexes: number[];
   // True when every service node is synthetic.
   isSynthetic: boolean;
   // The sums over the service nodes.
@@ -33,7 +33,7 @@ export function mergeServiceNodes(
   const mergedIndexOfIdentity = new Map<string, number>();
   // serviceNodes lists a service node after its parent, so the merged node of the parent is known.
   const mergedIndexOfServiceNode: number[] = [];
-  for (const serviceNode of serviceNodes) {
+  for (const [serviceNodeIndex, serviceNode] of serviceNodes.entries()) {
     const key = nodeKey(serviceNode, derivation);
     const parentIndex =
       serviceNode.parentIndex === undefined ? undefined : mergedIndexOfServiceNode[serviceNode.parentIndex];
@@ -45,7 +45,7 @@ export function mergeServiceNodes(
       mergedNodes.push({
         key,
         parentIndex,
-        count: 0,
+        serviceNodeIndexes: [],
         isSynthetic: true,
         duration: 0n as Nanoseconds,
         selfTime: 0n as Nanoseconds,
@@ -54,7 +54,7 @@ export function mergeServiceNodes(
     }
     mergedIndexOfServiceNode.push(mergedIndex);
     const mergedNode = mergedNodes[mergedIndex];
-    mergedNode.count++;
+    mergedNode.serviceNodeIndexes.push(serviceNodeIndex);
     mergedNode.isSynthetic &&= serviceNode.isSynthetic;
     mergedNode.duration = (mergedNode.duration + serviceNode.duration) as Nanoseconds;
     mergedNode.selfTime = (mergedNode.selfTime + serviceNode.selfTime) as Nanoseconds;

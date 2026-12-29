@@ -62,6 +62,25 @@ export function derivationByName(name: string): IDerivation {
   return derivation;
 }
 
+// graphDerivationByKeyFields returns the graph derivation whose key has the endpoint field if and only if
+// `keyHas.endpoint` is true, and likewise for the instance field, so that a caller need not repeat the
+// derivation names. It throws unless exactly one graph derivation matches, because the caller has no
+// fallback for none and no rule to choose between two.
+export function graphDerivationByKeyFields(keyHas: { endpoint: boolean; instance: boolean }): IDerivation {
+  const matches = derivations.filter(
+    ({ key, output }) =>
+      output === 'graph' &&
+      key.includes('endpoint') === keyHas.endpoint &&
+      key.includes('instance') === keyHas.instance
+  );
+  if (matches.length !== 1) {
+    throw new Error(
+      `derivations.json: ${matches.length} graph derivations have a key for ${JSON.stringify(keyHas)}`
+    );
+  }
+  return matches[0];
+}
+
 export function nodeKey(serviceNode: IServiceNode, derivation: IDerivation): TNodeKey {
   return derivation.key.map(field => serviceNode[field]);
 }

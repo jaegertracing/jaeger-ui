@@ -44,7 +44,7 @@ function mergedNodesInFixtureForm(mergedNodes: ReturnType<typeof mergeServiceNod
   return mergedNodes.map(mergedNode => ({
     key: mergedNode.key,
     parent: mergedNode.parentIndex,
-    count: mergedNode.count,
+    count: mergedNode.serviceNodeIndexes.length,
     synthetic: mergedNode.isSynthetic || undefined,
     durationNanos: Number(mergedNode.duration) || undefined,
     selfTimeNanos: Number(mergedNode.selfTime) || undefined,
