@@ -99,7 +99,7 @@ The opening zoom depends on the shape of the graph as well as on the node count,
 - A **service hop**, or "hop" for short, is the call that leads from one service node to another. The **caller span** of a hop, and of the service node that the hop leads to, is the span that made the call: the parent of the entry span.
 - A **synthetic service node** stands for a callee that reported no spans, such as a database. It has no entry span and no other spans. Its caller span is the `CLIENT` or `PRODUCER` span that made the call, and section 3.3 of [RFC 0023](https://github.com/jaegertracing/jaeger/blob/8cc77c72d/docs/rfc/0023-service-hops.md) names the service of the synthetic service node: by an attribute of the caller span that names the callee, then by such an attribute of a `CLIENT` or `PRODUCER` span below the caller span in the service node that contains the caller span, and by a name computed from the caller's service and span name when no span has such an attribute.
 - The **endpoint** of a service node is the name of its entry span, or of its caller span for a synthetic service node.
-- The **node key** is the value by which the view decides that two service nodes are drawn as one node, such as the service name.
+- The **node key** is the value by which the view decides which service nodes, or which spans at the Span level, it draws as one node. At the Service level, for example, the node key is the service name, and "Split by instance" adds the service instance to it.
 - A **merged node** stands for the service nodes that have equal keys and whose parent service nodes are in one merged node. Service nodes without a parent are merged when their keys are equal. When service A calls service B three times, and each service node of B calls service C, the graph has one merged node for B and one for C, each with a count of three. When A calls B directly and also through C, the two service nodes of B have parents in different merged nodes, so the graph has two merged nodes for B. At the Span level a merged node stands for spans and not for service nodes, as "Levels of detail" describes.
 - A **combined node** stands for all the merged nodes that have the same key, whatever their parents are.
 
@@ -117,7 +117,7 @@ The view has three levels of detail.
 | --- | --- | --- |
 | Service (first view) | the service nodes of one service that are called from one node | service name |
 | Endpoint | the service nodes of one endpoint of a service that are called from one node | service name and endpoint |
-| Span | today's node: the spans of one name in one service on one call path | not based on service nodes |
+| Span | today's node: the spans of one name in one service on one call path | service name, span name, and whether the span is a leaf; the units are spans and not service nodes |
 
 The view opens at the Service level, with the same topology as today: when service A calls B directly and also through C, the graph has two nodes for B. The Endpoint and Span levels are the detail that the user asks for. [RFC 0023](https://github.com/jaegertracing/jaeger/blob/8cc77c72d/docs/rfc/0023-service-hops.md) names the Endpoint level as the default of this view. This RFC opens at the Service level, because the Endpoint level removes too few nodes: at the median of the 42 sample traces with at least 20 spans, it has 1.9 times fewer nodes than today's graph, against 3.6 times fewer at the Service level.
 
