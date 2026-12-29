@@ -30,9 +30,9 @@ function toMicroseconds(millisFromTraceStart: number): number {
 
 // traceOfSpans creates a trace from specs that take one line for each span. It keeps the order of the IDs
 // in the span IDs, because the order of spans with equal start times is the order of their span IDs.
-export function traceOfSpans(spans: TSpanSpec[]): IOtelTrace {
+export function traceOfSpans(spans: TSpanSpec[], traceID = '4f5f97da5b4bd9a0ebeddfc55c8f3afe'): IOtelTrace {
   return specToTrace({
-    traceID: '4f5f97da5b4bd9a0ebeddfc55c8f3afe',
+    traceID,
     serviceName: '',
     spans: spans.map(({ id, parent, service, instance, name, kind, start, end, attributes, hasError }) => ({
       spanID: id.padStart(16, '0'),

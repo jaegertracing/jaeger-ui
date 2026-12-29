@@ -95,7 +95,7 @@ describe('calculateTraceDagEV', () => {
 
 describe('mapNonBlocking', () => {
   it('sets isNonBlocking false for blocking spans (CLIENT, SERVER, INTERNAL)', () => {
-    const mockEdges = [{ from: 0, to: 0 }];
+    const mockEdges = [{ from: 'caller', to: 'callee' }];
     const mockNodes = [
       {
         members: [
@@ -108,12 +108,12 @@ describe('mapNonBlocking', () => {
       },
     ];
 
-    const result = mapNonBlocking(mockEdges, mockNodes);
+    const result = mapNonBlocking(mockEdges, new Map([['callee', mockNodes[0]]]));
     expect(result[0].isNonBlocking).toBe(false);
   });
 
   it('sets isNonBlocking true for non-blocking CONSUMER spans', () => {
-    const mockEdges = [{ from: 0, to: 0 }];
+    const mockEdges = [{ from: 'caller', to: 'callee' }];
     const mockNodes = [
       {
         members: [
@@ -126,7 +126,7 @@ describe('mapNonBlocking', () => {
       },
     ];
 
-    const result = mapNonBlocking(mockEdges, mockNodes);
+    const result = mapNonBlocking(mockEdges, new Map([['callee', mockNodes[0]]]));
     expect(result[0].isNonBlocking).toBe(true);
   });
 });
@@ -162,7 +162,7 @@ describe('mapNonBlocking - span kind combinations', () => {
 
   testCases.forEach(({ name, kind, expected }) => {
     it(`sets isNonBlocking correctly for ${name}`, () => {
-      const mockEdges = [{ from: 0, to: 0 }];
+      const mockEdges = [{ from: 'caller', to: 'callee' }];
       const mockNodes = [
         {
           members: [
@@ -175,7 +175,7 @@ describe('mapNonBlocking - span kind combinations', () => {
         },
       ];
 
-      const result = mapNonBlocking(mockEdges, mockNodes);
+      const result = mapNonBlocking(mockEdges, new Map([['callee', mockNodes[0]]]));
       expect(result[0].isNonBlocking).toBe(expected);
     });
   });

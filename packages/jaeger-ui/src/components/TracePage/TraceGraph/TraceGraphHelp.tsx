@@ -1,0 +1,50 @@
+// Copyright (c) 2026 The Jaeger Authors.
+// SPDX-License-Identifier: Apache-2.0
+
+import * as React from 'react';
+
+import { getHelpTable } from './OpNode';
+import { EDetailLevel } from './options';
+import { MergedServiceNodeLegend } from './MergedServiceNode';
+
+// The help of the trace graph shows the legend and explains the self time of the level that is shown.
+export const getHelpContent = (detailLevel: EDetailLevel, useOtelTerms: boolean) => {
+  const isSpanLevel = detailLevel === EDetailLevel.Span;
+  return (
+    <div className="TraceGraph--help-content" data-testid="help-content">
+      {isSpanLevel ? (
+        getHelpTable(useOtelTerms)
+      ) : (
+        <MergedServiceNodeLegend hasEndpoint={detailLevel === EDetailLevel.Endpoint} />
+      )}
+      <div>
+        <svg width="100%" height="40">
+          <line x1="0" y1="10" x2="90" y2="10" className="TraceGraph--legendLine" />
+          <text alignmentBaseline="middle" x="100" y="10" className="TraceGraph--legendText">
+            {isSpanLevel ? 'ChildOf' : 'Call'}
+          </text>
+          <line x1="0" y1="30" x2="90" y2="30" className="TraceGraph--legendLine is-nonBlocking" />
+          <text alignmentBaseline="middle" x="100" y="30" className="TraceGraph--legendText">
+            {isSpanLevel ? 'Non-Blocking' : 'Messages only'}
+          </text>
+        </svg>
+      </div>
+      {isSpanLevel ? (
+        <div>
+          <b>Self time</b> is the total time spent in a span when it was not waiting on children. For example,
+          a 10ms span with two 4ms non-overlapping children would have <b>self-time = 10ms - 2 * 4ms = 2ms</b>
+          .
+        </div>
+      ) : (
+        <div>
+          A service node is the set of spans that one service instance produces while it handles one inbound
+          call. A node of the graph stands for one or more service nodes, and its <b>self time</b> is the sum
+          of their self times. The self time of a service node is its duration minus the time during which it
+          waits for the service nodes that it calls. For example, a node of the graph that stands for two
+          service nodes of 10ms, each of which waits 4ms for one call, has{' '}
+          <b>self time = 2 * (10ms - 4ms) = 12ms</b>.
+        </div>
+      )}
+    </div>
+  );
+};

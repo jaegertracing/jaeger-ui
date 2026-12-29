@@ -453,7 +453,7 @@ A compound graph is one where a node can contain a subgraph. The engine lays the
 
 For Jaeger there are three plausible uses, none of them requested today:
 
-- **Group spans by service in the trace DAG.** `TraceGraph` already colours nodes by service in `MODE_SERVICE`; nesting would make that boundary structural instead of a colour, so a trace reads as a sequence of service hops with internal detail contained.
+- **Group spans by service in the trace DAG.** `TraceGraph` already colours nodes by service with the Service coloring; nesting would make that boundary structural instead of a colour, so a trace reads as a sequence of service hops with internal detail contained.
 - **Group services by namespace in the dependency graph.** This is the most interesting one, because it is an alternative answer to the problem the focal-service fallback exists for: a 500-service map collapsed into perhaps twenty namespace containers is legible, where 500 free nodes are not, and OTel already supplies the grouping key in `service.namespace` and the Kubernetes resource attributes. Expanding a container is then a UI affordance rather than a re-layout of everything.
 - **Group operations under their service in the deep dependency graph**, whose nodes are already service-and-operation pairs.
 
