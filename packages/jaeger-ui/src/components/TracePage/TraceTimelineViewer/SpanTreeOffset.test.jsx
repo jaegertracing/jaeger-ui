@@ -5,7 +5,14 @@ import React from 'react';
 import { render, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
-import SpanTreeOffset from './SpanTreeOffset';
+import SpanTreeOffset, { getAncestorGuides } from './SpanTreeOffset';
+import { RECORDED_TREE } from './generateRowStates';
+
+// Derives the tree props from a span the same way SpanBarRow and SpanDetailRow do.
+const treeProps = (span, tree = RECORDED_TREE) => ({
+  childCount: tree.childCount(span),
+  ancestors: getAncestorGuides(span, tree),
+});
 
 describe('SpanTreeOffset', () => {
   const ownSpanID = 'ownSpanID';
@@ -44,13 +51,13 @@ describe('SpanTreeOffset', () => {
 
     props = {
       color: '#000000',
-      span: ownSpan,
+      ...treeProps(ownSpan),
     };
   });
 
   describe('.SpanTreeOffset--indentGuide', () => {
     it('renders no .SpanTreeOffset--indentGuide if span has no ancestors', () => {
-      const propsWithRootSpan = { ...props, span: rootSpan };
+      const propsWithRootSpan = { ...props, ...treeProps(rootSpan) };
       const { container } = render(<SpanTreeOffset {...propsWithRootSpan} />);
       const indentGuides = container.querySelectorAll('.SpanTreeOffset--indentGuide');
       expect(indentGuides.length).toBe(0);
@@ -91,12 +98,36 @@ describe('SpanTreeOffset', () => {
         };
         // ownSpan is no longer the last child
         parentSpan.childSpans = [ownSpan, siblingSpan];
-        const { container } = render(<SpanTreeOffset {...props} />);
+        const { container } = render(<SpanTreeOffset {...props} {...treeProps(ownSpan)} />);
         const parentGuide = container.querySelector(`[data-testid="indent-guide-${parentSpanID}"]`);
         expect(parentGuide).not.toHaveClass('is-last');
         expect(parentGuide).not.toHaveClass('is-terminated');
         // restore
         parentSpan.childSpans = [ownSpan];
+      });
+    });
+
+    describe('is-terminated class (non-immediate ancestor)', () => {
+      it('adds is-terminated to an ancestor guide when its branch has ended above this row', () => {
+        // parentSpan is the only (last) child of rootSpan
+        const { container } = render(<SpanTreeOffset {...props} />);
+        const rootGuide = container.querySelector(`[data-testid="indent-guide-${rootSpanID}"]`);
+        expect(rootGuide).toHaveClass('is-terminated');
+        expect(rootGuide).not.toHaveClass('is-last');
+      });
+
+      it('does not add is-terminated to an ancestor guide when its branch continues below this row', () => {
+        const uncleSpan = {
+          spanID: 'uncleSpanID',
+          hasChildren: false,
+          childSpans: [],
+          parentSpan: rootSpan,
+          resource: { serviceName: 'uncle-service' },
+        };
+        rootSpan.childSpans = [parentSpan, uncleSpan];
+        const { container } = render(<SpanTreeOffset {...props} {...treeProps(ownSpan)} />);
+        const rootGuide = container.querySelector(`[data-testid="indent-guide-${rootSpanID}"]`);
+        expect(rootGuide).not.toHaveClass('is-terminated');
       });
     });
 
@@ -128,7 +159,12 @@ describe('SpanTreeOffset', () => {
           childSpans: [{ spanID: 'childSpanID' }],
         };
         const { getByTestId } = render(
-          <SpanTreeOffset {...props} span={parentWithChildren} isDetailRow showChildrenIcon={false} />
+          <SpanTreeOffset
+            {...props}
+            {...treeProps(parentWithChildren)}
+            isDetailRow
+            showChildrenIcon={false}
+          />
         );
         expect(getByTestId('detail-row-self-guide')).toBeInTheDocument();
         expect(getByTestId('detail-row-self-guide')).toHaveClass('SpanTreeOffset--indentGuide');
@@ -143,14 +179,14 @@ describe('SpanTreeOffset', () => {
           childSpans: [{ spanID: 'childSpanID' }],
         };
         const { queryByTestId } = render(
-          <SpanTreeOffset {...props} span={parentWithChildren} showChildrenIcon={false} />
+          <SpanTreeOffset {...props} {...treeProps(parentWithChildren)} showChildrenIcon={false} />
         );
         expect(queryByTestId('detail-row-self-guide')).toBeNull();
       });
 
       it('does not render a self-guide when span has no children', () => {
         const { queryByTestId } = render(
-          <SpanTreeOffset {...props} span={ownSpan} isDetailRow showChildrenIcon={false} />
+          <SpanTreeOffset {...props} {...treeProps(ownSpan)} isDetailRow showChildrenIcon={false} />
         );
         expect(queryByTestId('detail-row-self-guide')).toBeNull();
       });
@@ -163,12 +199,12 @@ describe('SpanTreeOffset', () => {
 
     beforeEach(() => {
       spanWithChildren = { ...ownSpan, hasChildren: true, childSpans: [{}] };
-      const updatedProps = { ...props, span: spanWithChildren };
+      const updatedProps = { ...props, ...treeProps(spanWithChildren) };
       renderResult = render(<SpanTreeOffset {...updatedProps} />);
     });
 
     it('renders icon wrapper with dot if props.span.hasChildren is false', () => {
-      const propsWithoutChildren = { ...props, span: ownSpan };
+      const propsWithoutChildren = { ...props, ...treeProps(ownSpan) };
       const { container } = render(<SpanTreeOffset {...propsWithoutChildren} />);
       const iconWrapper = container.querySelector('.SpanTreeOffset--iconWrapper');
       expect(iconWrapper).not.toBeNull();
@@ -178,7 +214,7 @@ describe('SpanTreeOffset', () => {
     it('does not render icon wrapper if props.span.hasChildren is true and showChildrenIcon is false', () => {
       const propsWithIconDisabled = {
         ...props,
-        span: spanWithChildren,
+        ...treeProps(spanWithChildren),
         showChildrenIcon: false,
       };
       const { container } = render(<SpanTreeOffset {...propsWithIconDisabled} />);
@@ -195,7 +231,7 @@ describe('SpanTreeOffset', () => {
     it('renders icon wrapper if props.span.hasChildren is true and props.isCollapsed is true', () => {
       const propsWithCollapsedChildren = {
         ...props,
-        span: spanWithChildren,
+        ...treeProps(spanWithChildren),
         isCollapsed: true,
       };
       const { container } = render(<SpanTreeOffset {...propsWithCollapsedChildren} />);
@@ -204,7 +240,9 @@ describe('SpanTreeOffset', () => {
 
     it('calls onClick when Enter is pressed on the span wrapper', () => {
       const onClick = jest.fn();
-      const { container } = render(<SpanTreeOffset {...props} span={spanWithChildren} onClick={onClick} />);
+      const { container } = render(
+        <SpanTreeOffset {...props} {...treeProps(spanWithChildren)} onClick={onClick} />
+      );
       const wrapper = container.querySelector('.SpanTreeOffset');
       fireEvent.keyDown(wrapper, { key: 'Enter' });
       expect(onClick).toHaveBeenCalledTimes(1);
@@ -212,7 +250,9 @@ describe('SpanTreeOffset', () => {
 
     it('calls onClick when Space is pressed on the span wrapper', () => {
       const onClick = jest.fn();
-      const { container } = render(<SpanTreeOffset {...props} span={spanWithChildren} onClick={onClick} />);
+      const { container } = render(
+        <SpanTreeOffset {...props} {...treeProps(spanWithChildren)} onClick={onClick} />
+      );
       const wrapper = container.querySelector('.SpanTreeOffset');
       fireEvent.keyDown(wrapper, { key: ' ' });
       expect(onClick).toHaveBeenCalledTimes(1);
@@ -222,7 +262,9 @@ describe('SpanTreeOffset', () => {
       'calls onClick when Enter or Space is pressed with %s on the span wrapper',
       modifier => {
         const onClick = jest.fn();
-        const { container } = render(<SpanTreeOffset {...props} span={spanWithChildren} onClick={onClick} />);
+        const { container } = render(
+          <SpanTreeOffset {...props} {...treeProps(spanWithChildren)} onClick={onClick} />
+        );
         const wrapper = container.querySelector('.SpanTreeOffset');
         fireEvent.keyDown(wrapper, { key: 'Enter', [modifier]: true });
         fireEvent.keyDown(wrapper, { key: ' ', [modifier]: true });
@@ -232,7 +274,9 @@ describe('SpanTreeOffset', () => {
 
     it('does not call onClick for other keys on the span wrapper', () => {
       const onClick = jest.fn();
-      const { container } = render(<SpanTreeOffset {...props} span={spanWithChildren} onClick={onClick} />);
+      const { container } = render(
+        <SpanTreeOffset {...props} {...treeProps(spanWithChildren)} onClick={onClick} />
+      );
       const wrapper = container.querySelector('.SpanTreeOffset');
       fireEvent.keyDown(wrapper, { key: 'Tab' });
       expect(onClick).not.toHaveBeenCalled();
@@ -240,7 +284,9 @@ describe('SpanTreeOffset', () => {
 
     it('sets tabIndex on the span wrapper when onClick is provided', () => {
       const onClick = jest.fn();
-      const { container } = render(<SpanTreeOffset {...props} span={spanWithChildren} onClick={onClick} />);
+      const { container } = render(
+        <SpanTreeOffset {...props} {...treeProps(spanWithChildren)} onClick={onClick} />
+      );
       const wrapper = container.querySelector('.SpanTreeOffset');
       expect(wrapper).toHaveAttribute('tabindex', '0');
     });
@@ -248,7 +294,7 @@ describe('SpanTreeOffset', () => {
     it('sets role="button", aria-expanded="false", and Expand label when collapsed', () => {
       const onClick = jest.fn();
       const { container } = render(
-        <SpanTreeOffset {...props} span={spanWithChildren} isCollapsed onClick={onClick} />
+        <SpanTreeOffset {...props} {...treeProps(spanWithChildren)} isCollapsed onClick={onClick} />
       );
       const wrapper = container.querySelector('.SpanTreeOffset');
       expect(wrapper).toHaveAttribute('role', 'button');
@@ -259,7 +305,7 @@ describe('SpanTreeOffset', () => {
     it('sets role="button", aria-expanded="true", and Collapse label when expanded', () => {
       const onClick = jest.fn();
       const { container } = render(
-        <SpanTreeOffset {...props} span={spanWithChildren} isCollapsed={false} onClick={onClick} />
+        <SpanTreeOffset {...props} {...treeProps(spanWithChildren)} isCollapsed={false} onClick={onClick} />
       );
       const wrapper = container.querySelector('.SpanTreeOffset');
       expect(wrapper).toHaveAttribute('role', 'button');
@@ -269,7 +315,7 @@ describe('SpanTreeOffset', () => {
 
     it('does not set role="button" or aria-expanded on a leaf span', () => {
       const onClick = jest.fn();
-      const { container } = render(<SpanTreeOffset {...props} span={ownSpan} onClick={onClick} />);
+      const { container } = render(<SpanTreeOffset {...props} {...treeProps(ownSpan)} onClick={onClick} />);
       const wrapper = container.querySelector('.SpanTreeOffset');
       expect(wrapper).not.toHaveAttribute('role');
       expect(wrapper).not.toHaveAttribute('aria-expanded');
@@ -281,7 +327,7 @@ describe('SpanTreeOffset', () => {
       const parentKeyDown = jest.fn();
       const { container } = render(
         <div onKeyDown={parentKeyDown}>
-          <SpanTreeOffset {...props} span={spanWithChildren} isCollapsed onClick={onClick} />
+          <SpanTreeOffset {...props} {...treeProps(spanWithChildren)} isCollapsed onClick={onClick} />
         </div>
       );
       const wrapper = container.querySelector('.SpanTreeOffset');
@@ -295,7 +341,7 @@ describe('SpanTreeOffset', () => {
       const parentKeyDown = jest.fn();
       const { container } = render(
         <div onKeyDown={parentKeyDown}>
-          <SpanTreeOffset {...props} span={spanWithChildren} isCollapsed={false} onClick={onClick} />
+          <SpanTreeOffset {...props} {...treeProps(spanWithChildren)} isCollapsed={false} onClick={onClick} />
         </div>
       );
       const wrapper = container.querySelector('.SpanTreeOffset');
@@ -309,7 +355,7 @@ describe('SpanTreeOffset', () => {
       const parentKeyDown = jest.fn();
       const { container } = render(
         <div onKeyDown={parentKeyDown}>
-          <SpanTreeOffset {...props} span={spanWithChildren} isCollapsed={false} onClick={onClick} />
+          <SpanTreeOffset {...props} {...treeProps(spanWithChildren)} isCollapsed={false} onClick={onClick} />
         </div>
       );
       const wrapper = container.querySelector('.SpanTreeOffset');
@@ -323,7 +369,7 @@ describe('SpanTreeOffset', () => {
       const parentKeyDown = jest.fn();
       const { container } = render(
         <div onKeyDown={parentKeyDown}>
-          <SpanTreeOffset {...props} span={spanWithChildren} isCollapsed onClick={onClick} />
+          <SpanTreeOffset {...props} {...treeProps(spanWithChildren)} isCollapsed onClick={onClick} />
         </div>
       );
       const wrapper = container.querySelector('.SpanTreeOffset');
@@ -337,7 +383,7 @@ describe('SpanTreeOffset', () => {
       const parentKeyDown = jest.fn();
       const { container } = render(
         <div onKeyDown={parentKeyDown}>
-          <SpanTreeOffset {...props} span={ownSpan} onClick={onClick} />
+          <SpanTreeOffset {...props} {...treeProps(ownSpan)} onClick={onClick} />
         </div>
       );
       const wrapper = container.querySelector('.SpanTreeOffset');
@@ -355,7 +401,12 @@ describe('SpanTreeOffset', () => {
       const parentKeyDown = jest.fn();
       const renderOffset = collapsed => (
         <div onKeyDown={parentKeyDown}>
-          <SpanTreeOffset {...props} span={spanWithChildren} isCollapsed={collapsed} onClick={onClick} />
+          <SpanTreeOffset
+            {...props}
+            {...treeProps(spanWithChildren)}
+            isCollapsed={collapsed}
+            onClick={onClick}
+          />
         </div>
       );
       const { container, rerender } = render(renderOffset(isCollapsed));
@@ -395,14 +446,19 @@ describe('SpanTreeOffset', () => {
         const parentKeyDown = jest.fn();
         const { container, rerender } = render(
           <div onKeyDown={parentKeyDown}>
-            <SpanTreeOffset {...props} span={spanWithChildren} isCollapsed onClick={onClick} />
+            <SpanTreeOffset {...props} {...treeProps(spanWithChildren)} isCollapsed onClick={onClick} />
           </div>
         );
         const wrapper = container.querySelector('.SpanTreeOffset');
         expect(fireEvent.keyDown(wrapper, { key: 'ArrowRight', [modifier]: true })).toBe(true);
         rerender(
           <div onKeyDown={parentKeyDown}>
-            <SpanTreeOffset {...props} span={spanWithChildren} isCollapsed={false} onClick={onClick} />
+            <SpanTreeOffset
+              {...props}
+              {...treeProps(spanWithChildren)}
+              isCollapsed={false}
+              onClick={onClick}
+            />
           </div>
         );
         expect(fireEvent.keyDown(wrapper, { key: 'ArrowLeft', [modifier]: true })).toBe(true);
@@ -412,7 +468,7 @@ describe('SpanTreeOffset', () => {
     );
 
     it('does not expose a button role or expanded state on a parent without onClick', () => {
-      const { container } = render(<SpanTreeOffset {...props} span={spanWithChildren} />);
+      const { container } = render(<SpanTreeOffset {...props} {...treeProps(spanWithChildren)} />);
       const wrapper = container.querySelector('.SpanTreeOffset');
       expect(wrapper).not.toHaveAttribute('role');
       expect(wrapper).not.toHaveAttribute('aria-expanded');
@@ -432,7 +488,7 @@ describe('SpanTreeOffset', () => {
         filteredOutErrors: () => [],
         filteredOutErrorIDs: () => new Set(),
       };
-      const { container } = render(<SpanTreeOffset {...props} tree={tree} />);
+      const { container } = render(<SpanTreeOffset {...props} {...treeProps(ownSpan, tree)} />);
       const indentGuides = container.querySelectorAll('.SpanTreeOffset--indentGuide');
       expect(indentGuides.length).toBe(1);
       expect(indentGuides[0].getAttribute('data-testid')).toBe(`indent-guide-${rootSpanID}`);
@@ -451,7 +507,7 @@ describe('SpanTreeOffset', () => {
         filteredOutErrors: () => [],
         filteredOutErrorIDs: () => new Set(),
       };
-      const { container } = render(<SpanTreeOffset {...props} tree={tree} />);
+      const { container } = render(<SpanTreeOffset {...props} {...treeProps(ownSpan, tree)} />);
       const indentGuides = container.querySelectorAll('.SpanTreeOffset--indentGuide');
       expect(indentGuides.length).toBe(2);
       expect(indentGuides[0]).toHaveClass('is-terminated');
@@ -468,7 +524,7 @@ describe('SpanTreeOffset', () => {
         filteredOutErrors: () => [],
         filteredOutErrorIDs: () => new Set(),
       };
-      const { container } = render(<SpanTreeOffset {...props} tree={tree} />);
+      const { container } = render(<SpanTreeOffset {...props} {...treeProps(ownSpan, tree)} />);
       expect(container.querySelector('.SpanTreeOffset--box')).toHaveTextContent('3');
     });
   });
@@ -476,7 +532,7 @@ describe('SpanTreeOffset', () => {
   it('names the toggle of a collapsed parent for expanding or collapsing its child spans', () => {
     const spanWithChildren = { ...ownSpan, hasChildren: true, childSpans: [{}] };
     const { getByRole } = render(
-      <SpanTreeOffset {...props} span={spanWithChildren} onClick={jest.fn()} isCollapsed />
+      <SpanTreeOffset {...props} {...treeProps(spanWithChildren)} onClick={jest.fn()} isCollapsed />
     );
     const toggle = getByRole('button', { name: 'Expand child spans' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -493,7 +549,7 @@ describe('SpanTreeOffset', () => {
       const { getByRole } = render(
         <SpanTreeOffset
           {...props}
-          span={spanWithChildren}
+          {...treeProps(spanWithChildren)}
           onClick={jest.fn()}
           childrenToggleDescribedBy="description-id"
         />
@@ -502,8 +558,41 @@ describe('SpanTreeOffset', () => {
     });
 
     it('gives the toggle no aria-describedby when childrenToggleDescribedBy is absent', () => {
-      const { getByRole } = render(<SpanTreeOffset {...props} span={spanWithChildren} onClick={jest.fn()} />);
+      const { getByRole } = render(
+        <SpanTreeOffset {...props} {...treeProps(spanWithChildren)} onClick={jest.fn()} />
+      );
       expect(getByRole('button')).not.toHaveAttribute('aria-describedby');
+    });
+  });
+
+  describe('getAncestorGuides()', () => {
+    it('returns an empty array for a root span', () => {
+      expect(getAncestorGuides(rootSpan)).toEqual([]);
+    });
+
+    it('returns one guide per ancestor, ordered from the root to the immediate parent', () => {
+      const guides = getAncestorGuides(ownSpan);
+      expect(guides.map(guide => guide.spanID)).toEqual([rootSpanID, parentSpanID]);
+      expect(guides[0].color).toEqual(expect.any(String));
+      expect(guides[0].color).not.toBe(guides[1].color);
+    });
+
+    it('marks each guide terminated when the next span down the chain is its last child', () => {
+      const siblingSpan = { spanID: 'siblingSpanID', childSpans: [] };
+      parentSpan.childSpans = [ownSpan, siblingSpan];
+      expect(getAncestorGuides(ownSpan).map(guide => guide.isTerminated)).toEqual([true, false]);
+    });
+
+    it('follows the drawn tree instead of the recorded parents', () => {
+      // parentSpan is hidden: ownSpan is drawn directly under rootSpan, as its last child.
+      const tree = {
+        ...RECORDED_TREE,
+        parentOf: span => (span === ownSpan ? rootSpan : null),
+        isLastChild: span => span === ownSpan,
+      };
+      expect(getAncestorGuides(ownSpan, tree)).toEqual([
+        { spanID: rootSpanID, color: expect.any(String), isTerminated: true },
+      ]);
     });
   });
 });

@@ -65,6 +65,17 @@ SPDX-License-Identifier: Apache-2.0
   background-color: var(--surface-primary);
 }
 
+.DAG--edgeLabel {
+  background-color: var(--surface-primary);
+  border: 1px solid var(--border-default);
+  border-radius: 2px;
+  color: var(--text-secondary);
+  font-size: 1rem;
+  font-weight: bold;
+  line-height: 1.2;
+  padding: 0 0.25em;
+}
+
 .DAG--error {
   margin: 10px;
   color: var(--text-primary);

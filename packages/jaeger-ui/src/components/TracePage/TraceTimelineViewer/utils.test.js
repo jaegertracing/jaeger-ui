@@ -9,12 +9,45 @@ import {
   isKindClient,
   isKindProducer,
 } from './utils';
+import { createTimelineScaleForTrace } from './collapsedGaps';
 
 import { SpanKind, StatusCode } from '../../../types/otel';
 import { specToTrace } from '../../../model/test/materializer-otlp';
 
 describe('TraceTimelineViewer/utils', () => {
   describe('getViewedBounds()', () => {
+    // Spans cover 0-20 and 1000-1010 of a 1010 trace; the gap between them is collapsed.
+    const scale = createTimelineScaleForTrace({
+      spans: [
+        { startTime: 0, endTime: 20 },
+        { startTime: 1000, endTime: 1010 },
+      ],
+      startTime: 0,
+      endTime: 1010,
+    });
+
+    it('positions spans through the collapsed scale', () => {
+      const args = { min: 0, max: 1010, viewStart: 0, viewEnd: 1 };
+      const before = createViewedBoundsFunc(args, scale)(0, 20);
+      const after = createViewedBoundsFunc(args, scale)(1000, 1010);
+      expect(before.start).toBeCloseTo(0);
+      expect(before.end).toBeCloseTo((0.98 * 20) / 30);
+      expect(after.start - before.end).toBeCloseTo(0.02);
+      expect(after.end).toBeCloseTo(1);
+    });
+
+    it('positions spans through the collapsed scale in a zoomed view', () => {
+      const args = { min: 0, max: 1010, viewStart: 0, viewEnd: 20 / 1010 };
+      const { start, end } = createViewedBoundsFunc(args, scale)(5, 20);
+      expect(start).toBeCloseTo(0.25);
+      expect(end).toBeCloseTo(1);
+    });
+
+    it('stays linear when the scale is null', () => {
+      const args = { min: 1, max: 2, viewStart: 0, viewEnd: 1 };
+      expect(createViewedBoundsFunc(args, null)(1.25, 1.75)).toEqual({ start: 0.25, end: 0.75 });
+    });
+
     it('works for the full range', () => {
       const args = { min: 1, max: 2, viewStart: 0, viewEnd: 1 };
       const { start, end } = createViewedBoundsFunc(args)(1, 2);

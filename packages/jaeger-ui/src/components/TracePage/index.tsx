@@ -14,7 +14,8 @@ import memoizeOne from 'memoize-one';
 import ArchiveNotifier from './ArchiveNotifier';
 import { useArchiveStore } from '../../stores/archive-store';
 import { useEmbeddedState } from '../../stores/embedded-store';
-import { useTraceTimelineStore } from './TraceTimelineViewer/store';
+import { useDisplayedLayoutStore, useTraceTimelineStore } from './TraceTimelineViewer/store';
+import { createTimelineScaleForTrace, ITimelineScale } from './TraceTimelineViewer/collapsedGaps';
 import { useLayoutSettings } from './useLayoutSettings';
 import { trackFilter, trackFocusMatches, trackNextMatch, trackPrevMatch, trackRange } from './index.track';
 import {
@@ -100,8 +101,24 @@ export function computeAdjustedRange(
   viewStart: number,
   viewEnd: number,
   startChange: number,
-  endChange: number
+  endChange: number,
+  scale?: ITimelineScale | null
 ): [number, number] {
+  if (scale) {
+    // With collapsed gaps, step by a share of the drawn timeline rather than of the trace time,
+    // so that one key press moves the view as far as it does on a linear timeline.
+    const [start, end] = computeAdjustedRange(
+      scale.toDisplay(viewStart),
+      scale.toDisplay(viewEnd),
+      startChange,
+      endChange
+    );
+    // The scale's inverse can be off by a rounding error, and a view that ends a hair past the
+    // trace end would count as a selection, so the timeline's own ends map to the trace's exactly.
+    const toTrace = (position: number) =>
+      position <= 0 ? 0 : position >= 1 ? 1 : scale.fromDisplay(position);
+    return [toTrace(start), toTrace(end)];
+  }
   let start = _clamp(viewStart + startChange, 0, 0.99);
   let end = _clamp(viewEnd + endChange, 0.01, 1);
   if (end - start < VIEW_MIN_RANGE) {
@@ -238,6 +255,14 @@ export function TracePageImpl(props: TProps) {
   const headerElmRef = useRef<HTMLElement | TNil>(null);
   const viewRangeRef = useRef(viewRange);
   viewRangeRef.current = viewRange;
+  // The one scale for collapsed gaps, shared by the timeline and by keyboard pan and zoom.
+  const collapseGapsEnabled = useDisplayedLayoutStore(s => s.collapseGapsEnabled);
+  const timelineScale = useMemo(
+    () => (collapseGapsEnabled && traceData ? createTimelineScaleForTrace(traceData) : null),
+    [collapseGapsEnabled, traceData]
+  );
+  const timelineScaleRef = useRef(timelineScale);
+  timelineScaleRef.current = timelineScale;
   const prevIdRef = useRef(id);
   const filterSpansMemo = useRef(memoizeOne(filterSpans)).current;
   // The text matches of the views without their own search. They draw the whole trace, so the
@@ -311,7 +336,13 @@ export function TracePageImpl(props: TProps) {
   const adjustViewRange = useCallback(
     (startChange: number, endChange: number, trackSrc: string) => {
       const [viewStart, viewEnd] = viewRangeRef.current.time.current;
-      const [start, end] = computeAdjustedRange(viewStart, viewEnd, startChange, endChange);
+      const [start, end] = computeAdjustedRange(
+        viewStart,
+        viewEnd,
+        startChange,
+        endChange,
+        timelineScaleRef.current
+      );
       updateViewRangeTime(start, end, trackSrc);
     },
     [updateViewRangeTime]
@@ -531,6 +562,7 @@ export function TracePageImpl(props: TProps) {
         onSearchResults={searchReporters.timeline}
         pageHeaderHeight={headerHeight}
         trace={traceData}
+        timelineScale={timelineScale}
         filterTrace={filterTrace}
         criticalPath={criticalPath}
         spanFilterNode={spanFilterNode}
@@ -550,6 +582,7 @@ export function TracePageImpl(props: TProps) {
         onSearchResults={searchReporters.genAI}
         pageHeaderHeight={headerHeight}
         trace={traceData}
+        timelineScale={timelineScale}
         filterTrace={filterTrace}
         criticalPath={criticalPath}
         spanFilterNode={spanFilterNode}

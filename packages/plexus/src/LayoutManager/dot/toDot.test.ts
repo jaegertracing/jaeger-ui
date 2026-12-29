@@ -104,6 +104,13 @@ describe('toDot', () => {
       );
     });
 
+    it('rounds positions to five decimals instead of truncating them', () => {
+      const positioned: TLayoutVertex = { ...sized('a'), left: 1.234567, top: 2.345676 };
+      expect(dotLines([], [positioned])).toContain(
+        '"a" [height=0.50000,width=1.00000,pos="1.23457,2.34568!"];'
+      );
+    });
+
     it('rounds sizes to five decimals', () => {
       const vertex: TSizeVertex = { vertex: { key: 'a' }, width: 1 / 3, height: 2 / 3 };
       expect(dotLines([], [vertex])).toContain('"a" [height=0.66667,width=0.33333];');
@@ -120,6 +127,16 @@ describe('toDot', () => {
       ];
       const lines = dotLines(edges, []);
       expect(lines.filter(line => line.includes('->'))).toEqual(['"b"->{ "d" "c" };', '"a"->{ "c" "b" };']);
+    });
+
+    it('keeps integer-like keys in the order they first appear instead of sorting them', () => {
+      // convInputs replaces every key with a numeric string, and a plain object would list those in ascending order.
+      const edges: TEdge[] = [
+        { from: '10', to: '3' },
+        { from: '2', to: '1' },
+      ];
+      const lines = dotLines(edges, []);
+      expect(lines.filter(line => line.includes('->'))).toEqual(['"10"->{ "3" };', '"2"->{ "1" };']);
     });
 
     it('writes each bidirectional edge on its own and leaves it out of the groups', () => {
