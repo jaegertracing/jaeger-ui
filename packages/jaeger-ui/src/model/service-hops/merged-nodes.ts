@@ -4,35 +4,39 @@
 import type { Nanoseconds } from '../../types/units';
 import { nodeKey } from './derivations';
 import type { IDerivation, TNodeKey } from './derivations';
-import type { IVisit } from './visits';
+import type { IServiceNode } from './service-nodes';
 
-// A merged node stands for the visits that have equal node keys and whose parent visits are
-// in one merged node, or that all have no parent visit.
+// A merged node stands for the service nodes with equal node keys that either have parents in one
+// merged node or all have no parent.
 export interface IMergedNode {
   key: TNodeKey;
-  // The index of the parent merged node in the array that mergeVisits returns.
+  // The index of the parent merged node in the array that mergeServiceNodes returns.
   parentIndex?: number;
-  // The number of visits.
+  // The number of service nodes.
   count: number;
-  // True when every visit is synthetic.
+  // True when every service node is synthetic.
   isSynthetic: boolean;
-  // The sums over the visits.
+  // The sums over the service nodes.
   duration: Nanoseconds;
   selfTime: Nanoseconds;
   errors: number;
 }
 
-// mergeVisits is a graph derivation of RFC 0023: the forest of merged nodes, in the order of
-// their first visits. visits is the result of splitIntoVisits.
-export function mergeVisits(visits: ReadonlyArray<IVisit>, derivation: IDerivation): IMergedNode[] {
+// mergeServiceNodes is a graph derivation of RFC 0023: the forest of merged nodes, in the order
+// of their first service nodes. serviceNodes is the result of splitIntoServiceNodes.
+export function mergeServiceNodes(
+  serviceNodes: ReadonlyArray<IServiceNode>,
+  derivation: IDerivation
+): IMergedNode[] {
   const mergedNodes: IMergedNode[] = [];
   // The parent merged node and the node key identify a merged node.
   const mergedIndexOfIdentity = new Map<string, number>();
-  // visits lists a visit after its parent, so the merged node of the parent is known.
-  const mergedIndexOfVisit: number[] = [];
-  for (const visit of visits) {
-    const key = nodeKey(visit, derivation);
-    const parentIndex = visit.parentIndex === undefined ? undefined : mergedIndexOfVisit[visit.parentIndex];
+  // serviceNodes lists a service node after its parent, so the merged node of the parent is known.
+  const mergedIndexOfServiceNode: number[] = [];
+  for (const serviceNode of serviceNodes) {
+    const key = nodeKey(serviceNode, derivation);
+    const parentIndex =
+      serviceNode.parentIndex === undefined ? undefined : mergedIndexOfServiceNode[serviceNode.parentIndex];
     const identity = JSON.stringify([parentIndex, key]);
     let mergedIndex = mergedIndexOfIdentity.get(identity);
     if (mergedIndex === undefined) {
@@ -48,13 +52,13 @@ export function mergeVisits(visits: ReadonlyArray<IVisit>, derivation: IDerivati
         errors: 0,
       });
     }
-    mergedIndexOfVisit.push(mergedIndex);
+    mergedIndexOfServiceNode.push(mergedIndex);
     const mergedNode = mergedNodes[mergedIndex];
     mergedNode.count++;
-    mergedNode.isSynthetic &&= visit.isSynthetic;
-    mergedNode.duration = (mergedNode.duration + visit.duration) as Nanoseconds;
-    mergedNode.selfTime = (mergedNode.selfTime + visit.selfTime) as Nanoseconds;
-    mergedNode.errors += Number(visit.hasError);
+    mergedNode.isSynthetic &&= serviceNode.isSynthetic;
+    mergedNode.duration = (mergedNode.duration + serviceNode.duration) as Nanoseconds;
+    mergedNode.selfTime = (mergedNode.selfTime + serviceNode.selfTime) as Nanoseconds;
+    mergedNode.errors += Number(serviceNode.hasError);
   }
   return mergedNodes;
 }

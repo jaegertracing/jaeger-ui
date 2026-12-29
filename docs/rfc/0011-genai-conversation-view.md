@@ -1,4 +1,4 @@
-# RFC 0010: GenAI Conversation View
+# RFC 0011: GenAI Conversation View
 
 - **Status**: Draft
 - **Created**: 2026-12-10
