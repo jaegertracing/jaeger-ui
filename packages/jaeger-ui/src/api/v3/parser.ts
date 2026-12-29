@@ -132,6 +132,9 @@ function toAttributeValue(value: AnyValueWire): AttributeValue {
   }
 
   // Empty AnyValue (no field set) is valid in OTLP. Show it as an empty string.
+  // The generated schema is `.partial().passthrough()`, so a future unknown
+  // field such as `{ fooValue: "bar" }` also has count === 0 and lands here.
+  // Mapping it to '' keeps the trace readable instead of failing validation.
   return '';
 }
 
