@@ -76,6 +76,19 @@ describe('<MergedServiceNode>', () => {
   });
 
   it.each([
+    ['a node without a failed call', false, 0, 'MergedServiceNode'],
+    ['a synthetic node without a failed call', true, 0, 'MergedServiceNode is-synthetic'],
+    ['a node with a failed call', false, 1, 'MergedServiceNode is-error'],
+    ['a synthetic node with a failed call', true, 1, 'MergedServiceNode is-synthetic is-error'],
+  ])('sets the state classes of %s', (_description, isSynthetic, errors, nodeClass) => {
+    const { container } = render(
+      <MergedServiceNode {...data} isSynthetic={isSynthetic} errors={errors} colorBy={EColorBy.Service} />
+    );
+
+    expect(container.firstElementChild!.getAttribute('class')).toBe(nodeClass);
+  });
+
+  it.each([
     [EColorBy.Service, /var\(--span-color-\d+\) 80%/],
     [EColorBy.Time, /var\(--feedback-error\) 50%/],
     [EColorBy.SelfTime, /var\(--feedback-error\) 25%/],
@@ -100,16 +113,21 @@ describe('getMergedServiceNodeRenderer', () => {
 });
 
 describe('renderMergedServiceNodeBorder', () => {
-  function borderOf(isSynthetic: boolean): Element {
+  // The borders that the border layer draws for a node.
+  function bordersOf(isSynthetic: boolean, errors = 0): Element[] {
     const layoutVertex = {
-      vertex: { key: '0', data: { ...data, isSynthetic } },
+      vertex: { key: '0', data: { ...data, isSynthetic, errors } },
       width: 150,
       height: 40,
       left: 0,
       top: 0,
     } as TLayoutVertex<TMergedServiceNodeVertex>;
     const { container } = render(<svg>{renderMergedServiceNodeBorder(layoutVertex)}</svg>);
-    return container.querySelector('rect')!;
+    return Array.from(container.querySelectorAll('rect'));
+  }
+
+  function borderOf(isSynthetic: boolean): Element {
+    return bordersOf(isSynthetic)[0];
   }
 
   it('draws a border of the size of the node', () => {
@@ -123,6 +141,13 @@ describe('renderMergedServiceNodeBorder', () => {
 
   it('marks the border of a node whose service nodes are all synthetic, which the stylesheet draws dashed', () => {
     expect(borderOf(true)).toHaveClass('MergedServiceNode--border', 'is-synthetic');
+  });
+
+  it.each([
+    ['a node with a failed call', false],
+    ['a synthetic node with a failed call', true],
+  ])('draws no border for %s, whose red outline is inside the node', (_description, isSynthetic) => {
+    expect(bordersOf(isSynthetic, 1)).toEqual([]);
   });
 });
 
@@ -138,5 +163,11 @@ describe('<MergedServiceNodeLegend>', () => {
     const { container } = render(<MergedServiceNodeLegend hasEndpoint />);
 
     expect(linesOf(container)).toEqual(['ServiceInstance', 'Endpoint', '×CountErrorsTime']);
+  });
+
+  it('shows a node with a failed call: an outline in the error color', () => {
+    render(<MergedServiceNodeLegend hasEndpoint={false} />);
+
+    expect(screen.getByText('A node with errors').parentElement).toHaveClass('is-error');
   });
 });

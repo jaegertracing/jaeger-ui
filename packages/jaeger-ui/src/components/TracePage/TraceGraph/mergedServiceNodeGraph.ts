@@ -46,7 +46,8 @@ export type TMergedServiceNodeVertex = {
 
 export type TMergedServiceNodeGraph = {
   vertices: TMergedServiceNodeVertex[];
-  edges: TEdge<{ isNonBlocking: boolean }>[];
+  // hasError is true when at least one hop on the edge failed.
+  edges: TEdge<{ isNonBlocking: boolean; hasError: boolean }>[];
 };
 
 function toMicroseconds(duration: Nanoseconds): Microseconds {
@@ -70,7 +71,7 @@ export function buildMergedServiceNodeGraph(
   derivation: IDerivation
 ): TMergedServiceNodeGraph {
   const vertices: TMergedServiceNodeVertex[] = [];
-  const edges: TEdge<{ isNonBlocking: boolean }>[] = [];
+  const edges: TMergedServiceNodeGraph['edges'] = [];
   mergedNodes.forEach((mergedNode, index) => {
     const memberServiceNodes = mergedNode.serviceNodeIndexes.map(
       serviceNodeIndex => serviceNodes[serviceNodeIndex]
@@ -106,6 +107,8 @@ export function buildMergedServiceNodeGraph(
         from: String(mergedNode.parentIndex),
         to: key,
         isNonBlocking: memberServiceNodes.every(isServiceNodeStartedByMessage),
+        // Each hop on the edge leads to one member, and the hop failed when that member has an error.
+        hasError: mergedNode.errors > 0,
       });
     }
   });

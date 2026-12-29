@@ -113,6 +113,101 @@ describe('<TraceGraph> with the Digraph of Plexus', () => {
     });
   });
 
+  describe('a trace with failed calls', () => {
+    // One of the two calls to cart failed, and the call to the database failed. The call to billing did not
+    // fail, and the internal span of frontend with the status ERROR does not give its service node an error.
+    const failedCallsTrace = traceOfSpans([
+      { id: 'f1', service: 'frontend', name: 'GET /', start: 0, end: 100 },
+      { id: 'c1', parent: 'f1', service: 'cart', name: 'GET /cart', start: 10, end: 20 },
+      {
+        id: 'c2',
+        parent: 'f1',
+        service: 'cart',
+        name: 'GET /cart',
+        start: 30,
+        end: 40,
+        hasError: true,
+      },
+      { id: 'b1', parent: 'f1', service: 'billing', name: 'charge', start: 50, end: 60 },
+      {
+        id: 'f2',
+        parent: 'f1',
+        service: 'frontend',
+        name: 'SELECT',
+        kind: 'client',
+        start: 70,
+        end: 80,
+        attributes: { 'db.system': 'postgresql' },
+        hasError: true,
+      },
+      {
+        id: 'f3',
+        parent: 'f1',
+        service: 'frontend',
+        name: 'render',
+        kind: 'internal',
+        start: 85,
+        end: 95,
+        hasError: true,
+      },
+    ]);
+
+    it('marks the failed nodes and the edges into them at the Service level', async () => {
+      const { container } = renderTraceGraph(failedCallsTrace, '?graphDetail=service');
+
+      const nodes = await findDrawnNodes(container);
+
+      const errorsOf = (service: string) =>
+        nodes
+          .find(node => node.querySelector('.MergedServiceNode--service strong')!.textContent === service)!
+          .querySelector('.MergedServiceNode--statistics .MergedServiceNode--errors');
+      expect(errorsOf('cart')).toHaveTextContent('1 error');
+      expect(errorsOf('postgresql')).toHaveTextContent('1 error');
+      expect(errorsOf('frontend')).not.toBeInTheDocument();
+      expect(errorsOf('billing')).not.toBeInTheDocument();
+      // The layer of the borders draws a border for frontend and for billing only. The red outline of a
+      // failed node is a style of the node.
+      expect(
+        Array.from(container.querySelectorAll('.TraceGraph--dag rect'), border =>
+          border.getAttribute('class')
+        )
+      ).toEqual(['MergedServiceNode--border', 'MergedServiceNode--border']);
+      expect(nodes.map(node => node.querySelector('.MergedServiceNode')!.getAttribute('class'))).toEqual([
+        'MergedServiceNode',
+        'MergedServiceNode is-error',
+        'MergedServiceNode',
+        'MergedServiceNode is-synthetic is-error',
+      ]);
+      expect(
+        Array.from(container.querySelectorAll('.plexus-Digraph--SvgEdge'), edge =>
+          edge.classList.contains('is-error')
+        )
+      ).toEqual([true, false, true]);
+    });
+
+    it('marks no node and no edge at the Span level', async () => {
+      const { container } = renderTraceGraph(failedCallsTrace, '?graphDetail=span');
+
+      await findDrawnNodes(container);
+
+      // The Span level draws the two spans of cart as one node.
+      expect(container.querySelectorAll('.plexus-Digraph--SvgEdge')).toHaveLength(4);
+      expect(container.querySelector('.is-error')).not.toBeInTheDocument();
+      expect(container.querySelector('.MergedServiceNode--errors')).not.toBeInTheDocument();
+    });
+
+    it('marks the node of a root span that failed, which has no caller', async () => {
+      const failedRootTrace = traceOfSpans([
+        { id: 'f1', service: 'frontend', name: 'GET /', start: 0, end: 10, hasError: true },
+      ]);
+      const { container } = renderTraceGraph(failedRootTrace, '?graphDetail=service');
+
+      const [root] = await findDrawnNodes(container);
+
+      expect(root.querySelector('.MergedServiceNode')).toHaveClass('is-error');
+    });
+  });
+
   it('puts the Display button before the graph in the graph wrapper', () => {
     const { container } = renderTraceGraph(oneServiceTrace, '');
 
