@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { spanKindWire, specToTrace, wireOTLPToTrace } from '../test/materializer-otlp';
-import { splitIntoServiceNodes } from './service-nodes';
+import { traceOfSpans } from '../test/traceOfSpans';
+import { isServiceNodeStartedByMessage, splitIntoServiceNodes } from './service-nodes';
 
 const TRACE_ID = '4f5f97da5b4bd9a0ebeddfc55c8f3afe';
 
@@ -396,5 +397,30 @@ describe('splitIntoServiceNodes on nanosecond times and missing names', () => {
       { service: '', endpoint: '', isSynthetic: false },
       { service: 'synthetic-050c5d1f', endpoint: '', isSynthetic: true },
     ]);
+  });
+});
+
+describe('isServiceNodeStartedByMessage', () => {
+  const [, consumer, server, queue, database] = splitIntoServiceNodes(
+    traceOfSpans([
+      { id: 'a1', service: 'A', start: 0, end: 10 },
+      { id: 'b1', parent: 'a1', service: 'B', kind: 'consumer', start: 1, end: 2 },
+      { id: 'b2', parent: 'a1', service: 'B', kind: 'server', start: 3, end: 4 },
+      { id: 'a2', parent: 'a1', service: 'A', kind: 'producer', start: 5, end: 6 },
+      { id: 'a3', parent: 'a1', service: 'A', kind: 'client', start: 7, end: 8 },
+    ])
+  );
+  const [rootConsumer] = splitIntoServiceNodes(
+    traceOfSpans([{ id: 'a1', service: 'A', kind: 'consumer', start: 0, end: 10 }])
+  );
+
+  it.each([
+    ['a service node that starts at a CONSUMER span', consumer, true],
+    ['a service node that starts at a SERVER span', server, false],
+    ['a synthetic service node whose caller span is a PRODUCER span', queue, true],
+    ['a synthetic service node whose caller span is a CLIENT span', database, false],
+    ['a service node without a caller that starts at a CONSUMER span', rootConsumer, true],
+  ])('for %s', (_description, serviceNode, expected) => {
+    expect(isServiceNodeStartedByMessage(serviceNode)).toBe(expected);
   });
 });

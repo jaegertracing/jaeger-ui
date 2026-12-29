@@ -142,7 +142,7 @@ function isEntrySpan(span: IOtelSpan): boolean {
 
 // timingSpanOf returns the span that gives a service node its interval and its place among its
 // siblings: the entry span, or the caller span of a synthetic service node.
-function timingSpanOf(serviceNode: TServiceNodeWithoutStatistics): IOtelSpan {
+export function timingSpanOf(serviceNode: TServiceNodeWithoutStatistics): IOtelSpan {
   return serviceNode.entrySpan ?? serviceNode.callerSpan!;
 }
 
@@ -267,6 +267,16 @@ function unionDuration(intervals: IInterval[]): Nanoseconds {
   return coveredDuration as Nanoseconds;
 }
 
+// A service node is started by a message when its entry span is a CONSUMER span, or when it is
+// synthetic and its caller span is a PRODUCER span. The self time rule of withStatistics reads only
+// the timing span, which for a synthetic service node is its caller span, so a caller still waits
+// for a synthetic service node that a PRODUCER span started.
+export function isServiceNodeStartedByMessage(serviceNode: IServiceNode): boolean {
+  return serviceNode.isSynthetic
+    ? serviceNode.callerSpan?.kind === SpanKind.PRODUCER
+    : serviceNode.entrySpan?.kind === SpanKind.CONSUMER;
+}
+
 // withStatistics adds the duration, the self time and the error flag of each service node (RFC
 // 0023, section 4.2).
 function withStatistics(
@@ -277,7 +287,7 @@ function withStatistics(
   // The parts of the interval of each service node during which it waits for a child service node.
   const waitingIntervalsOf: IInterval[][] = serviceNodes.map(() => []);
   serviceNodes.forEach((serviceNode, index) => {
-    // The caller does not wait for a callee that a message started.
+    // The caller does not wait for a callee whose entry span is a CONSUMER span.
     if (serviceNode.parentIndex === undefined || timingSpanOf(serviceNode).kind === SpanKind.CONSUMER) {
       return;
     }
