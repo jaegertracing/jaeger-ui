@@ -9,8 +9,9 @@
 //
 //   --preset NAME        one of PRESETS; a parameter flag replaces one parameter of the preset
 //   --<parameter> N      every field of ICallTreeParams in kebab case: --service-count,
-//                        --callees-per-visit, --max-span-count, --seed and so on. The flags are
-//                        made from CALL_TREE_PARAM_NAMES, so the script keeps no list of them.
+//                        --callees-per-service-node, --max-span-count, --seed and so on. The
+//                        flags are made from CALL_TREE_PARAM_NAMES, so the script keeps no list
+//                        of them.
 //   --trace-id HEX       default: a random trace ID with --send, so that a trace of an earlier
 //                        run is not taken for this one, and else a trace ID made from the seed
 //   --out FILE           writes OTLP TracesData JSON, which the Upload tab accepts
@@ -44,7 +45,7 @@ const PRESETS: Record<string, ICallTreeParams> = {
   '80k-spans': {
     serviceCount: 40,
     callDepth: 8,
-    calleesPerVisit: 4,
+    calleesPerServiceNode: 4,
     instancesPerService: 3,
     maxSpanCount: 80000,
   },

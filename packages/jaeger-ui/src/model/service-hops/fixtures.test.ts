@@ -6,8 +6,8 @@ import path from 'node:path';
 
 import { wireOTLPToTrace } from '../test/materializer-otlp';
 import { derivationByName } from './derivations';
-import { mergeVisits } from './merged-nodes';
-import { splitIntoVisits } from './visits';
+import { mergeServiceNodes } from './merged-nodes';
+import { splitIntoServiceNodes } from './service-nodes';
 
 // The fixtures are copies of the generated files of the jaeger repository
 // (internal/servicehops/fixtures), refreshed by `pnpm run sync:service-hops`.
@@ -24,20 +24,23 @@ function readFixtureFile(name: string, suffix: 'otlp' | 'expected') {
 // The two functions below write the output in the form of the expected file: span IDs for
 // spans, and nanoseconds for times. The expected file leaves out a field that is empty,
 // false or zero, and toEqual takes an undefined field for an absent one.
-function visitsInFixtureForm(visits: ReturnType<typeof splitIntoVisits>): unknown[] {
-  return visits.map(visit => ({
-    entry: visit.entrySpan?.spanID,
-    spans: visit.spans.length > 0 ? visit.spans.map(span => span.spanID) : undefined,
-    parent: visit.parentIndex === undefined ? undefined : visits[visit.parentIndex].entrySpan?.spanID,
-    caller: visit.callerSpan?.spanID,
-    synthetic: visit.isSynthetic || undefined,
-    service: visit.service,
-    instance: visit.instance || undefined,
-    endpoint: visit.endpoint,
+function serviceNodesInFixtureForm(serviceNodes: ReturnType<typeof splitIntoServiceNodes>): unknown[] {
+  return serviceNodes.map(serviceNode => ({
+    entry: serviceNode.entrySpan?.spanID,
+    spans: serviceNode.spans.length > 0 ? serviceNode.spans.map(span => span.spanID) : undefined,
+    parent:
+      serviceNode.parentIndex === undefined
+        ? undefined
+        : serviceNodes[serviceNode.parentIndex].entrySpan?.spanID,
+    caller: serviceNode.callerSpan?.spanID,
+    synthetic: serviceNode.isSynthetic || undefined,
+    service: serviceNode.service,
+    instance: serviceNode.instance || undefined,
+    endpoint: serviceNode.endpoint,
   }));
 }
 
-function mergedNodesInFixtureForm(mergedNodes: ReturnType<typeof mergeVisits>): unknown[] {
+function mergedNodesInFixtureForm(mergedNodes: ReturnType<typeof mergeServiceNodes>): unknown[] {
   return mergedNodes.map(mergedNode => ({
     key: mergedNode.key,
     parent: mergedNode.parentIndex,
@@ -54,12 +57,12 @@ describe('service-hop fixtures', () => {
     const trace = wireOTLPToTrace(readFixtureFile(name, 'otlp'));
     const expected = readFixtureFile(name, 'expected');
 
-    const visits = splitIntoVisits(trace);
-    expect(visitsInFixtureForm(visits)).toEqual(expected.nodes);
+    const serviceNodes = splitIntoServiceNodes(trace);
+    expect(serviceNodesInFixtureForm(serviceNodes)).toEqual(expected.nodes);
 
     // The paths and links derivations have no consumer in the UI, and no implementation.
     for (const [graphName, expectedGraph] of Object.entries(expected.graphs ?? {})) {
-      const mergedNodes = mergeVisits(visits, derivationByName(graphName));
+      const mergedNodes = mergeServiceNodes(serviceNodes, derivationByName(graphName));
       expect(mergedNodesInFixtureForm(mergedNodes)).toEqual(expectedGraph);
     }
   });
