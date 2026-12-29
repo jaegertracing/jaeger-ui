@@ -8,6 +8,11 @@
 export type Microseconds = number & { readonly __brand: unique symbol };
 
 /**
+ * A branded type representing time values in nanoseconds.
+ */
+export type Nanoseconds = number & { readonly __brand: unique symbol };
+
+/**
  * A branded type representing time values in milliseconds.
  */
 export type Milliseconds = number & { readonly __brand: unique symbol };

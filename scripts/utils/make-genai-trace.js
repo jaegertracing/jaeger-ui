@@ -3,6 +3,9 @@
 
 import { writeFileSync } from 'fs';
 
+import { specToWireOTLP } from '../../packages/jaeger-ui/src/model/test/spec-to-wire-otlp.ts';
+import { createTraceBuilder } from '../../packages/jaeger-ui/src/model/test/trace-generator/builder.ts';
+
 /**
  * Generates a sample GenAI trace for the timeline tests and for manual UI checks.
  *
@@ -58,16 +61,6 @@ const SERVICES = {
   p8: 'k8s-api',
   p9: 'vector-store',
   p10: 'summarizer-agent',
-};
-
-const SPAN_KINDS = { unspecified: 0, internal: 1, server: 2, client: 3, producer: 4, consumer: 5 };
-
-// The OTLP JSON encoding names the value type in the key.
-const anyValue = value => {
-  if (Number.isInteger(value)) return { intValue: String(value) };
-  if (typeof value === 'number') return { doubleValue: value };
-  if (typeof value === 'boolean') return { boolValue: value };
-  return { stringValue: value };
 };
 
 const httpServer = (method, route, status) => ({
@@ -225,8 +218,7 @@ function parseArgs(argv) {
 }
 
 function createBuilder() {
-  const spans = [];
-  let seq = 0;
+  const builder = createTraceBuilder({ traceID: TRACE_ID, serviceName: SERVICES.p1 });
 
   function span({
     name,
@@ -239,80 +231,28 @@ function createBuilder() {
     duration,
     attrs,
   }) {
-    const spanID = (++seq).toString(16).padStart(16, '0');
     const attributes = [];
-    if (genAIOp) attributes.push({ key: 'gen_ai.operation.name', value: anyValue(genAIOp) });
-    if (model) attributes.push({ key: 'gen_ai.request.model', value: anyValue(model) });
+    if (genAIOp) attributes.push({ key: 'gen_ai.operation.name', value: genAIOp });
+    if (model) attributes.push({ key: 'gen_ai.request.model', value: model });
     for (const [key, value] of Object.entries(attrs ?? {})) {
-      attributes.push({ key, value: anyValue(value) });
+      attributes.push({ key, value });
     }
-    spans.push({
-      spanID,
+    return builder.addSpan({
       parentSpanID: parent,
       name,
-      kind: SPAN_KINDS[kind],
-      // Scratch values for layOut, converted to nanoseconds when the trace is emitted.
-      startTime: 0,
+      kind,
       duration,
       attributes,
-      status: error ? { code: 2 } : {},
-      serviceKey,
+      ...(error ? { status: { code: 'error' } } : {}),
+      serviceName: SERVICES[serviceKey],
     });
-    return spanID;
   }
 
-  return { spans, span };
-}
-
-// Fixed start time keeps regenerated output byte-identical.
-const TRACE_START = 1770000000000000;
-
-// A span whose duration is not set by hand lasts this much longer than its children together.
-const ENCLOSING_SPAN_OVERHEAD = 1.1;
-
-/**
- * Assigns start times so that the timeline shows a waterfall: the children of a span run
- * one after another inside it, in creation order, and the time the parent does not spend
- * in its children is split evenly into the gaps before, between and after them. A span
- * without a duration is given one from its children, which is how the tiers above the
- * agent grow with the number of turns; a hand-set duration that its children do not fit
- * in fails the layout.
- */
-function layOut(spans) {
-  const children = new Map();
-  for (const s of spans) {
-    const parent = s.parentSpanID ?? null;
-    if (!children.has(parent)) children.set(parent, []);
-    children.get(parent).push(s);
-  }
-  function size(span) {
-    const kids = children.get(span.spanID) ?? [];
-    const busy = kids.reduce((sum, kid) => sum + size(kid), 0);
-    if (span.duration === undefined) span.duration = Math.round(busy * ENCLOSING_SPAN_OVERHEAD);
-    if (busy > span.duration) {
-      throw new Error(`the children of "${span.name}" take ${busy}us, longer than its ${span.duration}us`);
-    }
-    return span.duration;
-  }
-  function place(span) {
-    const kids = children.get(span.spanID) ?? [];
-    const busy = kids.reduce((sum, kid) => sum + kid.duration, 0);
-    const gap = Math.floor((span.duration - busy) / (kids.length + 1));
-    let cursor = span.startTime + gap;
-    for (const kid of kids) {
-      kid.startTime = cursor;
-      place(kid);
-      cursor += kid.duration + gap;
-    }
-  }
-  const [root] = children.get(null);
-  size(root);
-  root.startTime = TRACE_START;
-  place(root);
+  return { builder, span };
 }
 
 function buildTrace(turns) {
-  const { spans, span } = createBuilder();
+  const { builder, span } = createBuilder();
 
   // Two plain tiers above the agent. graphql-gateway owns no GenAI span and is not the
   // root service, so root-service protection does not apply to it. These tiers and the
@@ -526,8 +466,7 @@ function buildTrace(turns) {
     attrs: httpClient('POST', 'https://api.example-ai.test/v1/messages', 200),
   });
 
-  layOut(spans);
-  return spans;
+  return builder.build();
 }
 
 // The nested agent's LLM call lives in its own service, so it cannot reuse llmCall above.
@@ -558,43 +497,11 @@ function llmCallIn(span, parent) {
   });
 }
 
-// Microseconds are what layOut works in; the wire wants nanoseconds, and the values are
-// too large for exact Number arithmetic.
-const toNanos = micros => String(BigInt(micros) * 1000n);
-
-function toOtelSpan(s) {
-  return {
-    traceId: TRACE_ID,
-    spanId: s.spanID,
-    ...(s.parentSpanID ? { parentSpanId: s.parentSpanID } : {}),
-    name: s.name,
-    kind: s.kind,
-    startTimeUnixNano: toNanos(s.startTime),
-    endTimeUnixNano: toNanos(s.startTime + s.duration),
-    attributes: s.attributes,
-    status: s.status,
-  };
-}
-
-// One resource per service, in the order of the SERVICES map, each holding that
-// service's spans in creation order.
-function toResourceSpans(spans) {
-  const resourceSpans = [];
-  for (const [key, serviceName] of Object.entries(SERVICES)) {
-    const serviceSpans = spans.filter(s => s.serviceKey === key);
-    if (serviceSpans.length === 0) continue;
-    resourceSpans.push({
-      resource: { attributes: [{ key: 'service.name', value: { stringValue: serviceName } }] },
-      scopeSpans: [{ spans: serviceSpans.map(toOtelSpan) }],
-    });
-  }
-  return resourceSpans;
-}
-
 function main() {
   const args = parseArgs(process.argv.slice(2));
-  const spans = buildTrace(args.turns);
-  const resourceSpans = toResourceSpans(spans);
+  const traceSpec = buildTrace(args.turns);
+  const { spans } = traceSpec;
+  const { resourceSpans } = specToWireOTLP(traceSpec);
   // JSON has no comments, so provenance rides along as a field. The schema passes
   // unknown top-level keys through, so the extra key is ignored everywhere.
   const payload = {

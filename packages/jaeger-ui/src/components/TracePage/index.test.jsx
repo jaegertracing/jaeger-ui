@@ -30,6 +30,7 @@ import { queryClient } from '../../query/app-query-client';
 import * as configHook from '../../hooks/useConfig';
 import { ETraceViewType } from './types';
 import ScrollManager from './ScrollManager';
+import { createTimelineScaleForTrace } from './TraceTimelineViewer/collapsedGaps';
 
 // The page draws a view only once it has measured its header, and the timeline views find their
 // own search matches, so a test of the timeline's match count needs a header height.
@@ -47,6 +48,7 @@ let renderedViewTypes = [];
 let renderedResultCounts = [];
 let capturedArchiveNotifierProps = {};
 let capturedGraphProps = {};
+let capturedTimelineViewerProps = {};
 let capturedStatisticsProps = {};
 
 let capturedSpanPillActions = null;
@@ -54,12 +56,9 @@ let capturedSpanPillActions = null;
 vi.mock('./TraceTimelineViewer', async () => {
   const { SpanPillActionsContext } = await import('./TraceTimelineViewer/spanPillActions');
   const { default: useTimelineSearch } = await import('./TraceTimelineViewer/useTimelineSearch');
-  return mockDefault(function MockTraceTimelineViewer({
-    uiFind,
-    trace,
-    filteredOutSpanIDs,
-    onSearchResults,
-  }) {
+  return mockDefault(function MockTraceTimelineViewer(props) {
+    capturedTimelineViewerProps = props;
+    const { uiFind, trace, filteredOutSpanIDs, onSearchResults } = props;
     capturedSpanPillActions = React.useContext(SpanPillActionsContext);
     // The timeline's own search, so that the header count follows the view as it does in the app.
     useTimelineSearch(uiFind, trace.spans, filteredOutSpanIDs, onSearchResults);
@@ -970,6 +969,40 @@ describe('<TracePage>', () => {
     expect(() => shortcutCallbacks.searchSpans()).not.toThrow();
   });
 
+  it('steps keyboard zoom by the collapsed timeline when collapsing gaps is on', () => {
+    // Two 10ms spans an hour apart.
+    const sparseTrace = specToTrace({
+      traceID: traceSpec.traceID,
+      serviceName: 'frontend',
+      spans: [
+        { spanID: '1111111111111111', name: 'first', startTime: 1000, duration: 10_000 },
+        { spanID: '2222222222222222', name: 'second', startTime: 3_600_001_000, duration: 10_000 },
+      ],
+    });
+    useTraceMock.mockReturnValue({ data: sparseTrace, isPending: false, isError: false, error: null });
+    mockDisplayedLayoutStore.collapseGapsEnabled = true;
+    // The page renders the timeline only once it has measured its header.
+    const clientHeightSpy = jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
+    capturedTimelineViewerProps = {};
+    try {
+      render(<TracePage {...defaultProps} />);
+      const shortcutCallbacks = mergeShortcuts.mock.calls[0][0];
+      act(() => shortcutCallbacks.zoomIn(new KeyboardEvent('keydown')));
+      const [start, end] = capturedHeaderProps.viewRange.time.current;
+      const duration = sparseTrace.duration;
+      // Both spans stay in view; the linear step would give [0.005, 0.995] and hide them.
+      expect(start).toBeLessThan(10_000 / duration);
+      expect(end).toBeGreaterThan(3_600_000_000 / duration);
+      // The timeline draws with the same scale that the keys step by, built once for the page.
+      const { timelineScale } = capturedTimelineViewerProps;
+      expect(timelineScale).not.toBeNull();
+      expect(timelineScale.toDisplay(start)).toBeCloseTo(0.005);
+    } finally {
+      clientHeightSpy.mockRestore();
+      delete mockDisplayedLayoutStore.collapseGapsEnabled;
+    }
+  });
+
   it('shows loading indicator when trace is loading', () => {
     useTraceMock.mockReturnValue({ data: undefined, isPending: true, isError: false, error: null });
     render(<TracePage {...defaultProps} />);
@@ -1388,6 +1421,57 @@ describe('<TracePage>', () => {
         const [start, end] = computeAdjustedRange(timeViewRange[0], timeViewRange[1], change[0], change[1]);
         expect([start, end]).toEqual(result);
       });
+    });
+  });
+
+  describe('computeAdjustedRange with collapsed gaps', () => {
+    // Two 10ms spans an hour apart; the hour between them is collapsed.
+    const ms = 1000;
+    const hour = 3_600_000_000;
+    const trace = {
+      spans: [
+        { startTime: 0, endTime: 10 * ms },
+        { startTime: hour, endTime: hour + 10 * ms },
+      ],
+      startTime: 0,
+      endTime: hour + 10 * ms,
+    };
+    const scale = createTimelineScaleForTrace(trace);
+    const firstSpanEnd = (10 * ms) / trace.endTime;
+    const secondSpanStart = hour / trace.endTime;
+
+    it('zooms in by the same share of the drawn timeline, so both spans stay in view', () => {
+      const [start, end] = computeAdjustedRange(0, 1, ...shortcutConfig.zoomIn, scale);
+      expect(scale.toDisplay(start)).toBeCloseTo(0.005);
+      expect(scale.toDisplay(end)).toBeCloseTo(0.995);
+      expect(start).toBeLessThan(firstSpanEnd);
+      expect(end).toBeGreaterThan(secondSpanStart);
+    });
+
+    it('pans by the same share of the drawn timeline', () => {
+      const [start, end] = computeAdjustedRange(0, scale.fromDisplay(0.5), ...shortcutConfig.panRight, scale);
+      expect(scale.toDisplay(start)).toBeCloseTo(0.005);
+      expect(scale.toDisplay(end)).toBeCloseTo(0.505);
+    });
+
+    it('zooms out to exactly the whole trace', () => {
+      // Without snapping, the inverse of this scale maps the end of the timeline to 1.0000000000000002.
+      const step = 1_000_465;
+      const roundingScale = createTimelineScaleForTrace({
+        spans: [
+          { startTime: 0, endTime: 1000 },
+          { startTime: step + 7, endTime: step + 1006 },
+        ],
+        startTime: 0,
+        endTime: step + 1006,
+      });
+      expect(computeAdjustedRange(0.2, 1, ...shortcutConfig.zoomOut, roundingScale)[1]).toBe(1);
+      expect(computeAdjustedRange(0, 0.8, ...shortcutConfig.zoomOut, roundingScale)[0]).toBe(0);
+      expect(computeAdjustedRange(0, 1, ...shortcutConfig.zoomOutFast, roundingScale)).toEqual([0, 1]);
+    });
+
+    it('keeps the linear behavior without a scale', () => {
+      expect(computeAdjustedRange(0, 1, ...shortcutConfig.zoomIn, null)).toEqual([0.005, 0.995]);
     });
   });
 

@@ -29,7 +29,6 @@ const findConnectedServices = (
   maxDepth: number | null | undefined
 ) => {
   const nodes = new Set([startService]);
-  const edges: IServiceDependency[] = [];
   const queue = [{ service: startService, depth: 0 }];
 
   const maxDepthValue = maxDepth ?? Number.MAX_SAFE_INTEGER;
@@ -41,16 +40,17 @@ const findConnectedServices = (
     serviceCalls.forEach(call => {
       if (call.parent === service && !nodes.has(call.child)) {
         nodes.add(call.child);
-        edges.push(call);
         queue.push({ service: call.child, depth: depth + 1 });
       }
       if (call.child === service && !nodes.has(call.parent)) {
         nodes.add(call.parent);
-        edges.push(call);
         queue.push({ service: call.parent, depth: depth + 1 });
       }
     });
   }
+
+  // Show every call among the reachable services, not just the BFS tree edges.
+  const edges = serviceCalls.filter(call => nodes.has(call.parent) && nodes.has(call.child));
 
   return { nodes, edges };
 };
