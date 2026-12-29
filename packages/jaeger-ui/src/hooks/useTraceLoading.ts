@@ -18,12 +18,13 @@ export function getCachedTrace(id: string): IOtelTrace | undefined {
 }
 
 // Only uploads are written here. An upload is kept for as long as the upload registry lists it,
-// not just the default gcTime, so its ID never falls back to a backend copy while the page still
+// not just the default gcTime, so its ID never expires into a backend copy while the page still
 // treats it as uploaded; useClearUploadedTraces drops both. A copy already cached keeps the gcTime
-// it was created with, so it is removed first.
+// it was created with, so it is removed first. A copy that an open page shows stays, because that
+// page would miss the upload otherwise; the page's next render gives it the new gcTime.
 export function populateTraceCache(trace: IOtelTrace): void {
   const queryKey = TRACE_QUERY_KEY(trace.traceID);
-  queryClient.removeQueries({ queryKey, exact: true });
+  queryClient.removeQueries({ queryKey, exact: true, type: 'inactive' });
   queryClient.setQueryDefaults(queryKey, { gcTime: Infinity });
   queryClient.setQueryData(queryKey, trace);
 }

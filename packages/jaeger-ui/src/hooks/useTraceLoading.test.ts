@@ -74,6 +74,8 @@ function makeWrapper(client: QueryClient) {
 
 beforeEach(() => {
   appQueryClient.clear();
+  // clear() keeps the query defaults that populateTraceCache sets for an ID.
+  appQueryClient.setQueryDefaults(['trace', otelTrace.traceID], {});
   mockFetchTrace.mockReset();
 });
 
@@ -113,14 +115,37 @@ describe('populateTraceCache', () => {
     vi.useFakeTimers();
     try {
       // A backend copy of the same ID, created with the default 5 minute gcTime.
-      appQueryClient.setQueryData(['trace', otelTrace.traceID], otelTrace);
+      const queryKey = ['trace', otelTrace.traceID];
+      appQueryClient.setQueryData(queryKey, otelTrace);
+      expect(appQueryClient.getQueryCache().find({ queryKey })?.gcTime).toBe(5 * 60 * 1000);
       const upload = specToTrace({ ...traceSpec, spans: [{ spanID: '0000000000000004', name: 'op-D' }] });
       populateTraceCache(upload);
       vi.advanceTimersByTime(10 * 60 * 1000);
       expect(getCachedTrace(otelTrace.traceID)).toBe(upload);
     } finally {
       vi.useRealTimers();
-      appQueryClient.setQueryDefaults(['trace', otelTrace.traceID], {});
+    }
+  });
+
+  it('shows the upload on a page that has the trace open, and keeps it after the page closes', async () => {
+    mockFetchTrace.mockResolvedValue(wireTrace);
+    // Reads data while rendering, like TracePage does: useQuery only re-renders for fields that are read.
+    const { result, unmount } = renderHook(() => useTrace(otelTrace.traceID).data, {
+      wrapper: makeWrapper(appQueryClient),
+    });
+    await waitFor(() => expect(result.current).toBeDefined());
+
+    const upload = specToTrace({ ...traceSpec, spans: [{ spanID: '0000000000000004', name: 'op-D' }] });
+    populateTraceCache(upload);
+    await waitFor(() => expect(result.current).toBe(upload));
+
+    vi.useFakeTimers();
+    try {
+      unmount();
+      vi.advanceTimersByTime(10 * 60 * 1000);
+      expect(getCachedTrace(otelTrace.traceID)).toBe(upload);
+    } finally {
+      vi.useRealTimers();
     }
   });
 });
