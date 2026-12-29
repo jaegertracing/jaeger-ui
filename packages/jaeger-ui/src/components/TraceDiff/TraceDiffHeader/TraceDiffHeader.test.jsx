@@ -9,6 +9,18 @@ import userEvent from '@testing-library/user-event';
 import TraceDiffHeader from './TraceDiffHeader';
 import { fetchedState } from '../../../constants';
 
+vi.mock('./BrowseRecentTraces', () => {
+  return mockDefault(function MockBrowseRecentTraces({ selectTrace }) {
+    return (
+      <div data-testid="browse-recent-traces">
+        <button type="button" onClick={() => selectTrace('recent-trace-id')}>
+          Recent
+        </button>
+      </div>
+    );
+  });
+});
+
 vi.mock('./CohortTable', () => {
   return mockDefault(function MockCohortTable({ selectTrace }) {
     return (
@@ -165,7 +177,7 @@ describe('TraceDiffHeader', () => {
     const shouldNotCall = { a: diffSetB, b: diffSetA };
 
     ['a', 'b'].forEach(aOrB => {
-      ['title', 'content'].forEach(popoverSection => {
+      ['title', 'content', 'recent'].forEach(popoverSection => {
         it(`sets trace ${aOrB} from popover ${popoverSection}`, async () => {
           const user = userEvent.setup();
           render(<TraceDiffHeader {...props} />);
@@ -180,13 +192,20 @@ describe('TraceDiffHeader', () => {
           if (popoverSection === 'title') {
             const btn = screen.getByTestId('trace-id-input').querySelector('button');
             await user.click(btn);
+            expect(shouldCall[aOrB]).toHaveBeenCalledWith('test-id');
+          } else if (popoverSection === 'recent') {
+            const recent = getVisibleTables()[0].parentElement.querySelector(
+              '[data-testid="browse-recent-traces"]'
+            );
+            await user.click(recent.querySelector('button'));
+            expect(shouldCall[aOrB]).toHaveBeenCalledWith('recent-trace-id');
           } else {
             const visibleTable = getVisibleTables()[0];
             const btn = visibleTable.querySelector('button');
             await user.click(btn);
+            expect(shouldCall[aOrB]).toHaveBeenCalledWith('test-id');
           }
 
-          expect(shouldCall[aOrB]).toHaveBeenCalledWith('test-id');
           expect(shouldNotCall[aOrB]).not.toHaveBeenCalled();
 
           await waitFor(() => expect(getVisibleTables()).toHaveLength(0));
