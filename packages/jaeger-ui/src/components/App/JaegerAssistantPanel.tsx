@@ -34,14 +34,39 @@ class TracedHttpAgent extends HttpAgent {
     const parent = context.active();
     const span = trace.getTracer('jaeger-ui').startSpan('assistant.turn');
     const turn = trace.setSpan(parent, span);
+    const [params, subscriber] = args;
+    const abortController = params?.abortController ?? new AbortController();
+    let outcome: 'finished' | 'cancelled' | 'failed' | undefined;
+
     try {
-      return await context.with(turn, () => super.runAgent(...args));
+      return await context.with(turn, () =>
+        super.runAgent(
+          { ...params, abortController },
+          {
+            ...subscriber,
+            onRunErrorEvent: event => {
+              outcome =
+                event.event.code === 'abort' && abortController.signal.aborted ? 'cancelled' : 'failed';
+              return subscriber?.onRunErrorEvent?.(event);
+            },
+            onRunFinishedEvent: event => {
+              outcome = event.outcome === 'cancelled' ? 'cancelled' : 'finished';
+              return subscriber?.onRunFinishedEvent?.(event);
+            },
+          }
+        )
+      );
     } catch (error) {
-      // Export a fixed type because client errors can include interrupt IDs or timestamps.
-      span.recordException({ name: 'AssistantRunError' });
-      span.setStatus({ code: SpanStatusCode.ERROR });
+      outcome = 'failed';
       throw error;
     } finally {
+      if (outcome === 'failed') {
+        // Export a fixed type because client and server errors can include private details.
+        span.recordException({ name: 'AssistantRunError' });
+        span.setStatus({ code: SpanStatusCode.ERROR });
+      } else if (outcome === 'cancelled' || (outcome === undefined && abortController.signal.aborted)) {
+        span.setAttribute('assistant.turn.cancelled', true);
+      }
       span.end();
     }
   }
