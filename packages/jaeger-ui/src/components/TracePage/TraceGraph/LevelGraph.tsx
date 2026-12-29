@@ -84,7 +84,7 @@ type TLevelGraphProps<T> = {
   graphKey: string;
   vertices: TVertex<T>[];
   // The Span level sets no hasError, so none of its edges is red.
-  edges: TEdge<{ isNonBlocking: boolean; hasError?: boolean }>[];
+  edges: TEdge<{ isNonBlocking: boolean; hasError?: boolean; label?: string }>[];
   renderNode: (vertex: TVertex<T>) => React.ReactNode;
   renderBorder: (layoutVertex: TLayoutVertex<T>) => React.ReactNode;
   uiFindVertexKeys: Set<TVertexKey> | null;

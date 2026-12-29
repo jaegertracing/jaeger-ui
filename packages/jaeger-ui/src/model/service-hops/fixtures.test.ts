@@ -43,7 +43,7 @@ function serviceNodesInFixtureForm(serviceNodes: ReturnType<typeof splitIntoServ
 function mergedNodesInFixtureForm(mergedNodes: ReturnType<typeof mergeServiceNodes>): unknown[] {
   return mergedNodes.map(mergedNode => ({
     key: mergedNode.key,
-    parent: mergedNode.parentIndex,
+    parent: mergedNode.incomingLinks[0]?.callerIndex,
     count: mergedNode.serviceNodeIndexes.length,
     synthetic: mergedNode.isSynthetic || undefined,
     durationNanos: Number(mergedNode.duration) || undefined,
@@ -60,7 +60,7 @@ describe('service-hop fixtures', () => {
     const serviceNodes = splitIntoServiceNodes(trace);
     expect(serviceNodesInFixtureForm(serviceNodes)).toEqual(expected.nodes);
 
-    // The paths and links derivations have no consumer in the UI, and no implementation.
+    // The UI has no implementation of the paths derivation. combined-nodes.test.ts checks the links.
     for (const [graphName, expectedGraph] of Object.entries(expected.graphs ?? {})) {
       const mergedNodes = mergeServiceNodes(serviceNodes, derivationByName(graphName));
       expect(mergedNodesInFixtureForm(mergedNodes)).toEqual(expectedGraph);

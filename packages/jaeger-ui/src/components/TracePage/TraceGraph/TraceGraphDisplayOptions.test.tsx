@@ -64,7 +64,7 @@ describe('<TraceGraphDisplayOptions>', () => {
         .getAllByRole('group')
         .map(group => [group.firstElementChild!.textContent, labelsOf(group)])
     ).toEqual([
-      ['Nodes', ['Services', 'Endpoints', 'Spans', 'Split by instance']],
+      ['Nodes', ['Services', 'Endpoints', 'Spans', 'Split by instance', 'Combine repeated nodes']],
       ['Color by', ['Service', 'Time', 'Self time']],
       ['Annotations', ['Call order']],
       ['Layout', ['Compact', 'Comfortable']],
@@ -78,6 +78,10 @@ describe('<TraceGraphDisplayOptions>', () => {
 
   it.each([
     ['Split by instance', 'Draws calls to different instances of a service as separate nodes.'],
+    [
+      'Combine repeated nodes',
+      'Draws calls to the same service or endpoint as one node, even when several nodes make them. With "Split by instance", calls to different instances stay in separate nodes.',
+    ],
     ['Call order', 'Numbers the nodes in the order in which they were first called.'],
     ['Spacing', 'Sets how much space the layout leaves between the nodes.'],
     [
@@ -99,11 +103,12 @@ describe('<TraceGraphDisplayOptions>', () => {
       {
         detailLevel: EDetailLevel.Endpoint,
         splitByInstance: true,
+        combineRepeatedNodes: true,
         colorBy: EColorBy.SelfTime,
         showCallOrder: true,
         spacing: EGraphSpacing.Comfortable,
       },
-      ['Endpoints', 'Split by instance', 'Self time', 'Call order', 'Comfortable'],
+      ['Endpoints', 'Split by instance', 'Combine repeated nodes', 'Self time', 'Call order', 'Comfortable'],
     ],
   ])('checks the controls of %s', async (_description, options, expected) => {
     const { popover } = await openPopover(options);
@@ -114,7 +119,7 @@ describe('<TraceGraphDisplayOptions>', () => {
   it.each([
     [EDetailLevel.Service, []],
     [EDetailLevel.Endpoint, []],
-    [EDetailLevel.Span, ['Split by instance']],
+    [EDetailLevel.Span, ['Split by instance', 'Combine repeated nodes']],
   ])('disables at the level "%s" the controls %j', async (detailLevel, expected) => {
     const { popover } = await openPopover({ detailLevel });
 
@@ -125,6 +130,8 @@ describe('<TraceGraphDisplayOptions>', () => {
     ['Spans', {}, 'detailLevel', EDetailLevel.Span],
     ['Split by instance', {}, 'splitByInstance', true],
     ['Split by instance', { splitByInstance: true }, 'splitByInstance', false],
+    ['Combine repeated nodes', {}, 'combineRepeatedNodes', true],
+    ['Combine repeated nodes', { combineRepeatedNodes: true }, 'combineRepeatedNodes', false],
     ['Time', {}, 'colorBy', EColorBy.Time],
     ['Call order', {}, 'showCallOrder', true],
     ['Call order', { showCallOrder: true }, 'showCallOrder', false],

@@ -66,6 +66,15 @@ export default function TraceGraphDisplayOptions({
           Split by instance
         </Checkbox>
       </DisplayOption>
+      <DisplayOption description='Draws calls to the same service or endpoint as one node, even when several nodes make them. With "Split by instance", calls to different instances stay in separate nodes.'>
+        <Checkbox
+          checked={options.combineRepeatedNodes}
+          disabled={options.detailLevel === EDetailLevel.Span}
+          onChange={event => setOption('combineRepeatedNodes', event.target.checked)}
+        >
+          Combine repeated nodes
+        </Checkbox>
+      </DisplayOption>
     </>
   );
   const colorByOptions = (
