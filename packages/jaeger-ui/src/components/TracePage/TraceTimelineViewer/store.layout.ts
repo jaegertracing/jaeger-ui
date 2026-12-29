@@ -35,6 +35,7 @@ type LayoutSettings = {
   sidePanelWidth: number;
   detailPanelMode: SpanDetailPanelMode;
   timelineBarsVisible: boolean;
+  collapseGapsEnabled: boolean;
 };
 
 export type LayoutUpdateOptions = {
@@ -48,19 +49,28 @@ type DisplayedLayoutStore = LayoutSettings & {
   // With `persist: false` the view changes without writing to localStorage.
   applyDetailPanelModeToLayout: (mode: SpanDetailPanelMode, options?: LayoutUpdateOptions) => void;
   setTimelineBarsVisible: (visible: boolean, options?: LayoutUpdateOptions) => void;
+  toggleCollapseGaps: () => void;
 };
 
 // Single namespaced localStorage key holding the JSON-serialized prefs (replaces the four raw keys).
 const STORAGE_KEY = 'jaeger.layout';
 const STORAGE_VERSION = 1;
 
+// The unprefixed keys that held each preference before `jaeger.layout`.
+const LEGACY_STORAGE_KEYS = {
+  spanNameColumnWidth: 'spanNameColumnWidth',
+  sidePanelWidth: 'sidePanelWidth',
+  detailPanelMode: 'detailPanelMode',
+  timelineBarsVisible: 'timelineVisible',
+};
+
 // Reads the legacy unprefixed keys into a partial LayoutSettings, or returns null when none are present.
 // Used as a one-time fallback on first load before the namespaced key exists.
 function readLegacyLayoutPrefs(): Partial<LayoutSettings> | null {
-  const rawSpanNameColumnWidth = storage.getItem('spanNameColumnWidth');
-  const rawSidePanelWidth = storage.getItem('sidePanelWidth');
-  const rawDetailPanelMode = storage.getItem('detailPanelMode');
-  const rawTimelineVisible = storage.getItem('timelineVisible');
+  const rawSpanNameColumnWidth = storage.getItem(LEGACY_STORAGE_KEYS.spanNameColumnWidth);
+  const rawSidePanelWidth = storage.getItem(LEGACY_STORAGE_KEYS.sidePanelWidth);
+  const rawDetailPanelMode = storage.getItem(LEGACY_STORAGE_KEYS.detailPanelMode);
+  const rawTimelineVisible = storage.getItem(LEGACY_STORAGE_KEYS.timelineBarsVisible);
 
   if (
     rawSpanNameColumnWidth === null &&
@@ -146,7 +156,15 @@ function normalizeLayoutPrefs(stored: Partial<LayoutSettings>): LayoutSettings {
     }
   }
 
-  return { spanNameColumnWidth, sidePanelWidth, detailPanelMode, timelineBarsVisible };
+  const collapseGapsEnabled = stored.collapseGapsEnabled ?? false;
+
+  return {
+    spanNameColumnWidth,
+    sidePanelWidth,
+    detailPanelMode,
+    timelineBarsVisible,
+    collapseGapsEnabled,
+  };
 }
 
 // Storage is untrusted input. Copy only valid preference values, never actions or other store fields.
@@ -166,12 +184,18 @@ function readLayoutPrefs(value: unknown): Partial<LayoutSettings> {
   if (typeof stored.timelineBarsVisible === 'boolean') {
     prefs.timelineBarsVisible = stored.timelineBarsVisible;
   }
+  if (typeof stored.collapseGapsEnabled === 'boolean') {
+    prefs.collapseGapsEnabled = stored.collapseGapsEnabled;
+  }
   return prefs;
 }
 
+function removeLegacyLayoutPrefs() {
+  Object.values(LEGACY_STORAGE_KEYS).forEach(key => storage.removeItem(key));
+}
+
 // Keep the stored version intact so persist can run migrations before resolving the layout.
-// This store migrates from the old keys when `jaeger.layout` is missing or invalid, so they stay
-// in localStorage.
+// This store migrates from the old keys when `jaeger.layout` is missing or invalid.
 const layoutPrefsStorage: PersistStorage<Partial<LayoutSettings>> = {
   getItem: name => {
     const raw = storage.getItem(name);
@@ -189,7 +213,14 @@ const layoutPrefsStorage: PersistStorage<Partial<LayoutSettings>> = {
     const legacy = readLegacyLayoutPrefs();
     return legacy ? { state: legacy, version: 0 } : null;
   },
-  setItem: (name, value) => storage.setItem(name, JSON.stringify(value)),
+  setItem: (name, value) => {
+    const serialized = JSON.stringify(value);
+    storage.setItem(name, serialized);
+    // The storage wrapper swallows write errors, so read the value back before dropping the old keys.
+    if (storage.getItem(name) === serialized) {
+      removeLegacyLayoutPrefs();
+    }
+  },
   removeItem: name => storage.removeItem(name),
 };
 
@@ -257,6 +288,12 @@ export const useDisplayedLayoutStore = create<DisplayedLayoutStore>()((set, get)
       useSavedLayoutPrefsStore.setState({ timelineBarsVisible: visible });
     }
     set({ timelineBarsVisible: visible });
+  },
+
+  toggleCollapseGaps: () => {
+    const collapseGapsEnabled = !get().collapseGapsEnabled;
+    useSavedLayoutPrefsStore.setState({ collapseGapsEnabled });
+    set({ collapseGapsEnabled });
   },
 }));
 

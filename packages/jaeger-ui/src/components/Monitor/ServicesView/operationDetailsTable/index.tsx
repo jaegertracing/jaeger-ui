@@ -11,7 +11,7 @@ import REDGraph from './opsGraph';
 import LoadingIndicator from '../../../common/LoadingIndicator';
 import { ServiceOpsMetrics } from '../../../../types/metrics';
 import type { OperationMetricsResult } from '../useMetricsQuery';
-import prefixUrl from '../../../../utils/prefix-url';
+import { getSearchTracesUrl } from '../timeFrameUtils';
 
 import './index.css';
 import { convertTimeUnitToShortTerm, convertToTimeUnit, getSuitableTimeUnit } from '../../../../utils/date';
@@ -194,14 +194,8 @@ const OperationTableDetails: React.FC<TProps> = ({
           if (hoveredRowKey === row.key) {
             viewTraceButton = (
               <Button
-                href={prefixUrl(
-                  `/search?end=${endTime}000&limit=20&lookback=${
-                    lookback / (3600 * 1000)
-                  }h&maxDuration&minDuration&operation=${encodeURIComponent(
-                    row.name
-                  )}&service=${serviceName}&start=${endTime - lookback}000`
-                )}
-                target="blank"
+                href={getSearchTracesUrl(serviceName, endTime, lookback, row.name)}
+                target="_blank"
                 onClick={() => trackViewTraces(row.name)}
               >
                 View traces

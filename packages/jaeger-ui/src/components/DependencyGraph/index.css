@@ -3,23 +3,25 @@ Copyright (c) 2017 Uber Technologies, Inc.
 SPDX-License-Identifier: Apache-2.0
 */
 
-.DependencyGraph--graphWrapper {
-  bottom: 1rem;
-  left: 1rem;
-  overflow: hidden;
-  position: fixed;
-  right: 1rem;
-  top: 130px;
+.DependencyGraph--page {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - var(--page-nav-offset, 0px));
+  min-height: 0;
 }
 
-/* When the toolbar wraps to a second row (narrow viewports), it would
-   overlap the fixed graph wrapper. Push the wrapper down to clear the
-   wrapped row. The breakpoint matches the width at which the current
-   DAGOptions controls stop fitting on one line. */
-@media (max-width: 1050px) {
-  .DependencyGraph--graphWrapper {
-    top: 190px;
-  }
+.DependencyGraph--graphWrapper {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  margin: 0 1rem 1rem;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.DependencyGraph--graphWrapper > * {
+  flex: 1;
+  min-height: 0;
 }
 
 .rv-force__node {

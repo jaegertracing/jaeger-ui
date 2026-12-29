@@ -161,6 +161,23 @@ describe('layout preference hydration', () => {
     expect((await rehydrateLayoutPrefs()).timelineBarsVisible).toBe(true);
   });
 
+  it('reads collapseGapsEnabled from localStorage and defaults it to false', async () => {
+    expect((await rehydrateLayoutPrefs()).collapseGapsEnabled).toBe(false);
+    localStorage.setItem(
+      'jaeger.layout',
+      JSON.stringify({ state: { collapseGapsEnabled: true }, version: 1 })
+    );
+    expect((await rehydrateLayoutPrefs()).collapseGapsEnabled).toBe(true);
+  });
+
+  it('ignores a collapseGapsEnabled value that is not a boolean', async () => {
+    localStorage.setItem(
+      'jaeger.layout',
+      JSON.stringify({ state: { collapseGapsEnabled: 'yes' }, version: 1 })
+    );
+    expect((await rehydrateLayoutPrefs()).collapseGapsEnabled).toBe(false);
+  });
+
   it('defaults detailPanelMode to inline when enableSidePanel is false', async () => {
     localStorage.setItem('detailPanelMode', 'sidepanel');
     vi.mocked(getConfig).mockReturnValue({
@@ -312,18 +329,35 @@ describe('useSavedLayoutPrefsStore persistence (legacy migration + corrupted val
     expect(localStorage.getItem('jaeger.layout')).toBeNull();
   });
 
-  it('writes migrated preferences once and leaves the old keys in place', async () => {
+  it('writes migrated preferences once and then removes the old keys', async () => {
     localStorage.setItem('spanNameColumnWidth', '0.4');
     await useSavedLayoutPrefsStore.persist.rehydrate();
     expect(JSON.parse(localStorage.getItem('jaeger.layout')!)).toEqual({
       state: { spanNameColumnWidth: 0.4 },
       version: 1,
     });
-    expect(localStorage.getItem('spanNameColumnWidth')).toBe('0.4');
+    expect(localStorage.getItem('spanNameColumnWidth')).toBeNull();
 
     localStorage.setItem('spanNameColumnWidth', '0.6');
     await useSavedLayoutPrefsStore.persist.rehydrate();
     expect(useDisplayedLayoutStore.getState().spanNameColumnWidth).toBeCloseTo(0.4);
+  });
+
+  it('removes all four old keys once their preferences are saved under jaeger.layout', async () => {
+    localStorage.setItem('spanNameColumnWidth', '0.4');
+    localStorage.setItem('sidePanelWidth', '0.3');
+    localStorage.setItem('detailPanelMode', 'inline');
+    localStorage.setItem('timelineVisible', 'false');
+    await useSavedLayoutPrefsStore.persist.rehydrate();
+    expect(JSON.parse(localStorage.getItem('jaeger.layout')!).state).toEqual({
+      spanNameColumnWidth: 0.4,
+      sidePanelWidth: 0.3,
+      detailPanelMode: 'inline',
+      timelineBarsVisible: false,
+    });
+    ['spanNameColumnWidth', 'sidePanelWidth', 'detailPanelMode', 'timelineVisible'].forEach(key =>
+      expect(localStorage.getItem(key)).toBeNull()
+    );
   });
 
   it.each([0.8, 0.85])('preserves a name-column choice of %s across repeated rehydration', async width => {
@@ -654,10 +688,16 @@ describe('trace timeline zustand stores', () => {
       });
 
       it('updates the view without saving when persist is false', () => {
-        useDisplayedLayoutStore.getState().setTimelineBarsVisible(false, { persist: false });
-        expect(useDisplayedLayoutStore.getState().timelineBarsVisible).toBe(false);
-        expect(useSavedLayoutPrefsStore.getState()).toEqual({});
-        expect(JSON.parse(localStorage.getItem('jaeger.layout')!)).toEqual({ state: {}, version: 1 });
+        const setItem = vi.spyOn(Storage.prototype, 'setItem');
+        try {
+          useDisplayedLayoutStore.getState().setTimelineBarsVisible(false, { persist: false });
+          expect(useDisplayedLayoutStore.getState().timelineBarsVisible).toBe(false);
+          expect(useSavedLayoutPrefsStore.getState()).toEqual({});
+          expect(JSON.parse(localStorage.getItem('jaeger.layout')!)).toEqual({ state: {}, version: 1 });
+          expect(setItem).not.toHaveBeenCalled();
+        } finally {
+          setItem.mockRestore();
+        }
       });
     });
 
@@ -677,6 +717,29 @@ describe('trace timeline zustand stores', () => {
         });
       });
     });
+
+    describe('toggleCollapseGaps', () => {
+      it('flips collapseGapsEnabled and persists it to localStorage', () => {
+        useDisplayedLayoutStore.setState({ collapseGapsEnabled: false });
+        useDisplayedLayoutStore.getState().toggleCollapseGaps();
+        expect(useDisplayedLayoutStore.getState().collapseGapsEnabled).toBe(true);
+        expect(JSON.parse(localStorage.getItem('jaeger.layout')!).state.collapseGapsEnabled).toBe(true);
+
+        useDisplayedLayoutStore.getState().toggleCollapseGaps();
+        expect(useDisplayedLayoutStore.getState().collapseGapsEnabled).toBe(false);
+        expect(JSON.parse(localStorage.getItem('jaeger.layout')!).state.collapseGapsEnabled).toBe(false);
+      });
+
+      it('saves only collapseGapsEnabled after temporary layout changes', () => {
+        useDisplayedLayoutStore.setState({ collapseGapsEnabled: false });
+        useDisplayedLayoutStore.getState().setTimelineBarsVisible(false, { persist: false });
+        useDisplayedLayoutStore.getState().applyDetailPanelModeToLayout('sidepanel', { persist: false });
+        useDisplayedLayoutStore.getState().toggleCollapseGaps();
+        expect(JSON.parse(localStorage.getItem('jaeger.layout')!).state).toEqual({
+          collapseGapsEnabled: true,
+        });
+      });
+    });
   });
 
   describe('setDetailPanelMode coordinator', () => {
@@ -693,11 +756,17 @@ describe('trace timeline zustand stores', () => {
           ['span-2', new DetailState()],
         ]),
       });
-      setDetailPanelMode('sidepanel', { persist: false });
-      expect(useDisplayedLayoutStore.getState().detailPanelMode).toBe('sidepanel');
-      expect([...useTraceTimelineStore.getState().detailStates.keys()]).toEqual(['span-1']);
-      expect(useSavedLayoutPrefsStore.getState()).toEqual({});
-      expect(JSON.parse(localStorage.getItem('jaeger.layout')!)).toEqual({ state: {}, version: 1 });
+      const setItem = vi.spyOn(Storage.prototype, 'setItem');
+      try {
+        setDetailPanelMode('sidepanel', { persist: false });
+        expect(useDisplayedLayoutStore.getState().detailPanelMode).toBe('sidepanel');
+        expect([...useTraceTimelineStore.getState().detailStates.keys()]).toEqual(['span-1']);
+        expect(useSavedLayoutPrefsStore.getState()).toEqual({});
+        expect(JSON.parse(localStorage.getItem('jaeger.layout')!)).toEqual({ state: {}, version: 1 });
+        expect(setItem).not.toHaveBeenCalled();
+      } finally {
+        setItem.mockRestore();
+      }
     });
 
     it('keeps the clamped width after a temporary sidepanel switches back to inline', () => {
@@ -1235,7 +1304,21 @@ describe('trace timeline zustand stores', () => {
         ];
         useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['parent-a', 'stray']) });
         useTraceTimelineStore.getState().collapseAll(spans);
-        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(new Set(['parent-a', 'parent-b']));
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(
+          new Set(['parent-a', 'stray', 'parent-b'])
+        );
+      });
+
+      it('keeps the collapse state of spans that are not among the targets', () => {
+        const spans = [
+          makeSpan({ spanID: 'visible-parent', hasChildren: true }),
+          makeSpan({ spanID: 'visible-child' }),
+        ];
+        useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['hidden-parent']) });
+        useTraceTimelineStore.getState().collapseAll(spans);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(
+          new Set(['hidden-parent', 'visible-parent'])
+        );
       });
     });
 
@@ -1678,6 +1761,22 @@ describe('layout preference hydration with storage blocked', () => {
     expect(state.timelineBarsVisible).toBe(true);
     expect(state.detailPanelMode).toBe('inline');
     expect(state.sidePanelWidth).toBeCloseTo(0.375);
+  });
+
+  it('keeps the old keys until the migrated preferences are saved', async () => {
+    localStorage.setItem('spanNameColumnWidth', '0.4');
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('QuotaExceededError');
+    });
+    const state = await rehydrateLayoutPrefs();
+    expect(state.spanNameColumnWidth).toBeCloseTo(0.4);
+    expect(localStorage.getItem('jaeger.layout')).toBeNull();
+    expect(localStorage.getItem('spanNameColumnWidth')).toBe('0.4');
+
+    setItem.mockRestore();
+    await rehydrateLayoutPrefs();
+    expect(JSON.parse(localStorage.getItem('jaeger.layout')!).state).toEqual({ spanNameColumnWidth: 0.4 });
+    expect(localStorage.getItem('spanNameColumnWidth')).toBeNull();
   });
 
   it('keeps the width setters working when writing is blocked', () => {

@@ -12,6 +12,18 @@ import { fetchedState } from '../../../constants';
 import { specToTrace } from '../../../model/test/materializer-otlp';
 import * as getConfig from '../../../utils/config/get-config';
 
+// jsdom has no Worker, and the real LayoutManager starts one to lay out the vertices of the fixtures.
+vi.mock('@jaegertracing/plexus', async () => ({
+  ...(await vi.importActual('@jaegertracing/plexus')),
+  LayoutManager: class {
+    getLayout() {
+      return { layout: new Promise(() => {}), positions: new Promise(() => {}) };
+    }
+
+    stopAndRelease() {}
+  },
+}));
+
 vi.mock('../../common/UiFindInput', async () => ({
   ...(await vi.importActual('../../common/UiFindInput')),
   default: props => (

@@ -1,7 +1,7 @@
 // Copyright (c) 2017 Uber Technologies, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import React, { useCallback, useId } from 'react';
+import React, { useCallback, useId, useMemo, useRef } from 'react';
 import { Tooltip } from 'antd';
 import { IoAlert, IoGitNetwork, IoCloudUploadOutline, IoArrowForward, IoSearch } from 'react-icons/io5';
 import { RECORDED_TREE, VisibleTree } from './generateRowStates';
@@ -9,11 +9,13 @@ import LazyTooltip from './LazyTooltip';
 import ReferencesButton from './ReferencesButton';
 import TimelineRow from './TimelineRow';
 import { formatDurationCompact, ViewedBoundsFunctionType } from './utils';
-import SpanTreeOffset from './SpanTreeOffset';
+import SpanTreeOffset, { getAncestorGuides } from './SpanTreeOffset';
 import SpanBar from './SpanBar';
 import { SpanDecorationIcon } from './SpanDecorationIcon';
+import './CollapsedGapMarkers.css';
 import Ticks from './Ticks';
 
+import { useSpanColorGroup } from '../../../hooks/useSpanColorGroup';
 import { TNil } from '../../../types';
 import { CriticalPathSection } from '../../../types/critical_path';
 import { IOtelSpan } from '../../../types/otel';
@@ -62,6 +64,8 @@ type SpanBarRowProps = {
   useOtelTerms: boolean;
   // The tree the rows draw; it differs from the span tree when the filter lifts children.
   tree?: VisibleTree;
+  // Whether the timeline collapses gaps; the list's `--collapsed-gap-mask` says where they are.
+  showCollapsedGaps?: boolean;
 };
 
 // Hover text on the connector glyph and the hidden-errors badge names this many spans at most.
@@ -153,24 +157,8 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
   onChildrenToggled,
   useOtelTerms,
   tree = RECORDED_TREE,
+  showCollapsedGaps = false,
 }) => {
-  const _detailToggle = useCallback(() => {
-    onDetailToggled(span.spanID);
-  }, [onDetailToggled, span.spanID]);
-
-  const _childrenToggle = useCallback(() => {
-    onChildrenToggled(span.spanID);
-  }, [onChildrenToggled, span.spanID]);
-
-  const _detailToggleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        onDetailToggled(span.spanID);
-      }
-    },
-    [onDetailToggled, span.spanID]
-  );
   const {
     duration,
     name: operationName,
@@ -179,6 +167,56 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
   const isParent = tree.childCount(span) > 0;
   const liftedPast = tree.liftedPast(span);
   const filteredOutErrors = tree.filteredOutErrors(span);
+
+  const _detailToggle = useCallback(() => {
+    onDetailToggled(span.spanID);
+  }, [onDetailToggled, span.spanID]);
+
+  const _childrenToggle = useCallback(() => {
+    onChildrenToggled(span.spanID);
+  }, [onChildrenToggled, span.spanID]);
+
+  // The arrow key whose current press toggled the children.
+  const handledArrow = useRef<string | null>(null);
+  const _detailToggleKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        onDetailToggled(span.spanID);
+        return;
+      }
+      // Arrows toggle children only for the span name itself, not for a focused pill inside it.
+      if (e.target !== e.currentTarget) return;
+      // A fresh press of the same arrow ends the press that toggled the children.
+      if (!e.repeat && e.key === handledArrow.current) handledArrow.current = null;
+      // Leave modified arrows to the global shortcuts (e.g. Shift+Arrow pans) and the browser.
+      if (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+      // Holding an arrow that toggled the row sends repeats that have nothing left to toggle, so
+      // they are consumed here instead of reaching the global shortcuts and panning the timeline.
+      if (e.key === handledArrow.current) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      if (e.key === 'ArrowRight' && isParent && isCollapsed) {
+        e.preventDefault();
+        e.stopPropagation();
+        handledArrow.current = e.key;
+        onChildrenToggled(span.spanID);
+      } else if (e.key === 'ArrowLeft' && isParent && !isCollapsed) {
+        e.preventDefault();
+        e.stopPropagation();
+        handledArrow.current = e.key;
+        onChildrenToggled(span.spanID);
+      }
+    },
+    [onDetailToggled, onChildrenToggled, span.spanID, isParent, isCollapsed]
+  );
+  const colorGroupOf = useSpanColorGroup();
+  const ancestorGuides = useMemo(
+    () => getAncestorGuides(span, colorGroupOf, tree),
+    [span, colorGroupOf, tree]
+  );
   const pills = spanPillsEnabled ? getSpanPillsForSpan(span) : [];
   const decoration = getSpanDecorationIcon(span);
   const label = formatDurationCompact(duration);
@@ -221,8 +259,8 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
         <div className={`span-name-wrapper ${isSearchMatch ? 'is-search-match' : ''}`}>
           <SpanTreeOffset
             isCollapsed={isCollapsed}
-            span={span}
-            tree={tree}
+            childCount={tree.childCount(span)}
+            ancestors={ancestorGuides}
             onClick={isParent ? _childrenToggle : undefined}
             color={color}
             // The badge is not focusable, so the toggle, which is, announces the badge as its description.
@@ -366,6 +404,8 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
           onClick={_detailToggle}
         >
           <Ticks numTicks={numTicks} />
+          {/* One element per row; the list sets the mask that shows the gaps in the view. */}
+          {showCollapsedGaps && <div className="CollapsedGapBands" data-testid="collapsed-gap-bands" />}
           <SpanBar
             criticalPath={criticalPath}
             rpc={rpc}

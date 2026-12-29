@@ -613,4 +613,25 @@ describe('<SearchResults>', () => {
       expect(screen.queryByTestId('result-a')).not.toBeInTheDocument();
     });
   });
+  describe('the results view toggle on a span deep link', () => {
+    it('keeps the span param when switching to the graph view and back', () => {
+      const search = `?span=1a2b@${'a'.repeat(32)}`;
+      const { rerender } = renderWithRouter(
+        <SearchResults {...baseProps} location={{ pathname: '/search', search }} />
+      );
+
+      fireEvent.click(screen.getByTestId('alt-toggle'));
+      expect(mockNavigate).toHaveBeenLastCalledWith(expect.stringContaining('span=1a2b%40aaa'));
+      expect(mockNavigate).toHaveBeenLastCalledWith(expect.stringContaining('view=ddg'));
+
+      rerender(
+        withRouter(
+          <SearchResults {...baseProps} location={{ pathname: '/search', search: `${search}&view=ddg` }} />
+        )
+      );
+      fireEvent.click(screen.getByTestId('alt-toggle'));
+      expect(mockNavigate).toHaveBeenLastCalledWith(expect.stringContaining('span=1a2b%40aaa'));
+      expect(mockNavigate).toHaveBeenLastCalledWith(expect.stringContaining('view=traces'));
+    });
+  });
 });
