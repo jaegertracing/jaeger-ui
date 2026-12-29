@@ -20,12 +20,16 @@ import {
   trackExpandOne,
 } from './store.track';
 import SpanDetailSidePanel from './SpanDetailSidePanel';
+import SpanTitle from './SpanTitle';
 import TimelineHeaderRow from './TimelineHeaderRow';
+import TimelineScrollbar from './TimelineScrollbar';
 import { collapseTargets } from './generateRowStates';
 import { evaluateSpanFilter } from '../spanFilter';
 import { useSpanPillsEnabled } from './spanPills';
+import useFocusSpan from './useFocusSpan';
 import useTimelineSearch from './useTimelineSearch';
 import VirtualizedTraceView from './VirtualizedTraceView';
+import type { ITimelineScale } from './collapsedGaps';
 import { merge as mergeShortcuts } from '../keyboard-shortcuts';
 import { Accessors } from '../ScrollManager';
 import { TOnSearchResults, TUpdateViewRangeTimeFunction, IViewRange, ViewRangeTimeUpdate } from '../types';
@@ -55,6 +59,8 @@ type TProps = {
   updateNextViewRangeTime: (update: ViewRangeTimeUpdate) => void;
   updateViewRangeTime: TUpdateViewRangeTimeFunction;
   viewRange: IViewRange;
+  // The scale that draws collapsed gaps narrower, built once by the page; null keeps the timeline linear.
+  timelineScale?: ITimelineScale | null;
   useOtelTerms: boolean;
 };
 
@@ -74,6 +80,7 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
     viewRange,
     pageHeaderHeight,
     trace,
+    timelineScale = null,
     spanFilterNode,
     useOtelTerms,
     uiFind,
@@ -82,7 +89,7 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
     ...rest
   } = props;
 
-  const findMatchesIDs = useTimelineSearch(uiFind, trace.spans, filteredOutSpanIDs, onSearchResults);
+  const searchMatchIDs = useTimelineSearch(uiFind, trace.spans, filteredOutSpanIDs, onSearchResults);
 
   // Layout preferences are owned by Zustand. Each handler tracks before it updates the store.
   const detailPanelMode = useDisplayedLayoutStore(s => s.detailPanelMode);
@@ -182,11 +189,20 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
   }
   resizerMax = Math.max(SPAN_NAME_COLUMN_WIDTH_MIN, Math.min(resizerMax, 1));
 
-  // Column header label: "Trace Root" when showing the root span (explicit or fallback),
-  // "Span Details" for any other selected span.
-  const rootSpanID = trace.rootSpans[0]?.spanID;
-  const sidePanelLabel =
-    selectedSpanID === null || selectedSpanID === rootSpanID ? 'Trace Root' : 'Span Details';
+  // The side panel shows the selected span, or the first span that the span filter shows when no
+  // span is selected, which is the root span under an empty filter. A filter that hides every span
+  // leaves the panel empty.
+  const sidePanelSpan = useMemo(
+    () =>
+      selectedSpanID !== null
+        ? trace.spanMap.get(selectedSpanID)
+        : trace.spans.find(span => !filteredOutSpanIDs.has(span.spanID)),
+    [trace, selectedSpanID, filteredOutSpanIDs]
+  );
+  const focusSpan = useFocusSpan(trace);
+  const sidePanelTitle = sidePanelSpan && (
+    <SpanTitle span={sidePanelSpan} focusSpan={focusSpan} filteredOutSpanIDs={filteredOutSpanIDs} />
+  );
 
   // TimelineHeaderRow is position:fixed (see TimelineHeaderRow.css), so it takes no space in the
   // document flow. layoutRef is on the --sidePanelLayout div, which therefore starts at the same
@@ -229,8 +245,9 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
       spanFilterNode={spanFilterNode}
       sidePanelVisible={sidePanelActive}
       sidePanelWidth={effectiveSidePanelWidth}
-      sidePanelLabel={sidePanelLabel}
+      sidePanelTitle={sidePanelTitle}
       timelineBarsVisible={timelineBarsVisible}
+      timelineScale={timelineScale}
       viewRangeTime={viewRange.time}
       updateNextViewRangeTime={updateNextViewRangeTime}
       updateViewRangeTime={updateViewRangeTime}
@@ -241,17 +258,30 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
   const virtualizedView = (
     <VirtualizedTraceView
       {...rest}
-      findMatchesIDs={findMatchesIDs}
+      searchMatchIDs={searchMatchIDs}
       trace={trace}
       useOtelTerms={useOtelTerms}
       currentViewRangeTime={viewRange.time.current}
       nameColumnWidth={nameColumnWidth}
       // TracePage pads this view down by the page header, so a change of its height moves the list.
+      timelineScale={timelineScale}
       listTopOffsetKey={pageHeaderHeight}
       spanPillsEnabled={spanPillsEnabled}
     />
   );
 
+  const [viewStart, viewEnd] = viewRange.time.current;
+  const timelineId = 'trace-timeline-viewer';
+  const scrollbar = timelineBarsVisible && (
+    <TimelineScrollbar
+      ariaControls={timelineId}
+      nameColumnWidth={nameColumnWidth}
+      timelineColumnWidth={1 - nameColumnWidth}
+      updateViewRangeTime={updateViewRangeTime}
+      viewStart={viewStart}
+      viewEnd={viewEnd}
+    />
+  );
   if (sidePanelActive) {
     const mainWidth = (1 - effectiveSidePanelWidth) * 100;
     // The header row height stays in CSS so that vars.css remains its only definition.
@@ -264,18 +294,22 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
       }),
     };
     return (
-      <div className="TraceTimelineViewer">
+      <div id={timelineId} className="TraceTimelineViewer">
         {headerRow}
         <div className="TraceTimelineViewer--sidePanelLayout" ref={layoutRef}>
           <div className="TraceTimelineViewer--main" style={{ width: `${mainWidth}%` }}>
             {virtualizedView}
+            {scrollbar}
           </div>
           <div className="TraceTimelineViewer--sidePanel" style={sidePanelStyle}>
-            <SpanDetailSidePanel
-              trace={trace}
-              currentViewRangeTime={viewRange.time.current}
-              useOtelTerms={useOtelTerms}
-            />
+            {sidePanelSpan && (
+              <SpanDetailSidePanel
+                trace={trace}
+                span={sidePanelSpan}
+                currentViewRangeTime={viewRange.time.current}
+                useOtelTerms={useOtelTerms}
+              />
+            )}
           </div>
         </div>
       </div>
@@ -283,12 +317,13 @@ export const TraceTimelineViewerImpl = (props: TProps) => {
   }
 
   return (
-    <div className="TraceTimelineViewer">
+    <div id={timelineId} className="TraceTimelineViewer">
       {headerRow}
       {virtualizedView}
+      {scrollbar}
     </div>
   );
 };
 
-// Keeps connect()'s shallow-prop render bailout now that no Redux props are injected.
+// Skips re-rendering when the props are shallow-equal.
 export default React.memo(TraceTimelineViewerImpl);

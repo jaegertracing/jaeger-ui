@@ -37,7 +37,6 @@ export default defineConfig({
         'src/setup*.js',
         'src/utils/DraggableManager/demo/**',
         'src/utils/test/**',
-        'src/demo/**',
         'src/types/*',
       ],
     },

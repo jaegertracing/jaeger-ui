@@ -32,6 +32,12 @@ SPDX-License-Identifier: Apache-2.0
   padding: 8px 12px;
 }
 
+/* Highlight spans that match the Find search, like the timeline does */
+.span-view-table .ant-table-tbody > tr.is-search-match > td,
+.span-view-table .ant-table-tbody > tr.is-search-match.ant-table-row-level-0:hover > td {
+  background: var(--trace-emphasis-highlight);
+}
+
 /* Monospace font for Span ID column */
 .span-view-table .span-id-cell {
   font-family: monospace;

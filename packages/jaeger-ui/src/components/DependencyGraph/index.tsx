@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
+import { Alert } from 'antd';
 import memoizeOne from 'memoize-one';
 import debounce from 'lodash/debounce';
 import { useLocation } from 'react-router-dom';
@@ -28,7 +29,6 @@ const findConnectedServices = (
   maxDepth: number | null | undefined
 ) => {
   const nodes = new Set([startService]);
-  const edges: IServiceDependency[] = [];
   const queue = [{ service: startService, depth: 0 }];
 
   const maxDepthValue = maxDepth ?? Number.MAX_SAFE_INTEGER;
@@ -40,16 +40,17 @@ const findConnectedServices = (
     serviceCalls.forEach(call => {
       if (call.parent === service && !nodes.has(call.child)) {
         nodes.add(call.child);
-        edges.push(call);
         queue.push({ service: call.child, depth: depth + 1 });
       }
       if (call.child === service && !nodes.has(call.parent)) {
         nodes.add(call.parent);
-        edges.push(call);
         queue.push({ service: call.parent, depth: depth + 1 });
       }
     });
   }
+
+  // Show every call among the reachable services, not just the BFS tree edges.
+  const edges = serviceCalls.filter(call => nodes.has(call.parent) && nodes.has(call.child));
 
   return { nodes, edges };
 };
@@ -188,22 +189,37 @@ export default function DependencyGraphPage() {
   if (isLoading) {
     return <LoadingIndicator className="u-mt-vast" centered label="Loading dependency graph" />;
   }
-  if (error) {
+  // Keep a previously loaded graph when a background refetch fails (#4698).
+  if (error && !data) {
     return <ErrorMessage className="ub-m3" error={error as ApiError} />;
   }
 
+  const reloadWarning =
+    error && data ? (
+      <Alert
+        type="warning"
+        showIcon
+        className="ub-m3"
+        message="Dependency reload failed. Showing previously loaded data."
+        description={(error as Error).message || 'Unknown error'}
+      />
+    ) : null;
+
   if (dependencies.length === 0) {
     return (
-      <div className="u-simple-card ub-m3">
-        No service dependencies found.{' '}
-        <a
-          href="https://www.jaegertracing.io/docs/latest/faq/#why-is-the-dependencies-page-empty"
-          rel="noopener noreferrer"
-          target="_blank"
-        >
-          See FAQ
-        </a>
-        .
+      <div>
+        {reloadWarning}
+        <div className="u-simple-card ub-m3">
+          No service dependencies found.{' '}
+          <a
+            href="https://www.jaegertracing.io/docs/latest/faq/#why-is-the-dependencies-page-empty"
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            See FAQ
+          </a>
+          .
+        </div>
       </div>
     );
   }
@@ -213,7 +229,8 @@ export default function DependencyGraphPage() {
   const matchCount = getMemoizedMatchCount(graphData.nodes, uiFind);
 
   return (
-    <div>
+    <div className="DependencyGraph--page">
+      {reloadWarning}
       <div className="ub-m3">
         <DAGOptions
           dependencies={dependencies}

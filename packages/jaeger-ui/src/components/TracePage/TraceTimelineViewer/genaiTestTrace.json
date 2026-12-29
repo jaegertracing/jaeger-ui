@@ -20,6 +20,7 @@
               "spanId": "0000000000000001",
               "name": "POST /api/graphql",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000000000000000",
               "endTimeUnixNano": "1770000028476745000",
               "attributes": [
@@ -42,6 +43,7 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
             }
           ]
@@ -68,20 +70,28 @@
               "parentSpanId": "0000000000000001",
               "name": "Query.assistantReply",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000001294397000",
               "endTimeUnixNano": "1770000027182347000",
               "attributes": [],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000003",
               "parentSpanId": "0000000000000002",
               "name": "graphql.execution",
               "kind": 1,
+              "events": [],
               "startTimeUnixNano": "1770000002471122000",
               "endTimeUnixNano": "1770000026005622000",
               "attributes": [],
+              "links": [],
               "status": {}
             }
           ]
@@ -108,6 +118,7 @@
               "parentSpanId": "0000000000000003",
               "name": "invoke_agent triage-agent",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000003540872000",
               "endTimeUnixNano": "1770000024935872000",
               "attributes": [
@@ -130,14 +141,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000005",
               "parentSpanId": "0000000000000004",
               "name": "chat model-a",
               "kind": 3,
+              "events": [],
               "startTimeUnixNano": "1770000003662434000",
               "endTimeUnixNano": "1770000005462434000",
               "attributes": [
@@ -202,14 +219,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000006",
               "parentSpanId": "0000000000000005",
               "name": "POST /v1/messages",
               "kind": 3,
+              "events": [],
               "startTimeUnixNano": "1770000003687434000",
               "endTimeUnixNano": "1770000005437434000",
               "attributes": [
@@ -232,14 +255,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000007",
               "parentSpanId": "0000000000000004",
               "name": "execute_tool list_dashboards",
               "kind": 1,
+              "events": [],
               "startTimeUnixNano": "1770000005583996000",
               "endTimeUnixNano": "1770000006483996000",
               "attributes": [
@@ -274,14 +303,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "000000000000000c",
               "parentSpanId": "0000000000000004",
               "name": "execute_tool search_traces",
               "kind": 1,
+              "events": [],
               "startTimeUnixNano": "1770000006605558000",
               "endTimeUnixNano": "1770000007505558000",
               "attributes": [
@@ -316,14 +351,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000012",
               "parentSpanId": "0000000000000004",
               "name": "retrieval vector-search",
               "kind": 3,
+              "events": [],
               "startTimeUnixNano": "1770000007627120000",
               "endTimeUnixNano": "1770000007877120000",
               "attributes": [
@@ -334,14 +375,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000014",
               "parentSpanId": "0000000000000004",
               "name": "chat model-a",
               "kind": 3,
+              "events": [],
               "startTimeUnixNano": "1770000007998682000",
               "endTimeUnixNano": "1770000009798682000",
               "attributes": [
@@ -406,14 +453,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000015",
               "parentSpanId": "0000000000000014",
               "name": "POST /v1/messages",
               "kind": 3,
+              "events": [],
               "startTimeUnixNano": "1770000008023682000",
               "endTimeUnixNano": "1770000009773682000",
               "attributes": [
@@ -436,14 +489,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000016",
               "parentSpanId": "0000000000000004",
               "name": "execute_tool list_dashboards",
               "kind": 1,
+              "events": [],
               "startTimeUnixNano": "1770000009920244000",
               "endTimeUnixNano": "1770000010820244000",
               "attributes": [
@@ -478,14 +537,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "000000000000001b",
               "parentSpanId": "0000000000000004",
               "name": "execute_tool search_traces",
               "kind": 1,
+              "events": [],
               "startTimeUnixNano": "1770000010941806000",
               "endTimeUnixNano": "1770000011841806000",
               "attributes": [
@@ -520,14 +585,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000021",
               "parentSpanId": "0000000000000004",
               "name": "retrieval vector-search",
               "kind": 3,
+              "events": [],
               "startTimeUnixNano": "1770000011963368000",
               "endTimeUnixNano": "1770000012213368000",
               "attributes": [
@@ -538,14 +609,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000023",
               "parentSpanId": "0000000000000004",
               "name": "chat model-a",
               "kind": 3,
+              "events": [],
               "startTimeUnixNano": "1770000012334930000",
               "endTimeUnixNano": "1770000014134930000",
               "attributes": [
@@ -610,14 +687,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000024",
               "parentSpanId": "0000000000000023",
               "name": "POST /v1/messages",
               "kind": 3,
+              "events": [],
               "startTimeUnixNano": "1770000012359930000",
               "endTimeUnixNano": "1770000014109930000",
               "attributes": [
@@ -640,14 +723,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000025",
               "parentSpanId": "0000000000000004",
               "name": "execute_tool list_dashboards",
               "kind": 1,
+              "events": [],
               "startTimeUnixNano": "1770000014256492000",
               "endTimeUnixNano": "1770000015156492000",
               "attributes": [
@@ -682,14 +771,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "000000000000002a",
               "parentSpanId": "0000000000000004",
               "name": "execute_tool search_traces",
               "kind": 1,
+              "events": [],
               "startTimeUnixNano": "1770000015278054000",
               "endTimeUnixNano": "1770000016178054000",
               "attributes": [
@@ -724,14 +819,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000030",
               "parentSpanId": "0000000000000004",
               "name": "retrieval vector-search",
               "kind": 3,
+              "events": [],
               "startTimeUnixNano": "1770000016299616000",
               "endTimeUnixNano": "1770000016549616000",
               "attributes": [
@@ -742,14 +843,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000032",
               "parentSpanId": "0000000000000004",
               "name": "execute_tool summarize_findings",
               "kind": 1,
+              "events": [],
               "startTimeUnixNano": "1770000016671178000",
               "endTimeUnixNano": "1770000020671178000",
               "attributes": [
@@ -760,14 +867,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000038",
               "parentSpanId": "0000000000000004",
               "name": "chat model-a",
               "kind": 3,
+              "events": [],
               "startTimeUnixNano": "1770000020792740000",
               "endTimeUnixNano": "1770000022592740000",
               "attributes": [
@@ -832,14 +945,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000039",
               "parentSpanId": "0000000000000038",
               "name": "POST /v1/messages",
               "kind": 3,
+              "events": [],
               "startTimeUnixNano": "1770000020817740000",
               "endTimeUnixNano": "1770000022567740000",
               "attributes": [
@@ -862,14 +981,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "000000000000003a",
               "parentSpanId": "0000000000000004",
               "name": "chat model-multimodal",
               "kind": 3,
+              "events": [],
               "startTimeUnixNano": "1770000022714302000",
               "endTimeUnixNano": "1770000024814302000",
               "attributes": [
@@ -958,14 +1083,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "000000000000003b",
               "parentSpanId": "000000000000003a",
               "name": "POST /v1/messages",
               "kind": 3,
+              "events": [],
               "startTimeUnixNano": "1770000022739302000",
               "endTimeUnixNano": "1770000024789302000",
               "attributes": [
@@ -988,6 +1119,7 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
             }
           ]
@@ -1014,6 +1146,7 @@
               "parentSpanId": "0000000000000007",
               "name": "POST /mcp/tools/call",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000005608996000",
               "endTimeUnixNano": "1770000006458996000",
               "attributes": [
@@ -1036,14 +1169,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "000000000000000d",
               "parentSpanId": "000000000000000c",
               "name": "POST /mcp/tools/call",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000006630558000",
               "endTimeUnixNano": "1770000007480558000",
               "attributes": [
@@ -1066,14 +1205,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000017",
               "parentSpanId": "0000000000000016",
               "name": "POST /mcp/tools/call",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000009945244000",
               "endTimeUnixNano": "1770000010795244000",
               "attributes": [
@@ -1096,14 +1241,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "000000000000001c",
               "parentSpanId": "000000000000001b",
               "name": "POST /mcp/tools/call",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000010966806000",
               "endTimeUnixNano": "1770000011816806000",
               "attributes": [
@@ -1126,14 +1277,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000026",
               "parentSpanId": "0000000000000025",
               "name": "POST /mcp/tools/call",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000014281492000",
               "endTimeUnixNano": "1770000015131492000",
               "attributes": [
@@ -1156,14 +1313,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "000000000000002b",
               "parentSpanId": "000000000000002a",
               "name": "POST /mcp/tools/call",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000015303054000",
               "endTimeUnixNano": "1770000016153054000",
               "attributes": [
@@ -1186,14 +1349,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000033",
               "parentSpanId": "0000000000000032",
               "name": "POST /mcp/tools/call",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000016721178000",
               "endTimeUnixNano": "1770000020621178000",
               "attributes": [
@@ -1216,6 +1385,7 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
             }
           ]
@@ -1242,6 +1412,7 @@
               "parentSpanId": "0000000000000008",
               "name": "GET /validate",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000005778996000",
               "endTimeUnixNano": "1770000005818996000",
               "attributes": [
@@ -1264,14 +1435,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "000000000000000e",
               "parentSpanId": "000000000000000d",
               "name": "GET /validate",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000006733891000",
               "endTimeUnixNano": "1770000006773891000",
               "attributes": [
@@ -1294,14 +1471,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000018",
               "parentSpanId": "0000000000000017",
               "name": "GET /validate",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000010115244000",
               "endTimeUnixNano": "1770000010155244000",
               "attributes": [
@@ -1324,14 +1507,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "000000000000001d",
               "parentSpanId": "000000000000001c",
               "name": "GET /validate",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000011070139000",
               "endTimeUnixNano": "1770000011110139000",
               "attributes": [
@@ -1354,14 +1543,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000027",
               "parentSpanId": "0000000000000026",
               "name": "GET /validate",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000014451492000",
               "endTimeUnixNano": "1770000014491492000",
               "attributes": [
@@ -1384,14 +1579,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "000000000000002c",
               "parentSpanId": "000000000000002b",
               "name": "GET /validate",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000015406387000",
               "endTimeUnixNano": "1770000015446387000",
               "attributes": [
@@ -1414,14 +1615,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000034",
               "parentSpanId": "0000000000000033",
               "name": "GET /validate",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000016774511000",
               "endTimeUnixNano": "1770000016814511000",
               "attributes": [
@@ -1444,6 +1651,7 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
             }
           ]
@@ -1470,6 +1678,7 @@
               "parentSpanId": "0000000000000008",
               "name": "GET /api/v1/query",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000005988996000",
               "endTimeUnixNano": "1770000006288996000",
               "attributes": [
@@ -1492,14 +1701,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "000000000000000b",
               "parentSpanId": "000000000000000a",
               "name": "SELECT series",
               "kind": 3,
+              "events": [],
               "startTimeUnixNano": "1770000006078996000",
               "endTimeUnixNano": "1770000006198996000",
               "attributes": [
@@ -1522,14 +1737,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000019",
               "parentSpanId": "0000000000000017",
               "name": "GET /api/v1/query",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000010325244000",
               "endTimeUnixNano": "1770000010625244000",
               "attributes": [
@@ -1552,14 +1773,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "000000000000001a",
               "parentSpanId": "0000000000000019",
               "name": "SELECT series",
               "kind": 3,
+              "events": [],
               "startTimeUnixNano": "1770000010415244000",
               "endTimeUnixNano": "1770000010535244000",
               "attributes": [
@@ -1582,14 +1809,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000028",
               "parentSpanId": "0000000000000026",
               "name": "GET /api/v1/query",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000014661492000",
               "endTimeUnixNano": "1770000014961492000",
               "attributes": [
@@ -1612,14 +1845,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000029",
               "parentSpanId": "0000000000000028",
               "name": "SELECT series",
               "kind": 3,
+              "events": [],
               "startTimeUnixNano": "1770000014751492000",
               "endTimeUnixNano": "1770000014871492000",
               "attributes": [
@@ -1642,6 +1881,7 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
             }
           ]
@@ -1668,6 +1908,7 @@
               "parentSpanId": "000000000000000d",
               "name": "GET /api/traces",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000006877224000",
               "endTimeUnixNano": "1770000007377224000",
               "attributes": [
@@ -1690,14 +1931,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000010",
               "parentSpanId": "000000000000000f",
               "name": "search",
               "kind": 3,
+              "events": [],
               "startTimeUnixNano": "1770000006950557000",
               "endTimeUnixNano": "1770000007150557000",
               "attributes": [
@@ -1720,14 +1967,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "000000000000001e",
               "parentSpanId": "000000000000001c",
               "name": "GET /api/traces",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000011213472000",
               "endTimeUnixNano": "1770000011713472000",
               "attributes": [
@@ -1750,14 +2003,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "000000000000001f",
               "parentSpanId": "000000000000001e",
               "name": "search",
               "kind": 3,
+              "events": [],
               "startTimeUnixNano": "1770000011286805000",
               "endTimeUnixNano": "1770000011486805000",
               "attributes": [
@@ -1780,14 +2039,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "000000000000002d",
               "parentSpanId": "000000000000002b",
               "name": "GET /api/traces",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000015549720000",
               "endTimeUnixNano": "1770000016049720000",
               "attributes": [
@@ -1810,14 +2075,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "000000000000002e",
               "parentSpanId": "000000000000002d",
               "name": "search",
               "kind": 3,
+              "events": [],
               "startTimeUnixNano": "1770000015623053000",
               "endTimeUnixNano": "1770000015823053000",
               "attributes": [
@@ -1840,6 +2111,7 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
             }
           ]
@@ -1866,6 +2138,7 @@
               "parentSpanId": "000000000000000f",
               "name": "GET /api/v1/pods",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000007223890000",
               "endTimeUnixNano": "1770000007303890000",
               "attributes": [
@@ -1888,16 +2161,22 @@
                   }
                 }
               ],
+              "links": [],
               "status": {
                 "code": 2
               }
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000020",
               "parentSpanId": "000000000000001e",
               "name": "GET /api/v1/pods",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000011560138000",
               "endTimeUnixNano": "1770000011640138000",
               "attributes": [
@@ -1920,14 +2199,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "000000000000002f",
               "parentSpanId": "000000000000002d",
               "name": "GET /api/v1/pods",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000015896386000",
               "endTimeUnixNano": "1770000015976386000",
               "attributes": [
@@ -1950,6 +2235,7 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
             }
           ]
@@ -1976,6 +2262,7 @@
               "parentSpanId": "0000000000000012",
               "name": "SEARCH docs",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000007652120000",
               "endTimeUnixNano": "1770000007852120000",
               "attributes": [
@@ -1998,14 +2285,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000022",
               "parentSpanId": "0000000000000021",
               "name": "SEARCH docs",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000011988368000",
               "endTimeUnixNano": "1770000012188368000",
               "attributes": [
@@ -2028,14 +2321,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000031",
               "parentSpanId": "0000000000000030",
               "name": "SEARCH docs",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000016324616000",
               "endTimeUnixNano": "1770000016524616000",
               "attributes": [
@@ -2058,6 +2357,7 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
             }
           ]
@@ -2084,6 +2384,7 @@
               "parentSpanId": "0000000000000033",
               "name": "invoke_agent summarizer",
               "kind": 2,
+              "events": [],
               "startTimeUnixNano": "1770000016867844000",
               "endTimeUnixNano": "1770000020567844000",
               "attributes": [
@@ -2106,14 +2407,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000036",
               "parentSpanId": "0000000000000035",
               "name": "chat model-b",
               "kind": 3,
+              "events": [],
               "startTimeUnixNano": "1770000016967844000",
               "endTimeUnixNano": "1770000020467844000",
               "attributes": [
@@ -2178,14 +2485,20 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
-            },
+            }
+          ]
+        },
+        {
+          "spans": [
             {
               "traceId": "4a1b2c3d4e5f60718293a4b5c6d7e8f9",
               "spanId": "0000000000000037",
               "parentSpanId": "0000000000000036",
               "name": "POST /v1/messages",
               "kind": 3,
+              "events": [],
               "startTimeUnixNano": "1770000016992844000",
               "endTimeUnixNano": "1770000020442844000",
               "attributes": [
@@ -2208,6 +2521,7 @@
                   }
                 }
               ],
+              "links": [],
               "status": {}
             }
           ]

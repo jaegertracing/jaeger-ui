@@ -249,9 +249,9 @@ export function filtersOutEverySpan(spans: ReadonlyArray<IOtelSpan>, filter: ISp
 
 /**
  * Removes the filtered-out spans from a set of span IDs, so that the search match count and the
- * highlighting never refer to a span that is not on screen. A search whose matches are all filtered out
- * yields an empty set, not null, because the timeline recomputes its focus for an active search
- * and skips that for no search.
+ * next and previous buttons cover only spans that can have a row; a filtered-out span never has
+ * one. A search whose matches are all filtered out yields an empty set, not null, because the
+ * timeline recomputes its focus for an active search and skips that for no search.
  */
 export function withoutFilteredOutSpans(
   spanIDs: ReadonlySet<string> | TNil,

@@ -8,6 +8,7 @@ import userEvent from '@testing-library/user-event';
 
 import SpanDetailRow from './SpanDetailRow';
 import DetailState from './SpanDetail/DetailState';
+import { RECORDED_TREE } from './generateRowStates';
 
 const MockSpanDetail = jest.fn(() => <div data-testid="mocked-span-detail" />);
 vi.mock('./SpanDetail', () => ({
@@ -15,7 +16,8 @@ vi.mock('./SpanDetail', () => ({
 }));
 
 const MockSpanTreeOffset = jest.fn(() => <div data-testid="mocked-span-tree-offset" />);
-vi.mock('./SpanTreeOffset', () => ({
+vi.mock('./SpanTreeOffset', async importOriginal => ({
+  ...(await importOriginal()),
   default: props => MockSpanTreeOffset(props),
 }));
 
@@ -34,6 +36,8 @@ describe('<SpanDetailRow>', () => {
       attributes: [],
     },
     warnings: null,
+    hasChildren: false,
+    childSpans: [],
   };
   const props = {
     color: '#aabbcc',
@@ -43,14 +47,14 @@ describe('<SpanDetailRow>', () => {
     onDetailToggled: jest.fn(),
     linksGetter: jest.fn(),
     eventItemToggle: jest.fn(),
-    eventsToggle: jest.fn(),
     resourceToggle: jest.fn(),
-    linksToggle: jest.fn(),
     warningsToggle: jest.fn(),
+    tabSelect: jest.fn(),
     span,
     attributesToggle: jest.fn(),
     traceStartTime: 1000,
     focusSpan: jest.fn(),
+    filteredOutSpanIDs: new Set(),
     currentViewRangeTime: [0, 100],
     traceDuration: 1000,
     useOtelTerms: false,
@@ -60,9 +64,7 @@ describe('<SpanDetailRow>', () => {
     props.onDetailToggled.mockReset();
     props.linksGetter.mockReset();
     props.eventItemToggle.mockReset();
-    props.eventsToggle.mockReset();
     props.resourceToggle.mockReset();
-    props.linksToggle.mockReset();
     props.warningsToggle.mockReset();
     props.attributesToggle.mockReset();
     props.focusSpan.mockReset();
@@ -90,16 +92,23 @@ describe('<SpanDetailRow>', () => {
     expect(MockSpanTreeOffset).toHaveBeenCalledTimes(1);
     expect(MockSpanTreeOffset).toHaveBeenCalledWith(
       expect.objectContaining({
-        span: props.span,
+        childCount: 0,
         isDetailRow: true,
       })
     );
   });
 
   it('draws the indent guides from the tree it is given', () => {
-    const tree = { parentOf: () => null };
+    const drawnParent = { spanID: 'drawn-parent', resource: { serviceName: 'other-service' } };
+    const tree = {
+      ...RECORDED_TREE,
+      parentOf: s => (s === props.span ? drawnParent : null),
+      isLastChild: () => true,
+    };
     render(<SpanDetailRow {...props} tree={tree} />);
-    expect(MockSpanTreeOffset).toHaveBeenCalledWith(expect.objectContaining({ tree }));
+    expect(MockSpanTreeOffset).toHaveBeenCalledWith(
+      expect.objectContaining({ ancestors: [expect.objectContaining({ spanID: 'drawn-parent' })] })
+    );
   });
 
   it('renders the "expanded accent"', () => {
@@ -119,13 +128,34 @@ describe('<SpanDetailRow>', () => {
     expect(receivedProps.detailState).toBe(props.detailState);
     expect(receivedProps.linksGetter).toEqual(expect.any(Function));
     expect(receivedProps.eventItemToggle).toEqual(expect.any(Function));
-    expect(receivedProps.eventsToggle).toBe(props.eventsToggle);
     expect(receivedProps.resourceToggle).toBe(props.resourceToggle);
+    expect(receivedProps.tabSelect).toBe(props.tabSelect);
     // span is now converted to IOtelSpan via OtelSpanFacade
     expect(receivedProps.span).toHaveProperty('spanID', props.span.spanID);
     expect(receivedProps.span).toHaveProperty('name', props.span.name);
     expect(receivedProps.attributesToggle).toBe(props.attributesToggle);
     expect(receivedProps.traceStartTime).toBe(props.traceStartTime);
+  });
+
+  it('renders the title of the span above the SpanDetail', () => {
+    render(<SpanDetailRow {...props} />);
+    const title = screen.getByTitle('service::op-name');
+    expect(title.compareDocumentPosition(screen.getByTestId('mocked-span-detail'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+  });
+
+  it('disables the row of an ancestor that the span filter hides in the ancestors menu of the title', async () => {
+    const parent = { ...span, spanID: 'parent-id', name: 'parent-op', duration: 2000, depth: 0 };
+    const child = { ...span, parentSpan: parent, duration: 1000, depth: 1 };
+    render(<SpanDetailRow {...props} span={child} filteredOutSpanIDs={new Set(['parent-id'])} />);
+
+    await userEvent.click(screen.getByRole('button', { name: '1 ancestor' }));
+    const rows = await screen.findAllByRole('menuitem');
+    expect(rows[0]).toHaveTextContent('parent-op');
+    expect(rows[0]).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(rows[0]);
+    expect(props.focusSpan).not.toHaveBeenCalled();
   });
 
   describe('tree-only mode (timelineBarsVisible=false)', () => {

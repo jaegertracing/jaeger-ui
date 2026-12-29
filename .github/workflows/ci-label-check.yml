@@ -11,6 +11,10 @@ on:
       - labeled
       - unlabeled
 
+# The job needs no token: it checks out nothing and reads the labels from the
+# event payload.
+permissions: {}
+
 jobs:
   check-label:
     # Auto-succeed when triggered by merge_group event.
@@ -20,10 +24,11 @@ jobs:
       - name: Check PR label
         if: github.event.pull_request.user.login != 'dependabot'
         run: |
-          LABEL_NAME="changelog:"
-          if [[ $(curl -s "https://api.github.com/repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}" | jq -r '.labels[].name' | grep -c "^$LABEL_NAME") -eq 0 ]]; then
-            echo "Error: Pull request is missing a required label of the form '${LABEL_NAME}***'."
+          if ! jq -e 'any(startswith("changelog:"))' <<<"$LABELS" >/dev/null; then
+            echo "Error: Pull request is missing a required label of the form 'changelog:***'."
             exit 1
           fi
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # The label names reach the script as data. Written into the script
+          # text, a label name would be run as shell code.
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}

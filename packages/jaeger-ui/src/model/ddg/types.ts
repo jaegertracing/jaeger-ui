@@ -7,9 +7,6 @@ import PathElem from './PathElem';
 
 export { default as PathElem } from './PathElem';
 
-// oxlint-disable-next-line no-restricted-imports
-import type { KeyValuePair } from '../../types/trace';
-
 export enum EViewModifier {
   None,
   Hovered,
@@ -44,7 +41,7 @@ export type TDdgPayloadEntry = {
 
 export type TDdgPayloadPath = {
   path: TDdgPayloadEntry[];
-  attributes: (KeyValuePair & { key: 'exemplar_trace_id'; value: string })[];
+  attributes: { key: 'exemplar_trace_id'; value: string }[];
 };
 
 export type TDdgPayload = {

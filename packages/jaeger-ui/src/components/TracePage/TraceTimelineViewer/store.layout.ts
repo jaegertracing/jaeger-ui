@@ -35,6 +35,7 @@ type LayoutSettings = {
   sidePanelWidth: number;
   detailPanelMode: SpanDetailPanelMode;
   timelineBarsVisible: boolean;
+  collapseGapsEnabled: boolean;
 };
 
 export type LayoutUpdateOptions = {
@@ -48,6 +49,7 @@ type DisplayedLayoutStore = LayoutSettings & {
   // With `persist: false` the view changes without writing to localStorage.
   applyDetailPanelModeToLayout: (mode: SpanDetailPanelMode, options?: LayoutUpdateOptions) => void;
   setTimelineBarsVisible: (visible: boolean, options?: LayoutUpdateOptions) => void;
+  toggleCollapseGaps: () => void;
 };
 
 // Single namespaced localStorage key holding the JSON-serialized prefs (replaces the four raw keys).
@@ -154,7 +156,15 @@ function normalizeLayoutPrefs(stored: Partial<LayoutSettings>): LayoutSettings {
     }
   }
 
-  return { spanNameColumnWidth, sidePanelWidth, detailPanelMode, timelineBarsVisible };
+  const collapseGapsEnabled = stored.collapseGapsEnabled ?? false;
+
+  return {
+    spanNameColumnWidth,
+    sidePanelWidth,
+    detailPanelMode,
+    timelineBarsVisible,
+    collapseGapsEnabled,
+  };
 }
 
 // Storage is untrusted input. Copy only valid preference values, never actions or other store fields.
@@ -173,6 +183,9 @@ function readLayoutPrefs(value: unknown): Partial<LayoutSettings> {
   }
   if (typeof stored.timelineBarsVisible === 'boolean') {
     prefs.timelineBarsVisible = stored.timelineBarsVisible;
+  }
+  if (typeof stored.collapseGapsEnabled === 'boolean') {
+    prefs.collapseGapsEnabled = stored.collapseGapsEnabled;
   }
   return prefs;
 }
@@ -275,6 +288,12 @@ export const useDisplayedLayoutStore = create<DisplayedLayoutStore>()((set, get)
       useSavedLayoutPrefsStore.setState({ timelineBarsVisible: visible });
     }
     set({ timelineBarsVisible: visible });
+  },
+
+  toggleCollapseGaps: () => {
+    const collapseGapsEnabled = !get().collapseGapsEnabled;
+    useSavedLayoutPrefsStore.setState({ collapseGapsEnabled });
+    set({ collapseGapsEnabled });
   },
 }));
 

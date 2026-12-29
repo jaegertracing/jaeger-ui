@@ -49,6 +49,7 @@ export type VisibleTree = {
 
 const NO_SPANS: ReadonlyArray<IOtelSpan> = [];
 const NO_IDS: ReadonlySet<string> = new Set();
+const NO_ROW_INDEXES: ReadonlyMap<number, number> = new Map();
 
 /** The span tree as recorded, which is what remove mode draws. */
 export const RECORDED_TREE: VisibleTree = {
@@ -67,7 +68,49 @@ export const RECORDED_TREE: VisibleTree = {
 export type RowStates = {
   rows: RowState[];
   tree: VisibleTree;
+  /**
+   * The first row of each span that has one, by the span's index in the trace. A span that the
+   * filter or a collapsed ancestor hides has no entry.
+   */
+  spanIndexToRowIndex: ReadonlyMap<number, number>;
 };
+
+function buildSpanIndexToRowIndex(rows: ReadonlyArray<RowState>): ReadonlyMap<number, number> {
+  const spanIndexToRowIndex = new Map<number, number>();
+  rows.forEach((row, rowIndex) => {
+    if (!spanIndexToRowIndex.has(row.spanIndex)) {
+      spanIndexToRowIndex.set(row.spanIndex, rowIndex);
+    }
+  });
+  return spanIndexToRowIndex;
+}
+
+/**
+ * Maps the ID of each span that has a row to the number of collapsed search matches under it. A
+ * collapsed search match is a search match that has no row because an ancestor is collapsed. A span
+ * with none has no entry. `searchMatchIDs` must hold no filtered-out span: such a span has no row
+ * either, and it would be counted on the row before it.
+ */
+export function buildCollapsedSearchMatchCounts(
+  spans: ReadonlyArray<IOtelSpan>,
+  spanIndexToRowIndex: ReadonlyMap<number, number>,
+  searchMatchIDs: ReadonlySet<string> | TNil
+): ReadonlyMap<string, number> {
+  const collapsedSearchMatchCounts = new Map<string, number>();
+  if (!searchMatchIDs || searchMatchIDs.size === 0) return collapsedSearchMatchCounts;
+  let lastSpanWithRow: IOtelSpan | undefined;
+  for (let i = 0; i < spans.length; i++) {
+    if (spanIndexToRowIndex.has(i)) {
+      lastSpanWithRow = spans[i];
+    } else if (lastSpanWithRow && searchMatchIDs.has(spans[i].spanID)) {
+      // A collapsed span that has a row leaves every descendant without one, so the last span with a
+      // row is the collapsed ancestor that hides this match.
+      const { spanID } = lastSpanWithRow;
+      collapsedSearchMatchCounts.set(spanID, (collapsedSearchMatchCounts.get(spanID) ?? 0) + 1);
+    }
+  }
+  return collapsedSearchMatchCounts;
+}
 
 type PrunedStats = {
   childCounts: number[];
@@ -357,7 +400,7 @@ export function collapseTargets(
 /**
  * Build the visible row list from a trace's spans, applying manual collapse, the filtered-out
  * span set and the tree mode, plus pruned placeholder insertion in remove mode. The result also
- * carries the tree that the rows draw.
+ * carries the tree that the rows draw and the row of each span.
  */
 export default function generateRowStates(
   spans: ReadonlyArray<IOtelSpan> | TNil,
@@ -368,20 +411,79 @@ export default function generateRowStates(
   treeMode: TreeMode = 'remove'
 ): RowStates {
   if (!spans) {
-    return { rows: [], tree: RECORDED_TREE };
+    return { rows: [], tree: RECORDED_TREE, spanIndexToRowIndex: NO_ROW_INDEXES };
   }
   if (treeMode === 'lift' && filteredOutSpanIDs.size > 0) {
+    const liftedRows = buildLiftedRows(
+      spans,
+      collapsedSpanIDs,
+      filteredOutSpanIDs,
+      detailStates,
+      detailPanelMode
+    );
     return {
-      rows: buildLiftedRows(spans, collapsedSpanIDs, filteredOutSpanIDs, detailStates, detailPanelMode),
+      rows: liftedRows,
       tree: memoizedLiftedTree(spans, filteredOutSpanIDs),
+      spanIndexToRowIndex: buildSpanIndexToRowIndex(liftedRows),
     };
   }
-  const { rows, prunedStats } = buildVisibleRows(
+  const { rows: visibleRows, prunedStats } = buildVisibleRows(
     spans,
     collapsedSpanIDs,
     filteredOutSpanIDs,
     detailStates,
     detailPanelMode
   );
-  return { rows: prunedStats ? insertPrunedPlaceholders(rows, prunedStats) : rows, tree: RECORDED_TREE };
+  const rows = prunedStats ? insertPrunedPlaceholders(visibleRows, prunedStats) : visibleRows;
+  return { rows, tree: RECORDED_TREE, spanIndexToRowIndex: buildSpanIndexToRowIndex(rows) };
+}
+
+function hasSameSpanIDs(
+  detailStates: Map<string, DetailState | TNil>,
+  otherDetailStates: Map<string, DetailState | TNil>
+): boolean {
+  if (detailStates.size !== otherDetailStates.size) return false;
+  for (const spanID of detailStates.keys()) {
+    if (!otherDetailStates.has(spanID)) return false;
+  }
+  return true;
+}
+
+let lastStableDetailStates: Map<string, DetailState | TNil> | undefined;
+
+// The store replaces the map of detail states on every change inside a detail, such as a tab choice, but
+// generateRowStates() reads only its span IDs, and only outside side panel mode. stableDetailStates()
+// returns the map that its previous call returned while the rows stay the same, so that the row cache keeps
+// them, and memoizeOne() limits the comparison of span IDs to one for each new pair of map and mode.
+const stableDetailStates = memoizeOne(
+  (detailStates: Map<string, DetailState | TNil>, detailPanelMode: 'inline' | 'sidepanel') => {
+    if (
+      !lastStableDetailStates ||
+      (detailPanelMode !== 'sidepanel' && !hasSameSpanIDs(detailStates, lastStableDetailStates))
+    ) {
+      lastStableDetailStates = detailStates;
+    }
+    return lastStableDetailStates;
+  }
+);
+
+const memoizedRowStatesOfStableDetailStates = memoizeOne(generateRowStates);
+
+/** generateRowStates() with a cache of its last result, which a change inside a detail does not clear. */
+export function memoizedGenerateRowStates(
+  spans: ReadonlyArray<IOtelSpan> | TNil,
+  collapsedSpanIDs: ReadonlySet<string>,
+  filteredOutSpanIDs: ReadonlySet<string>,
+  detailStates: Map<string, DetailState | TNil>,
+  detailPanelMode: 'inline' | 'sidepanel',
+  treeMode: TreeMode = 'remove'
+): RowStates {
+  return memoizedRowStatesOfStableDetailStates(
+    spans,
+    collapsedSpanIDs,
+    filteredOutSpanIDs,
+    stableDetailStates(detailStates, detailPanelMode),
+    detailPanelMode,
+    treeMode
+  );
 }

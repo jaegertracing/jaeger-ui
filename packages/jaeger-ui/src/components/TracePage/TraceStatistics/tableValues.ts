@@ -48,7 +48,8 @@ function computeColumnValues(
   }
   resultValueChange.selfTotal = (resultValueChange.selfTotal + tempSelf) as IOtelSpan['duration'];
 
-  const onePercent = 100 / trace.duration;
+  // A trace whose spans all have a duration of 0 has no total duration to divide by.
+  const onePercent = trace.duration > 0 ? 100 / trace.duration : 0;
   resultValueChange.percent = resultValueChange.selfTotal * onePercent;
 
   return resultValueChange;
@@ -104,7 +105,7 @@ function getDefaultStatsValue(trace: IOtelTrace): StatsPerTag {
   };
 }
 
-function getAttributeValueFromSpan(attributeKey: string, span: IOtelSpan, useOtelTerms: boolean) {
+export function getAttributeValueFromSpan(attributeKey: string, span: IOtelSpan, useOtelTerms: boolean) {
   let attributeValue = null as null | string;
   if (attributeKey === getOperationName(useOtelTerms)) {
     attributeValue = span.name;

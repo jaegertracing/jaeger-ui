@@ -12,14 +12,11 @@ import SpanBar from './SpanBar';
 import { makeAttributes } from '../../../model/attributes';
 import { GEN_AI_REQUEST_MODEL } from '../../../utils/genai/attributes';
 
-vi.mock('./SpanTreeOffset', () => ({
-  default: jest.fn(({ span, childrenVisible, onClick, hasCollapsedMatches }) => (
-    <div
-      data-testid="span-tree-offset"
-      data-has-collapsed-matches={hasCollapsedMatches ? 'true' : undefined}
-      onClick={onClick}
-    >
-      SpanTreeOffset: {span.spanID} - {childrenVisible ? 'expanded' : 'collapsed'}
+vi.mock('./SpanTreeOffset', async importOriginal => ({
+  ...(await importOriginal()),
+  default: jest.fn(({ isCollapsed, onClick }) => (
+    <div data-testid="span-tree-offset" onClick={onClick}>
+      SpanTreeOffset: {isCollapsed ? 'collapsed' : 'expanded'}
     </div>
   )),
 }));
@@ -65,9 +62,9 @@ describe('<SpanBarRow>', () => {
     color: 'color-a',
     criticalPath: [],
     nameColumnWidth: 0.5,
-    isChildrenExpanded: true,
+    isCollapsed: false,
     isDetailExpanded: false,
-    isMatchingFilter: false,
+    isSearchMatch: false,
     timelineBarsVisible: true,
     onDetailToggled: jest.fn(),
     onChildrenToggled: jest.fn(),
@@ -104,7 +101,6 @@ describe('<SpanBarRow>', () => {
       warnings: null,
     },
     traceStartTime: 0,
-    traceDuration: 1000,
     focusSpan: jest.fn(),
     spanPillsEnabled: false,
     useOtelTerms: false,
@@ -120,6 +116,13 @@ describe('<SpanBarRow>', () => {
     render(<SpanBarRow {...defaultProps} />);
     expect(screen.getByTestId('span-tree-offset')).toBeVisible();
     expect(screen.getByRole('switch')).toBeVisible();
+  });
+
+  it('draws collapsed gaps as one element, however many gaps there are', () => {
+    const { rerender } = render(<SpanBarRow {...defaultProps} />);
+    expect(screen.queryByTestId('collapsed-gap-bands')).not.toBeInTheDocument();
+    rerender(<SpanBarRow {...defaultProps} showCollapsedGaps />);
+    expect(screen.getAllByTestId('collapsed-gap-bands')).toHaveLength(1);
   });
 
   it('triggers onDetailToggled when view area is clicked', () => {
@@ -146,11 +149,224 @@ describe('<SpanBarRow>', () => {
     expect(defaultProps.onDetailToggled).toHaveBeenCalledWith(spanID);
   });
 
+  it.each(['shiftKey', 'altKey', 'ctrlKey', 'metaKey'])(
+    'triggers onDetailToggled when Enter or Space is pressed with %s on span name',
+    modifier => {
+      const onDetailToggled = jest.fn();
+      render(<SpanBarRow {...defaultProps} onDetailToggled={onDetailToggled} />);
+      const spanName = screen.getByRole('switch');
+      fireEvent.keyDown(spanName, { key: 'Enter', [modifier]: true });
+      fireEvent.keyDown(spanName, { key: ' ', [modifier]: true });
+      expect(onDetailToggled).toHaveBeenCalledTimes(2);
+      expect(onDetailToggled).toHaveBeenCalledWith(spanID);
+    }
+  );
+
+  it('does not toggle children when an arrow is pressed on a focused span pill', () => {
+    const onChildrenToggled = jest.fn();
+    const parentKeyDown = jest.fn();
+    render(
+      <div onKeyDown={parentKeyDown}>
+        <SpanBarRow
+          {...defaultProps}
+          isCollapsed
+          onChildrenToggled={onChildrenToggled}
+          spanPillsEnabled
+          span={{
+            ...defaultProps.span,
+            attributes: makeAttributes([{ key: 'http.status_code', value: '200' }]),
+          }}
+        />
+      </div>,
+      { wrapper: SpanPillActionsProvider }
+    );
+    const pill = screen.getByLabelText('http.status_code: 200');
+    fireEvent.keyDown(pill, { key: 'ArrowRight' });
+    expect(onChildrenToggled).not.toHaveBeenCalled();
+    expect(parentKeyDown).toHaveBeenCalledTimes(1);
+  });
+
   it('does not trigger onDetailToggled for other keys on span name', () => {
     render(<SpanBarRow {...defaultProps} />);
     const spanName = screen.getByRole('switch');
     fireEvent.keyDown(spanName, { key: 'Tab' });
     expect(defaultProps.onDetailToggled).not.toHaveBeenCalled();
+  });
+
+  it('triggers onChildrenToggled and stops propagation when ArrowRight is pressed on a collapsed parent span', () => {
+    const onChildrenToggled = jest.fn();
+    const parentKeyDown = jest.fn();
+    const props = {
+      ...defaultProps,
+      isCollapsed: true,
+      span: { ...defaultProps.span, hasChildren: true },
+      onChildrenToggled,
+    };
+    render(
+      <div onKeyDown={parentKeyDown}>
+        <SpanBarRow {...props} />
+      </div>
+    );
+    const spanName = screen.getByRole('switch');
+    fireEvent.keyDown(spanName, { key: 'ArrowRight' });
+    expect(onChildrenToggled).toHaveBeenCalledWith(defaultProps.span.spanID);
+    expect(parentKeyDown).not.toHaveBeenCalled();
+  });
+
+  it('triggers onChildrenToggled and stops propagation when ArrowLeft is pressed on an expanded parent span', () => {
+    const onChildrenToggled = jest.fn();
+    const parentKeyDown = jest.fn();
+    const props = {
+      ...defaultProps,
+      isCollapsed: false,
+      span: { ...defaultProps.span, hasChildren: true },
+      onChildrenToggled,
+    };
+    render(
+      <div onKeyDown={parentKeyDown}>
+        <SpanBarRow {...props} />
+      </div>
+    );
+    const spanName = screen.getByRole('switch');
+    fireEvent.keyDown(spanName, { key: 'ArrowLeft' });
+    expect(onChildrenToggled).toHaveBeenCalledWith(defaultProps.span.spanID);
+    expect(parentKeyDown).not.toHaveBeenCalled();
+  });
+
+  it('does not trigger onChildrenToggled or stop propagation when ArrowRight is pressed on an expanded parent span', () => {
+    const onChildrenToggled = jest.fn();
+    const parentKeyDown = jest.fn();
+    const props = {
+      ...defaultProps,
+      isCollapsed: false,
+      span: { ...defaultProps.span, hasChildren: true },
+      onChildrenToggled,
+    };
+    render(
+      <div onKeyDown={parentKeyDown}>
+        <SpanBarRow {...props} />
+      </div>
+    );
+    const spanName = screen.getByRole('switch');
+    fireEvent.keyDown(spanName, { key: 'ArrowRight' });
+    expect(onChildrenToggled).not.toHaveBeenCalled();
+    expect(parentKeyDown).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not trigger onChildrenToggled or stop propagation when ArrowLeft is pressed on a collapsed parent span', () => {
+    const onChildrenToggled = jest.fn();
+    const parentKeyDown = jest.fn();
+    const props = {
+      ...defaultProps,
+      isCollapsed: true,
+      span: { ...defaultProps.span, hasChildren: true },
+      onChildrenToggled,
+    };
+    render(
+      <div onKeyDown={parentKeyDown}>
+        <SpanBarRow {...props} />
+      </div>
+    );
+    const spanName = screen.getByRole('switch');
+    fireEvent.keyDown(spanName, { key: 'ArrowLeft' });
+    expect(onChildrenToggled).not.toHaveBeenCalled();
+    expect(parentKeyDown).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not trigger onChildrenToggled or stop propagation when arrows are pressed on a leaf span', () => {
+    const onChildrenToggled = jest.fn();
+    const parentKeyDown = jest.fn();
+    const props = {
+      ...defaultProps,
+      isCollapsed: true,
+      span: { ...defaultProps.span, hasChildren: false, childSpans: [] },
+      onChildrenToggled,
+    };
+    render(
+      <div onKeyDown={parentKeyDown}>
+        <SpanBarRow {...props} />
+      </div>
+    );
+    const spanName = screen.getByRole('switch');
+    fireEvent.keyDown(spanName, { key: 'ArrowRight' });
+    fireEvent.keyDown(spanName, { key: 'ArrowLeft' });
+    expect(onChildrenToggled).not.toHaveBeenCalled();
+    expect(parentKeyDown).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['ArrowRight', true],
+    ['ArrowLeft', false],
+  ])('consumes the repeats of a held %s that toggled the children', (key, isCollapsed) => {
+    const onChildrenToggled = jest.fn();
+    const parentKeyDown = jest.fn();
+    const renderRow = collapsed => (
+      <div onKeyDown={parentKeyDown}>
+        <SpanBarRow {...defaultProps} isCollapsed={collapsed} onChildrenToggled={onChildrenToggled} />
+      </div>
+    );
+    const { rerender } = render(renderRow(isCollapsed));
+    const spanName = screen.getByRole('switch');
+    fireEvent.keyDown(spanName, { key });
+    rerender(renderRow(!isCollapsed));
+    expect(fireEvent.keyDown(spanName, { key, repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(spanName, { key, repeat: true })).toBe(false);
+    expect(onChildrenToggled).toHaveBeenCalledTimes(1);
+    expect(parentKeyDown).not.toHaveBeenCalled();
+
+    // Another key pressed while the arrow is held does not end the arrow's press.
+    fireEvent.keyDown(spanName, { key: 'Control' });
+    parentKeyDown.mockClear();
+    expect(fireEvent.keyDown(spanName, { key, repeat: true })).toBe(false);
+    expect(parentKeyDown).not.toHaveBeenCalled();
+
+    // A modifier added while the arrow is held leaves the repeats to the global shortcuts until
+    // it is released.
+    expect(fireEvent.keyDown(spanName, { key, repeat: true, shiftKey: true })).toBe(true);
+    expect(parentKeyDown).toHaveBeenCalledTimes(1);
+    expect(fireEvent.keyDown(spanName, { key, repeat: true })).toBe(false);
+    expect(parentKeyDown).toHaveBeenCalledTimes(1);
+    parentKeyDown.mockClear();
+
+    // A fresh press has nothing to toggle, so it and its repeats reach the global shortcuts.
+    fireEvent.keyDown(spanName, { key });
+    fireEvent.keyDown(spanName, { key, repeat: true });
+    expect(onChildrenToggled).toHaveBeenCalledTimes(1);
+    expect(parentKeyDown).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['shiftKey', 'altKey', 'ctrlKey', 'metaKey'])(
+    'leaves modified arrows (%s) to the global shortcuts without toggling children',
+    modifier => {
+      const onChildrenToggled = jest.fn();
+      const parentKeyDown = jest.fn();
+      const collapsed = { ...defaultProps, isCollapsed: true, onChildrenToggled };
+      const expanded = { ...collapsed, isCollapsed: false };
+      const { rerender } = render(
+        <div onKeyDown={parentKeyDown}>
+          <SpanBarRow {...collapsed} span={{ ...defaultProps.span, hasChildren: true }} />
+        </div>
+      );
+      expect(fireEvent.keyDown(screen.getByRole('switch'), { key: 'ArrowRight', [modifier]: true })).toBe(
+        true
+      );
+      rerender(
+        <div onKeyDown={parentKeyDown}>
+          <SpanBarRow {...expanded} span={{ ...defaultProps.span, hasChildren: true }} />
+        </div>
+      );
+      expect(fireEvent.keyDown(screen.getByRole('switch'), { key: 'ArrowLeft', [modifier]: true })).toBe(
+        true
+      );
+      expect(onChildrenToggled).not.toHaveBeenCalled();
+      expect(parentKeyDown).toHaveBeenCalledTimes(2);
+    }
+  );
+
+  it('preserves visible text in accessible name without overriding via aria-label', () => {
+    render(<SpanBarRow {...defaultProps} />);
+    const spanName = screen.getByRole('switch');
+    expect(spanName).not.toHaveAttribute('aria-label');
   });
 
   it('triggers onChildrenToggled when SpanTreeOffset is clicked', () => {
@@ -250,59 +466,149 @@ describe('<SpanBarRow>', () => {
     expect(link).toHaveClass('span-name', 'is-detail-expanded');
   });
 
-  it('applies is-matching-filter classes when isMatchingFilter is true', () => {
+  it('applies is-search-match classes when isSearchMatch is true', () => {
     const props = {
       ...defaultProps,
-      isMatchingFilter: true,
+      isSearchMatch: true,
     };
     render(<SpanBarRow {...props} />);
     const row = screen.getByTestId('span-bar').closest('.span-row');
-    expect(row).toHaveClass('is-matching-filter');
+    expect(row).toHaveClass('is-search-match');
     const wrapper = screen.getByTestId('span-tree-offset').parentElement;
-    expect(wrapper).toHaveClass('span-name-wrapper', 'is-matching-filter');
+    expect(wrapper).toHaveClass('span-name-wrapper', 'is-search-match');
   });
 
-  it('applies has-collapsed-matches classes when hasCollapsedMatches is true', () => {
+  describe('search match badge', () => {
+    const queryBadge = () => screen.queryByRole('img', { name: /search/ });
+    const isRowHighlighted = () =>
+      screen.getByTestId('span-bar').closest('.span-row').classList.contains('is-search-match');
+
+    it.each([
+      {
+        rowDescription: 'is a search match and hides no search matches',
+        isSearchMatch: true,
+        collapsedSearchMatchCount: 0,
+        expectedName: 'Matches the search',
+        expectedText: '',
+      },
+      {
+        rowDescription: 'is a search match and hides 3',
+        isSearchMatch: true,
+        collapsedSearchMatchCount: 3,
+        expectedName: 'Matches the search; 3 search matches hidden in this collapsed span',
+        expectedText: '+3',
+      },
+      {
+        rowDescription: 'is not a search match and hides 3',
+        isSearchMatch: false,
+        collapsedSearchMatchCount: 3,
+        expectedName: '3 search matches hidden in this collapsed span',
+        expectedText: '3',
+      },
+      {
+        rowDescription: 'is not a search match and hides 1',
+        isSearchMatch: false,
+        collapsedSearchMatchCount: 1,
+        expectedName: '1 search match hidden in this collapsed span',
+        expectedText: '1',
+      },
+    ])(
+      'shows a badge on a row that $rowDescription',
+      ({ isSearchMatch, collapsedSearchMatchCount, expectedName, expectedText }) => {
+        render(
+          <SpanBarRow
+            {...defaultProps}
+            isSearchMatch={isSearchMatch}
+            collapsedSearchMatchCount={collapsedSearchMatchCount}
+          />
+        );
+        const badge = queryBadge();
+        expect(badge).toHaveAccessibleName(expectedName);
+        expect(badge.textContent).toBe(expectedText);
+        expect(badge.querySelector('svg')).toBeInTheDocument();
+        expect(isRowHighlighted()).toBe(isSearchMatch);
+      }
+    );
+
+    it('shows no badge on a row that is not a search match and hides none', () => {
+      render(<SpanBarRow {...defaultProps} isSearchMatch={false} collapsedSearchMatchCount={0} />);
+      expect(queryBadge()).not.toBeInTheDocument();
+      expect(isRowHighlighted()).toBe(false);
+    });
+
+    it('shows the name of the badge in a tooltip on hover', () => {
+      render(<SpanBarRow {...defaultProps} isSearchMatch collapsedSearchMatchCount={3} />);
+      fireEvent.mouseEnter(queryBadge());
+      expect(screen.getByRole('tooltip')).toHaveTextContent(
+        'Matches the search; 3 search matches hidden in this collapsed span'
+      );
+    });
+
+    it('places the badge in the name column, outside the wrapper that grows on hover', () => {
+      render(<SpanBarRow {...defaultProps} isSearchMatch collapsedSearchMatchCount={3} />);
+      const wrapper = screen.getByTestId('span-tree-offset').parentElement;
+      expect(wrapper).toHaveClass('span-name-wrapper');
+      expect(wrapper).not.toContainElement(queryBadge());
+      expect(queryBadge().parentElement).toBe(wrapper.parentElement);
+    });
+
+    it('reserves the width of the badge with a hidden spacer only on a row that has a badge', () => {
+      const { rerender } = render(
+        <SpanBarRow {...defaultProps} isSearchMatch collapsedSearchMatchCount={123} />
+      );
+      const wrapper = screen.getByTestId('span-tree-offset').parentElement;
+      const spacer = screen.getByTestId('search-match-badge-spacer');
+      expect(wrapper.lastElementChild).toBe(spacer);
+      expect(spacer.textContent).toBe('+123');
+      expect(spacer.textContent).toBe(queryBadge().textContent);
+      expect(spacer.querySelector('svg')).toBeInTheDocument();
+      expect(spacer).toHaveAttribute('aria-hidden', 'true');
+      // The row exposes one element with the name of the badge, which is the badge.
+      expect(screen.getAllByRole('img', { name: /search/ })).toEqual([queryBadge()]);
+      expect(queryBadge()).not.toBe(spacer);
+
+      rerender(<SpanBarRow {...defaultProps} isSearchMatch={false} collapsedSearchMatchCount={0} />);
+      expect(screen.queryByTestId('search-match-badge-spacer')).not.toBeInTheDocument();
+    });
+
+    describe('description of the child-count toggle', () => {
+      const getToggle = () => screen.getByRole('button', { name: /^(Expand|Collapse) child spans$/ });
+      let renderMockSpanTreeOffset;
+
+      // These tests read the toggle, so they render the SpanTreeOffset component in place of its mock.
+      beforeEach(async () => {
+        const { default: ActualSpanTreeOffset } = await vi.importActual('./SpanTreeOffset');
+        renderMockSpanTreeOffset = SpanTreeOffset.getMockImplementation();
+        SpanTreeOffset.mockImplementation(props => <ActualSpanTreeOffset {...props} />);
+      });
+
+      afterEach(() => {
+        SpanTreeOffset.mockImplementation(renderMockSpanTreeOffset);
+      });
+
+      it('describes the toggle of a collapsed row that hides search matches by the badge', () => {
+        render(
+          <SpanBarRow {...defaultProps} isCollapsed isSearchMatch={false} collapsedSearchMatchCount={3} />
+        );
+        // The test asserts the reference and the name of its target, because jest-dom computes
+        // an accessible description without the aria-label of the element that it points at.
+        const describingElement = document.getElementById(getToggle().getAttribute('aria-describedby'));
+        expect(describingElement).toBe(queryBadge());
+        expect(describingElement).toHaveAccessibleName('3 search matches hidden in this collapsed span');
+        expect(screen.getByTestId('search-match-badge-spacer')).not.toHaveAttribute('id');
+      });
+
+      it('gives the toggle of a row without a badge no description', () => {
+        render(<SpanBarRow {...defaultProps} isSearchMatch={false} collapsedSearchMatchCount={0} />);
+        expect(getToggle()).not.toHaveAttribute('aria-describedby');
+      });
+    });
+  });
+
+  it('applies is-children-collapsed class when isParent is true and isCollapsed is true', () => {
     const props = {
       ...defaultProps,
-      hasCollapsedMatches: true,
-    };
-    render(<SpanBarRow {...props} />);
-    const row = screen.getByTestId('span-bar').closest('.span-row');
-    expect(row).toHaveClass('has-collapsed-matches');
-    const wrapper = screen.getByTestId('span-tree-offset').parentElement;
-    expect(wrapper).toHaveClass('span-name-wrapper', 'has-collapsed-matches');
-    expect(wrapper).toHaveAttribute('title', 'Contains collapsed search matches');
-    expect(screen.getByTestId('span-tree-offset')).toHaveAttribute('data-has-collapsed-matches', 'true');
-  });
-
-  it('does not apply has-collapsed-matches classes when hasCollapsedMatches is false', () => {
-    render(<SpanBarRow {...defaultProps} hasCollapsedMatches={false} />);
-    const row = screen.getByTestId('span-bar').closest('.span-row');
-    expect(row).not.toHaveClass('has-collapsed-matches');
-    const wrapper = screen.getByTestId('span-tree-offset').parentElement;
-    expect(wrapper).not.toHaveClass('has-collapsed-matches');
-    expect(wrapper).not.toHaveAttribute('title');
-    expect(screen.getByTestId('span-tree-offset')).not.toHaveAttribute('data-has-collapsed-matches');
-  });
-
-  it('applies both is-matching-filter and has-collapsed-matches classes simultaneously', () => {
-    const props = {
-      ...defaultProps,
-      isMatchingFilter: true,
-      hasCollapsedMatches: true,
-    };
-    render(<SpanBarRow {...props} />);
-    const row = screen.getByTestId('span-bar').closest('.span-row');
-    expect(row).toHaveClass('is-matching-filter', 'has-collapsed-matches');
-    const wrapper = screen.getByTestId('span-tree-offset').parentElement;
-    expect(wrapper).toHaveClass('span-name-wrapper', 'is-matching-filter', 'has-collapsed-matches');
-  });
-
-  it('applies is-children-collapsed class when isParent is true and isChildrenExpanded is false', () => {
-    const props = {
-      ...defaultProps,
-      isChildrenExpanded: false,
+      isCollapsed: true,
     };
     render(<SpanBarRow {...props} />);
     const svcName = screen.getByText('service-name').closest('.span-svc-name');
@@ -584,7 +890,10 @@ describe('<SpanBarRow>', () => {
 
     it('draws the indent guides from the lifted tree', () => {
       render(<SpanBarRow {...defaultProps} tree={liftedTree} />);
-      expect(SpanTreeOffset.mock.lastCall[0].tree).toBe(liftedTree);
+      // The recorded span has a child; the lifted tree reports none and draws the row as a root.
+      expect(SpanTreeOffset.mock.lastCall[0]).toEqual(
+        expect.objectContaining({ ancestors: [], childCount: 0 })
+      );
     });
 
     it('marks a lifted row with the connector glyph and names the hidden spans on hover', async () => {
@@ -683,7 +992,7 @@ describe('<SpanBarRow>', () => {
     });
 
     it('applies is-children-collapsed to endpoint-name when showServiceName is false and children are collapsed', () => {
-      render(<SpanBarRow {...defaultProps} rpc={null} showServiceName={false} isChildrenExpanded={false} />);
+      render(<SpanBarRow {...defaultProps} rpc={null} showServiceName={false} isCollapsed />);
       const endpoint = screen.getByText('op-name');
       expect(endpoint).toHaveClass('endpoint-name', 'is-children-collapsed');
     });

@@ -22,10 +22,7 @@ import { merge as mergeShortcuts } from './keyboard-shortcuts';
 import * as scrollPageMod from './scroll-page';
 import { trackSlimHeaderToggle } from './TracePageHeader/TracePageHeader.track';
 import { trackDetailPanelMode, trackTimelineBarsVisible } from './TraceTimelineViewer/store.track';
-// oxlint-disable-next-line no-restricted-imports
-import traceGenerator from '../../demo/trace-generators';
-// oxlint-disable-next-line no-restricted-imports
-import transformTraceData from '../../model/transform-trace-data';
+import { specToTrace } from '../../model/test/materializer-otlp';
 import { EMPTY_SPAN_FILTER, GENAI_VIEW_FILTER, withHiddenServices } from './spanFilter';
 import filterSpansSpy from '../../utils/filter-spans';
 import updateUiFindSpy from '../../utils/update-ui-find';
@@ -33,6 +30,7 @@ import { queryClient } from '../../query/app-query-client';
 import * as configHook from '../../hooks/useConfig';
 import { ETraceViewType } from './types';
 import ScrollManager from './ScrollManager';
+import { createTimelineScaleForTrace } from './TraceTimelineViewer/collapsedGaps';
 
 // The page draws a view only once it has measured its header, and the timeline views find their
 // own search matches, so a test of the timeline's match count needs a header height.
@@ -50,18 +48,17 @@ let renderedViewTypes = [];
 let renderedResultCounts = [];
 let capturedArchiveNotifierProps = {};
 let capturedGraphProps = {};
+let capturedTimelineViewerProps = {};
+let capturedStatisticsProps = {};
 
 let capturedSpanPillActions = null;
 
 vi.mock('./TraceTimelineViewer', async () => {
   const { SpanPillActionsContext } = await import('./TraceTimelineViewer/spanPillActions');
   const { default: useTimelineSearch } = await import('./TraceTimelineViewer/useTimelineSearch');
-  return mockDefault(function MockTraceTimelineViewer({
-    uiFind,
-    trace,
-    filteredOutSpanIDs,
-    onSearchResults,
-  }) {
+  return mockDefault(function MockTraceTimelineViewer(props) {
+    capturedTimelineViewerProps = props;
+    const { uiFind, trace, filteredOutSpanIDs, onSearchResults } = props;
     capturedSpanPillActions = React.useContext(SpanPillActionsContext);
     // The timeline's own search, so that the header count follows the view as it does in the app.
     useTimelineSearch(uiFind, trace.spans, filteredOutSpanIDs, onSearchResults);
@@ -83,7 +80,8 @@ vi.mock('./TraceGraph/TraceGraph', async () => {
 });
 
 vi.mock('./TraceStatistics/index', async () => {
-  return mockDefault(function MockTraceStatistics() {
+  return mockDefault(function MockTraceStatistics(props) {
+    capturedStatisticsProps = props;
     return <div data-testid="mock-trace-statistics">TraceStatistics</div>;
   });
 });
@@ -229,7 +227,7 @@ vi.mock('./TracePageHeader', async () => {
     default: forwardRef(function MockTracePageHeader(props, ref) {
       capturedHeaderProps = { ...props, ref };
       renderedViewTypes.push(props.viewType);
-      renderedResultCounts.push({ viewType: props.viewType, resultCount: props.resultCount });
+      renderedResultCounts.push({ viewType: props.viewType, searchMatchCount: props.searchMatchCount });
       return (
         <div className="TracePageHeader">
           {!props.hideSummary && <div className="TracePageHeader--overviewItems" />}
@@ -280,8 +278,33 @@ describe('makeShortcutCallbacks()', () => {
   });
 });
 
+// A fixed trace with one root over two services, so that a test can hide the root's service and
+// still leave a match in another service.
+const traceSpec = {
+  traceID: '0123456789abcdef0123456789abcdef',
+  serviceName: 'frontend',
+  spans: [
+    { spanID: '1111111111111111', name: 'HTTP GET /dispatch', startTime: 1000, duration: 1000 },
+    {
+      spanID: '2222222222222222',
+      name: 'HTTP GET: /dispatch',
+      parentSpanID: '1111111111111111',
+      serviceName: 'driver',
+      startTime: 1100,
+      duration: 200,
+    },
+    {
+      spanID: '3333333333333333',
+      name: 'HTTP GET /customer',
+      parentSpanID: '1111111111111111',
+      startTime: 1200,
+      duration: 100,
+    },
+  ],
+};
+
 describe('<TracePage>', () => {
-  const trace = transformTraceData(traceGenerator.trace({})).asOtelTrace();
+  const trace = specToTrace(traceSpec);
   const defaultProps = {
     enableSidePanel: false,
     params: { id: trace.traceID },
@@ -306,6 +329,7 @@ describe('<TracePage>', () => {
     renderedResultCounts = [];
     capturedArchiveNotifierProps = {};
     capturedGraphProps = {};
+    capturedStatisticsProps = {};
     mockTraceTimelineStore.focusUiFindMatches.mockClear();
   });
 
@@ -521,7 +545,7 @@ describe('<TracePage>', () => {
   it('memoizes search matches by uiFind and spans', () => {
     mockHeaderHeight();
     const uiFind = 'uiFind';
-    const localTrace = transformTraceData(traceGenerator.trace({})).asOtelTrace();
+    const localTrace = specToTrace(traceSpec);
     useTraceMock.mockReturnValue({ data: localTrace, isPending: false, isError: false, error: null });
 
     filterSpansSpy.mockClear();
@@ -536,7 +560,10 @@ describe('<TracePage>', () => {
     expect(filterSpansSpy).toHaveBeenLastCalledWith(uiFind, localTrace.spans);
 
     // Changing the spans invalidates the cache
-    const otherTrace = transformTraceData(traceGenerator.trace({})).asOtelTrace();
+    const otherTrace = specToTrace({
+      ...traceSpec,
+      traceID: 'fedcba9876543210fedcba9876543210',
+    });
     useTraceMock.mockReturnValue({ data: otherTrace, isPending: false, isError: false, error: null });
     rerender(<TracePage {...defaultProps} params={{ id: 'different-trace-id' }} uiFind={uiFind} />);
     expect(filterSpansSpy).toHaveBeenCalledTimes(2);
@@ -547,33 +574,42 @@ describe('<TracePage>', () => {
     mockHeaderHeight();
     const { default: realFilterSpans } = await vi.importActual('../../utils/filter-spans');
     filterSpansSpy.mockImplementation(realFilterSpans);
-    const raw = traceGenerator.trace({ numberOfSpans: 3 });
     // Every span matches the search; the second span's service is pruned, and the third span is
     // its child, so only the first span stays in the count.
-    // The three spans get distinct services, so the chain root -> pruned -> grandchild is the same
-    // on every run.
-    raw.processes = {
-      p0: { processID: 'p0', serviceName: 'svc-root', tags: [] },
-      p1: { processID: 'p1', serviceName: 'svc-pruned', tags: [] },
-      p2: { processID: 'p2', serviceName: 'svc-grandchild', tags: [] },
+    const prunedSpec = {
+      traceID: '11111111111111111111111111111111',
+      serviceName: 'svc-root',
+      spans: [
+        { spanID: '1111111111111111', name: 'everywhere', startTime: 100, duration: 100 },
+        {
+          spanID: '2222222222222222',
+          name: 'everywhere',
+          parentSpanID: '1111111111111111',
+          serviceName: 'svc-pruned',
+          startTime: 110,
+          duration: 50,
+        },
+        {
+          spanID: '3333333333333333',
+          name: 'everywhere',
+          parentSpanID: '2222222222222222',
+          serviceName: 'svc-grandchild',
+          startTime: 120,
+          duration: 20,
+        },
+      ],
     };
-    raw.spans.forEach((span, i) => {
-      span.operationName = 'everywhere';
-      span.processID = `p${i}`;
-    });
-    raw.spans[1].references = [{ refType: 'CHILD_OF', traceID: raw.traceID, spanID: raw.spans[0].spanID }];
-    raw.spans[2].references = [{ refType: 'CHILD_OF', traceID: raw.traceID, spanID: raw.spans[1].spanID }];
-    const localTrace = transformTraceData(raw).asOtelTrace();
+    const localTrace = specToTrace(prunedSpec);
     useTraceMock.mockReturnValue({ data: localTrace, isPending: false, isError: false, error: null });
     mockTraceTimelineStore.spanFilter = withHiddenServices(
       { ...EMPTY_SPAN_FILTER, treeMode: 'remove' },
       new Set(['svc-pruned'])
     );
 
-    render(<TracePage {...defaultProps} params={{ id: raw.traceID }} uiFind="everywhere" />);
+    render(<TracePage {...defaultProps} params={{ id: prunedSpec.traceID }} uiFind="everywhere" />);
 
     // Span 1 and its descendant are filtered out, so only the root span stays in the count.
-    expect(capturedHeaderProps.resultCount).toBe(1);
+    expect(capturedHeaderProps.searchMatchCount).toBe(1);
     mockTraceTimelineStore.spanFilter = EMPTY_SPAN_FILTER;
     filterSpansSpy.mockImplementation(() => new Set());
   });
@@ -623,23 +659,32 @@ describe('<TracePage>', () => {
   it('counts a root the filter already hides as covered by the hide entry guard', () => {
     mockHeaderHeight();
     // Two roots: the first is filtered out by its kind, and the text matches only the second.
-    const raw = traceGenerator.trace({ numberOfSpans: 3 });
-    raw.spans[1].references = [];
-    raw.spans[2].references = [{ refType: 'CHILD_OF', traceID: raw.traceID, spanID: raw.spans[1].spanID }];
-    raw.spans.forEach((span, i) => {
-      span.tags = span.tags.filter(t => t.key !== 'span.kind');
-      span.tags.push({ key: 'span.kind', type: 'string', value: i === 0 ? 'producer' : 'server' });
-    });
-    const localTrace = transformTraceData(raw).asOtelTrace();
+    const twoRootsSpec = {
+      traceID: '22222222222222222222222222222222',
+      serviceName: 'svc',
+      spans: [
+        { spanID: '1111111111111111', name: 'op-producer', kind: 'producer', startTime: 100, duration: 100 },
+        { spanID: '2222222222222222', name: 'op-server', kind: 'server', startTime: 200, duration: 100 },
+        {
+          spanID: '3333333333333333',
+          name: 'op-server-child',
+          kind: 'server',
+          parentSpanID: '2222222222222222',
+          startTime: 210,
+          duration: 50,
+        },
+      ],
+    };
+    const localTrace = specToTrace(twoRootsSpec);
     expect(localTrace.rootSpans).toHaveLength(2);
     useTraceMock.mockReturnValue({ data: localTrace, isPending: false, isError: false, error: null });
     mockTraceTimelineStore.spanFilter = {
       treeMode: 'remove',
       clauses: [{ verb: 'hide', criterion: { shape: 'set', property: 'kind', values: ['producer'] } }],
     };
-    filterSpansSpy.mockImplementation(() => new Set([raw.spans[1].spanID]));
+    filterSpansSpy.mockImplementation(() => new Set([twoRootsSpec.spans[1].spanID]));
     try {
-      render(<TracePage {...defaultProps} params={{ id: raw.traceID }} uiFind="x" />);
+      render(<TracePage {...defaultProps} params={{ id: twoRootsSpec.traceID }} uiFind="x" />);
       expect(capturedHeaderProps.hideDisabledReason).toMatch(/leave no span/);
     } finally {
       mockTraceTimelineStore.spanFilter = EMPTY_SPAN_FILTER;
@@ -678,14 +723,31 @@ describe('<TracePage>', () => {
     try {
       render(<TracePage {...defaultProps} uiFind="text" />);
       const shown = textMatches.filter(s => s.resource.serviceName !== root.resource.serviceName);
-      expect(capturedHeaderProps.resultCount).toBe(shown.length);
-      expect(capturedHeaderProps.hiddenResultCount).toBe(textMatches.length - shown.length);
+      expect(capturedHeaderProps.searchMatchCount).toBe(shown.length);
+      expect(capturedHeaderProps.filteredOutSearchMatchCount).toBe(textMatches.length - shown.length);
       act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.TraceStatistics));
-      expect(capturedHeaderProps.resultCount).toBe(textMatches.length);
-      expect(capturedHeaderProps.hiddenResultCount).toBe(0);
+      expect(capturedHeaderProps.searchMatchCount).toBe(textMatches.length);
+      expect(capturedHeaderProps.filteredOutSearchMatchCount).toBe(0);
     } finally {
       mockTraceTimelineStore.spanFilter = EMPTY_SPAN_FILTER;
     }
+  });
+
+  it('passes matched span IDs via findMatchesIDs and preserves search count when switching between timeline and statistics', () => {
+    mockHeaderHeight();
+    const matched = new Set(trace.spans.slice(0, 2).map(s => s.spanID));
+    filterSpansSpy.mockReturnValue(matched);
+    render(<TracePage {...defaultProps} uiFind="http.response.status_code=500" />);
+    expect(capturedHeaderProps.searchMatchCount).toBe(2);
+
+    act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.TraceStatistics));
+    expect(capturedHeaderProps.searchMatchCount).toBe(2);
+    expect(capturedStatisticsProps.findMatchesIDs).toEqual(matched);
+    expect(capturedStatisticsProps.uiFind).toBe('http.response.status_code=500');
+    expect('uiFindVertexKeys' in capturedStatisticsProps).toBe(false);
+
+    act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.TraceTimelineViewer));
+    expect(capturedHeaderProps.searchMatchCount).toBe(2);
   });
 
   it('keeps the matches when a trace without GenAI spans switches between the timeline and GenAI views', () => {
@@ -695,16 +757,16 @@ describe('<TracePage>', () => {
     filterSpansSpy.mockReturnValue(matched);
     try {
       render(<TracePage {...defaultProps} uiFind="text" />);
-      expect(capturedHeaderProps.resultCount).toBe(matched.size);
+      expect(capturedHeaderProps.searchMatchCount).toBe(matched.size);
 
       act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.GenAITimelineViewer));
       expect(screen.getByTestId('mock-timeline-viewer')).toBeInTheDocument();
-      expect(capturedHeaderProps.resultCount).toBe(matched.size);
+      expect(capturedHeaderProps.searchMatchCount).toBe(matched.size);
       capturedHeaderProps.focusUiFindMatches();
       expect(mockTraceTimelineStore.focusUiFindMatches).toHaveBeenLastCalledWith(trace, matched);
 
       act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.TraceTimelineViewer));
-      expect(capturedHeaderProps.resultCount).toBe(matched.size);
+      expect(capturedHeaderProps.searchMatchCount).toBe(matched.size);
     } finally {
       filterSpansSpy.mockImplementation(() => new Set());
     }
@@ -717,7 +779,7 @@ describe('<TracePage>', () => {
       render(<TracePage {...defaultProps} uiFind="text" />);
       act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.TraceGraph));
       // The mocked graph reports one vertex key.
-      expect(capturedHeaderProps.resultCount).toBe(1);
+      expect(capturedHeaderProps.searchMatchCount).toBe(1);
 
       // The remounted timeline reports an empty set inside the same act, so only the first render
       // after the switch shows whether the page still counted the graph's report.
@@ -725,9 +787,9 @@ describe('<TracePage>', () => {
       act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.TraceTimelineViewer));
       expect(renderedResultCounts[firstRenderAfterSwitch]).toEqual({
         viewType: ETraceViewType.TraceTimelineViewer,
-        resultCount: 0,
+        searchMatchCount: 0,
       });
-      expect(capturedHeaderProps.resultCount).toBe(0);
+      expect(capturedHeaderProps.searchMatchCount).toBe(0);
     } finally {
       filterSpansSpy.mockImplementation(() => new Set());
     }
@@ -800,23 +862,23 @@ describe('<TracePage>', () => {
     mockHeaderHeight();
     const { default: realFilterSpans } = await vi.importActual('../../utils/filter-spans');
     filterSpansSpy.mockImplementation(realFilterSpans);
-    const raw = traceGenerator.trace({});
-    raw.spans[0].operationName = 'arrived-on-reload';
-    const partialRaw = structuredClone(raw);
-    partialRaw.spans = partialRaw.spans.slice(1);
-    const partialTrace = transformTraceData(partialRaw).asOtelTrace();
-    const completeTrace = transformTraceData(structuredClone(raw)).asOtelTrace();
+    const completeSpec = {
+      ...traceSpec,
+      spans: [{ ...traceSpec.spans[0], name: 'arrived-on-reload' }, ...traceSpec.spans.slice(1)],
+    };
+    const partialTrace = specToTrace({ ...traceSpec, spans: traceSpec.spans.slice(1) });
+    const completeTrace = specToTrace(completeSpec);
     useTraceMock.mockReturnValue({ data: partialTrace, isPending: false, isError: false, error: null });
 
-    const props = { ...defaultProps, params: { id: raw.traceID }, uiFind: 'arrived-on-reload' };
+    const props = { ...defaultProps, params: { id: traceSpec.traceID }, uiFind: 'arrived-on-reload' };
     const { rerender } = render(<TracePage {...props} />);
-    expect(capturedHeaderProps.resultCount).toBe(0);
+    expect(capturedHeaderProps.searchMatchCount).toBe(0);
     filterSpansSpy.mockClear();
 
     useTraceMock.mockReturnValue({ data: completeTrace, isPending: false, isError: false, error: null });
     rerender(<TracePage {...props} />);
 
-    expect(capturedHeaderProps.resultCount).toBe(1);
+    expect(capturedHeaderProps.searchMatchCount).toBe(1);
     expect(filterSpansSpy).toHaveBeenCalledOnce();
     expect(filterSpansSpy).toHaveBeenLastCalledWith(props.uiFind, completeTrace.spans);
     rerender(<TracePage {...props} />);
@@ -842,8 +904,7 @@ describe('<TracePage>', () => {
   });
 
   it('keeps the partial trace and reload action visible after a failed reload', () => {
-    const raw = traceGenerator.trace({});
-    const partialTrace = transformTraceData({ ...raw, spans: raw.spans.slice(1) }).asOtelTrace();
+    const partialTrace = specToTrace({ ...traceSpec, spans: traceSpec.spans.slice(1) });
     const onReloadTrace = jest.fn();
     const clientHeightSpy = jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
     useTraceMock.mockReturnValue({
@@ -906,6 +967,40 @@ describe('<TracePage>', () => {
     capturedHeaderProps.ref.current = null;
     const shortcutCallbacks = mergeShortcuts.mock.calls[0][0];
     expect(() => shortcutCallbacks.searchSpans()).not.toThrow();
+  });
+
+  it('steps keyboard zoom by the collapsed timeline when collapsing gaps is on', () => {
+    // Two 10ms spans an hour apart.
+    const sparseTrace = specToTrace({
+      traceID: traceSpec.traceID,
+      serviceName: 'frontend',
+      spans: [
+        { spanID: '1111111111111111', name: 'first', startTime: 1000, duration: 10_000 },
+        { spanID: '2222222222222222', name: 'second', startTime: 3_600_001_000, duration: 10_000 },
+      ],
+    });
+    useTraceMock.mockReturnValue({ data: sparseTrace, isPending: false, isError: false, error: null });
+    mockDisplayedLayoutStore.collapseGapsEnabled = true;
+    // The page renders the timeline only once it has measured its header.
+    const clientHeightSpy = jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
+    capturedTimelineViewerProps = {};
+    try {
+      render(<TracePage {...defaultProps} />);
+      const shortcutCallbacks = mergeShortcuts.mock.calls[0][0];
+      act(() => shortcutCallbacks.zoomIn(new KeyboardEvent('keydown')));
+      const [start, end] = capturedHeaderProps.viewRange.time.current;
+      const duration = sparseTrace.duration;
+      // Both spans stay in view; the linear step would give [0.005, 0.995] and hide them.
+      expect(start).toBeLessThan(10_000 / duration);
+      expect(end).toBeGreaterThan(3_600_000_000 / duration);
+      // The timeline draws with the same scale that the keys step by, built once for the page.
+      const { timelineScale } = capturedTimelineViewerProps;
+      expect(timelineScale).not.toBeNull();
+      expect(timelineScale.toDisplay(start)).toBeCloseTo(0.005);
+    } finally {
+      clientHeightSpy.mockRestore();
+      delete mockDisplayedLayoutStore.collapseGapsEnabled;
+    }
   });
 
   it('shows loading indicator when trace is loading', () => {
@@ -1044,7 +1139,7 @@ describe('<TracePage>', () => {
       });
 
       expect(capturedGraphProps.uiFind).toBe('some-search');
-      expect(capturedHeaderProps.resultCount).toBe(1);
+      expect(capturedHeaderProps.searchMatchCount).toBe(1);
     });
 
     it.each([undefined, ''])('is 0 when uiFind is %j, whatever TraceGraph reports', uiFind => {
@@ -1055,7 +1150,7 @@ describe('<TracePage>', () => {
       });
 
       expect(screen.getByTestId('mock-trace-graph')).toBeInTheDocument();
-      expect(capturedHeaderProps.resultCount).toBe(0);
+      expect(capturedHeaderProps.searchMatchCount).toBe(0);
     });
   });
 
@@ -1209,7 +1304,7 @@ describe('<TracePage>', () => {
       });
     });
 
-    describe('resultCount', () => {
+    describe('searchMatchCount', () => {
       beforeEach(() => {
         filterSpansSpy.mockReset();
       });
@@ -1229,13 +1324,13 @@ describe('<TracePage>', () => {
           uiFind: 'test-find',
         };
 
-        let resultCount;
+        let searchMatchCount;
         if (props.uiFind) {
           const spanFindMatches = filterSpansSpy(props.uiFind, trace.spans);
-          resultCount = spanFindMatches ? spanFindMatches.size : 0;
+          searchMatchCount = spanFindMatches ? spanFindMatches.size : 0;
         }
 
-        expect(resultCount).toBe(size);
+        expect(searchMatchCount).toBe(size);
       });
 
       it('defaults to 0 when no matches found', () => {
@@ -1246,13 +1341,13 @@ describe('<TracePage>', () => {
           uiFind: 'no-matches',
         };
 
-        let resultCount = null;
+        let searchMatchCount = null;
         if (props.uiFind) {
           const spanFindMatches = filterSpansSpy(props.uiFind, trace.spans);
-          resultCount = spanFindMatches ? spanFindMatches.size : 0;
+          searchMatchCount = spanFindMatches ? spanFindMatches.size : 0;
         }
 
-        expect(resultCount).toBe(0);
+        expect(searchMatchCount).toBe(0);
       });
     });
 
@@ -1326,6 +1421,57 @@ describe('<TracePage>', () => {
         const [start, end] = computeAdjustedRange(timeViewRange[0], timeViewRange[1], change[0], change[1]);
         expect([start, end]).toEqual(result);
       });
+    });
+  });
+
+  describe('computeAdjustedRange with collapsed gaps', () => {
+    // Two 10ms spans an hour apart; the hour between them is collapsed.
+    const ms = 1000;
+    const hour = 3_600_000_000;
+    const trace = {
+      spans: [
+        { startTime: 0, endTime: 10 * ms },
+        { startTime: hour, endTime: hour + 10 * ms },
+      ],
+      startTime: 0,
+      endTime: hour + 10 * ms,
+    };
+    const scale = createTimelineScaleForTrace(trace);
+    const firstSpanEnd = (10 * ms) / trace.endTime;
+    const secondSpanStart = hour / trace.endTime;
+
+    it('zooms in by the same share of the drawn timeline, so both spans stay in view', () => {
+      const [start, end] = computeAdjustedRange(0, 1, ...shortcutConfig.zoomIn, scale);
+      expect(scale.toDisplay(start)).toBeCloseTo(0.005);
+      expect(scale.toDisplay(end)).toBeCloseTo(0.995);
+      expect(start).toBeLessThan(firstSpanEnd);
+      expect(end).toBeGreaterThan(secondSpanStart);
+    });
+
+    it('pans by the same share of the drawn timeline', () => {
+      const [start, end] = computeAdjustedRange(0, scale.fromDisplay(0.5), ...shortcutConfig.panRight, scale);
+      expect(scale.toDisplay(start)).toBeCloseTo(0.005);
+      expect(scale.toDisplay(end)).toBeCloseTo(0.505);
+    });
+
+    it('zooms out to exactly the whole trace', () => {
+      // Without snapping, the inverse of this scale maps the end of the timeline to 1.0000000000000002.
+      const step = 1_000_465;
+      const roundingScale = createTimelineScaleForTrace({
+        spans: [
+          { startTime: 0, endTime: 1000 },
+          { startTime: step + 7, endTime: step + 1006 },
+        ],
+        startTime: 0,
+        endTime: step + 1006,
+      });
+      expect(computeAdjustedRange(0.2, 1, ...shortcutConfig.zoomOut, roundingScale)[1]).toBe(1);
+      expect(computeAdjustedRange(0, 0.8, ...shortcutConfig.zoomOut, roundingScale)[0]).toBe(0);
+      expect(computeAdjustedRange(0, 1, ...shortcutConfig.zoomOutFast, roundingScale)).toEqual([0, 1]);
+    });
+
+    it('keeps the linear behavior without a scale', () => {
+      expect(computeAdjustedRange(0, 1, ...shortcutConfig.zoomIn, null)).toEqual([0.005, 0.995]);
     });
   });
 
@@ -1585,9 +1731,14 @@ describe('<TracePage>', () => {
     let genAiProps;
 
     beforeAll(() => {
-      const raw = traceGenerator.trace({});
-      raw.spans[0].tags.push({ key: 'gen_ai.operation.name', type: 'string', value: 'chat' });
-      genAiOtelTrace = transformTraceData(raw).asOtelTrace();
+      genAiOtelTrace = specToTrace({
+        ...traceSpec,
+        traceID: 'fedcba9876543210fedcba9876543210',
+        spans: [
+          { ...traceSpec.spans[0], attributes: [{ key: 'gen_ai.operation.name', value: 'chat' }] },
+          ...traceSpec.spans.slice(1),
+        ],
+      });
       genAiProps = {
         ...defaultProps,
         id: genAiOtelTrace.traceID,
@@ -1679,9 +1830,14 @@ describe('<TracePage>', () => {
     // a non-gen_ai signal makes it true while no gen_ai.* attribute exists. Both
     // pin that TracePage reads the trace's verdict instead of deriving its own.
     it('does not auto-switch when isGenAITrace is false, despite a gen_ai.* attribute', () => {
-      const raw = traceGenerator.trace({});
-      raw.spans[0].tags.push({ key: 'gen_ai.tool.call.id', type: 'string', value: 'abc-123' });
-      const otelTrace = transformTraceData(raw).asOtelTrace();
+      const otelTrace = specToTrace({
+        ...traceSpec,
+        traceID: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        spans: [
+          { ...traceSpec.spans[0], attributes: [{ key: 'gen_ai.tool.call.id', value: 'abc-123' }] },
+          ...traceSpec.spans.slice(1),
+        ],
+      });
       otelTrace.isGenAITrace = false;
       useTraceMock.mockReturnValue({ data: otelTrace, isPending: false, isError: false, error: null });
 
@@ -1690,7 +1846,7 @@ describe('<TracePage>', () => {
     });
 
     it('applies no GenAI view default to a trace without GenAI spans', () => {
-      const otelTrace = transformTraceData(traceGenerator.trace({})).asOtelTrace();
+      const otelTrace = specToTrace(traceSpec);
       otelTrace.isGenAITrace = false;
       useTraceMock.mockReturnValue({ data: otelTrace, isPending: false, isError: false, error: null });
 
@@ -1704,9 +1860,14 @@ describe('<TracePage>', () => {
     });
 
     it('auto-switches when isGenAITrace is true, despite no gen_ai.* attribute', () => {
-      const raw = traceGenerator.trace({});
-      raw.spans[0].tags.push({ key: 'db.system', type: 'string', value: 'vector' });
-      const otelTrace = transformTraceData(raw).asOtelTrace();
+      const otelTrace = specToTrace({
+        ...traceSpec,
+        traceID: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+        spans: [
+          { ...traceSpec.spans[0], attributes: [{ key: 'db.system', value: 'vector' }] },
+          ...traceSpec.spans.slice(1),
+        ],
+      });
       otelTrace.isGenAITrace = true;
       useTraceMock.mockReturnValue({ data: otelTrace, isPending: false, isError: false, error: null });
 
@@ -1764,7 +1925,7 @@ describe('<TracePage>', () => {
 describe('TracePageRoute URL search', () => {
   it('updates uiFind when the location prop search changes without a Redux provider', () => {
     const configSpy = vi.spyOn(configHook, 'useConfig').mockReturnValue({});
-    const trace = transformTraceData(traceGenerator.trace({})).asOtelTrace();
+    const trace = specToTrace(traceSpec);
     useTraceMock.mockReturnValue({ data: trace, isPending: false, isError: false, error: null });
     const params = { id: trace.traceID };
     const location = { pathname: `/trace/${trace.traceID}`, search: '', state: null };

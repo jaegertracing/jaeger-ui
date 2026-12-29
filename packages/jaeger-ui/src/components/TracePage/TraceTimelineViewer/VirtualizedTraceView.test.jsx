@@ -10,32 +10,105 @@ import DetailState from './SpanDetail/DetailState';
 import SpanDetailRow from './SpanDetailRow';
 
 import { makeCriticalPathContext } from './criticalPath';
-import generateRowStates, { RECORDED_TREE } from './generateRowStates';
+import generateRowStates, { buildCollapsedSearchMatchCounts, RECORDED_TREE } from './generateRowStates';
 import { EMPTY_SPAN_FILTER, evaluateSpanFilter, withHiddenServices } from '../spanFilter';
 import { useDisplayedLayoutStore, useTraceTimelineStore } from './store';
 import * as track from './store.track';
-import VirtualizedTraceView, {
-  DEFAULT_HEIGHTS,
-  VirtualizedTraceViewImpl,
-  findCollapsedRowsHidingMatches,
-} from './VirtualizedTraceView';
-// oxlint-disable-next-line no-restricted-imports
-import traceGenerator from '../../../demo/trace-generators';
-// oxlint-disable-next-line no-restricted-imports
-import transformTraceData from '../../../model/transform-trace-data';
-import updateUiFindSpy from '../../../utils/update-ui-find';
+import VirtualizedTraceView, { DEFAULT_HEIGHTS, VirtualizedTraceViewImpl } from './VirtualizedTraceView';
 import * as linkPatterns from '../../../model/link-patterns';
 import memoizedTraceCriticalPath from '../CriticalPath/index';
 import { specToTrace } from '../../../model/test/materializer-otlp';
 
 import criticalPathTest from '../CriticalPath/testCases/test2';
 
+const baseTraceSpec = {
+  traceID: '0123456789abcdef0123456789abcdef',
+  serviceName: 'service-alpha',
+  spans: [
+    {
+      spanID: '1000000000000001',
+      name: 'op-root',
+      startTime: 1000,
+      duration: 1000,
+      attributes: [{ key: 'component', value: 'net/http' }],
+    },
+    {
+      spanID: '1000000000000002',
+      name: 'op-child-1',
+      parentSpanID: '1000000000000001',
+      serviceName: 'service-beta',
+      startTime: 1050,
+      duration: 800,
+      attributes: [{ key: 'http.method', value: 'GET' }],
+    },
+    {
+      spanID: '1000000000000003',
+      name: 'op-grandchild-1',
+      parentSpanID: '1000000000000002',
+      startTime: 1100,
+      duration: 300,
+    },
+    {
+      spanID: '1000000000000004',
+      name: 'op-grandchild-2',
+      parentSpanID: '1000000000000002',
+      serviceName: 'service-beta',
+      startTime: 1450,
+      duration: 250,
+    },
+    {
+      spanID: '1000000000000005',
+      name: 'op-child-2',
+      parentSpanID: '1000000000000001',
+      startTime: 1150,
+      duration: 600,
+    },
+    {
+      spanID: '1000000000000006',
+      name: 'op-leaf-1',
+      parentSpanID: '1000000000000005',
+      serviceName: 'service-gamma',
+      startTime: 1200,
+      duration: 200,
+    },
+    {
+      spanID: '1000000000000007',
+      name: 'op-leaf-2',
+      parentSpanID: '1000000000000005',
+      startTime: 1450,
+      duration: 200,
+    },
+    {
+      spanID: '1000000000000008',
+      name: 'op-child-3',
+      parentSpanID: '1000000000000001',
+      serviceName: 'service-beta',
+      startTime: 1250,
+      duration: 500,
+    },
+    {
+      spanID: '1000000000000009',
+      name: 'op-leaf-3',
+      parentSpanID: '1000000000000008',
+      startTime: 1300,
+      duration: 150,
+    },
+    {
+      spanID: '100000000000000a',
+      name: 'op-leaf-4',
+      parentSpanID: '1000000000000008',
+      serviceName: 'service-gamma',
+      startTime: 1500,
+      duration: 150,
+    },
+  ],
+};
+
 const filteredOutIDsFor = (spans, ...services) =>
   evaluateSpanFilter(spans, withHiddenServices(EMPTY_SPAN_FILTER, new Set(services))).filteredOutSpanIDs;
 
 vi.mock('./SpanTreeOffset');
 vi.mock('./store.track');
-vi.mock('../../../utils/update-ui-find');
 
 const { mockListViewInstance, listViewPropsCapture } = vi.hoisted(() => ({
   mockListViewInstance: {
@@ -59,17 +132,13 @@ vi.mock('./ListView', () => {
 });
 
 describe('<VirtualizedTraceViewImpl>', () => {
-  let focusUiFindMatchesMock;
   let mockProps;
-  let legacyTrace;
   let trace;
   let criticalPath;
 
   beforeEach(() => {
-    legacyTrace = transformTraceData(traceGenerator.trace({ numberOfSpans: 10 }));
-    criticalPath = memoizedTraceCriticalPath(legacyTrace).sections;
-    trace = legacyTrace.asOtelTrace();
-    focusUiFindMatchesMock = jest.fn();
+    trace = specToTrace(baseTraceSpec);
+    criticalPath = memoizedTraceCriticalPath(trace).sections;
 
     mockProps = {
       collapsedSpanIDs: new Set(),
@@ -78,17 +147,16 @@ describe('<VirtualizedTraceViewImpl>', () => {
       clearShouldScrollToFirstUiFindMatch: jest.fn(),
       currentViewRangeTime: [0.25, 0.75],
       detailLogItemToggle: jest.fn(),
-      detailLogsToggle: jest.fn(),
       detailProcessToggle: jest.fn(),
       detailStates: new Map(),
+      detailTabSelect: jest.fn(),
       detailTagsToggle: jest.fn(),
       detailToggle: jest.fn(),
       detailWarningsToggle: jest.fn(),
-      detailReferencesToggle: jest.fn(),
-      findMatchesIDs: null,
+      searchMatchIDs: null,
       registerAccessors: jest.fn(),
       scrollToFirstVisibleSpan: jest.fn(),
-      focusUiFindMatches: focusUiFindMatchesMock,
+      focusSpan: jest.fn(),
       setTrace: jest.fn(),
       shouldScrollToFirstUiFindMatch: false,
       spanNameColumnWidth: 0.5,
@@ -98,10 +166,6 @@ describe('<VirtualizedTraceViewImpl>', () => {
       criticalPath,
       spanPillsEnabled: true,
       uiFind: 'uiFind',
-      navigate: jest.fn(),
-      location: {
-        search: null,
-      },
     };
 
     jest.clearAllMocks();
@@ -125,9 +189,6 @@ describe('<VirtualizedTraceViewImpl>', () => {
         spanID: newSpanID,
         depth: 1,
         childSpans: [],
-        tags: [],
-        process: trace.spans[0].process,
-        references: [],
       },
       // these two "spans" are children and should have no rows
       {
@@ -135,18 +196,12 @@ describe('<VirtualizedTraceViewImpl>', () => {
         spanID: 'child-1',
         depth: 2,
         childSpans: [],
-        tags: [],
-        process: trace.spans[0].process,
-        references: [],
       },
       {
         ...trace.spans[0],
         spanID: 'child-2',
         depth: 3,
         childSpans: [],
-        tags: [],
-        process: trace.spans[0].process,
-        references: [],
       },
       ...trace.spans.slice(1),
     ];
@@ -237,14 +292,14 @@ describe('<VirtualizedTraceViewImpl>', () => {
 
   it('calls setTrace with the trace and uiFind when the trace changes', () => {
     render(<VirtualizedTraceViewImpl {...mockProps} />);
-    expect(mockProps.setTrace).toHaveBeenCalledWith(trace, mockProps.findMatchesIDs);
+    expect(mockProps.setTrace).toHaveBeenCalledWith(trace, mockProps.searchMatchIDs);
 
     const { rerender } = render(<VirtualizedTraceViewImpl {...mockProps} trace={trace} />);
     mockProps.setTrace.mockReset();
     const traceID = 'some-other-id';
     const _trace = { ...trace, traceID };
     rerender(<VirtualizedTraceViewImpl {...mockProps} trace={_trace} filterTrace={_trace} />);
-    expect(mockProps.setTrace).toHaveBeenCalledWith(_trace, mockProps.findMatchesIDs);
+    expect(mockProps.setTrace).toHaveBeenCalledWith(_trace, mockProps.searchMatchIDs);
   });
 
   describe('props.registerAccessors', () => {
@@ -255,25 +310,9 @@ describe('<VirtualizedTraceViewImpl>', () => {
       expect(mockProps.registerAccessors).toHaveBeenCalled();
       const accessors = mockProps.registerAccessors.mock.calls[0][0];
       expect(accessors).toHaveProperty('getViewRange');
-      expect(accessors).toHaveProperty('getSearchedSpanIDs');
-      expect(accessors).toHaveProperty('getCollapsedSpanIDs');
-      expect(accessors).toHaveProperty('getFilteredOutSpanIDs');
+      expect(accessors).toHaveProperty('getSearchMatchIDs');
       expect(accessors).toHaveProperty('mapRowIndexToSpanIndex');
       expect(accessors).toHaveProperty('mapSpanIndexToRowIndex');
-    });
-
-    it('hands the collapse state and the filtered-out set to the scroll manager as they are', () => {
-      const spanID = mockProps.trace.spans[0].spanID;
-      const liftProps = {
-        ...mockProps,
-        collapsedSpanIDs: new Set([spanID]),
-        filteredOutSpanIDs: new Set([spanID]),
-        treeMode: 'lift',
-      };
-      render(<VirtualizedTraceViewImpl {...liftProps} />);
-      const accessors = mockProps.registerAccessors.mock.calls[0][0];
-      expect(accessors.getCollapsedSpanIDs()).toBe(liftProps.collapsedSpanIDs);
-      expect(accessors.getFilteredOutSpanIDs()).toBe(liftProps.filteredOutSpanIDs);
     });
 
     it('invokes when registerAccessors changes', () => {
@@ -292,7 +331,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const newTrace = { ...trace, traceID: 'new-id' };
       rerender(<VirtualizedTraceViewImpl {...mockProps} trace={newTrace} filterTrace={newTrace} />);
 
-      expect(mockProps.setTrace).toHaveBeenCalledWith(newTrace, mockProps.findMatchesIDs);
+      expect(mockProps.setTrace).toHaveBeenCalledWith(newTrace, mockProps.searchMatchIDs);
     });
 
     it('sets a reloaded trace once its filter is resolved, with the matches of that filter', () => {
@@ -301,7 +340,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
 
       const reloaded = { ...trace, spans: [...trace.spans] };
       const staleMatches = new Set();
-      rerender(<VirtualizedTraceViewImpl {...mockProps} trace={reloaded} findMatchesIDs={staleMatches} />);
+      rerender(<VirtualizedTraceViewImpl {...mockProps} trace={reloaded} searchMatchIDs={staleMatches} />);
       expect(mockProps.setTrace).not.toHaveBeenCalled();
 
       const matches = new Set([trace.spans[0].spanID]);
@@ -310,7 +349,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
           {...mockProps}
           trace={reloaded}
           filterTrace={reloaded}
-          findMatchesIDs={matches}
+          searchMatchIDs={matches}
         />
       );
       expect(mockProps.setTrace).toHaveBeenCalledTimes(1);
@@ -324,18 +363,11 @@ describe('<VirtualizedTraceViewImpl>', () => {
     expect(accessors.getViewRange()).toBe(mockProps.currentViewRangeTime);
   });
 
-  it('returns findMatchesIDs via getSearchedSpanIDs()', () => {
-    const findMatchesIDs = new Set();
-    render(<VirtualizedTraceViewImpl {...{ ...mockProps, findMatchesIDs }} />);
+  it('returns searchMatchIDs via getSearchMatchIDs()', () => {
+    const searchMatchIDs = new Set();
+    render(<VirtualizedTraceViewImpl {...{ ...mockProps, searchMatchIDs }} />);
     const accessors = mockProps.registerAccessors.mock.calls[0][0];
-    expect(accessors.getSearchedSpanIDs()).toBe(findMatchesIDs);
-  });
-
-  it('returns collapsedSpanIDs via getCollapsedSpanIDs()', () => {
-    const collapsedSpanIDs = new Set();
-    render(<VirtualizedTraceViewImpl {...{ ...mockProps, collapsedSpanIDs }} />);
-    const accessors = mockProps.registerAccessors.mock.calls[0][0];
-    expect(accessors.getCollapsedSpanIDs()).toBe(collapsedSpanIDs);
+    expect(accessors.getSearchMatchIDs()).toBe(searchMatchIDs);
   });
 
   describe('mapRowIndexToSpanIndex() maps row index to span index', () => {
@@ -398,9 +430,23 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const accessors = props.registerAccessors.mock.calls[0][0];
       expect(accessors.mapSpanIndexToRowIndex(0)).toBe(0);
       expect(accessors.mapSpanIndexToRowIndex(1)).toBe(1);
-      expect(() => accessors.mapSpanIndexToRowIndex(2)).toThrow(/unable to find row for span index/);
-      expect(() => accessors.mapSpanIndexToRowIndex(3)).toThrow(/unable to find row for span index/);
+      expect(accessors.mapSpanIndexToRowIndex(2)).toBeUndefined();
+      expect(accessors.mapSpanIndexToRowIndex(3)).toBeUndefined();
       expect(accessors.mapSpanIndexToRowIndex(4)).toBe(2);
+    });
+
+    it('gives a filtered-out span no row and its lifted child one, whatever the collapse state of the span', () => {
+      const spanID = mockProps.trace.spans[0].spanID;
+      const liftProps = {
+        ...mockProps,
+        collapsedSpanIDs: new Set([spanID]),
+        filteredOutSpanIDs: new Set([spanID]),
+        treeMode: 'lift',
+      };
+      render(<VirtualizedTraceViewImpl {...liftProps} />);
+      const accessors = mockProps.registerAccessors.mock.calls[0][0];
+      expect(accessors.mapSpanIndexToRowIndex(0)).toBeUndefined();
+      expect(accessors.mapSpanIndexToRowIndex(1)).toBe(0);
     });
   });
 
@@ -464,25 +510,6 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const { listViewProps } = renderAndCapture(props);
       expect(listViewProps.itemHeightGetter(1)).toBe(DEFAULT_HEIGHTS.detail);
     });
-
-    it('returns the expected height for detail rows that do have logs', () => {
-      const logs = [
-        {
-          timestamp: Date.now(),
-          fields: traceGenerator.tags(),
-        },
-      ];
-
-      const newLegacySpans = [...legacyTrace.spans];
-      newLegacySpans[0] = { ...newLegacySpans[0], logs };
-      const newLegacyTrace = { ...legacyTrace, spans: newLegacySpans };
-      const altTrace = transformTraceData(newLegacyTrace).asOtelTrace();
-
-      const { props } = expandRow(0);
-      props.trace = altTrace;
-      const { listViewProps } = renderAndCapture(props);
-      expect(listViewProps.itemHeightGetter(1)).toBe(DEFAULT_HEIGHTS.detailWithLogs);
-    });
   });
 
   describe('renderRow()', () => {
@@ -495,9 +522,8 @@ describe('<VirtualizedTraceViewImpl>', () => {
 
       const spanBarRow = rowResult.props.children;
       expect(spanBarRow.type).toBe(SpanBarRow);
-      // span is now an IOtelSpan from trace.asOtelTrace()
       expect(spanBarRow.props.span.spanID).toBe(trace.spans[1].spanID);
-      expect(spanBarRow.props.isChildrenExpanded).toBe(true);
+      expect(spanBarRow.props.isCollapsed).toBe(false);
       expect(spanBarRow.props.isDetailExpanded).toBe(false);
     });
 
@@ -512,9 +538,18 @@ describe('<VirtualizedTraceViewImpl>', () => {
 
       const spanDetailRow = rowResult.props.children;
       expect(spanDetailRow.type).toBe(SpanDetailRow);
-      // span is now an IOtelSpan from trace.asOtelTrace()
       expect(spanDetailRow.props.span.spanID).toBe(trace.spans[1].spanID);
       expect(spanDetailRow.props.detailState).toBe(detailState);
+      expect(spanDetailRow.props.tabSelect).toBe(props.detailTabSelect);
+    });
+
+    it('hands the detail row the spans that the span filter hides', () => {
+      const { props } = expandRow(1);
+      const filteredOutSpanIDs = new Set([trace.spans[0].spanID]);
+      const { listViewProps } = renderAndCapture({ ...props, filteredOutSpanIDs, treeMode: 'lift' });
+      const detailRow = listViewProps.itemRenderer('key', {}, 1, {}).props.children;
+      expect(detailRow.type).toBe(SpanDetailRow);
+      expect(detailRow.props.filteredOutSpanIDs).toBe(filteredOutSpanIDs);
     });
 
     it('hands the detail row the same tree as its bar row', () => {
@@ -532,16 +567,14 @@ describe('<VirtualizedTraceViewImpl>', () => {
     });
 
     it('renders a SpanBarRow with a RPC span if the row is collapsed and a client span', () => {
-      const clientTags = [{ key: 'span.kind', value: 'client' }, ...legacyTrace.spans[0].tags];
-      const serverTags = [{ key: 'span.kind', value: 'server' }, ...legacyTrace.spans[1].tags];
-
-      // Update legacy trace spans
-      const newLegacySpans = [...legacyTrace.spans];
-      newLegacySpans[0] = { ...newLegacySpans[0], tags: clientTags };
-      newLegacySpans[1] = { ...newLegacySpans[1], tags: serverTags };
-
-      const newLegacyTrace = { ...legacyTrace, spans: newLegacySpans };
-      const altTrace = transformTraceData(newLegacyTrace).asOtelTrace();
+      const altTrace = specToTrace({
+        ...baseTraceSpec,
+        spans: baseTraceSpec.spans.map((s, index) => {
+          if (index === 0) return { ...s, kind: 'client' };
+          if (index === 1) return { ...s, kind: 'server' };
+          return s;
+        }),
+      });
 
       const collapsedSpanIDs = new Set([altTrace.spans[0].spanID]);
 
@@ -730,29 +763,20 @@ describe('<VirtualizedTraceViewImpl>', () => {
       const externServiceName = 'externalServiceTest';
       const leafSpan = trace.spans.find(span => !span.hasChildren);
       const leafSpanIndex = trace.spans.indexOf(leafSpan);
-      const tagsVariants = [
-        [
-          // client span
-          { key: 'span.kind', value: 'client' },
-          { key: 'peer.service', value: externServiceName },
-        ],
-        [
-          // producer span
-          { key: 'span.kind', value: 'producer' },
-          { key: 'peer.service', value: externServiceName },
-        ],
-      ];
 
-      tagsVariants.forEach(tagsToAdd => {
-        // Construct a new legacy trace with modified tags for the leaf span
-        const newLegacySpans = legacyTrace.spans.map((s, index) => {
-          if (index === leafSpanIndex) {
-            return { ...s, tags: [...s.tags, ...tagsToAdd] };
-          }
-          return s;
+      ['client', 'producer'].forEach(kind => {
+        const altTrace = specToTrace({
+          ...baseTraceSpec,
+          spans: baseTraceSpec.spans.map(s =>
+            s.spanID === leafSpan.spanID
+              ? {
+                  ...s,
+                  kind,
+                  attributes: [...(s.attributes ?? []), { key: 'peer.service', value: externServiceName }],
+                }
+              : s
+          ),
         });
-        const newLegacyTrace = { ...legacyTrace, spans: newLegacySpans };
-        const altTrace = transformTraceData(newLegacyTrace).asOtelTrace();
 
         const { listViewProps } = renderAndCapture({
           ...mockProps,
@@ -782,31 +806,23 @@ describe('<VirtualizedTraceViewImpl>', () => {
       });
 
       it('passes showServiceName=false when child span has the same serviceName as its parent', () => {
-        const newProcesses = {};
-        Object.entries(legacyTrace.processes).forEach(([id, proc]) => {
-          newProcesses[id] = { ...proc, serviceName: 'service-alpha' };
+        const altTrace = specToTrace({
+          ...baseTraceSpec,
+          spans: baseTraceSpec.spans.map(s => ({ ...s, serviceName: 'service-alpha' })),
         });
-        const altTrace = transformTraceData({ ...legacyTrace, processes: newProcesses }).asOtelTrace();
         const { listViewProps } = renderAndCapture({ ...mockProps, trace: altTrace });
         const rowResult = listViewProps.itemRenderer('key-1', {}, 1, {});
         expect(rowResult.props.children.props.showServiceName).toBe(false);
       });
 
       it('passes showServiceName=true when child span has a different serviceName from its parent', () => {
-        const newProcesses = {
-          ...legacyTrace.processes,
-          p_root: { serviceName: 'service-alpha' },
-          p_child: { serviceName: 'service-beta' },
-        };
-        const newLegacySpans = legacyTrace.spans.map((s, index) => ({
-          ...s,
-          processID: index === 0 ? 'p_root' : 'p_child',
-        }));
-        const altTrace = transformTraceData({
-          ...legacyTrace,
-          spans: newLegacySpans,
-          processes: newProcesses,
-        }).asOtelTrace();
+        const altTrace = specToTrace({
+          ...baseTraceSpec,
+          spans: baseTraceSpec.spans.map((s, index) => ({
+            ...s,
+            serviceName: index === 0 ? 'service-alpha' : 'service-beta',
+          })),
+        });
         const { listViewProps } = renderAndCapture({ ...mockProps, trace: altTrace });
         const rowResult = listViewProps.itemRenderer('key-1', {}, 1, {});
         expect(rowResult.props.children.props.showServiceName).toBe(true);
@@ -1018,24 +1034,15 @@ describe('<VirtualizedTraceViewImpl>', () => {
   });
 
   describe('focusSpan', () => {
-    it('calls updateUiFind and focusUiFindMatches', () => {
-      const { listViewProps } = renderAndCapture();
-      const spanName = 'span1';
+    it('gives the focusSpan function to the span rows and the detail rows', () => {
+      const { props } = expandRow(0);
+      const { listViewProps } = renderAndCapture(props);
 
-      // Get focusSpan from a rendered SpanBarRow via itemRenderer
-      const rowResult = listViewProps.itemRenderer('key', {}, 0, {});
-      const spanBarRow = rowResult.props.children;
-      const { focusSpan } = spanBarRow.props;
+      const spanBarRow = listViewProps.itemRenderer('key', {}, 0, {}).props.children;
+      const spanDetailRow = listViewProps.itemRenderer('key', {}, 1, {}).props.children;
 
-      focusSpan(spanName);
-
-      expect(updateUiFindSpy).toHaveBeenLastCalledWith({
-        navigate: mockProps.navigate,
-        location: mockProps.location,
-        uiFind: spanName,
-      });
-
-      expect(focusUiFindMatchesMock).toHaveBeenLastCalledWith(trace, spanName, false);
+      expect(spanBarRow.props.focusSpan).toBe(mockProps.focusSpan);
+      expect(spanDetailRow.props.focusSpan).toBe(mockProps.focusSpan);
     });
   });
 
@@ -1095,50 +1102,57 @@ describe('<VirtualizedTraceViewImpl>', () => {
   });
 
   describe('event handlers', () => {
-    it('handles list resize events when listView exists', () => {
+    it('handles detail measure events', () => {
       render(<VirtualizedTraceViewImpl {...mockProps} />);
       mockListViewInstance.forceUpdate.mockClear();
 
       act(() => {
-        window.dispatchEvent(new Event('jaeger:list-resize'));
+        window.dispatchEvent(new Event('jaeger:detail-measure'));
       });
 
       expect(mockListViewInstance.forceUpdate).toHaveBeenCalled();
     });
+  });
 
-    it('handles list resize events when listView is null', () => {
-      // Render with trace=null so ListView still renders but the component is minimal
-      render(<VirtualizedTraceViewImpl {...mockProps} />);
-      // The event handler should not throw
-      expect(() => {
-        act(() => {
-          window.dispatchEvent(new Event('jaeger:list-resize'));
-        });
-      }).not.toThrow();
+  describe('collapsed gaps', () => {
+    function barRowProps() {
+      return listViewPropsCapture.current.itemRenderer('bar', {}, 0, {}).props.children.props;
+    }
+
+    it('positions bars linearly and draws no gaps without a scale', () => {
+      const { container } = render(<VirtualizedTraceViewImpl {...mockProps} currentViewRangeTime={[0, 1]} />);
+      const { getViewedBounds, showCollapsedGaps } = barRowProps();
+      const { startTime, duration } = trace;
+      expect(getViewedBounds(startTime + duration / 2, trace.endTime).start).toBeCloseTo(0.5);
+      expect(showCollapsedGaps).toBe(false);
+      const list = container.querySelector('.VirtualizedTraceView--spans');
+      expect(list.style.getPropertyValue('--collapsed-gap-mask')).toBe('');
     });
 
-    it('handles detail measure events with spanID', () => {
-      render(<VirtualizedTraceViewImpl {...mockProps} />);
-      mockListViewInstance.forceUpdate.mockClear();
-
-      act(() => {
-        window.dispatchEvent(
-          new CustomEvent('jaeger:detail-measure', { detail: { spanID: 'test-span-123' } })
-        );
-      });
-
-      expect(mockListViewInstance.forceUpdate).toHaveBeenCalled();
-    });
-
-    it('handles detail measure events without spanID', () => {
-      render(<VirtualizedTraceViewImpl {...mockProps} />);
-      mockListViewInstance.forceUpdate.mockClear();
-
-      act(() => {
-        window.dispatchEvent(new CustomEvent('jaeger:detail-measure', { detail: {} }));
-      });
-
-      expect(mockListViewInstance.forceUpdate).toHaveBeenCalled();
+    it('positions bars through the scale and draws its gaps in each row through one shared mask', () => {
+      const scale = {
+        gaps: [{ start: 0.2, end: 0.8, duration: 123 }],
+        toDisplay: fraction => fraction * fraction,
+        fromDisplay: position => Math.sqrt(position),
+        // The gap's edges through the same squaring.
+        gapDisplayStarts: [0.04],
+        gapDisplayEnds: [0.64],
+        gapDisplayWidth: 0.6,
+        gapDurationSums: [0, 123],
+      };
+      const { container } = render(
+        <VirtualizedTraceViewImpl {...mockProps} currentViewRangeTime={[0, 1]} timelineScale={scale} />
+      );
+      const { getViewedBounds, showCollapsedGaps } = barRowProps();
+      const { startTime, duration } = trace;
+      // The test scale squares the trace fraction, so the middle of the trace is drawn at 25%.
+      expect(getViewedBounds(startTime + duration / 2, trace.endTime).start).toBeCloseTo(0.25);
+      expect(showCollapsedGaps).toBe(true);
+      // The gap runs from 0.2² = 4% to 0.8² = 64% of the drawn timeline.
+      const list = container.querySelector('.VirtualizedTraceView--spans');
+      expect(list.style.getPropertyValue('--collapsed-gap-mask')).toBe(
+        'linear-gradient(to right, transparent 4%, #000 4%, #000 64%, transparent 64%)'
+      );
     });
   });
 
@@ -1267,8 +1281,8 @@ describe('<VirtualizedTraceViewImpl>', () => {
           return listViewProps.itemRenderer('key', {}, listViewProps.getIndexFromKey('span-1--bar'), {}).props
             .children.props;
         };
-        expect(span1Row('lift').isChildrenExpanded).toBe(true);
-        expect(span1Row('remove').isChildrenExpanded).toBe(false);
+        expect(span1Row('lift').isCollapsed).toBe(false);
+        expect(span1Row('remove').isCollapsed).toBe(true);
       });
 
       it('counts every filtered-out error in remove mode', () => {
@@ -1315,41 +1329,41 @@ describe('<VirtualizedTraceViewImpl>', () => {
   });
 
   describe('collapsed search matches in collapsed spans', () => {
-    it('passes hasCollapsedMatches=true to SpanBarRow when collapsed parent hides a match', () => {
+    it('passes the number of matches that a collapsed parent hides to SpanBarRow', () => {
       const rootSpan = trace.spans[0];
-      const childSpan = trace.spans[1];
       const props = {
         ...mockProps,
         collapsedSpanIDs: new Set([rootSpan.spanID]),
-        findMatchesIDs: new Set([childSpan.spanID]),
+        searchMatchIDs: new Set([rootSpan.spanID, trace.spans[1].spanID, trace.spans[2].spanID]),
       };
       const { listViewProps } = renderAndCapture(props);
       const rowResult = listViewProps.itemRenderer('key', {}, 0, {});
       const spanBarRow = rowResult.props.children;
-      expect(spanBarRow.props.hasCollapsedMatches).toBe(true);
+      expect(spanBarRow.props.isSearchMatch).toBe(true);
+      expect(spanBarRow.props.collapsedSearchMatchCount).toBe(2);
     });
 
-    it('passes hasCollapsedMatches=false when the parent is expanded', () => {
+    it('passes collapsedSearchMatchCount=0 when the parent is expanded', () => {
       const childSpan = trace.spans[1];
       const props = {
         ...mockProps,
         collapsedSpanIDs: new Set(),
-        findMatchesIDs: new Set([childSpan.spanID]),
+        searchMatchIDs: new Set([childSpan.spanID]),
       };
       const { listViewProps } = renderAndCapture(props);
       const rowResult = listViewProps.itemRenderer('key', {}, 0, {});
       const spanBarRow = rowResult.props.children;
-      expect(spanBarRow.props.hasCollapsedMatches).toBe(false);
+      expect(spanBarRow.props.collapsedSearchMatchCount).toBe(0);
     });
 
-    it('transfers hasCollapsedMatches to the inner parent when the outer parent is expanded', () => {
+    it('transfers collapsedSearchMatchCount to the inner parent when the outer parent is expanded', () => {
       const nestedTrace = makeSpansWithServices();
       const matchesIDs = new Set(['span-2']);
       const baseProps = {
         ...mockProps,
         trace: nestedTrace,
         filterTrace: nestedTrace,
-        findMatchesIDs: matchesIDs,
+        searchMatchIDs: matchesIDs,
       };
       const { rerender } = render(
         <VirtualizedTraceViewImpl {...baseProps} collapsedSpanIDs={new Set(['span-0', 'span-1'])} />
@@ -1362,7 +1376,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
         listViewPropsCapture.current.getIndexFromKey('span-0--bar'),
         {}
       );
-      expect(outerCollapsedRow.props.children.props.hasCollapsedMatches).toBe(true);
+      expect(outerCollapsedRow.props.children.props.collapsedSearchMatchCount).toBe(1);
 
       // Expand span-0 while span-1 stays collapsed
       rerender(<VirtualizedTraceViewImpl {...baseProps} collapsedSpanIDs={new Set(['span-1'])} />);
@@ -1378,11 +1392,11 @@ describe('<VirtualizedTraceViewImpl>', () => {
         listViewPropsCapture.current.getIndexFromKey('span-1--bar'),
         {}
       );
-      expect(outerExpandedRow.props.children.props.hasCollapsedMatches).toBe(false);
-      expect(innerCollapsedRow.props.children.props.hasCollapsedMatches).toBe(true);
+      expect(outerExpandedRow.props.children.props.collapsedSearchMatchCount).toBe(0);
+      expect(innerCollapsedRow.props.children.props.collapsedSearchMatchCount).toBe(1);
     });
 
-    it('marks a collapsed parent that hides a lifted match in lift mode', () => {
+    it('counts a lifted match on the collapsed parent that hides it in lift mode', () => {
       const nestedTrace = makeSpansWithServices();
       render(
         <VirtualizedTraceViewImpl
@@ -1392,7 +1406,7 @@ describe('<VirtualizedTraceViewImpl>', () => {
           collapsedSpanIDs={new Set(['span-0'])}
           filteredOutSpanIDs={new Set(['span-1'])}
           treeMode="lift"
-          findMatchesIDs={new Set(['span-2'])}
+          searchMatchIDs={new Set(['span-2'])}
         />
       );
       const rowResult = listViewPropsCapture.current.itemRenderer(
@@ -1401,10 +1415,10 @@ describe('<VirtualizedTraceViewImpl>', () => {
         listViewPropsCapture.current.getIndexFromKey('span-0--bar'),
         {}
       );
-      expect(rowResult.props.children.props.hasCollapsedMatches).toBe(true);
+      expect(rowResult.props.children.props.collapsedSearchMatchCount).toBe(1);
     });
 
-    it('updates hasCollapsedMatches on same-ID reload even when match set reference is unchanged', () => {
+    it('updates collapsedSearchMatchCount on same-ID reload even when match set reference is unchanged', () => {
       const fullTrace = makeSpansWithServices();
       const initialSpans = fullTrace.spans.filter(s => s.spanID !== 'span-2').map(s => ({ ...s }));
       initialSpans[1].childSpans = [];
@@ -1424,31 +1438,30 @@ describe('<VirtualizedTraceViewImpl>', () => {
         ...mockProps,
         collapsedSpanIDs: sameCollapsedSet,
         filteredOutSpanIDs: new Set(),
-        findMatchesIDs: sameMatchesSet,
+        searchMatchIDs: sameMatchesSet,
       };
       const { rerender } = render(
         <VirtualizedTraceViewImpl {...sharedProps} trace={initialTrace} filterTrace={initialTrace} />
       );
       let rowResult = listViewPropsCapture.current.itemRenderer('key', {}, 0, {});
-      expect(rowResult.props.children.props.hasCollapsedMatches).toBe(false);
+      expect(rowResult.props.children.props.collapsedSearchMatchCount).toBe(0);
 
       // Same-ID reload with exact same match set, collapse set, and RECORDED_TREE
       rerender(<VirtualizedTraceViewImpl {...sharedProps} trace={fullTrace} filterTrace={fullTrace} />);
       rowResult = listViewPropsCapture.current.itemRenderer('key', {}, 0, {});
-      expect(rowResult.props.children.props.hasCollapsedMatches).toBe(true);
+      expect(rowResult.props.children.props.collapsedSearchMatchCount).toBe(1);
     });
   });
 });
 
 describe('<VirtualizedTraceView> wrapper', () => {
-  const trace = transformTraceData(traceGenerator.trace({ numberOfSpans: 10 })).asOtelTrace();
+  const trace = specToTrace(baseTraceSpec);
   const { spanID } = trace.spans[0];
   const actionNames = [
     'childrenToggle',
     'detailToggle',
     'detailTagsToggle',
     'detailProcessToggle',
-    'detailLogsToggle',
     'detailLogItemToggle',
   ];
 
@@ -1468,7 +1481,7 @@ describe('<VirtualizedTraceView> wrapper', () => {
       <MemoryRouter>
         <VirtualizedTraceView
           currentViewRangeTime={[0, 1]}
-          findMatchesIDs={null}
+          searchMatchIDs={null}
           nameColumnWidth={0.25}
           scrollToFirstVisibleSpan={jest.fn()}
           registerAccessors={jest.fn()}
@@ -1489,7 +1502,6 @@ describe('<VirtualizedTraceView> wrapper', () => {
     const detail = rowProps(1);
     act(() => detail.attributesToggle(spanID));
     act(() => detail.resourceToggle(spanID));
-    act(() => detail.eventsToggle(spanID));
     act(() => detail.eventItemToggle(spanID, logItem));
 
     const trackers = {
@@ -1497,7 +1509,6 @@ describe('<VirtualizedTraceView> wrapper', () => {
       detailToggle: track.trackDetailToggle,
       detailTagsToggle: track.trackDetailTagsToggle,
       detailProcessToggle: track.trackDetailProcessToggle,
-      detailLogsToggle: track.trackDetailLogsToggle,
       detailLogItemToggle: track.trackDetailLogItemToggle,
     };
     actionNames.forEach(name => {
@@ -1507,10 +1518,34 @@ describe('<VirtualizedTraceView> wrapper', () => {
       );
     });
     expect(track.trackDetailLogItemToggle).toHaveBeenCalledWith(spanID, logItem);
+
+    act(() => rowProps(1).tabSelect(spanID, 'events'));
+    expect(useTraceTimelineStore.getState().detailStates.get(spanID).selectedTabKey).toBe('events');
   });
 });
 
-describe('findCollapsedRowsHidingMatches()', () => {
+describe('buildCollapsedSearchMatchCounts()', () => {
+  // The helper returns the counts for the rows that generateRowStates() builds, and it fails unless
+  // generateRowStates() returns `tree` as the tree of those rows.
+  function collapsedSearchMatchCountsOf(
+    trace,
+    collapsedSpanIDs,
+    searchMatchIDs,
+    tree,
+    filteredOutSpanIDs = new Set()
+  ) {
+    const rowStates = generateRowStates(
+      trace.spans,
+      collapsedSpanIDs,
+      filteredOutSpanIDs,
+      new Map(),
+      'inline',
+      'lift'
+    );
+    expect(rowStates.tree).toBe(tree);
+    return buildCollapsedSearchMatchCounts(trace.spans, rowStates.spanIndexToRowIndex, searchMatchIDs);
+  }
+
   function createMockTrace(spanDefs) {
     const spans = [];
     const spanMap = new Map();
@@ -1562,94 +1597,118 @@ describe('findCollapsedRowsHidingMatches()', () => {
     { spanID: 'leaf', parentID: 'p2' },
   ]);
 
-  it('returns an empty set when collapses are empty or matches are missing or empty', () => {
-    expect(findCollapsedRowsHidingMatches(sampleTrace, new Set(), new Set(['leaf']), RECORDED_TREE)).toEqual(
-      new Set()
+  it('returns no counts when collapses are empty or matches are missing or empty', () => {
+    expect(collapsedSearchMatchCountsOf(sampleTrace, new Set(), new Set(['leaf']), RECORDED_TREE)).toEqual(
+      new Map()
     );
-    expect(findCollapsedRowsHidingMatches(sampleTrace, new Set(['p1']), null, RECORDED_TREE)).toEqual(
-      new Set()
+    expect(collapsedSearchMatchCountsOf(sampleTrace, new Set(['p1']), null, RECORDED_TREE)).toEqual(
+      new Map()
     );
-    expect(findCollapsedRowsHidingMatches(sampleTrace, new Set(['p1']), new Set(), RECORDED_TREE)).toEqual(
-      new Set()
+    expect(collapsedSearchMatchCountsOf(sampleTrace, new Set(['p1']), new Set(), RECORDED_TREE)).toEqual(
+      new Map()
     );
   });
 
-  it('marks a single collapsed parent with a matching descendant', () => {
-    const result = findCollapsedRowsHidingMatches(
+  it('counts one match on a single collapsed parent with a matching descendant', () => {
+    const result = collapsedSearchMatchCountsOf(
       sampleTrace,
       new Set(['p2']),
       new Set(['leaf']),
       RECORDED_TREE
     );
-    expect(result).toEqual(new Set(['p2']));
+    expect(result).toEqual(new Map([['p2', 1]]));
   });
 
-  it('removes mark when the parent is expanded', () => {
-    const collapsed = findCollapsedRowsHidingMatches(
+  it('drops the count when the parent is expanded', () => {
+    const collapsed = collapsedSearchMatchCountsOf(
       sampleTrace,
       new Set(['p2']),
       new Set(['leaf']),
       RECORDED_TREE
     );
-    expect(collapsed).toEqual(new Set(['p2']));
+    expect(collapsed).toEqual(new Map([['p2', 1]]));
 
-    const expanded = findCollapsedRowsHidingMatches(sampleTrace, new Set(), new Set(['leaf']), RECORDED_TREE);
-    expect(expanded).toEqual(new Set());
+    const expanded = collapsedSearchMatchCountsOf(sampleTrace, new Set(), new Set(['leaf']), RECORDED_TREE);
+    expect(expanded).toEqual(new Map());
   });
 
-  it('marks only the outermost visible collapsed ancestor and transfers the mark on outer expansion', () => {
+  it('counts only on the outermost visible collapsed ancestor and transfers the count on outer expansion', () => {
     const matches = new Set(['leaf']);
-    // Both p1 and p2 are collapsed; only p1 is visible, so only p1 is marked
-    const nestedResult = findCollapsedRowsHidingMatches(
+    // Both p1 and p2 are collapsed; only p1 is visible, so only p1 has a count
+    const nestedResult = collapsedSearchMatchCountsOf(
       sampleTrace,
       new Set(['p1', 'p2']),
       matches,
       RECORDED_TREE
     );
-    expect(nestedResult).toEqual(new Set(['p1']));
+    expect(nestedResult).toEqual(new Map([['p1', 1]]));
 
-    // Expanding p1 leaves p2 collapsed, transferring the mark from p1 to p2
-    const transferredResult = findCollapsedRowsHidingMatches(
+    // Expanding p1 leaves p2 collapsed, transferring the count from p1 to p2
+    const transferredResult = collapsedSearchMatchCountsOf(
       sampleTrace,
       new Set(['p2']),
       matches,
       RECORDED_TREE
     );
-    expect(transferredResult).toEqual(new Set(['p2']));
+    expect(transferredResult).toEqual(new Map([['p2', 1]]));
   });
 
-  it('does not mark a collapsed span when the match is the collapsed span itself without collapsed descendants', () => {
+  it('does not count on a collapsed span when the match is the collapsed span itself without collapsed descendants', () => {
     // p2 is collapsed, but the match is p2 itself; p2 is visible and will be highlighted directly
-    const result = findCollapsedRowsHidingMatches(
-      sampleTrace,
-      new Set(['p2']),
-      new Set(['p2']),
-      RECORDED_TREE
-    );
-    expect(result).toEqual(new Set());
+    const result = collapsedSearchMatchCountsOf(sampleTrace, new Set(['p2']), new Set(['p2']), RECORDED_TREE);
+    expect(result).toEqual(new Map());
   });
 
-  it('marks a collapsed span when it matches itself AND has a collapsed matching descendant', () => {
-    const result = findCollapsedRowsHidingMatches(
+  it('counts the collapsed matching descendant of a collapsed span that matches itself, and not the span', () => {
+    const result = collapsedSearchMatchCountsOf(
       sampleTrace,
       new Set(['p2']),
       new Set(['p2', 'leaf']),
       RECORDED_TREE
     );
-    expect(result).toEqual(new Set(['p2']));
+    expect(result).toEqual(new Map([['p2', 1]]));
+  });
+
+  it('counts each collapsed match once, on the nearest ancestor that has a row', () => {
+    const siblingsTrace = createMockTrace([
+      { spanID: 'root' },
+      { spanID: 'a', parentID: 'root' },
+      { spanID: 'a1', parentID: 'a' },
+      { spanID: 'a2', parentID: 'a1' },
+      { spanID: 'a3', parentID: 'a' },
+      { spanID: 'b', parentID: 'root' },
+      { spanID: 'b1', parentID: 'b' },
+      { spanID: 'c', parentID: 'root' },
+      { spanID: 'c1', parentID: 'c' },
+      { spanID: 'd', parentID: 'root' },
+    ]);
+    // a1 is collapsed inside the collapsed a, so a2 counts on a and a1 gets no count of its own.
+    // a matches and is not counted. c hides no match, and d is a match that has a row.
+    const result = collapsedSearchMatchCountsOf(
+      siblingsTrace,
+      new Set(['a', 'a1', 'b', 'c']),
+      new Set(['a', 'a1', 'a2', 'a3', 'b1', 'd']),
+      RECORDED_TREE
+    );
+    expect(result).toEqual(
+      new Map([
+        ['a', 3],
+        ['b', 1],
+      ])
+    );
   });
 
   it('ignores match IDs that are not in the trace', () => {
-    const result = findCollapsedRowsHidingMatches(
+    const result = collapsedSearchMatchCountsOf(
       sampleTrace,
       new Set(['p2']),
       new Set(['non-existent-span']),
       RECORDED_TREE
     );
-    expect(result).toEqual(new Set());
+    expect(result).toEqual(new Map());
   });
 
-  it('marks a collapsed span that hides a lifted match in lift mode', () => {
+  it('counts a lifted match on the collapsed span that hides it in lift mode', () => {
     // Hide p2 in lift mode; leaf is lifted to p1
     const filteredOutSpanIDs = new Set(['p2']);
     const { tree: liftedTree } = generateRowStates(
@@ -1664,11 +1723,17 @@ describe('findCollapsedRowsHidingMatches()', () => {
 
     // p1 is collapsed, hiding the lifted leaf match
     expect(
-      findCollapsedRowsHidingMatches(sampleTrace, new Set(['p1']), new Set(['leaf']), liftedTree)
-    ).toEqual(new Set(['p1']));
+      collapsedSearchMatchCountsOf(
+        sampleTrace,
+        new Set(['p1']),
+        new Set(['leaf']),
+        liftedTree,
+        filteredOutSpanIDs
+      )
+    ).toEqual(new Map([['p1', 1]]));
   });
 
-  it('correctly marks collapsed branches in traces up to 80,000 spans', () => {
+  it('correctly counts in collapsed branches in traces up to 80,000 spans', () => {
     const spanCount = 80000;
     const branchSize = 100;
     const numBranches = spanCount / branchSize; // 800 branches
@@ -1676,7 +1741,7 @@ describe('findCollapsedRowsHidingMatches()', () => {
     const spanDefs = [{ spanID: 'root' }];
     const collapsedSet = new Set();
     const matchesSet = new Set();
-    const expectedMarked = new Set();
+    const expectedCounts = new Map();
 
     // Build 800 independent branch trees under root
     for (let b = 0; b < numBranches; b++) {
@@ -1686,7 +1751,7 @@ describe('findCollapsedRowsHidingMatches()', () => {
       // Collapse some branches
       if (b % 10 === 0) {
         collapsedSet.add(branchRoot);
-        expectedMarked.add(branchRoot);
+        expectedCounts.set(branchRoot, 2);
       }
 
       let parent = branchRoot;
@@ -1695,8 +1760,8 @@ describe('findCollapsedRowsHidingMatches()', () => {
         spanDefs.push({ spanID: id, parentID: parent });
         parent = id;
 
-        // Add matches inside collapsed and non-collapsed branches
-        if (d === branchSize - 1 && b % 10 === 0) {
+        // Add two matches inside every branch, collapsed or not
+        if (d >= branchSize - 2) {
           matchesSet.add(id);
         }
       }
@@ -1705,7 +1770,7 @@ describe('findCollapsedRowsHidingMatches()', () => {
     const largeTrace = createMockTrace(spanDefs);
     expect(largeTrace.spans.length).toBe(spanCount + 1);
 
-    const result = findCollapsedRowsHidingMatches(largeTrace, collapsedSet, matchesSet, RECORDED_TREE);
-    expect(result).toEqual(expectedMarked);
+    const result = collapsedSearchMatchCountsOf(largeTrace, collapsedSet, matchesSet, RECORDED_TREE);
+    expect(result).toEqual(expectedCounts);
   });
 });

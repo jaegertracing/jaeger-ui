@@ -46,11 +46,15 @@ export interface IViewRange {
 }
 
 /**
- * Reports a view's search matches to the page, which shows the count in the header. The matches are
- * span IDs, or vertex keys in the graph view. `hiddenCount` is the number of text matches that the
- * span filter hides; views that do not filter omit it.
+ * Reports a view's search matches to the page, which shows their count in the header; the matches
+ * are span IDs, or vertex keys in the graph view. `searchMatches` holds the search matches that the
+ * span filter leaves and `filteredOutSearchMatchCount` counts the ones it removes; views that do
+ * not filter omit the count.
  */
-export type TOnSearchResults = (matches: Set<string> | TNil, hiddenCount?: number) => void;
+export type TOnSearchResults = (
+  searchMatches: Set<string> | TNil,
+  filteredOutSearchMatchCount?: number
+) => void;
 
 export enum ETraceViewType {
   TraceTimelineViewer = 'TraceTimelineViewer',

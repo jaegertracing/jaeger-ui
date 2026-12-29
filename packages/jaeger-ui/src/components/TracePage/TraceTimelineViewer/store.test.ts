@@ -161,6 +161,23 @@ describe('layout preference hydration', () => {
     expect((await rehydrateLayoutPrefs()).timelineBarsVisible).toBe(true);
   });
 
+  it('reads collapseGapsEnabled from localStorage and defaults it to false', async () => {
+    expect((await rehydrateLayoutPrefs()).collapseGapsEnabled).toBe(false);
+    localStorage.setItem(
+      'jaeger.layout',
+      JSON.stringify({ state: { collapseGapsEnabled: true }, version: 1 })
+    );
+    expect((await rehydrateLayoutPrefs()).collapseGapsEnabled).toBe(true);
+  });
+
+  it('ignores a collapseGapsEnabled value that is not a boolean', async () => {
+    localStorage.setItem(
+      'jaeger.layout',
+      JSON.stringify({ state: { collapseGapsEnabled: 'yes' }, version: 1 })
+    );
+    expect((await rehydrateLayoutPrefs()).collapseGapsEnabled).toBe(false);
+  });
+
   it('defaults detailPanelMode to inline when enableSidePanel is false', async () => {
     localStorage.setItem('detailPanelMode', 'sidepanel');
     vi.mocked(getConfig).mockReturnValue({
@@ -671,10 +688,16 @@ describe('trace timeline zustand stores', () => {
       });
 
       it('updates the view without saving when persist is false', () => {
-        useDisplayedLayoutStore.getState().setTimelineBarsVisible(false, { persist: false });
-        expect(useDisplayedLayoutStore.getState().timelineBarsVisible).toBe(false);
-        expect(useSavedLayoutPrefsStore.getState()).toEqual({});
-        expect(JSON.parse(localStorage.getItem('jaeger.layout')!)).toEqual({ state: {}, version: 1 });
+        const setItem = vi.spyOn(Storage.prototype, 'setItem');
+        try {
+          useDisplayedLayoutStore.getState().setTimelineBarsVisible(false, { persist: false });
+          expect(useDisplayedLayoutStore.getState().timelineBarsVisible).toBe(false);
+          expect(useSavedLayoutPrefsStore.getState()).toEqual({});
+          expect(JSON.parse(localStorage.getItem('jaeger.layout')!)).toEqual({ state: {}, version: 1 });
+          expect(setItem).not.toHaveBeenCalled();
+        } finally {
+          setItem.mockRestore();
+        }
       });
     });
 
@@ -694,6 +717,29 @@ describe('trace timeline zustand stores', () => {
         });
       });
     });
+
+    describe('toggleCollapseGaps', () => {
+      it('flips collapseGapsEnabled and persists it to localStorage', () => {
+        useDisplayedLayoutStore.setState({ collapseGapsEnabled: false });
+        useDisplayedLayoutStore.getState().toggleCollapseGaps();
+        expect(useDisplayedLayoutStore.getState().collapseGapsEnabled).toBe(true);
+        expect(JSON.parse(localStorage.getItem('jaeger.layout')!).state.collapseGapsEnabled).toBe(true);
+
+        useDisplayedLayoutStore.getState().toggleCollapseGaps();
+        expect(useDisplayedLayoutStore.getState().collapseGapsEnabled).toBe(false);
+        expect(JSON.parse(localStorage.getItem('jaeger.layout')!).state.collapseGapsEnabled).toBe(false);
+      });
+
+      it('saves only collapseGapsEnabled after temporary layout changes', () => {
+        useDisplayedLayoutStore.setState({ collapseGapsEnabled: false });
+        useDisplayedLayoutStore.getState().setTimelineBarsVisible(false, { persist: false });
+        useDisplayedLayoutStore.getState().applyDetailPanelModeToLayout('sidepanel', { persist: false });
+        useDisplayedLayoutStore.getState().toggleCollapseGaps();
+        expect(JSON.parse(localStorage.getItem('jaeger.layout')!).state).toEqual({
+          collapseGapsEnabled: true,
+        });
+      });
+    });
   });
 
   describe('setDetailPanelMode coordinator', () => {
@@ -710,11 +756,17 @@ describe('trace timeline zustand stores', () => {
           ['span-2', new DetailState()],
         ]),
       });
-      setDetailPanelMode('sidepanel', { persist: false });
-      expect(useDisplayedLayoutStore.getState().detailPanelMode).toBe('sidepanel');
-      expect([...useTraceTimelineStore.getState().detailStates.keys()]).toEqual(['span-1']);
-      expect(useSavedLayoutPrefsStore.getState()).toEqual({});
-      expect(JSON.parse(localStorage.getItem('jaeger.layout')!)).toEqual({ state: {}, version: 1 });
+      const setItem = vi.spyOn(Storage.prototype, 'setItem');
+      try {
+        setDetailPanelMode('sidepanel', { persist: false });
+        expect(useDisplayedLayoutStore.getState().detailPanelMode).toBe('sidepanel');
+        expect([...useTraceTimelineStore.getState().detailStates.keys()]).toEqual(['span-1']);
+        expect(useSavedLayoutPrefsStore.getState()).toEqual({});
+        expect(JSON.parse(localStorage.getItem('jaeger.layout')!)).toEqual({ state: {}, version: 1 });
+        expect(setItem).not.toHaveBeenCalled();
+      } finally {
+        setItem.mockRestore();
+      }
     });
 
     it('keeps the clamped width after a temporary sidepanel switches back to inline', () => {
@@ -1252,7 +1304,21 @@ describe('trace timeline zustand stores', () => {
         ];
         useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['parent-a', 'stray']) });
         useTraceTimelineStore.getState().collapseAll(spans);
-        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(new Set(['parent-a', 'parent-b']));
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(
+          new Set(['parent-a', 'stray', 'parent-b'])
+        );
+      });
+
+      it('keeps the collapse state of spans that are not among the targets', () => {
+        const spans = [
+          makeSpan({ spanID: 'visible-parent', hasChildren: true }),
+          makeSpan({ spanID: 'visible-child' }),
+        ];
+        useTraceTimelineStore.setState({ collapsedSpanIDs: new Set(['hidden-parent']) });
+        useTraceTimelineStore.getState().collapseAll(spans);
+        expect(useTraceTimelineStore.getState().collapsedSpanIDs).toEqual(
+          new Set(['hidden-parent', 'visible-parent'])
+        );
       });
     });
 
@@ -1443,19 +1509,6 @@ describe('trace timeline zustand stores', () => {
         expect(useTraceTimelineStore.getState().detailStates.get('span-a')!.isScopeOpen).toBe(true);
       });
 
-      it('detailReferencesToggle creates and toggles links', () => {
-        useTraceTimelineStore.getState().detailReferencesToggle('span-a');
-        expect(useTraceTimelineStore.getState().detailStates.get('span-a')!.isLinksOpen).toBe(true);
-      });
-
-      it('detailLogsToggle creates and toggles events open state', () => {
-        useTraceTimelineStore.setState({
-          detailStates: new Map([['span-a', new DetailState()]]),
-        });
-        useTraceTimelineStore.getState().detailLogsToggle('span-a');
-        expect(useTraceTimelineStore.getState().detailStates.get('span-a')!.events.isOpen).toBe(false);
-      });
-
       it('starts an unknown span from side-panel defaults in sidepanel mode', () => {
         useDisplayedLayoutStore.setState({ detailPanelMode: 'sidepanel' });
         useTraceTimelineStore.getState().detailTagsToggle('span-a');
@@ -1468,11 +1521,9 @@ describe('trace timeline zustand stores', () => {
       it.each([
         ['detailTagsToggle', 'toggleTags'],
         ['detailProcessToggle', 'toggleProcess'],
-        ['detailLogsToggle', 'toggleLogs'],
         ['detailWarningsToggle', 'toggleWarnings'],
         ['detailSpanFieldsToggle', 'toggleSpanFields'],
         ['detailScopeToggle', 'toggleScope'],
-        ['detailReferencesToggle', 'toggleReferences'],
       ] as const)('%s toggles an open detail both ways without changing earlier states', (action, toggle) => {
         useTraceTimelineStore.getState().detailToggle('span-a');
         const initial = useTraceTimelineStore.getState().detailStates;
@@ -1504,6 +1555,36 @@ describe('trace timeline zustand stores', () => {
           new DetailState().toggleLogItem(logItem)
         );
         expect(useTraceTimelineStore.getState().detailStates.get('span-b')).toBe(otherDetail);
+      });
+    });
+
+    describe('detailTabSelect', () => {
+      it('records the chosen tab of an open detail and leaves the earlier map unchanged', () => {
+        useTraceTimelineStore.getState().detailToggle('span-a');
+        const initialDetailStates = useTraceTimelineStore.getState().detailStates;
+        useTraceTimelineStore.getState().detailTabSelect('span-a', 'events');
+        expect(initialDetailStates.get('span-a')).toEqual(new DetailState());
+        expect(useTraceTimelineStore.getState().detailStates.get('span-a')).toEqual(
+          new DetailState().selectTab('events')
+        );
+      });
+
+      it('creates the detail state of a span that has none, from the defaults of the panel mode', () => {
+        useDisplayedLayoutStore.setState({ detailPanelMode: 'sidepanel' });
+        useTraceTimelineStore.getState().detailTabSelect('span-a', 'links');
+        expect(useTraceTimelineStore.getState().detailStates).toEqual(
+          new Map([['span-a', DetailState.forDetailPanelMode('sidepanel').selectTab('links')]])
+        );
+      });
+
+      it("keeps another span's detail entry when a tab is chosen", () => {
+        useTraceTimelineStore.getState().detailToggle('span-a');
+        useTraceTimelineStore.getState().detailToggle('span-b');
+        useTraceTimelineStore.getState().detailTabSelect('span-b', 'links');
+        const otherDetail = useTraceTimelineStore.getState().detailStates.get('span-b');
+        useTraceTimelineStore.getState().detailTabSelect('span-a', 'events');
+        expect(useTraceTimelineStore.getState().detailStates.get('span-b')).toBe(otherDetail);
+        expect(otherDetail!.selectedTabKey).toBe('links');
       });
     });
 

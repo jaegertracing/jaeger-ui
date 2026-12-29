@@ -49,7 +49,6 @@ const config: KnipConfig = {
     'packages/jaeger-ui': {
       ignore: [
         // Demo pages that are not part of the production bundle and have no tests.
-        'src/demo/**',
         'src/utils/DraggableManager/demo/**',
       ],
       ignoreDependencies: [

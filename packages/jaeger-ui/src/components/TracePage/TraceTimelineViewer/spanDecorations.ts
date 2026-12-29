@@ -21,6 +21,7 @@ import { GEN_AI_REQUEST_MODEL } from '../../../utils/genai/attributes';
 import { SpanKind } from '../../../types/otel';
 import type { AttributeValue, GenAISpanKind, IAttributes, IOtelSpan } from '../../../types/otel';
 import { stringifyAttributeValue } from '../../../utils/filter-spans';
+import { ClientSpanIcon, ConsumerSpanIcon, ProducerSpanIcon, ServerSpanIcon } from './SpanKindIcons';
 
 /**
  * Shared span decoration registry (#4223).
@@ -112,9 +113,16 @@ export const GEN_AI_KIND_META: Record<GenAISpanKind, ISpanDecorationIcon> = {
   UNKNOWN_GENAI: { icon: GenericGenAIIcon, label: 'GenAI span' },
 };
 
-// Most spans of an instrumented call tree are INTERNAL and match no namespace. This icon keeps
-// their names in line with the names of the rows that have an icon.
-const INTERNAL_SPAN_ICON: ISpanDecorationIcon = { icon: InternalIcon, label: 'Internal span' };
+// When no more specific icon applies, the kind icon shows whether the span makes a call, receives
+// one, or does neither, and it keeps the name of the row in line with the names of the rows that
+// have an icon.
+const SPAN_KIND_ICONS: Partial<Record<SpanKind, ISpanDecorationIcon>> = {
+  [SpanKind.INTERNAL]: { icon: InternalIcon, label: 'Internal span' },
+  [SpanKind.SERVER]: { icon: ServerSpanIcon, label: 'Server span' },
+  [SpanKind.CLIENT]: { icon: ClientSpanIcon, label: 'Client span' },
+  [SpanKind.PRODUCER]: { icon: ProducerSpanIcon, label: 'Producer span' },
+  [SpanKind.CONSUMER]: { icon: ConsumerSpanIcon, label: 'Consumer span' },
+};
 
 function safeStringify(value: object): string {
   try {
@@ -182,8 +190,8 @@ function namespaceIconFromAttributes(attributes: IAttributes | undefined): ISpan
 
 /**
  * Single icon for a span row. GenAI kind beats namespace icons so http+gen_ai
- * spans never show two glyphs (#4217). A span of kind INTERNAL with neither
- * gets the internal span icon.
+ * spans never show two glyphs (#4217). A span with neither gets the icon of
+ * its kind, and a span of kind UNSPECIFIED gets none.
  */
 export function getSpanDecorationIcon(span: {
   attributes?: IAttributes;
@@ -195,7 +203,7 @@ export function getSpanDecorationIcon(span: {
   }
   const namespaceIcon = namespaceIconFromAttributes(span.attributes);
   if (namespaceIcon) return namespaceIcon;
-  return span.kind === SpanKind.INTERNAL ? INTERNAL_SPAN_ICON : null;
+  return (span.kind && SPAN_KIND_ICONS[span.kind]) ?? null;
 }
 
 /** Builds pills for a single span from {@link SPAN_DECORATIONS} in list order. */
