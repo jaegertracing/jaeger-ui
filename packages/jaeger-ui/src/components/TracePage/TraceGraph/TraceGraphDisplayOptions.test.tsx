@@ -6,7 +6,13 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 
-import { DEFAULT_TRACE_GRAPH_OPTIONS, EColorBy, EDetailLevel, type TTraceGraphOptions } from './options';
+import {
+  DEFAULT_TRACE_GRAPH_OPTIONS,
+  EColorBy,
+  EDetailLevel,
+  EGraphSpacing,
+  type TTraceGraphOptions,
+} from './options';
 import TraceGraphDisplayOptions from './TraceGraphDisplayOptions';
 
 async function openPopover(options: Partial<TTraceGraphOptions> = {}) {
@@ -60,16 +66,18 @@ describe('<TraceGraphDisplayOptions>', () => {
     ).toEqual([
       ['Nodes', ['Services', 'Endpoints', 'Spans', 'Split by instance']],
       ['Color by', ['Service', 'Time', 'Self time']],
+      ['Layout', ['Compact', 'Comfortable']],
     ]);
     expect(
       within(popover)
         .getAllByRole('radiogroup')
         .map(radioGroup => radioGroup.getAttribute('aria-label'))
-    ).toEqual(['Level of detail', 'Color by']);
+    ).toEqual(['Level of detail', 'Color by', 'Spacing']);
   });
 
   it.each([
     ['Split by instance', 'Draws calls to different instances of a service as separate nodes.'],
+    ['Spacing', 'Sets how much space the layout leaves between the nodes.'],
     [
       'Set as my default',
       'Saves the options in the URL of this page as your defaults for other traces in this browser.',
@@ -83,11 +91,16 @@ describe('<TraceGraphDisplayOptions>', () => {
   });
 
   it.each<[string, Partial<TTraceGraphOptions>, string[]]>([
-    ['the defaults', {}, ['Services', 'Service']],
+    ['the defaults', {}, ['Services', 'Service', 'Compact']],
     [
       'other options',
-      { detailLevel: EDetailLevel.Endpoint, splitByInstance: true, colorBy: EColorBy.SelfTime },
-      ['Endpoints', 'Split by instance', 'Self time'],
+      {
+        detailLevel: EDetailLevel.Endpoint,
+        splitByInstance: true,
+        colorBy: EColorBy.SelfTime,
+        spacing: EGraphSpacing.Comfortable,
+      },
+      ['Endpoints', 'Split by instance', 'Self time', 'Comfortable'],
     ],
   ])('checks the controls of %s', async (_description, options, expected) => {
     const { popover } = await openPopover(options);
@@ -110,6 +123,7 @@ describe('<TraceGraphDisplayOptions>', () => {
     ['Split by instance', {}, 'splitByInstance', true],
     ['Split by instance', { splitByInstance: true }, 'splitByInstance', false],
     ['Time', {}, 'colorBy', EColorBy.Time],
+    ['Comfortable', {}, 'spacing', EGraphSpacing.Comfortable],
   ])('on a click on "%s" with the options %j, sets %s to %s', async (label, options, name, value) => {
     const { setOption, popover } = await openPopover(options);
 

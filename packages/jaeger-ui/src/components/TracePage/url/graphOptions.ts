@@ -8,6 +8,7 @@ const PARAM_NAMES = {
   detailLevel: 'graphDetail',
   splitByInstance: 'graphSplitByInstance',
   colorBy: 'graphColor',
+  spacing: 'graphSpacing',
 } as const satisfies Record<keyof TTraceGraphOptions, string>;
 
 // An option is absent from the result when the URL does not set it or sets a value that is not known.
@@ -16,6 +17,7 @@ export function parseTraceGraphOptionsFromUrl(search: string): Partial<TTraceGra
     detailLevel: firstParamValue(search, PARAM_NAMES.detailLevel),
     splitByInstance: parseOnOff(firstParamValue(search, PARAM_NAMES.splitByInstance)),
     colorBy: firstParamValue(search, PARAM_NAMES.colorBy),
+    spacing: firstParamValue(search, PARAM_NAMES.spacing),
   });
 }
 

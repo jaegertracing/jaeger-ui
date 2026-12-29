@@ -18,6 +18,14 @@ function renderOption() {
   );
 }
 
+function renderNamedOption() {
+  render(
+    <DisplayOption name="Spacing" description="Sets the space between the nodes.">
+      <select aria-label="Spacing" />
+    </DisplayOption>
+  );
+}
+
 describe('DisplayOption', () => {
   it('shows the control and no description until the user asks for it', () => {
     renderOption();
@@ -41,14 +49,17 @@ describe('DisplayOption', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Draws one node per instance.');
   });
 
-  it('opens the tooltip to the right of the help icon', async () => {
+  it.each([
+    ['to the right of the help icon in a row without a name', renderOption, 'ant-tooltip-placement-right'],
+    ['above the help icon in a row that has a name', renderNamedOption, 'ant-tooltip-placement-top'],
+  ])('opens the tooltip %s', async (_description, renderRow, placementClass) => {
     const user = userEvent.setup();
-    renderOption();
+    renderRow();
 
     await user.hover(screen.getByRole('button'));
 
     const tooltip = (await screen.findByRole('tooltip')).closest('.ant-tooltip');
-    expect(tooltip).toHaveClass('ant-tooltip-placement-right');
+    expect(tooltip).toHaveClass(placementClass);
   });
 
   it('shows the description as a tooltip when Tab moves the focus from the control to the help icon', async () => {
@@ -61,5 +72,15 @@ describe('DisplayOption', () => {
 
     expect(screen.getByRole('button')).toHaveFocus();
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Draws one node per instance.');
+  });
+
+  it('shows the name of an option that has one, then the help icon named after it, then the control', () => {
+    renderNamedOption();
+
+    const name = screen.getByText('Spacing');
+    const helpIcon = screen.getByRole('button', { name: 'Help: Spacing' });
+    const control = screen.getByRole('combobox', { name: 'Spacing' });
+    expect(name.compareDocumentPosition(helpIcon)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(helpIcon.compareDocumentPosition(control)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 });

@@ -510,6 +510,52 @@ describe('<TraceGraph>', () => {
       expect(digraph.mountCount).toBe(4);
     });
 
+    describe('the spacing', () => {
+      const createdManagers = () => LayoutManager.mock.results.map(result => result.value);
+      const spacingOfCreatedManagers = () =>
+        LayoutManager.mock.calls.map(([options]) =>
+          Object.fromEntries(Object.entries(options).filter(([name]) => name.endsWith('sep')))
+        );
+
+      beforeEach(() => {
+        LayoutManager.mockClear();
+      });
+
+      it.each([
+        ['the Service level', ''],
+        ['the Span level', '?graphDetail=span'],
+      ])(
+        'draws a new graph of %s with a new manager when it changes, and releases each manager once',
+        async (_, search) => {
+          const { unmount } = render(<TraceGraph {...props} trace={levelsTrace} />, search);
+
+          await chooseOption('Comfortable');
+
+          const [compactManager, comfortableManager] = createdManagers();
+          // The layout applies the defaults of Plexus to a manager that has neither key.
+          expect(spacingOfCreatedManagers()).toEqual([{ nodesep: 0.12, ranksep: 0.5 }, {}]);
+          expect(compactManager.stopAndRelease).toHaveBeenCalledTimes(1);
+          expect(comfortableManager.stopAndRelease).not.toHaveBeenCalled();
+          expect(digraph.props.layoutManager).toBe(comfortableManager);
+          expect(digraph.mountCount).toBe(2);
+
+          unmount();
+
+          expect(compactManager.stopAndRelease).toHaveBeenCalledTimes(1);
+          expect(comfortableManager.stopAndRelease).toHaveBeenCalledTimes(1);
+        }
+      );
+
+      it('keeps the manager when another option changes', async () => {
+        render(<TraceGraph {...props} trace={levelsTrace} />, '');
+
+        await chooseOption('Endpoints');
+
+        expect(createdManagers()).toHaveLength(1);
+        expect(createdManagers()[0].stopAndRelease).not.toHaveBeenCalled();
+      });
+    });
+
     it('explains the node of the Service level in the help', async () => {
       render(<TraceGraph {...props} trace={levelsTrace} />, '');
 
