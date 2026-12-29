@@ -5,12 +5,13 @@ import '@testing-library/jest-dom';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Digraph, LayoutManager } from '@jaegertracing/plexus';
-import TraceGraph, { setOnEdgePath } from './TraceGraph';
+import { Digraph, LayoutManager, MINIMAP_MAX_LENGTH_PX } from '@jaegertracing/plexus';
+import TraceGraph, { MINIMAP_BOTTOM_OFFSET_PX, setOnEdgePath } from './TraceGraph';
 import { MODE_SERVICE, MODE_TIME, MODE_SELFTIME } from './OpNode';
 import { loadTestTrace } from '../testTrace';
 
-vi.mock('@jaegertracing/plexus', () => {
+vi.mock('@jaegertracing/plexus', async () => {
+  const { MINIMAP_MAX_LENGTH_PX } = await vi.importActual('@jaegertracing/plexus');
   const DEFAULT_MODE = 'service';
 
   const MockDigraph = jest.fn(({ children, layers, ...props }) => {
@@ -31,7 +32,12 @@ vi.mock('@jaegertracing/plexus', () => {
     }, {});
 
     return (
-      <div data-testid="mock-digraph" data-mode={mode} {...domProps}>
+      <div
+        data-testid="mock-digraph"
+        data-mode={mode}
+        data-zoom-fit-options={JSON.stringify(props.zoomFitOptions)}
+        {...domProps}
+      >
         {children}
       </div>
     );
@@ -60,6 +66,7 @@ vi.mock('@jaegertracing/plexus', () => {
     Digraph: MockDigraph,
     LayoutManager: MockLayoutManager,
     cacheAs: mockCacheAs,
+    MINIMAP_MAX_LENGTH_PX,
   };
 });
 
@@ -81,6 +88,16 @@ describe('<TraceGraph>', () => {
     expect(screen.getByTestId('mock-digraph')).toBeInTheDocument();
     expect(document.querySelectorAll('.TraceGraph--menu').length).toBe(1);
     expect(screen.getAllByRole('button').length).toBe(3);
+  });
+
+  it('opens the graph filling the view, at 100% or smaller, above the minimap', () => {
+    render(<TraceGraph {...props} />);
+    const zoomFitOptions = JSON.parse(screen.getByTestId('mock-digraph').dataset.zoomFitOptions);
+    expect(zoomFitOptions).toEqual({
+      fitDivisor: 1,
+      openingScaleMax: 1,
+      bottomMargin: MINIMAP_BOTTOM_OFFSET_PX + MINIMAP_MAX_LENGTH_PX,
+    });
   });
 
   it('switches node mode when clicking mode buttons', async () => {

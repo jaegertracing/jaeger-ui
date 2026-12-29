@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { StatusCode } from '../../../types/otel';
-import { splitIntoVisits } from '../../service-hops/visits';
+import { splitIntoServiceNodes } from '../../service-hops/service-nodes';
 import { specToTrace } from '../materializer-otlp';
 import { specToWireOTLP } from '../spec-to-wire-otlp';
 import type { ISpanSpec } from '../trace-contract-spec';
@@ -24,23 +24,23 @@ describe('generateCallTreeSpec', () => {
     expect(new Set(trace.spans.map(span => span.resource.serviceName))).toEqual(
       new Set([ROOT_SERVICE_NAME, 'service-01', 'service-02', 'service-03', 'service-04'])
     );
-    // 1 + 2 + 4 + 8 visits, each with an entry span and one internal span.
+    // 1 + 2 + 4 + 8 service nodes, each with an entry span and one internal span.
     expect(trace.spans).toHaveLength(30);
-    // The internal span of a visit at call depth 3 is the deepest span.
+    // The internal span of a service node at call depth 3 is the deepest span.
     expect(Math.max(...trace.spans.map(span => span.depth))).toBe(4);
     expect(trace.spans.filter(span => span.status.code === StatusCode.ERROR)).toHaveLength(1);
   });
 
-  it('makes every call a visit of the service hops model, also with fewer services than callees', () => {
-    const spec = generateCallTreeSpec(TRACE_ID, { serviceCount: 2, callDepth: 2, calleesPerVisit: 3 });
-    const visits = splitIntoVisits(specToTrace(spec));
+  it('produces one service node for every call, also with fewer services than callees', () => {
+    const spec = generateCallTreeSpec(TRACE_ID, { serviceCount: 2, callDepth: 2, calleesPerServiceNode: 3 });
+    const serviceNodes = splitIntoServiceNodes(specToTrace(spec));
 
     // 1 + 3 + 9 calls.
     expect(entrySpans(spec.spans)).toHaveLength(13);
-    expect(visits).toHaveLength(13);
+    expect(serviceNodes).toHaveLength(13);
   });
 
-  it('generates the root visit alone when there is one service', () => {
+  it('generates the root service node alone when there is one service', () => {
     const { spans } = generateCallTreeSpec(TRACE_ID, { serviceCount: 1, callDepth: 3 });
     expect(spans.map(span => span.name)).toEqual(['GET /frontend', 'step-1']);
   });
@@ -71,11 +71,11 @@ describe('generateCallTreeSpec', () => {
     expect(second.map(span => span.duration)).not.toEqual(first.map(span => span.duration));
   });
 
-  it('calls each callee of a visit the stated number of times', () => {
+  it('makes the stated number of calls from a service node to each of its callees', () => {
     const { spans } = generateCallTreeSpec(TRACE_ID, {
       serviceCount: 4,
       callDepth: 1,
-      calleesPerVisit: 3,
+      calleesPerServiceNode: 3,
       callsPerCallee: 2,
     });
     const [root, ...callees] = entrySpans(spans);
@@ -95,7 +95,7 @@ describe('generateCallTreeSpec', () => {
     const { spans } = generateCallTreeSpec(TRACE_ID, {
       serviceCount: 3,
       callDepth: 1,
-      internalSpansPerVisit: 3,
+      internalSpansPerServiceNode: 3,
     });
 
     expect(spans.map(span => [span.kind, span.name, span.parentSpanID])).toEqual([
@@ -118,7 +118,7 @@ describe('generateCallTreeSpec', () => {
     const { spans } = generateCallTreeSpec(TRACE_ID, {
       serviceCount: 3,
       callDepth: 1,
-      internalSpansPerVisit: 0,
+      internalSpansPerServiceNode: 0,
     });
 
     expect(spans).toHaveLength(3);
@@ -142,12 +142,12 @@ describe('generateCallTreeSpec', () => {
     const { spans } = generateCallTreeSpec(TRACE_ID, {
       serviceCount: 5,
       callDepth: 3,
-      internalSpansPerVisit: 2,
+      internalSpansPerServiceNode: 2,
       maxSpanCount: 14,
     });
 
-    // The levels of 1 and 2 visits are whole, and the level of 4 visits holds 2, the second
-    // of them with one internal span of its two.
+    // The levels of 1 and 2 service nodes are whole, and the level of 4 service nodes holds 2,
+    // the second of them with one internal span of its two.
     expect(spans).toHaveLength(14);
     expect(entrySpans(spans).map(span => span.parentSpanID)).toEqual([
       undefined,
@@ -159,7 +159,11 @@ describe('generateCallTreeSpec', () => {
   });
 
   it('keeps every span inside its parent', () => {
-    const { spans } = generateCallTreeSpec(TRACE_ID, { serviceCount: 8, callDepth: 5, calleesPerVisit: 3 });
+    const { spans } = generateCallTreeSpec(TRACE_ID, {
+      serviceCount: 8,
+      callDepth: 5,
+      calleesPerServiceNode: 3,
+    });
     const spansByID = new Map(spans.map(span => [span.spanID, span]));
     const escapingSpans = spans.filter(span => {
       const parent = spansByID.get(span.parentSpanID ?? '');
@@ -174,7 +178,7 @@ describe('generateCallTreeSpec', () => {
     expect(escapingSpans).toEqual([]);
   });
 
-  it('spreads the visits of a service over its instances, each with its own resource', () => {
+  it('spreads the service nodes of a service over its instances, each with its own resource', () => {
     const resourcesOf = (instancesPerService?: number) =>
       specToWireOTLP(
         generateCallTreeSpec(TRACE_ID, { serviceCount: 2, callDepth: 2, instancesPerService })
@@ -226,7 +230,7 @@ describe('generateCallTreeSpec', () => {
     const spec = generateCallTreeSpec(TRACE_ID, {
       serviceCount: 40,
       callDepth: 8,
-      calleesPerVisit: 4,
+      calleesPerServiceNode: 4,
       instancesPerService: 3,
       maxSpanCount: 80000,
     });
