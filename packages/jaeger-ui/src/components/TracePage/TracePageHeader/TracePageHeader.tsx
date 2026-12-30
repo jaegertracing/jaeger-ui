@@ -63,6 +63,7 @@ type TracePageHeaderEmbedProps = {
   hideDisabledReason: string | null;
   onConvertSearch: (verb: 'keep' | 'hide') => void;
   spanFilterNode: React.ReactNode;
+  hiddenSpans: { count: number; clear: () => void } | null;
   showArchiveButton: boolean;
   showStandaloneLink: boolean;
   disableJsonView: boolean;
@@ -159,6 +160,7 @@ export function TracePageHeaderFn(props: TracePageHeaderEmbedProps & { forwarded
     hideDisabledReason,
     onConvertSearch,
     spanFilterNode,
+    hiddenSpans,
     showArchiveButton,
     showStandaloneLink,
     showViewOptions,
@@ -188,6 +190,21 @@ export function TracePageHeaderFn(props: TracePageHeaderEmbedProps & { forwarded
       const { renderer, ...rest } = item;
       return { ...rest, value: renderer(trace) };
     }).filter(item => item.value !== null);
+
+  if (summaryItems && hiddenSpans) {
+    summaryItems.push({
+      key: 'filtered-out',
+      label: 'Filtered out',
+      value: (
+        <>
+          {hiddenSpans.count}
+          <Button type="link" size="small" onClick={hiddenSpans.clear}>
+            Show all spans
+          </Button>
+        </>
+      ),
+    });
+  }
 
   const traceShortID = trace.traceID.slice(0, 7);
   const orphanCount = trace.orphanSpanCount ?? 0;
