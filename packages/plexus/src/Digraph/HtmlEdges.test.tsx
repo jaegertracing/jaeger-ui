@@ -104,6 +104,9 @@ describe('HtmlEdges', () => {
         />
       );
 
+      const initialElements = getAllByTestId('mock-html-edge');
+      expect(initialElements).toHaveLength(2);
+
       rerender(
         <HtmlEdges
           getClassName={defaultGetClassName}
@@ -114,6 +117,8 @@ describe('HtmlEdges', () => {
 
       const elements = getAllByTestId('mock-html-edge');
       expect(elements).toHaveLength(2);
+      expect(elements[0]).toBe(initialElements[1]);
+      expect(elements[1]).toBe(initialElements[0]);
       expect(elements[0].getAttribute('data-mounted')).toBe('11->2');
       expect(elements[0].getAttribute('data-current')).toBe('11->2');
       expect(elements[1].getAttribute('data-mounted')).toBe('1->12');
@@ -237,6 +242,28 @@ describe('HtmlEdges', () => {
           layoutEdges={nextLayoutEdges}
           renderUtils={nextRenderUtils}
           setOnEdge={nextSetter}
+        />
+      );
+      expect(mocks.htmlEdge).toHaveBeenCalledTimes(1);
+
+      mocks.htmlEdge.mockClear();
+      rerender(
+        <HtmlEdges
+          getClassName={nextGetClassName}
+          layoutEdges={nextLayoutEdges}
+          renderUtils={nextRenderUtils}
+          setOnEdge={[initialSetter]}
+        />
+      );
+      expect(mocks.htmlEdge).toHaveBeenCalledTimes(1);
+
+      mocks.htmlEdge.mockClear();
+      rerender(
+        <HtmlEdges
+          getClassName={nextGetClassName}
+          layoutEdges={nextLayoutEdges}
+          renderUtils={nextRenderUtils}
+          setOnEdge={[nextSetter]}
         />
       );
       expect(mocks.htmlEdge).toHaveBeenCalledTimes(1);

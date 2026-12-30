@@ -117,6 +117,9 @@ describe('SvgEdges', () => {
         </svg>
       );
 
+      const initialElements = getAllByTestId('mock-svg-edge');
+      expect(initialElements).toHaveLength(2);
+
       rerender(
         <svg>
           <SvgEdges
@@ -129,6 +132,8 @@ describe('SvgEdges', () => {
 
       const elements = getAllByTestId('mock-svg-edge');
       expect(elements).toHaveLength(2);
+      expect(elements[0]).toBe(initialElements[1]);
+      expect(elements[1]).toBe(initialElements[0]);
       expect(elements[0].getAttribute('data-mounted')).toBe('11->2');
       expect(elements[0].getAttribute('data-current')).toBe('11->2');
       expect(elements[1].getAttribute('data-mounted')).toBe('1->12');
@@ -313,6 +318,36 @@ describe('SvgEdges', () => {
             markerStartId="start-2"
             renderUtils={nextRenderUtils}
             setOnEdge={nextSetter}
+          />
+        </svg>
+      );
+      expect(mocks.svgEdge).toHaveBeenCalledTimes(1);
+
+      mocks.svgEdge.mockClear();
+      rerender(
+        <svg>
+          <SvgEdges
+            getClassName={nextGetClassName}
+            layoutEdges={nextLayoutEdges}
+            markerEndId="end-2"
+            markerStartId="start-2"
+            renderUtils={nextRenderUtils}
+            setOnEdge={[initialSetter]}
+          />
+        </svg>
+      );
+      expect(mocks.svgEdge).toHaveBeenCalledTimes(1);
+
+      mocks.svgEdge.mockClear();
+      rerender(
+        <svg>
+          <SvgEdges
+            getClassName={nextGetClassName}
+            layoutEdges={nextLayoutEdges}
+            markerEndId="end-2"
+            markerStartId="start-2"
+            renderUtils={nextRenderUtils}
+            setOnEdge={[nextSetter]}
           />
         </svg>
       );
