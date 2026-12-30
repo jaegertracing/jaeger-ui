@@ -53,7 +53,6 @@ export default function transformTraceData(data: TraceData & { spans: SpanData[]
     } else {
       spanIdCounts.set(spanID, 1);
     }
-    span.isStartTimeRepaired = false;
     const definedProcess = data.processes[processID];
     span.isServiceNameRepaired = typeof definedProcess?.serviceName !== 'string';
     span.process = definedProcess || { serviceName: 'unknown-service' };
@@ -116,7 +115,6 @@ export default function transformTraceData(data: TraceData & { spans: SpanData[]
   // already-broken input.
   const repairStartTime = (span: Span, parent?: Span) => {
     if (!Number.isFinite(span.startTime) || span.startTime <= 0) {
-      span.isStartTimeRepaired = true;
       span.startTime = parent?.startTime || 0;
     }
   };

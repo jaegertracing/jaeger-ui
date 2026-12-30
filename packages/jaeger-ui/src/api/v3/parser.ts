@@ -24,7 +24,7 @@ import {
   StatusCode,
   UNKNOWN_SCOPE_NAME,
 } from '../../types/otel';
-import { Microseconds } from '../../types/units';
+import { Microseconds, Nanoseconds } from '../../types/units';
 import { classifySpan } from '../../utils/genai/detect';
 import type { AnyValueWire, KeyValueWire, SpanWire, TracesDataWire } from './schemas';
 
@@ -35,9 +35,8 @@ type MutableOtelSpan = Omit<IOtelSpan, 'childSpans' | 'parentSpan'> & {
 
 type ConvertedSpanData = {
   spans: MutableOtelSpan[];
-  spansWithoutStartTime: Map<MutableOtelSpan, Microseconds>;
   eventsWithoutTimestamp: Map<MutableOtelSpan, IEvent[]>;
-  earliestStartTime: Microseconds | undefined;
+  earliestStartTimeUnixNano: Nanoseconds | undefined;
 };
 
 const NANOS_PER_MICROSECOND = 1000n;
@@ -50,7 +49,7 @@ function toSafeMicroseconds(microseconds: bigint, field: string): Microseconds {
   return Number(microseconds) as Microseconds;
 }
 
-function nanoToMicros(nanoseconds: string | undefined): Microseconds {
+function nanoToMicros(nanoseconds: string | Nanoseconds | undefined): Microseconds {
   if (!nanoseconds) return 0 as Microseconds;
   // The UI model stores whole microseconds as numbers. Reject values outside
   // the safe integer range after discarding submicrosecond precision.
@@ -193,12 +192,11 @@ function breakParentCycles(spans: MutableOtelSpan[], rootSpans: MutableOtelSpan[
  */
 function convertSpans(data: TracesDataWire): ConvertedSpanData {
   const spans: MutableOtelSpan[] = [];
-  const spansWithoutStartTime = new Map<MutableOtelSpan, Microseconds>();
   const eventsWithoutTimestamp = new Map<MutableOtelSpan, IEvent[]>();
   const spanIdCounts = new Map<string, number>();
   const { topTagPrefixes } = getConfig();
   let traceID: string | undefined;
-  let earliestStartTime: Microseconds | undefined;
+  let earliestStartTimeUnixNano: Nanoseconds | undefined;
 
   for (const resourceSpans of data.resourceSpans ?? []) {
     const resource = toResource(toAttributes(resourceSpans.resource?.attributes));
@@ -218,8 +216,12 @@ function convertSpans(data: TracesDataWire): ConvertedSpanData {
         traceID ??= spanTraceID;
         const startTime = nanoToMicros(span.startTimeUnixNano);
         const hasUsableStartTime = startTime > 0;
-        if (hasUsableStartTime && (earliestStartTime === undefined || startTime < earliestStartTime)) {
-          earliestStartTime = startTime;
+        const startTimeUnixNano = BigInt(span.startTimeUnixNano || 0) as Nanoseconds;
+        if (
+          hasUsableStartTime &&
+          (earliestStartTimeUnixNano === undefined || startTimeUnixNano < earliestStartTimeUnixNano)
+        ) {
+          earliestStartTimeUnixNano = startTimeUnixNano;
         }
         const duration = durationMicros(span.startTimeUnixNano ?? '0', span.endTimeUnixNano);
         const endTime = toSafeMicroseconds(BigInt(startTime) + BigInt(duration), 'end timestamp');
@@ -266,8 +268,8 @@ function convertSpans(data: TracesDataWire): ConvertedSpanData {
           startTime,
           endTime,
           duration,
-          startTimeUnixNano: BigInt(span.startTimeUnixNano || 0),
-          endTimeUnixNano: BigInt(span.endTimeUnixNano || 0),
+          startTimeUnixNano,
+          endTimeUnixNano: BigInt(span.endTimeUnixNano || 0) as Nanoseconds,
           attributes,
           events,
           links: (span.links ?? []).map(link => ({
@@ -299,28 +301,25 @@ function convertSpans(data: TracesDataWire): ConvertedSpanData {
           ],
         };
         spans.push(convertedSpan);
-        if (!hasUsableStartTime) {
-          spansWithoutStartTime.set(convertedSpan, nanoToMicros(span.endTimeUnixNano));
-        }
         if (eventTimesToRepair.length > 0) eventsWithoutTimestamp.set(convertedSpan, eventTimesToRepair);
       }
     }
   }
 
-  return { spans, spansWithoutStartTime, eventsWithoutTimestamp, earliestStartTime };
+  return { spans, eventsWithoutTimestamp, earliestStartTimeUnixNano };
 }
 
 /**
  * Returns the earliest explicitly reported start below a root. Descendants
- * with missing starts still carry zero here, so they are ignored.
+ * with missing starts still carry a zero startTime here, so they are ignored.
  */
-function earliestDescendantStartTime(span: MutableOtelSpan): Microseconds | undefined {
-  let earliest: Microseconds | undefined;
+function earliestDescendantStartTimeUnixNano(span: MutableOtelSpan): Nanoseconds | undefined {
+  let earliest: Nanoseconds | undefined;
   const stack = [...span.childSpans];
   while (stack.length > 0) {
     const descendant = stack.pop()!;
-    if (descendant.startTime > 0 && (earliest === undefined || descendant.startTime < earliest)) {
-      earliest = descendant.startTime;
+    if (descendant.startTime > 0 && (earliest === undefined || descendant.startTimeUnixNano < earliest)) {
+      earliest = descendant.startTimeUnixNano;
     }
     for (const child of descendant.childSpans) stack.push(child);
   }
@@ -332,26 +331,25 @@ function repairMissingStartTime(
   parent: MutableOtelSpan | undefined,
   spanData: ConvertedSpanData
 ): void {
-  if (!spanData.spansWithoutStartTime.has(span)) return;
+  if (span.startTime > 0) return;
 
   // A root has no parent to inherit from. A descendant starts no earlier than
   // its root, so the earliest descendant start is an upper bound on the root's
   // actual start. If no descendant reports a usable start, use the earliest
   // start in the trace, and the epoch only when the trace has none.
-  const startTime =
-    parent?.startTime ??
-    earliestDescendantStartTime(span) ??
-    spanData.earliestStartTime ??
-    (0 as Microseconds);
-  const wireEndTime = spanData.spansWithoutStartTime.get(span)!;
+  span.startTimeUnixNano =
+    parent?.startTimeUnixNano ??
+    earliestDescendantStartTimeUnixNano(span) ??
+    spanData.earliestStartTimeUnixNano ??
+    (0n as Nanoseconds);
   // OTLP ends are absolute. An end before the inherited or derived start cannot
   // provide a usable duration, so clamp it instead of retaining an epoch-based interval.
-  const duration = Math.max(0, wireEndTime - startTime);
-  span.startTime = startTime;
-  span.duration = duration as Microseconds;
-  span.endTime = toSafeMicroseconds(BigInt(startTime) + BigInt(duration), 'repaired end timestamp');
+  if (span.endTimeUnixNano < span.startTimeUnixNano) span.endTimeUnixNano = span.startTimeUnixNano;
+  span.startTime = nanoToMicros(span.startTimeUnixNano);
+  span.endTime = nanoToMicros(span.endTimeUnixNano);
+  span.duration = (span.endTime - span.startTime) as Microseconds;
 
-  for (const event of spanData.eventsWithoutTimestamp.get(span) ?? []) event.timestamp = startTime;
+  for (const event of spanData.eventsWithoutTimestamp.get(span) ?? []) event.timestamp = span.startTime;
   span.events.sort((left, right) => left.timestamp - right.timestamp);
 }
 

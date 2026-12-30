@@ -144,8 +144,9 @@ function statisticsOf(serviceNodes: ReturnType<typeof splitIntoServiceNodes>) {
 }
 
 // Each expectation below is the output of the backend (internal/servicehops of the jaeger
-// repository) for the same OTLP JSON.
-describe('splitIntoServiceNodes on the times and names as the spans were received', () => {
+// repository) for the same OTLP JSON, except the one for a span without a start time, which
+// follows the times that the trace loader gives to the span.
+describe('splitIntoServiceNodes on nanosecond times and missing names', () => {
   const A1 = '00000000000000a1';
   const A2 = '00000000000000a2';
   const A3 = '00000000000000a3';
@@ -218,29 +219,35 @@ describe('splitIntoServiceNodes on the times and names as the spans were receive
     });
 
     expect(statisticsOf(splitIntoServiceNodes(trace))).toEqual([
-      { endpoint: 'GET /', duration: 1999, selfTime: 1099 },
-      { endpoint: 'first', duration: 600, selfTime: 600 },
-      { endpoint: 'second', duration: 500, selfTime: 500 },
+      { endpoint: 'GET /', duration: 1999n, selfTime: 1099n },
+      { endpoint: 'first', duration: 600n, selfTime: 600n },
+      { endpoint: 'second', duration: 500n, selfTime: 500n },
     ]);
   });
 
-  it('takes the start of a span without a start time as zero', () => {
+  it('measures a span without a start time from the start of its parent', () => {
     const trace = wireOTLPToTrace({
       resourceSpans: [
         otlpResource('A', [
           otlpSpan(A1, spanKindWire.server, {
             name: 'started',
-            startTimeUnixNano: '1000',
-            endTimeUnixNano: '2000',
+            startTimeUnixNano: '1767225600000001500',
+            endTimeUnixNano: '1767225600000009000',
           }),
-          otlpSpan(B2, spanKindWire.server, { name: 'unstarted', endTimeUnixNano: '2999' }),
+        ]),
+        otlpResource('B', [
+          otlpSpan(B2, spanKindWire.server, {
+            parentSpanId: A1,
+            name: 'unstarted',
+            endTimeUnixNano: '1767225600000005999',
+          }),
         ]),
       ],
     });
 
     expect(statisticsOf(splitIntoServiceNodes(trace))).toEqual([
-      { endpoint: 'unstarted', duration: 2999, selfTime: 2999 },
-      { endpoint: 'started', duration: 1000, selfTime: 1000 },
+      { endpoint: 'started', duration: 7500n, selfTime: 3001n },
+      { endpoint: 'unstarted', duration: 4499n, selfTime: 4499n },
     ]);
   });
 
@@ -266,8 +273,8 @@ describe('splitIntoServiceNodes on the times and names as the spans were receive
     });
 
     expect(statisticsOf(splitIntoServiceNodes(trace))).toEqual([
-      { endpoint: 'GET /', duration: 0, selfTime: 0 },
-      { endpoint: 'work', duration: 500, selfTime: 500 },
+      { endpoint: 'GET /', duration: 0n, selfTime: 0n },
+      { endpoint: 'work', duration: 500n, selfTime: 500n },
     ]);
   });
 

@@ -586,6 +586,51 @@ describe('transformOtelTrace', () => {
     expect(span.endTimeUnixNano).toBe(0n);
   });
 
+  it.each([
+    {
+      name: 'the start of its parent, through a parent that has none either',
+      spanWithoutStartTime: { spanId: GRANDCHILD_ID, parentSpanId: CHILD_ID, endTimeUnixNano: '9999' },
+      otherSpans: [
+        { spanId: ROOT_ID, startTimeUnixNano: '1500', endTimeUnixNano: '9000' },
+        { spanId: CHILD_ID, parentSpanId: ROOT_ID, startTimeUnixNano: undefined, endTimeUnixNano: '8000' },
+      ],
+      expected: { startTimeUnixNano: 1500n, endTimeUnixNano: 9999n, startTime: 1, endTime: 9, duration: 8 },
+    },
+    {
+      name: 'the earliest start below it when it is a root',
+      spanWithoutStartTime: { spanId: ROOT_ID, endTimeUnixNano: '9999' },
+      otherSpans: [
+        { spanId: CHILD_ID, parentSpanId: ROOT_ID, startTimeUnixNano: '2300', endTimeUnixNano: '4000' },
+        { spanId: GRANDCHILD_ID, parentSpanId: ROOT_ID, startTimeUnixNano: '2100', endTimeUnixNano: '4000' },
+        { spanId: ORPHAN_ID, startTimeUnixNano: '1100', endTimeUnixNano: '4000' },
+      ],
+      expected: { startTimeUnixNano: 2100n, endTimeUnixNano: 9999n, startTime: 2, endTime: 9, duration: 7 },
+    },
+    {
+      name: 'the earliest start in the trace when no span below it has one',
+      spanWithoutStartTime: { spanId: ROOT_ID, endTimeUnixNano: '9999' },
+      otherSpans: [
+        { spanId: ORPHAN_ID, startTimeUnixNano: '1700', endTimeUnixNano: '4000' },
+        { spanId: EARLIER_ROOT_ID, startTimeUnixNano: '1100', endTimeUnixNano: '4000' },
+      ],
+      expected: { startTimeUnixNano: 1100n, endTimeUnixNano: 9999n, startTime: 1, endTime: 9, duration: 8 },
+    },
+    {
+      name: 'its new start as its end when the received end is before it',
+      spanWithoutStartTime: { spanId: CHILD_ID, parentSpanId: ROOT_ID, endTimeUnixNano: '1500' },
+      otherSpans: [{ spanId: ROOT_ID, startTimeUnixNano: '1900', endTimeUnixNano: '4000' }],
+      expected: { startTimeUnixNano: 1900n, endTimeUnixNano: 1900n, startTime: 1, endTime: 1, duration: 0 },
+    },
+  ])('gives a span without a start time $name', ({ spanWithoutStartTime, otherSpans, expected }) => {
+    const trace = transformOtelTrace(
+      traces(
+        [{ ...spanWithoutStartTime, startTimeUnixNano: undefined }, ...otherSpans].map(span => makeSpan(span))
+      )
+    )!;
+
+    expect(trace.spanMap.get(spanWithoutStartTime.spanId)).toMatchObject(expected);
+  });
+
   it('marks the resource of a span whose service.name is not a string', () => {
     const data = traces([makeSpan()]);
     data.resourceSpans![0].resource = { attributes: [{ key: 'service.name', value: { intValue: '5' } }] };

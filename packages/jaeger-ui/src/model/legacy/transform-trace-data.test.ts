@@ -199,15 +199,14 @@ describe('transformTraceData()', () => {
     warn.mockRestore();
   });
 
-  it('should mark a repaired start time and set the mark to false otherwise', () => {
-    const child = { ...spans[0], startTime: 0 };
+  it('should give a span without a start time the start of its parent and its own duration in nanoseconds', () => {
+    const child = { ...spans[0], startTime: 0, duration: 200 };
 
     const result = transformTraceData(trace({ ...rootSpanWithoutRefs }, child))!;
 
-    expect(result.spans.map(s => [s.spanID, s.isStartTimeRepaired])).toEqual([
-      [rootSpanID, false],
-      [child.spanID, true],
-    ]);
+    const childSpan = result.asOtelTrace().spanMap.get(child.spanID)!;
+    expect(childSpan.startTimeUnixNano).toBe(1586160015434050_000n);
+    expect(childSpan.endTimeUnixNano).toBe(1586160015434250_000n);
   });
 
   it.each([

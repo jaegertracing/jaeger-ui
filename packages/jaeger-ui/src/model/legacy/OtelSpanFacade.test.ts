@@ -43,7 +43,6 @@ describe('OtelSpanFacade', () => {
       { refType: 'CHILD_OF', traceID: 'trace-1', spanID: 'parent-1', span: null },
       { refType: 'FOLLOWS_FROM', traceID: 'trace-1', spanID: 'link-1', span: null },
     ],
-    isStartTimeRepaired: false,
     isServiceNameRepaired: false,
     depth: 1,
     hasChildren: true,
@@ -242,13 +241,6 @@ describe('OtelSpanFacade', () => {
 
   it('gives the start time plus the duration as the end time in nanoseconds', () => {
     expect(facade.endTimeUnixNano).toBe(1_500_000n);
-  });
-
-  it('gives 0n as the start time in nanoseconds of a span that is marked as repaired', () => {
-    const span = new OtelSpanFacade({ ...mockLegacySpan, isStartTimeRepaired: true });
-    expect(span.startTime).toBe(1000);
-    expect(span.startTimeUnixNano).toBe(0n);
-    expect(span.endTimeUnixNano).toBe(500_000n);
   });
 
   it('truncates a fractional time and counts a duration that is not a number as zero', () => {

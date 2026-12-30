@@ -51,11 +51,11 @@ export interface IServiceNode {
 
 type TServiceNodeWithoutStatistics = Omit<IServiceNode, 'duration' | 'selfTime' | 'hasError'>;
 
-// The start and the end of a span as it was received, in nanoseconds since the Unix epoch.
+// The start and the end of a span in nanoseconds since the Unix epoch.
 // The end is the start for a span that ends before it starts, so such a span has no duration.
 interface IInterval {
-  start: bigint;
-  end: bigint;
+  start: Nanoseconds;
+  end: Nanoseconds;
 }
 
 type TCompareSpans = (a: IOtelSpan, b: IOtelSpan) => number;
@@ -254,7 +254,7 @@ function inDepthFirstOrder(
 
 // unionDuration returns the time that the intervals cover, with the time that several of
 // them cover counted once. It sorts the intervals.
-function unionDuration(intervals: IInterval[]): bigint {
+function unionDuration(intervals: IInterval[]): Nanoseconds {
   intervals.sort((a, b) => (a.start < b.start ? -1 : Number(a.start > b.start)));
   let coveredDuration = 0n;
   let coveredUntil = 0n;
@@ -264,7 +264,7 @@ function unionDuration(intervals: IInterval[]): bigint {
       coveredUntil = end;
     }
   }
-  return coveredDuration;
+  return coveredDuration as Nanoseconds;
 }
 
 // withStatistics adds the duration, the self time and the error flag of each service node (RFC
@@ -294,11 +294,11 @@ function withStatistics(
     const timingSpan = timingSpanOf(serviceNode);
     const { callerSpan } = serviceNode;
     const { start, end } = intervalOfServiceNodes[index];
-    const duration = end - start;
+    const duration = (end - start) as Nanoseconds;
     return {
       ...serviceNode,
-      duration: Number(duration) as Nanoseconds,
-      selfTime: Number(duration - unionDuration(waitingIntervalsOf[index])) as Nanoseconds,
+      duration,
+      selfTime: (duration - unionDuration(waitingIntervalsOf[index])) as Nanoseconds,
       // A CLIENT or PRODUCER caller span records how the call ended for the caller.
       hasError:
         hasErrorStatus(timingSpan) ||

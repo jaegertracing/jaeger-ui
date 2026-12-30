@@ -520,7 +520,7 @@ export function runTraceContractSuite(pipeline) {
     });
 
     it.each([0, undefined])(
-      'gives 0n as the start time in nanoseconds of a span whose start time is %s',
+      'gives the repaired times in nanoseconds of a span whose start time is %s',
       missingStartTime => {
         const result = pipeline.parse(
           trace(
@@ -530,15 +530,15 @@ export function runTraceContractSuite(pipeline) {
               name: 'childOp',
               parentSpanID: rootSpanID,
               startTime: missingStartTime,
-              duration: 200,
+              duration: 0,
             }
           )
         );
 
         const child = result.spanMap.get(id('child'));
         expect(child.startTime).toBe(1000);
-        expect(child.startTimeUnixNano).toBe(0n);
-        expect(child.endTimeUnixNano).toBe(200_000n);
+        expect(child.startTimeUnixNano).toBe(1_000_000n);
+        expect(child.endTimeUnixNano).toBe(1_000_000n);
       }
     );
 
