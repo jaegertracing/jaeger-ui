@@ -74,8 +74,6 @@ function makeWrapper(client: QueryClient) {
 
 beforeEach(() => {
   appQueryClient.clear();
-  // clear() keeps the query defaults that populateTraceCache sets for an ID.
-  appQueryClient.setQueryDefaults(['trace', otelTrace.traceID], {});
   mockFetchTrace.mockReset();
 });
 
@@ -111,42 +109,57 @@ describe('populateTraceCache', () => {
     expect(getCachedTrace(otelTrace.traceID)).toBe(otelTrace2);
   });
 
-  it('keeps an upload past the default gcTime, even over a backend copy cached before', () => {
-    vi.useFakeTimers();
-    try {
-      // A backend copy of the same ID, created with the default 5 minute gcTime.
+  describe('over a backend copy of the same trace', () => {
+    const upload = specToTrace({ ...traceSpec, spans: [{ spanID: '0000000000000004', name: 'op-D' }] });
+    // Reads data while rendering, like TracePage does: useQuery only re-renders for fields that are read.
+    const openPage = () =>
+      renderHook(() => useTrace(otelTrace.traceID).data, { wrapper: makeWrapper(appQueryClient) });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('keeps the upload past the default gcTime of that copy', () => {
+      vi.useFakeTimers();
       const queryKey = ['trace', otelTrace.traceID];
       appQueryClient.setQueryData(queryKey, otelTrace);
       expect(appQueryClient.getQueryCache().find({ queryKey })?.gcTime).toBe(5 * 60 * 1000);
-      const upload = specToTrace({ ...traceSpec, spans: [{ spanID: '0000000000000004', name: 'op-D' }] });
       populateTraceCache(upload);
       vi.advanceTimersByTime(10 * 60 * 1000);
       expect(getCachedTrace(otelTrace.traceID)).toBe(upload);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('shows the upload on a page that has the trace open, and keeps it after the page closes', async () => {
-    mockFetchTrace.mockResolvedValue(wireTrace);
-    // Reads data while rendering, like TracePage does: useQuery only re-renders for fields that are read.
-    const { result, unmount } = renderHook(() => useTrace(otelTrace.traceID).data, {
-      wrapper: makeWrapper(appQueryClient),
     });
-    await waitFor(() => expect(result.current).toBeDefined());
 
-    const upload = specToTrace({ ...traceSpec, spans: [{ spanID: '0000000000000004', name: 'op-D' }] });
-    populateTraceCache(upload);
-    await waitFor(() => expect(result.current).toBe(upload));
+    it('shows the upload on a page that has the trace open', async () => {
+      mockFetchTrace.mockResolvedValue(wireTrace);
+      const { result } = openPage();
+      await waitFor(() => expect(result.current).toBeDefined());
+      populateTraceCache(upload);
+      await waitFor(() => expect(result.current).toBe(upload));
+    });
 
-    vi.useFakeTimers();
-    try {
-      unmount();
+    it('keeps the upload when that page closes before it renders again', async () => {
+      mockFetchTrace.mockResolvedValue(wireTrace);
+      const { result, unmount } = openPage();
+      await waitFor(() => expect(result.current).toBeDefined());
+      vi.useFakeTimers();
+      act(() => {
+        populateTraceCache(upload);
+        unmount();
+      });
       vi.advanceTimersByTime(10 * 60 * 1000);
       expect(getCachedTrace(otelTrace.traceID)).toBe(upload);
-    } finally {
-      vi.useRealTimers();
-    }
+    });
+
+    it('keeps the upload when the backend answers a page that was still loading', async () => {
+      let answer = (_trace: TracesDataWire) => {};
+      mockFetchTrace.mockReturnValue(new Promise(resolve => (answer = resolve)));
+      const { result } = openPage();
+      populateTraceCache(upload);
+      await waitFor(() => expect(result.current).toBe(upload));
+      await act(async () => answer(wireTrace));
+      expect(result.current).toBe(upload);
+      expect(getCachedTrace(otelTrace.traceID)).toBe(upload);
+    });
   });
 });
 

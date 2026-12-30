@@ -17,16 +17,17 @@ export function getCachedTrace(id: string): IOtelTrace | undefined {
   return queryClient.getQueryData<IOtelTrace>(TRACE_QUERY_KEY(id));
 }
 
-// Only uploads are written here. An upload is kept for as long as the upload registry lists it,
-// not just the default gcTime, so its ID never expires into a backend copy while the page still
-// treats it as uploaded; useClearUploadedTraces drops both. A copy already cached keeps the gcTime
-// it was created with, so it is removed first. A copy that an open page shows stays, because that
-// page would miss the upload otherwise; the page's next render gives it the new gcTime.
+// Only uploads are written here. An upload replaces the cached copy, because that one may be about to
+// expire or still be loading from the backend. The new copy never expires, so it stays for as long as
+// the upload registry lists it; useClearUploadedTraces drops both. Pages that have the trace open are
+// moved over to it: setOptions looks the key up again.
 export function populateTraceCache(trace: IOtelTrace): void {
   const queryKey = TRACE_QUERY_KEY(trace.traceID);
-  queryClient.removeQueries({ queryKey, exact: true, type: 'inactive' });
-  queryClient.setQueryDefaults(queryKey, { gcTime: Infinity });
+  const openPages = queryClient.getQueryCache().find({ queryKey })?.observers ?? [];
+  queryClient.removeQueries({ queryKey, exact: true });
+  queryClient.getQueryCache().build(queryClient, { queryKey, gcTime: Infinity });
   queryClient.setQueryData(queryKey, trace);
+  openPages.forEach(page => page.setOptions(page.options));
 }
 
 // Jaeger may return a partial trace. The user can reload it from the Incomplete warning;
