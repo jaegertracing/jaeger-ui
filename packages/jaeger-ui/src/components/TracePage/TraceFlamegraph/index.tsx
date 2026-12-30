@@ -278,10 +278,14 @@ const TraceFlamegraph = ({ trace, findMatchesIDs }: TraceFlamegraphProps) => {
     setSelectedItem(prev => (prev === name ? null : name));
   }, []);
 
-  const handleSearchChange = useCallback((query: string) => {
-    setSearchQuery(query);
-    if (query) setSelectedItem(null);
-  }, []);
+  const handleSearchChange = useCallback(
+    (query: string) => {
+      setSearchQuery(query);
+      // Without a query the table goes back to the Find rows, which may not include the selected one.
+      if (query || findMatchesIDs) setSelectedItem(null);
+    },
+    [findMatchesIDs]
+  );
 
   const handleContextMenuClose = useCallback(() => {
     setContextMenu(null);

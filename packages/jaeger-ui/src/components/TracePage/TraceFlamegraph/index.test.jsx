@@ -188,6 +188,25 @@ describe('<TraceFlamegraph />', () => {
     expect(mockChart.clear).toHaveBeenCalled();
   });
 
+  it('drops the selected row when its own search is cleared, but only while Find is active', () => {
+    const findMatchesIDs = spanIDsNamed('OrderVehicle');
+    const { rerender } = render(<TraceFlamegraph trace={otelTrace} findMatchesIDs={findMatchesIDs} />);
+    const selectRowAndClearSearch = () => {
+      const searchInput = screen.getByTestId('flamegraph-search');
+      fireEvent.change(searchInput, { target: { value: 'FindNearest' } });
+      fireEvent.click(screen.getByText('FindNearestVehicle').closest('tr'));
+      fireEvent.change(searchInput, { target: { value: '' } });
+    };
+    selectRowAndClearSearch();
+    expect(mockChart.search).toHaveBeenLastCalledWith(findMatchesIDs);
+
+    // Without Find the table lists every row again, so the selected one can stay.
+    rerender(<TraceFlamegraph trace={otelTrace} findMatchesIDs={null} />);
+    selectRowAndClearSearch();
+    const row = screen.getByText('FindNearestVehicle').closest('tr');
+    expect(row).toHaveClass('Flamegraph-table--row-selected');
+  });
+
   it('reset keeps the spans Find matched highlighted', () => {
     render(<TraceFlamegraph trace={otelTrace} findMatchesIDs={spanIDsNamed('OrderVehicle')} />);
     act(() => callbacks.onClick({ parent: {}, data: { name: 'load-generator: OrderVehicle' } }));
