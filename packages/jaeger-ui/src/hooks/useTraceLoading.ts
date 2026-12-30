@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useMemo } from 'react';
-import { useQuery, useQueries, UseQueryResult } from '@tanstack/react-query';
+import { hashKey, useQuery, useQueries, UseQueryResult } from '@tanstack/react-query';
 import { jaegerClient } from '../api/v3/client';
 import { transformOtelTrace } from '../api/v3/parser';
 import { fetchedState } from '../constants';
@@ -17,17 +17,20 @@ export function getCachedTrace(id: string): IOtelTrace | undefined {
   return queryClient.getQueryData<IOtelTrace>(TRACE_QUERY_KEY(id));
 }
 
-// Only uploads are written here. An upload replaces the cached copy, because that one may be about to
-// expire or still be loading from the backend. The new copy never expires, so it stays for as long as
-// the upload registry lists it; useClearUploadedTraces drops both. Pages that have the trace open are
-// moved over to it: setOptions looks the key up again.
+// Only uploads are written here. An upload replaces the cached copy, which may be about to expire or
+// still be loading from the backend. The new copy never expires, so it stays for as long as the upload
+// registry lists it; useClearUploadedTraces drops both.
 export function populateTraceCache(trace: IOtelTrace): void {
   const queryKey = TRACE_QUERY_KEY(trace.traceID);
-  const openPages = queryClient.getQueryCache().find({ queryKey })?.observers ?? [];
-  queryClient.removeQueries({ queryKey, exact: true });
-  queryClient.getQueryCache().build(queryClient, { queryKey, gcTime: Infinity });
+  const queryCache = queryClient.getQueryCache();
+  // Looked up by hash, because removeQueries() scans the whole cache and a file can hold many traces.
+  const cached = queryCache.get(hashKey(queryKey));
+  if (cached) queryCache.remove(cached);
+  queryCache.build(queryClient, { queryKey, gcTime: Infinity });
   queryClient.setQueryData(queryKey, trace);
-  openPages.forEach(page => page.setOptions(page.options));
+  // setOptions moves each page that shows the trace to the new copy. It also takes the page out of the
+  // old list, so loop over a copy of that list.
+  cached?.observers.slice().forEach(page => page.setOptions(page.options));
 }
 
 // Jaeger may return a partial trace. The user can reload it from the Incomplete warning;

@@ -129,15 +129,15 @@ describe('populateTraceCache', () => {
       expect(getCachedTrace(otelTrace.traceID)).toBe(upload);
     });
 
-    it('shows the upload on a page that has the trace open', async () => {
+    it('shows the upload everywhere the trace is open', async () => {
       mockFetchTrace.mockResolvedValue(wireTrace);
-      const { result } = openPage();
-      await waitFor(() => expect(result.current).toBeDefined());
+      const pages = [openPage(), openPage()];
+      await waitFor(() => pages.forEach(page => expect(page.result.current).toBeDefined()));
       populateTraceCache(upload);
-      await waitFor(() => expect(result.current).toBe(upload));
+      await waitFor(() => pages.forEach(page => expect(page.result.current).toBe(upload)));
     });
 
-    it('keeps the upload when that page closes before it renders again', async () => {
+    it('keeps the upload when a page that shows the trace closes before it renders again', async () => {
       mockFetchTrace.mockResolvedValue(wireTrace);
       const { result, unmount } = openPage();
       await waitFor(() => expect(result.current).toBeDefined());
