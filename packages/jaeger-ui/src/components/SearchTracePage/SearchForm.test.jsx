@@ -538,6 +538,46 @@ describe('<SearchForm>', () => {
     expect(labelOf(ALL_OPERATIONS)).toBe(expected);
   });
 
+  describe('operation span kinds', () => {
+    const defaultSpanNames = useSpanNames.getMockImplementation();
+
+    afterEach(() => useSpanNames.mockImplementation(defaultSpanNames));
+
+    it('lists each operation once with its span kinds, server operations first', () => {
+      useSpanNames.mockImplementation(() => ({
+        data: [
+          { name: 'a-call', spanKind: 'client' },
+          { name: 'm-none', spanKind: '' },
+          { name: 'n-internal', spanKind: 'internal' },
+          { name: 'z-endpoint', spanKind: 'consumer' },
+          { name: 'z-endpoint', spanKind: 'client' },
+          { name: 'z-endpoint', spanKind: 'server' },
+          { name: 'z-endpoint', spanKind: 'server' },
+          { name: 'b-endpoint', spanKind: 'server' },
+        ],
+        isLoading: false,
+      }));
+
+      const { container } = renderForm(
+        <SearchForm key="op-kinds" {...defaultProps} initialValues={{ service: 'svcA' }} />
+      );
+
+      const options = React.Children.toArray(SearchableSelect.children.operation).map(({ props }) => [
+        props.value,
+        props.children,
+      ]);
+      expect(options).toEqual([
+        [ALL_OPERATIONS, 'All Operations'],
+        ['b-endpoint', 'b-endpoint (server)'],
+        ['z-endpoint', 'z-endpoint (server, client, consumer)'],
+        ['a-call', 'a-call (client)'],
+        ['m-none', 'm-none'],
+        ['n-internal', 'n-internal'],
+      ]);
+      expect(container).toHaveTextContent('(5)');
+    });
+  });
+
   it('says a name outside the list may be typed', async () => {
     const { container } = renderForm(
       <SearchForm key="op-hint" {...defaultProps} initialValues={{ service: 'svcA' }} />
