@@ -36,10 +36,15 @@ describe('JaegerClient.fetchTrace wire contract', () => {
     );
   });
 
-  it('rejects when request traceId is not 32-char hex', async () => {
+  it.each([
+    ['NOT_HEX', 'must be 32-char hex string'],
+    ['ad0e5e3fbbe090eda99587c6132d6d6g', 'must be 32-char hex string'],
+    ['0'.repeat(32), 'must be 32-char hex string and not all zeros'],
+  ])('rejects invalid request traceId %s with a readable message', async (traceId, message) => {
     mockFetch.mockResolvedValue({ ok: true, json: async () => capture });
-    const promise = client.fetchTrace('NOT_HEX' as any);
-    await expect(promise).rejects.toThrow('must be 32-char hex string');
+    const promise = client.fetchTrace(traceId);
+    await expect(promise).rejects.toThrow(`Invalid trace ID: ${message}`);
+    await expect(promise).rejects.toSatisfy((error: Error) => !error.message.startsWith('['));
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
