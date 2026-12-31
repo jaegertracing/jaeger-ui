@@ -58,6 +58,12 @@ interface IInterval {
   end: Nanoseconds;
 }
 
+export function spanInterval(span: IOtelSpan): IInterval {
+  const start = span.startTimeUnixNano;
+  const end = span.endTimeUnixNano;
+  return { start, end: end > start ? end : start };
+}
+
 type TCompareSpans = (a: IOtelSpan, b: IOtelSpan) => number;
 
 // readIntervals reads the times of each span once, because a span of a legacy trace converts
@@ -65,9 +71,7 @@ type TCompareSpans = (a: IOtelSpan, b: IOtelSpan) => number;
 function readIntervals(spans: ReadonlyArray<IOtelSpan>): Map<IOtelSpan, IInterval> {
   const intervalOf = new Map<IOtelSpan, IInterval>();
   for (const span of spans) {
-    const start = span.startTimeUnixNano;
-    const end = span.endTimeUnixNano;
-    intervalOf.set(span, { start, end: end > start ? end : start });
+    intervalOf.set(span, spanInterval(span));
   }
   return intervalOf;
 }

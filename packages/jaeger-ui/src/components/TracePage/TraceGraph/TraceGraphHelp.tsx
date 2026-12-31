@@ -6,10 +6,16 @@ import * as React from 'react';
 import { CallOrderBadge } from './CallOrderBadge';
 import { getHelpTable } from './OpNode';
 import { EDetailLevel } from './options';
+import { hopStatisticsLabel } from './edgeLabels';
 import { MergedServiceNodeLegend } from './MergedServiceNode';
 
 // The help of the trace graph shows the legend and explains the self time of the level that is shown.
-export const getHelpContent = (detailLevel: EDetailLevel, showCallOrder: boolean, useOtelTerms: boolean) => {
+export const getHelpContent = (
+  detailLevel: EDetailLevel,
+  showCallOrder: boolean,
+  hasEdgeLabels: boolean,
+  useOtelTerms: boolean
+) => {
   const isSpanLevel = detailLevel === EDetailLevel.Span;
   return (
     <div className="TraceGraph--help-content" data-testid="help-content">
@@ -22,6 +28,12 @@ export const getHelpContent = (detailLevel: EDetailLevel, showCallOrder: boolean
         <div className="TraceGraph--callOrderLegend">
           <CallOrderBadge callOrderNumber={1} />
           The number of the node in the order in which the nodes were first called
+        </div>
+      )}
+      {hasEdgeLabels && (
+        <div className="TraceGraph--edgeLabelLegend">
+          <span className="TraceGraph--edgeLabel is-error">{hopStatisticsLabel(3, 1)}</span>
+          Calls on the edge, and how many of them failed
         </div>
       )}
       <div>

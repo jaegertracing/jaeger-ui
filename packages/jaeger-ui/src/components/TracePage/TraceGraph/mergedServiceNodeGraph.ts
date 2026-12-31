@@ -27,8 +27,10 @@ export type TMergedServiceNodeData = {
   errors: number;
   // True when every service node is synthetic.
   isSynthetic: boolean;
-  // The sums over the service nodes.
+  // The sum over the service nodes. In a combined graph, the time that a service node shares with an ancestor
+  // service node in the same merged node is counted once.
   duration: Microseconds;
+  // The sum over the service nodes.
   selfTime: Microseconds;
   // The duration as a share of the duration of the trace.
   percentOfTrace: number;
@@ -48,8 +50,8 @@ export type TMergedServiceNodeVertex = {
 
 export type TMergedServiceNodeGraph = {
   vertices: TMergedServiceNodeVertex[];
-  // hasError is true when at least one hop on the edge failed.
-  edges: TEdge<{ isNonBlocking: boolean; hasError: boolean }>[];
+  // hasError is true when at least one hop on the edge failed. A label is the text on the edge, if any.
+  edges: TEdge<{ isNonBlocking: boolean; hasError: boolean; label?: string }>[];
 };
 
 function toMicroseconds(duration: Nanoseconds): Microseconds {
@@ -62,15 +64,17 @@ function percentOf(part: number, whole: number): number {
   return whole > 0 ? (100 * part) / whole : 0;
 }
 
-// buildMergedServiceNodeGraph returns one vertex for each merged node and one edge into each merged node
-// that has a parent. The edge into a merged node is non-blocking when a message started every service node
-// that the merged node stands for. `serviceNodes` is the result of splitIntoServiceNodes for `trace`, and
-// `mergedNodes` is the result of mergeServiceNodes for `serviceNodes` and `derivation`.
+// buildMergedServiceNodeGraph returns one vertex for each merged node and one edge for each link into a
+// merged node. The edge is non-blocking when every hop of its link leads to a service node that a message
+// started, and it has the label that `labelOfHops` returns for its hops. `serviceNodes` is the result of
+// splitIntoServiceNodes for `trace`, and `mergedNodes` is the result of mergeServiceNodes for `serviceNodes`
+// and `derivation`.
 export function buildMergedServiceNodeGraph(
   trace: IOtelTrace,
   serviceNodes: ReadonlyArray<IServiceNode>,
   mergedNodes: ReadonlyArray<IMergedNode>,
-  derivation: IDerivation
+  derivation: IDerivation,
+  labelOfHops?: (hopCount: number, failedHopCount: number) => string | undefined
 ): TMergedServiceNodeGraph {
   const vertices: TMergedServiceNodeVertex[] = [];
   const edges: TMergedServiceNodeGraph['edges'] = [];
@@ -105,13 +109,15 @@ export function buildMergedServiceNodeGraph(
         serviceNodeIndexes: mergedNode.serviceNodeIndexes,
       },
     });
-    if (mergedNode.parentIndex !== undefined) {
+    for (const link of mergedNode.incomingLinks) {
       edges.push({
-        from: String(mergedNode.parentIndex),
+        from: String(link.callerIndex),
         to: key,
-        isNonBlocking: memberServiceNodes.every(isServiceNodeStartedByMessage),
-        // Each hop on the edge leads to one member, and the hop failed when that member has an error.
-        hasError: mergedNode.errors > 0,
+        isNonBlocking: link.calleeServiceNodeIndexes.every(serviceNodeIndex =>
+          isServiceNodeStartedByMessage(serviceNodes[serviceNodeIndex])
+        ),
+        hasError: link.errors > 0,
+        label: labelOfHops?.(link.calleeServiceNodeIndexes.length, link.errors),
       });
     }
   });

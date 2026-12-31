@@ -6,17 +6,21 @@ import { buildMergedServiceNodeGraph, type TMergedServiceNodeGraph } from './mer
 import { wireOTLPToTrace } from '../../../model/test/materializer-otlp';
 import { traceOfSpans } from '../../../model/test/traceOfSpans';
 import { derivationByName } from '../../../model/service-hops/derivations';
-import { mergeServiceNodes } from '../../../model/service-hops/merged-nodes';
+import { mergeServiceNodes, type IMergeOptions } from '../../../model/service-hops/merged-nodes';
 import { splitIntoServiceNodes } from '../../../model/service-hops/service-nodes';
 import type { IOtelTrace } from '../../../types/otel';
 
-function graphOf(trace: IOtelTrace, derivationName: string): TMergedServiceNodeGraph {
+function graphOf(
+  trace: IOtelTrace,
+  derivationName: string,
+  mergeOptions?: IMergeOptions
+): TMergedServiceNodeGraph {
   const serviceNodes = splitIntoServiceNodes(trace);
   const derivation = derivationByName(derivationName);
   return buildMergedServiceNodeGraph(
     trace,
     serviceNodes,
-    mergeServiceNodes(serviceNodes, derivation),
+    mergeServiceNodes(serviceNodes, derivation, mergeOptions),
     derivation
   );
 }
@@ -246,6 +250,24 @@ describe('buildMergedServiceNodeGraph', () => {
         hasErrorOnEdge: true,
       });
     });
+  });
+
+  it('has edges into a combined node that are each non-blocking or failed by their own hops', () => {
+    // A calls B, and C sends a message to B. The first letter of an ID names the service of the span.
+    const trace = traceOfSpans([
+      { id: 'a1', service: 'A', start: 0, end: 100 },
+      { id: 'b1', parent: 'a1', service: 'B', start: 10, end: 20, hasError: true },
+      { id: 'c1', parent: 'a1', service: 'C', start: 30, end: 60 },
+      { id: 'b2', parent: 'c1', service: 'B', kind: 'consumer', start: 40, end: 50 },
+    ]);
+
+    const graph = graphOf(trace, 'graph-by-service', { combineRepeatedNodes: true });
+
+    expect(graph.vertices.map(vertex => vertex.data.service)).toEqual(['A', 'B', 'C']);
+    expect(graph.edges.filter(edge => edge.to === '1')).toMatchObject([
+      { from: '0', isNonBlocking: false, hasError: true },
+      { from: '2', isNonBlocking: true, hasError: false },
+    ]);
   });
 
   it('gives a zero share to a node of a trace without a duration', () => {

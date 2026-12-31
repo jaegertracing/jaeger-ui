@@ -7,6 +7,7 @@ import { pickValidOptions, type TTraceGraphOptions } from '../TraceGraph/options
 const PARAM_NAMES = {
   detailLevel: 'graphDetail',
   splitByInstance: 'graphSplitByInstance',
+  combineRepeatedNodes: 'graphCombineRepeatedNodes',
   colorBy: 'graphColor',
   showCallOrder: 'graphCallOrder',
   spacing: 'graphSpacing',
@@ -17,6 +18,7 @@ export function parseTraceGraphOptionsFromUrl(search: string): Partial<TTraceGra
   return pickValidOptions({
     detailLevel: firstParamValue(search, PARAM_NAMES.detailLevel),
     splitByInstance: parseOnOff(firstParamValue(search, PARAM_NAMES.splitByInstance)),
+    combineRepeatedNodes: parseOnOff(firstParamValue(search, PARAM_NAMES.combineRepeatedNodes)),
     colorBy: firstParamValue(search, PARAM_NAMES.colorBy),
     showCallOrder: parseOnOff(firstParamValue(search, PARAM_NAMES.showCallOrder)),
     spacing: firstParamValue(search, PARAM_NAMES.spacing),

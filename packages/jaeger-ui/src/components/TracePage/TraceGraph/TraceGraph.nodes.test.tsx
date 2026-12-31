@@ -318,6 +318,10 @@ describe('<TraceGraph> with the Digraph of Plexus', () => {
     await user.tab();
     expect(screen.getByRole('button', { name: 'Help: Split by instance' })).toHaveFocus();
     await user.tab();
+    expect(screen.getByRole('checkbox', { name: 'Combine repeated nodes' })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Help: Combine repeated nodes' })).toHaveFocus();
+    await user.tab();
     expect(screen.getByRole('radio', { name: 'Service' })).toHaveFocus();
     await user.keyboard('{ArrowDown}');
 

@@ -669,5 +669,54 @@ describe('<TraceGraph>', () => {
         screen.getByTestId('help-content').querySelector('.MergedServiceNode--legend')
       ).toHaveTextContent('ServiceInstanceEndpoint×CountErrorsTime');
     });
+
+    describe('the "Combine repeated nodes" option', () => {
+      // frontend calls cart and billing, and billing calls cart twice, of which one call fails.
+      const repeatedNodesTrace = traceOfSpans([
+        { id: 'f1', service: 'frontend', name: 'GET /', start: 0, end: 100 },
+        { id: 'c1', parent: 'f1', service: 'cart', name: 'GET /cart', start: 10, end: 20 },
+        { id: 'b1', parent: 'f1', service: 'billing', name: 'charge', start: 30, end: 90 },
+        { id: 'c2', parent: 'b1', service: 'cart', name: 'GET /cart', start: 40, end: 50 },
+        {
+          id: 'c3',
+          parent: 'b1',
+          service: 'cart',
+          name: 'POST /cart',
+          start: 60,
+          end: 70,
+          hasError: true,
+        },
+      ]);
+
+      it('is off when nothing sets it, and no edge has a label', () => {
+        render(<TraceGraph {...props} trace={repeatedNodesTrace} />, '');
+
+        expect(digraph.props.edges.map(edge => edge.label)).toEqual([undefined, undefined, undefined]);
+        expect(digraph.props.layers.map(layer => layer.key)).not.toContain('edge-labels');
+      });
+
+      it('draws one node for each service, and labels the edges with the hops and the failed hops', () => {
+        render(<TraceGraph {...props} trace={repeatedNodesTrace} />, '?graphCombineRepeatedNodes=on');
+
+        expect(digraph.props.edges.map(edge => edge.label)).toEqual([undefined, '×2 · 1 err', undefined]);
+        expect(digraph.props.layers.map(layer => layer.key)).toContain('edge-labels');
+      });
+
+      it.each([
+        ['explains the edge labels in the help card of a graph that has them', 'on', 1],
+        ['leaves the edge labels out of the help card of a graph without them', 'off', 0],
+      ])('%s', async (_, combineRepeatedNodes, explanationCount) => {
+        render(
+          <TraceGraph {...props} trace={repeatedNodesTrace} />,
+          `?graphCombineRepeatedNodes=${combineRepeatedNodes}`
+        );
+
+        await userEvent.click(screen.getByTestId('help-icon'));
+
+        expect(screen.queryAllByText('Calls on the edge, and how many of them failed')).toHaveLength(
+          explanationCount
+        );
+      });
+    });
   });
 });
