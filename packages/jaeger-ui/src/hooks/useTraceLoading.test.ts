@@ -373,6 +373,24 @@ describe('useTraces', () => {
     expect(result.current.get(otherTraceID)?.state).toBe(fetchedState.ERROR);
   });
 
+  it('loads traces when IDs are added after the initial empty render', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    mockFetchTrace.mockResolvedValue(wireTrace);
+
+    const { result, rerender } = renderHook(({ ids }: { ids: string[] }) => useTraces(ids), {
+      initialProps: { ids: [] as string[] },
+      wrapper: makeWrapper(client),
+    });
+    expect(result.current.size).toBe(0);
+
+    rerender({ ids: [otelTrace.traceID] });
+
+    await waitFor(() => {
+      expect(result.current.get(otelTrace.traceID)?.state).toBe(fetchedState.DONE);
+    });
+    expect(result.current.get(otelTrace.traceID)?.data?.traceID).toBe(otelTrace.traceID);
+  });
+
   it('returns a stable Map reference when query results have not changed', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     mockFetchTrace.mockResolvedValue(wireTrace);

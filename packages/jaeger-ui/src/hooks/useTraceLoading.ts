@@ -77,10 +77,16 @@ export function useTraces(ids: string[]): Map<string, FetchedTrace> {
     })),
   });
 
-  // useQueries returns a new array reference every render. Key the memo on the stable
-  // signals for each result: the data object reference (stable when unchanged), the
-  // error reference, and the status string. This avoids rebuilding the Map on renders
-  // where no query result actually changed.
+  // useQueries returns a new array reference every render. Build one scalar key from the
+  // ids and the stable signals for each result (status and update timestamps), because a
+  // hook's dependency array must keep the same length across renders. This avoids
+  // rebuilding the Map when no query result actually changed.
+  const memoKey = JSON.stringify(
+    ids.map((id, i) => {
+      const r = results[i];
+      return [id, r?.status, r?.dataUpdatedAt, r?.errorUpdatedAt];
+    })
+  );
   return useMemo(
     () =>
       new Map(
@@ -99,6 +105,6 @@ export function useTraces(ids: string[]): Map<string, FetchedTrace> {
         })
       ),
     // oxlint-disable-next-line react/exhaustive-deps
-    [...ids, ...results.map(r => r.status), ...results.map(r => r.data), ...results.map(r => r.error)]
+    [memoKey]
   );
 }
