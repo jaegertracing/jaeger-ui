@@ -12,11 +12,14 @@ const OPERATION_TO_KIND: Partial<Record<string, GenAISpanKind>> = {
   text_completion: 'LLM_CALL',
   generate_content: 'LLM_CALL',
   embeddings: 'LLM_CALL',
+  realtime_inference: 'LLM_CALL',
   execute_tool: 'TOOL_CALL',
   invoke_agent: 'AGENT',
   create_agent: 'AGENT',
   invoke_workflow: 'AGENT',
+  plan: 'AGENT',
   retrieval: 'RETRIEVAL',
+  search_memory: 'RETRIEVAL',
 };
 
 // A span is a GenAI span only when it has a GenAI section key, because an SDK can stamp a
