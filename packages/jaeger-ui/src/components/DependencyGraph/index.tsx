@@ -167,6 +167,7 @@ export default function DependencyGraphPage() {
   const handleServiceSelect = (service: string | null) => setSelectedService(service);
   const handleLayoutSelect = (layout: string) => setSelectedLayout(layout);
   const handleDepthChange = (value: number | null | undefined) => {
+    debouncedDepthChange.cancel();
     const normalizedValue = value === undefined ? null : value;
     if (normalizedValue === null) {
       setSelectedDepth(normalizedValue);
@@ -181,6 +182,7 @@ export default function DependencyGraphPage() {
   };
 
   const handleReset = () => {
+    debouncedDepthChange.cancel();
     setSelectedService(null);
     setSelectedDepth(5);
     setDebouncedDepth(5);
@@ -239,7 +241,7 @@ export default function DependencyGraphPage() {
           onDepthChange={handleDepthChange}
           selectedService={selectedService ?? undefined}
           selectedLayout={selectedLayout ?? undefined}
-          selectedDepth={selectedDepth ?? undefined}
+          selectedDepth={selectedDepth}
           onReset={handleReset}
           isHierarchicalDisabled={isHierarchicalDisabled}
           selectedDataSource={selectedDataSource}
@@ -253,7 +255,7 @@ export default function DependencyGraphPage() {
         <DAG
           data={graphData}
           selectedLayout={selectedLayout ?? 'dot'}
-          selectedDepth={debouncedDepth ?? 0}
+          selectedDepth={debouncedDepth}
           selectedService={selectedService ?? ''}
           uiFind={uiFind}
           onServiceSelect={handleServiceSelect}
