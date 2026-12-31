@@ -88,10 +88,23 @@ export function SearchTracePageImpl() {
   // form so the link becomes repeatable and shareable.
   const rawUrlState = useMemo(() => getUrlState(location.search), [location.search]);
   useEffect(() => {
-    if (searchQuery?.start && searchQuery?.end && !rawUrlState.start && !rawUrlState.end) {
-      navigate(getUrl(searchQueryToUrlState(searchQuery)), { replace: true });
+    if (
+      searchQuery?.service &&
+      !allServicesUnsupported &&
+      searchQuery.start &&
+      searchQuery.end &&
+      !rawUrlState.start &&
+      !rawUrlState.end
+    ) {
+      navigate(
+        getUrl({
+          ...rawUrlState,
+          ...searchQueryToUrlState(searchQuery),
+        }),
+        { replace: true }
+      );
     }
-  }, [searchQuery, rawUrlState, navigate]);
+  }, [searchQuery, rawUrlState, navigate, allServicesUnsupported]);
 
   const { uploadedSummaries, uploadedRawTraces, handleTracesLoaded } = useUploadedTraces();
 
