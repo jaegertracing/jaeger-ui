@@ -66,6 +66,13 @@ SPDX-License-Identifier: Apache-2.0
   background-color: var(--trace-emphasis-highlight);
 }
 
+/* The previous and next buttons move a cursor through the matches; this outline marks it on top
+   of the match highlight. */
+.span-row.is-search-match.is-active-search-match {
+  outline: 2px solid var(--trace-emphasis-accent);
+  outline-offset: -2px;
+}
+
 /* The badge and its spacer take every property that decides their width from this one rule, so that
    the spacer is as wide as the badge. */
 .SpanBarRow--searchMatchBadge,

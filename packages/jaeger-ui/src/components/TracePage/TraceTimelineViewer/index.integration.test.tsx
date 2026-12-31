@@ -108,4 +108,73 @@ describe('<TraceTimelineViewer> search matches without a row', () => {
       screen.getByRole('img', { name: '1 search match hidden in this collapsed span' }).textContent
     ).toBe('1');
   });
+
+  it('highlights spans by tag and marks the current match from the timeline store', () => {
+    useDisplayedLayoutStore.setState({ detailPanelMode: 'inline' });
+    const tagTrace = specToTrace({
+      traceID: 'fedcba9876543210fedcba9876543210',
+      serviceName: 'frontend',
+      spans: [
+        {
+          spanID: 'root',
+          name: 'request',
+          startTime: 1000,
+          duration: 500,
+          attributes: [{ key: 'component', value: 'jdbc' }],
+        },
+        {
+          spanID: 'mid',
+          name: 'lookup',
+          parentSpanID: 'root',
+          startTime: 1010,
+          duration: 100,
+          attributes: [{ key: 'component', value: 'net/http' }],
+        },
+        {
+          spanID: 'leaf',
+          name: 'query',
+          parentSpanID: 'mid',
+          startTime: 1020,
+          duration: 50,
+          attributes: [{ key: 'component', value: 'jdbc' }],
+        },
+      ],
+    });
+    const [, , leafSpan] = tagTrace.spans;
+    useTraceTimelineStore.setState({ traceID: tagTrace.traceID, traceSpans: tagTrace.spans });
+    const { container } = render(
+      <MemoryRouter>
+        <TraceTimelineViewerImpl
+          trace={tagTrace}
+          filterTrace={tagTrace}
+          uiFind="component=jdbc"
+          filteredOutSpanIDs={new Set()}
+          onSearchResults={vi.fn()}
+          registerAccessors={vi.fn()}
+          scrollToFirstVisibleSpan={vi.fn()}
+          criticalPath={[]}
+          pageHeaderHeight={0}
+          updateNextViewRangeTime={vi.fn()}
+          updateViewRangeTime={vi.fn()}
+          viewRange={{ time: { current: [0, 1] } }}
+          useOtelTerms={false}
+        />
+      </MemoryRouter>
+    );
+
+    const matchedRows = () => container.querySelectorAll('.span-row.is-search-match');
+    expect(matchedRows()).toHaveLength(2);
+    expect(container.querySelectorAll('.span-row.is-active-search-match')).toHaveLength(0);
+
+    act(() => useTraceTimelineStore.getState().setActiveSearchMatchID(leafSpan.spanID));
+    const activeRows = container.querySelectorAll('.span-row.is-active-search-match');
+    expect(activeRows).toHaveLength(1);
+    expect(activeRows[0].textContent).toContain('query');
+    expect(activeRows[0]).toHaveClass('is-search-match');
+    expect(screen.getByRole('img', { name: 'Current search match' })).toBeInTheDocument();
+
+    act(() => useTraceTimelineStore.getState().setActiveSearchMatchID(tagTrace.spans[1].spanID));
+    expect(container.querySelectorAll('.span-row.is-active-search-match')).toHaveLength(0);
+    expect(screen.queryByRole('img', { name: 'Current search match' })).not.toBeInTheDocument();
+  });
 });

@@ -1329,6 +1329,33 @@ describe('<VirtualizedTraceViewImpl>', () => {
   });
 
   describe('collapsed search matches in collapsed spans', () => {
+    it('passes isActiveSearchMatch only for the current search match', () => {
+      const [rootSpan, childSpan] = trace.spans;
+      const { listViewProps } = renderAndCapture({
+        ...mockProps,
+        searchMatchIDs: new Set([rootSpan.spanID, childSpan.spanID]),
+        activeSearchMatchID: childSpan.spanID,
+      });
+      const rootRow = listViewProps.itemRenderer('key', {}, 0, {}).props.children;
+      const childRow = listViewProps.itemRenderer('key', {}, 1, {}).props.children;
+      expect(rootRow.props.isSearchMatch).toBe(true);
+      expect(rootRow.props.isActiveSearchMatch).toBe(false);
+      expect(childRow.props.isSearchMatch).toBe(true);
+      expect(childRow.props.isActiveSearchMatch).toBe(true);
+    });
+
+    it('does not mark a current match that is no longer a search match', () => {
+      const [rootSpan, childSpan] = trace.spans;
+      const { listViewProps } = renderAndCapture({
+        ...mockProps,
+        searchMatchIDs: new Set([rootSpan.spanID]),
+        activeSearchMatchID: childSpan.spanID,
+      });
+      const childRow = listViewProps.itemRenderer('key', {}, 1, {}).props.children;
+      expect(childRow.props.isSearchMatch).toBe(false);
+      expect(childRow.props.isActiveSearchMatch).toBe(false);
+    });
+
     it('passes the number of matches that a collapsed parent hides to SpanBarRow', () => {
       const rootSpan = trace.spans[0];
       const props = {

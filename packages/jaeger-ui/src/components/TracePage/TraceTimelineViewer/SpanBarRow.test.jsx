@@ -478,6 +478,22 @@ describe('<SpanBarRow>', () => {
     expect(wrapper).toHaveClass('span-name-wrapper', 'is-search-match');
   });
 
+  it('marks the current search match with is-active-search-match', () => {
+    const { rerender } = render(<SpanBarRow {...defaultProps} isSearchMatch isActiveSearchMatch={false} />);
+    expect(screen.getByTestId('span-bar').closest('.span-row')).not.toHaveClass('is-active-search-match');
+
+    rerender(<SpanBarRow {...defaultProps} isSearchMatch isActiveSearchMatch />);
+    expect(screen.getByTestId('span-bar').closest('.span-row')).toHaveClass(
+      'is-search-match',
+      'is-active-search-match'
+    );
+    expect(screen.getByRole('img', { name: 'Current search match' })).toBeInTheDocument();
+
+    rerender(<SpanBarRow {...defaultProps} isSearchMatch={false} isActiveSearchMatch />);
+    expect(screen.getByTestId('span-bar').closest('.span-row')).not.toHaveClass('is-active-search-match');
+    expect(screen.queryByRole('img', { name: /search/ })).not.toBeInTheDocument();
+  });
+
   describe('search match badge', () => {
     const queryBadge = () => screen.queryByRole('img', { name: /search/ });
     const isRowHighlighted = () =>

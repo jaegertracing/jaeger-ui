@@ -506,6 +506,7 @@ describe('trace timeline zustand stores', () => {
       collapsedSpanIDs: new Set(),
       detailStates: new Map(),
       shouldScrollToFirstUiFindMatch: false,
+      activeSearchMatchID: null,
     });
     vi.mocked(filterSpans).mockReset();
     vi.mocked(spanAncestorIds).mockReset();
@@ -845,6 +846,7 @@ describe('trace timeline zustand stores', () => {
       expect(state.collapsedSpanIDs).toEqual(new Set());
       expect(state.detailStates).toEqual(new Map());
       expect(state.shouldScrollToFirstUiFindMatch).toBe(false);
+      expect(state.activeSearchMatchID).toBeNull();
       expect(state.spanFilter).toEqual(EMPTY_SPAN_FILTER);
     });
     it('preserves manual interactions and layout preferences on same-ID reload', () => {
@@ -889,6 +891,7 @@ describe('trace timeline zustand stores', () => {
           collapsedSpanIDs: new Set(['span-x']),
           detailStates: new Map([['span-x', new DetailState()]]),
           shouldScrollToFirstUiFindMatch: true,
+          activeSearchMatchID: 'span-x',
           spanFilter: withHiddenServices(EMPTY_SPAN_FILTER, new Set(['svc-a'])),
         });
         useTraceTimelineStore.getState().setTrace(makeTrace('new-trace'));
@@ -897,6 +900,7 @@ describe('trace timeline zustand stores', () => {
         expect(s.collapsedSpanIDs.size).toBe(0);
         expect(s.detailStates.size).toBe(0);
         expect(s.shouldScrollToFirstUiFindMatch).toBe(false);
+        expect(s.activeSearchMatchID).toBeNull();
       });
 
       it('leaves the span filter alone when traceID changes, because the URL hook owns it', () => {
@@ -1094,6 +1098,7 @@ describe('trace timeline zustand stores', () => {
           collapsedSpanIDs: new Set(['span-1']),
           detailStates: new Map([['span-1', new DetailState()]]),
           shouldScrollToFirstUiFindMatch: true,
+          activeSearchMatchID: 'span-1',
           spanFilter,
         });
 
@@ -1105,6 +1110,7 @@ describe('trace timeline zustand stores', () => {
         expect(state.collapsedSpanIDs.size).toBe(0);
         expect(state.detailStates.size).toBe(0);
         expect(state.shouldScrollToFirstUiFindMatch).toBe(false);
+        expect(state.activeSearchMatchID).toBeNull();
         expect(state.spanFilter).toBe(spanFilter);
       });
 
@@ -1599,6 +1605,23 @@ describe('trace timeline zustand stores', () => {
         const stateBefore = useTraceTimelineStore.getState();
         useTraceTimelineStore.getState().clearShouldScrollToFirstUiFindMatch();
         expect(useTraceTimelineStore.getState()).toBe(stateBefore);
+      });
+    });
+
+    describe('setActiveSearchMatchID', () => {
+      it('stores the current search match and ignores the same ID', () => {
+        useTraceTimelineStore.getState().setActiveSearchMatchID('span-a');
+        const state = useTraceTimelineStore.getState();
+        expect(state.activeSearchMatchID).toBe('span-a');
+
+        useTraceTimelineStore.getState().setActiveSearchMatchID('span-a');
+        expect(useTraceTimelineStore.getState()).toBe(state);
+
+        useTraceTimelineStore.getState().setActiveSearchMatchID('span-b');
+        expect(useTraceTimelineStore.getState().activeSearchMatchID).toBe('span-b');
+
+        useTraceTimelineStore.getState().setActiveSearchMatchID(null);
+        expect(useTraceTimelineStore.getState().activeSearchMatchID).toBeNull();
       });
     });
 

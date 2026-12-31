@@ -88,6 +88,7 @@ type TDispatchProps = {
 
 type TDerivedStateProps = {
   selectedSpanID: string | null;
+  activeSearchMatchID: string | null;
   filteredOutSpanIDs: ReadonlySet<string>;
   treeMode: TreeMode;
 };
@@ -337,6 +338,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
         detailStates,
         detailToggle,
         searchMatchIDs,
+        activeSearchMatchID,
         nameColumnWidth,
         selectedSpanID,
         timelineBarsVisible,
@@ -359,6 +361,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
       const isCollapsed = collapsedSpanIDs.has(spanID) && tree.childCount(span) > 0;
       const isDetailExpanded = detailStates.has(spanID);
       const isSearchMatch = searchMatchIDs ? searchMatchIDs.has(spanID) : false;
+      const isActiveSearchMatch = isSearchMatch && activeSearchMatchID === spanID;
       const collapsedSearchMatchCount = getCollapsedSearchMatchCounts().get(spanID) ?? 0;
       const isSelected = selectedSpanID === spanID;
       const hasOwnError = isErrorSpan(span);
@@ -413,6 +416,7 @@ export const VirtualizedTraceViewImpl = React.memo(function VirtualizedTraceView
             isCollapsed={isCollapsed}
             isDetailExpanded={isDetailExpanded}
             isSearchMatch={isSearchMatch}
+            isActiveSearchMatch={isActiveSearchMatch}
             collapsedSearchMatchCount={collapsedSearchMatchCount}
             isSelected={isSelected}
             timelineBarsVisible={timelineBarsVisible}
@@ -621,6 +625,7 @@ function VirtualizedTraceViewWrapper(
     [ownProps.trace.spans, spanFilter]
   );
   const selectedSpanID = detailPanelMode === 'sidepanel' ? getSelectedSpanID(detailStates) : null;
+  const activeSearchMatchID = useTraceTimelineStore(s => s.activeSearchMatchID);
 
   const zustandSetTrace = useTraceTimelineStore(s => s.setTrace);
   const zustandChildrenToggle = useTraceTimelineStore(s => s.childrenToggle);
@@ -698,6 +703,7 @@ function VirtualizedTraceViewWrapper(
     shouldScrollToFirstUiFindMatch,
     treeMode: spanFilter.treeMode,
     selectedSpanID,
+    activeSearchMatchID,
     setTrace,
     childrenToggle,
     detailToggle,
