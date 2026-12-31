@@ -446,6 +446,25 @@ describe('transformOtelTrace', () => {
     expect(trace.spanMap.get('2222222222222222')!.kind).toBe(SpanKind.SERVER);
   });
 
+  it('opens a trace when an attribute has an empty AnyValue', () => {
+    const trace = transformOtelTrace(
+      validateTracesData(
+        traces([
+          makeSpan({
+            attributes: [
+              { key: 'app.unit', value: {} },
+              { key: 'ok', value: { stringValue: 'yes' } },
+              { key: 'list', value: { arrayValue: { values: [{}] } } },
+            ],
+          }),
+        ])
+      )
+    )!;
+    expect(trace.spans[0].attributes.getValue('app.unit')).toBe('');
+    expect(trace.spans[0].attributes.getValue('ok')).toBe('yes');
+    expect(trace.spans[0].attributes.getValue('list')).toEqual(['']);
+  });
+
   it('maps OTLP fields, duration, attributes, events, status, and GenAI classification', () => {
     const trace = transformOtelTrace(
       traces([

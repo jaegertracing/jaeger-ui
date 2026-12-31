@@ -553,7 +553,9 @@ function stringifyToolValue(value: unknown): string {
   // this value renders into. Same try/catch safety against malformed,
   // non-serializable data, just without the formatting change.
   try {
-    return JSON.stringify(value ?? {});
+    // `undefined` is a missing payload (show {}). `null` is an explicit JSON
+    // null and must stay "null"; `??` would treat it as missing.
+    return JSON.stringify(value === undefined ? {} : value);
   } catch {
     return String(value);
   }
@@ -672,8 +674,12 @@ function toPart(part: unknown): GenAiPart {
       const args = rec.type === 'tool_call' ? rec.arguments : rec.server_tool_call;
       return { text: `\u2192 ${name}(${stringifyToolValue(args)})` };
     }
-    case 'tool_call_response':
-      return { text: `\u2190 ${stringifyToolValue(rec.response)}` };
+    case 'tool_call_response': {
+      // OTel GenAI uses `response`. Pydantic AI emits the same part with `result`.
+      // Prefer `response` when the key is present, including an explicit null.
+      const payload = Object.prototype.hasOwnProperty.call(rec, 'response') ? rec.response : rec.result;
+      return { text: `\u2190 ${stringifyToolValue(payload)}` };
+    }
     case 'server_tool_call_response':
       return { text: `\u2190 ${stringifyToolValue(rec.server_tool_call_response)}` };
     // The three attachment part types, worked through with examples at

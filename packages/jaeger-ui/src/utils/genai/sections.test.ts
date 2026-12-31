@@ -368,6 +368,28 @@ describe('extractGenAiSections', () => {
       expect(section(sections, 'conversation')?.inputMessages[0].content).toBe('← rainy, 57°F');
     });
 
+    it('shows an explicit null tool result instead of {}', () => {
+      const sections = extractGenAiSections(
+        attrs({
+          'gen_ai.input.messages': [
+            { role: 'tool', parts: [{ type: 'tool_call_response', id: 'call_1', result: null }] },
+          ],
+        })
+      );
+      expect(section(sections, 'conversation')?.inputMessages[0].content).toBe('← null');
+    });
+
+    it('reads a tool_call_response part that puts the payload under result, as Pydantic AI does', () => {
+      const sections = extractGenAiSections(
+        attrs({
+          'gen_ai.input.messages': [
+            { role: 'tool', parts: [{ type: 'tool_call_response', id: 'call_1', result: { tempF: 57 } }] },
+          ],
+        })
+      );
+      expect(section(sections, 'conversation')?.inputMessages[0].content).toBe('← {"tempF":57}');
+    });
+
     it('renders a tool_call_response part with a JSON-encoded string response parsed, not double-encoded', () => {
       const sections = extractGenAiSections(
         attrs({

@@ -124,8 +124,9 @@ export const statusCodeEnum = z.number().int().min(0);
 
 // --- Recursive AnyValue one-of (OTLP) ---
 // The generated AnyValue is .partial().passthrough() so it accepts {} or
-// {stringValue:"x", boolValue:false} without complaint. Here we enforce exactly
-// one value field and preserve falsy values ('' / false / 0) via !== undefined.
+// {stringValue:"x", boolValue:false} without complaint. Here we allow an empty
+// value (OTLP: no field set is a valid empty AnyValue) or exactly one value
+// field, and preserve falsy values ('' / false / 0) via !== undefined.
 const ANY_VALUE_KEYS = [
   'stringValue',
   'boolValue',
@@ -178,13 +179,11 @@ export const refinedAnyValue: z.ZodType<AnyValueWire> = z.lazy(() =>
           count++;
         }
       }
-      if (count === 0) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'AnyValue must have exactly one value field' });
-      } else if (count > 1) {
+      if (count > 1) {
         const present = ANY_VALUE_KEYS.filter(k => val[k] !== undefined);
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: `AnyValue must have exactly one value field, got ${present.join(', ')}`,
+          message: `AnyValue must have at most one value field, got ${present.join(', ')}`,
         });
       }
     })
