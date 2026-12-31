@@ -2,31 +2,31 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { TVertexKey } from '@jaegertracing/plexus/lib/types';
-import _map from 'lodash/map';
 import memoizeOne from 'memoize-one';
 
 import convPlexus from '../../../model/trace-dag/convPlexus';
 import TraceDag from '../../../model/trace-dag/TraceDag';
-import { TDenseSpanMembers, TDiffCounts } from '../../../model/trace-dag/types';
-import TDagPlexusVertex from '../../../model/trace-dag/types/TDagPlexusVertex';
-import { IOtelTrace } from '../../../types/otel';
+import { TDiffCounts } from '../../../model/trace-dag/types';
+import { IOtelSpan, IOtelTrace } from '../../../types/otel';
 import filterSpans from '../../../utils/filter-spans';
 
-function getUiFindVertexKeysFn(
+function getUiFindVertexKeysFn<V extends { key: TVertexKey }>(
   uiFind: string,
-  vertices: TDagPlexusVertex<TDenseSpanMembers>[]
+  vertices: V[],
+  spansOf: (vertex: V) => ReadonlyArray<IOtelSpan>
 ): Set<TVertexKey> {
   if (!uiFind) return new Set<TVertexKey>();
   const newVertexKeys: Set<TVertexKey> = new Set();
-  vertices.forEach(({ key, data: { members } }) => {
-    if (filterSpans(uiFind, _map(members, 'span'))?.size) {
-      newVertexKeys.add(key);
+  vertices.forEach(vertex => {
+    if (filterSpans(uiFind, spansOf(vertex))?.size) {
+      newVertexKeys.add(vertex.key);
     }
   });
   return newVertexKeys;
 }
 
-export const getUiFindVertexKeys = memoizeOne(getUiFindVertexKeysFn);
+// memoizeOne() drops the type parameter, and the cast restores it.
+export const getUiFindVertexKeys = memoizeOne(getUiFindVertexKeysFn) as typeof getUiFindVertexKeysFn;
 
 function getEdgesAndVerticesFn(aData: IOtelTrace, bData: IOtelTrace) {
   const aTraceDag = TraceDag.newFromTrace(aData);
