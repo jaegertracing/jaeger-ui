@@ -1,7 +1,7 @@
 // Copyright (c) 2017 Uber Technologies, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Popover } from 'antd';
 import _groupBy from 'lodash/groupBy';
 
@@ -46,6 +46,36 @@ function toPercentInDecimal(value: number) {
   return `${value * 100}%`;
 }
 
+// Critical path segments that are closer than this share of the timeline are drawn as one. It is
+// about one pixel on a wide screen.
+const MIN_SEGMENT_GAP = 1 / 2000;
+
+/**
+ * The segments that a bar draws for its critical path sections, from left to right. A bar can have
+ * tens of thousands of sections, so sections outside the view are left out and sections that are
+ * too close to be told apart are joined, which limits the number of elements. The positions are
+ * relative to the view, so zooming in separates the joined sections again.
+ */
+function getCriticalPathSegments(
+  criticalPath: ReadonlyArray<CriticalPathSection>,
+  getViewedBounds: ViewedBoundsFunctionType
+): { start: number; end: number }[] {
+  const visible = criticalPath
+    .map(({ sectionStart, sectionEnd }) => getViewedBounds(sectionStart, sectionEnd))
+    .filter(({ start, end }) => !(end < 0 || start > 1))
+    .sort((a, b) => a.start - b.start);
+  const segments: { start: number; end: number }[] = [];
+  for (const { start, end } of visible) {
+    const previous = segments[segments.length - 1];
+    if (previous && start - previous.end < MIN_SEGMENT_GAP) {
+      previous.end = Math.max(previous.end, end);
+    } else {
+      segments.push({ start, end });
+    }
+  }
+  return segments;
+}
+
 function SpanBarCriticalPath(props: { criticalPathViewStart: number; criticalPathViewEnd: number }) {
   return (
     <LazyTooltip
@@ -88,6 +118,12 @@ function SpanBar(props: TSpanBarProps) {
     // round to the nearest 0.2%
     return toPercent(Math.round(posPercent * 500) / 500);
   });
+
+  // Hovering the bar renders it again to change the label, which must not rebuild the segments.
+  const criticalPathSegments = useMemo(
+    () => (criticalPath ? getCriticalPathSegments(criticalPath, getViewedBounds) : []),
+    [criticalPath, getViewedBounds]
+  );
 
   const [label, setLabel] = useState(shortLabel);
 
@@ -151,21 +187,9 @@ function SpanBar(props: TSpanBarProps) {
           }}
         />
       )}
-      {criticalPath &&
-        criticalPath.map((each, index) => {
-          const critcalPathViewBounds = getViewedBounds(each.sectionStart, each.sectionEnd);
-          const criticalPathViewStart = critcalPathViewBounds.start;
-          const criticalPathViewEnd = critcalPathViewBounds.end;
-          const key = `${each.spanID}-${index}`;
-
-          return (
-            <SpanBarCriticalPath
-              criticalPathViewStart={criticalPathViewStart}
-              criticalPathViewEnd={criticalPathViewEnd}
-              key={key}
-            />
-          );
-        })}
+      {criticalPathSegments.map(({ start, end }, index) => (
+        <SpanBarCriticalPath key={index} criticalPathViewStart={start} criticalPathViewEnd={end} />
+      ))}
     </div>
   );
 }

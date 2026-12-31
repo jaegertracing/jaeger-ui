@@ -6,6 +6,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import '@testing-library/jest-dom';
 
 import SpanBar from './SpanBar';
+import { createViewedBoundsFunc } from './utils';
 import { makeAttributes } from '../../../model/attributes';
 
 describe('<SpanBar>', () => {
@@ -184,5 +185,75 @@ describe('<SpanBar>', () => {
     fireEvent.mouseLeave(criticalPathEl);
     // jsdom runs no CSS transition, so a closed tooltip stays in the document in its leave motion.
     await waitFor(() => expect(document.querySelector('.ant-tooltip').className).toMatch(/-leave/));
+  });
+
+  describe('critical path segments', () => {
+    const renderSections = (sections, getViewedBounds) => {
+      const criticalPath = sections.map(([sectionStart, sectionEnd]) => ({
+        spanID: 'span',
+        sectionStart,
+        sectionEnd,
+      }));
+      const span = { ...props.span, events: [] };
+      render(
+        <SpanBar {...props} span={span} criticalPath={criticalPath} getViewedBounds={getViewedBounds} />
+      );
+      return screen.queryAllByTestId('SpanBar--criticalPath').map(({ style }) => ({
+        left: Number(parseFloat(style.left).toFixed(3)),
+        width: Number(parseFloat(style.width).toFixed(3)),
+      }));
+    };
+    const viewOf = (viewStart, viewEnd) =>
+      createViewedBoundsFunc({ min: 0, max: 100000, viewStart, viewEnd });
+
+    it('keeps sections with a visible gap apart, in time order', () => {
+      expect(
+        renderSections(
+          [
+            [50000, 60000],
+            [10000, 20000],
+          ],
+          viewOf(0, 1)
+        )
+      ).toEqual([
+        { left: 10, width: 10 },
+        { left: 50, width: 10 },
+      ]);
+    });
+
+    it('joins sections that are too close to be told apart, also when one contains another', () => {
+      expect(
+        renderSections(
+          [
+            [10000, 30000],
+            [15000, 20000],
+            [30010, 40000],
+          ],
+          viewOf(0, 1)
+        )
+      ).toEqual([{ left: 10, width: 30 }]);
+    });
+
+    it('separates joined sections when the view is zoomed in', () => {
+      const sections = [
+        [10000, 10010],
+        [10020, 10030],
+      ];
+      expect(renderSections(sections, viewOf(0.1, 0.11))).toHaveLength(2);
+    });
+
+    it('leaves out sections outside the view', () => {
+      const sections = [
+        [0, 1000],
+        [50000, 51000],
+        [99000, 100000],
+      ];
+      expect(renderSections(sections, viewOf(0.4, 0.6))).toHaveLength(1);
+    });
+
+    it('limits the number of elements for a bar with a large number of sections', () => {
+      const sections = Array.from({ length: 80000 }, (_, i) => [i * 1.25, i * 1.25 + 1]);
+      expect(renderSections(sections, viewOf(0, 1))).toHaveLength(1);
+    });
   });
 });
