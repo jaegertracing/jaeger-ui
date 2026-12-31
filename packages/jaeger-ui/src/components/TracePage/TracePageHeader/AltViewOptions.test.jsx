@@ -19,27 +19,56 @@ vi.mock('antd', async () => {
   const originalModule = await vi.importActual('antd');
   return {
     ...originalModule,
-    Dropdown: ({ children, menu }) => (
-      <div data-testid="dropdown">
-        {children}
-        <div data-testid="dropdown-menu">
-          {menu.items.map(item => (
-            <div
-              key={item.key}
-              data-testid={`menu-item-${item.key}`}
-              onClick={() => {
-                // Simulate clicking the link/button inside
-                if (item.label?.props?.onClick) {
-                  item.label.props.onClick();
-                }
-              }}
-            >
-              {item.label}
-            </div>
-          ))}
+    Dropdown: ({ children, menu, onOpenChange, autoFocus }) => {
+      const menuRef = React.useRef(null);
+      return (
+        <div data-testid="dropdown">
+          <div
+            data-testid="dropdown-trigger"
+            onClick={() => {
+              onOpenChange?.(true);
+              // Mirror Ant Design's autoFocus: it focuses this dropdown's
+              // own menu root (role="menu") when the menu opens, never an
+              // item in another dropdown's portal.
+              if (autoFocus) {
+                menuRef.current?.focus();
+              }
+            }}
+          >
+            {children}
+          </div>
+          <div data-testid="dropdown-menu" role="menu" tabIndex={0} ref={menuRef}>
+            {menu.items.map(item => (
+              <div
+                key={item.key}
+                data-testid={`menu-item-${item.key}`}
+                className="ant-dropdown-menu-item"
+                role="menuitem"
+                tabIndex={-1}
+                onClick={() => {
+                  // Mirror rc-menu: a mouse click on a menu item calls the
+                  // item's onClick, and is ignored when the item is disabled.
+                  if (!item.disabled) {
+                    item.onClick?.();
+                  }
+                }}
+                onKeyDown={e => {
+                  // Mirror rc-menu MenuItem: Enter on a focused menu item
+                  // calls the item's onClick. It does not synthesize a
+                  // click on the label, and it does not check disabled,
+                  // so a disabled item's own handler must guard itself.
+                  if (e.key === 'Enter') {
+                    item.onClick?.();
+                  }
+                }}
+              >
+                {item.label}
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
-    ),
+      );
+    },
     message: { error: vi.fn() },
     Button: ({ children, className }) => (
       <button type="button" className={className} data-testid="dropdown-button">
@@ -88,6 +117,41 @@ describe('AltViewOptions', () => {
     renderComponent();
     const button = screen.getByTestId('dropdown-button');
     expect(button).toHaveTextContent('Trace Timeline');
+  });
+
+  it('moves focus inside the menu when the dropdown opens', async () => {
+    renderComponent();
+    const menu = screen.getByTestId('dropdown-menu');
+    expect(document.activeElement).not.toBe(menu);
+    fireEvent.click(screen.getByTestId('dropdown-button'));
+    // Ant Design's autoFocus focuses this dropdown's menu root, so focus is
+    // inside [role="menu"] and the global shortcut guard in TracePage engages.
+    await waitFor(() => expect(document.activeElement).toBe(menu));
+    expect(document.activeElement.closest('[role="menu"]')).toBe(menu);
+  });
+
+  it('does not focus a menu item in a hidden dropdown opened earlier', async () => {
+    // Ant Design keeps closed dropdowns mounted in a portal with
+    // .ant-dropdown-hidden, so a hidden dropdown's items can appear earlier
+    // in the DOM than this dropdown's items. Focus must land in this
+    // dropdown's own menu, not on the hidden item.
+    const hidden = document.createElement('div');
+    hidden.className = 'ant-dropdown ant-dropdown-hidden';
+    hidden.innerHTML =
+      '<ul class="ant-dropdown-menu" role="menu">' +
+      '<li class="ant-dropdown-menu-item" tabindex="-1" data-testid="hidden-menu-item">Hidden</li>' +
+      '</ul>';
+    document.body.appendChild(hidden);
+    try {
+      renderComponent();
+      const menu = screen.getByTestId('dropdown-menu');
+      fireEvent.click(screen.getByTestId('dropdown-button'));
+      await waitFor(() => expect(document.activeElement).toBe(menu));
+      expect(document.activeElement).not.toBe(screen.getByTestId('hidden-menu-item'));
+      expect(document.activeElement.closest('[role="menu"]')).toBe(menu);
+    } finally {
+      hidden.remove();
+    }
   });
 
   it('shows "Alternate Views" when viewType is not in MENU_ITEMS', () => {
@@ -139,6 +203,59 @@ describe('AltViewOptions', () => {
     fireEvent.click(screen.getByTestId(testId));
     expect(props.onTraceViewChange).toHaveBeenCalledWith(viewType);
     expect(trackViewChange).toHaveBeenCalledWith(viewType);
+  });
+
+  it.each([
+    [ETraceViewType.TraceGraph, 'menu-item-TraceGraph'],
+    [ETraceViewType.TraceStatistics, 'menu-item-TraceStatistics'],
+    [ETraceViewType.TraceSpansView, 'menu-item-TraceSpansView'],
+    [ETraceViewType.TraceFlamegraph, 'menu-item-TraceFlamegraph'],
+    [ETraceViewType.TraceLogs, 'menu-item-TraceLogs'],
+    [ETraceViewType.GenAITimelineViewer, 'menu-item-GenAITimelineViewer'],
+  ])('selects a view with Enter for %s', (viewType, testId) => {
+    // Before this fix the handler lived only on a nested anchor with no href,
+    // and rc-menu calls the item's onClick on Enter without clicking the
+    // label, so Enter on a focused item did nothing.
+    renderComponent({ viewType: ETraceViewType.TraceTimelineViewer });
+    fireEvent.keyDown(screen.getByTestId(testId), { key: 'Enter' });
+    expect(props.onTraceViewChange).toHaveBeenCalledWith(viewType);
+    expect(trackViewChange).toHaveBeenCalledWith(viewType);
+  });
+
+  it('starts a download with Enter', async () => {
+    const traceID = 'abc123';
+    const traceIdHex = traceID.padStart(32, '0');
+    const wire = { resourceSpans: [] };
+    jaegerClient.fetchTrace.mockResolvedValue(wire);
+    renderComponent({ traceID });
+
+    fireEvent.keyDown(screen.getByTestId('menu-item-trace-json-download'), { key: 'Enter' });
+
+    await waitFor(() => expect(downloadTraces).toHaveBeenCalledWith([wire], `trace-${traceIdHex}.json`));
+    expect(jaegerClient.fetchTrace).toHaveBeenCalledWith(traceIdHex);
+  });
+
+  it('ignores Enter while a backend download is in flight', async () => {
+    let resolveFetch;
+    jaegerClient.fetchTrace.mockReturnValue(
+      new Promise(resolve => {
+        resolveFetch = resolve;
+      })
+    );
+    renderComponent({ traceID: 'abc123' });
+
+    const item = screen.getByTestId('menu-item-trace-json-download');
+    fireEvent.keyDown(item, { key: 'Enter' });
+    await waitFor(() => expect(item).toHaveTextContent('Downloading Trace…'));
+    // rc-menu still calls the item's onClick on Enter while it is disabled,
+    // so the downloadingRef guard in downloadTrace is what stops the second
+    // download, not the disabled flag.
+    fireEvent.keyDown(item, { key: 'Enter' });
+    expect(jaegerClient.fetchTrace).toHaveBeenCalledTimes(1);
+
+    resolveFetch({ resourceSpans: [] });
+    await waitFor(() => expect(item).toHaveTextContent('Download Trace (OTLP JSON)'));
+    expect(downloadTraces).toHaveBeenCalledTimes(1);
   });
 
   it('renders JSON links to the v3 trace endpoint', () => {
