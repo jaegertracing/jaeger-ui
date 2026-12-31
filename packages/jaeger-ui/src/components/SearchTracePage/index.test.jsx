@@ -4,7 +4,7 @@
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-const { useEmbeddedStateMock, getConfigMock, useSearchTracesMock } = vi.hoisted(() => ({
+const { useEmbeddedStateMock, getConfigMock, useSearchTracesMock, useTracesMock } = vi.hoisted(() => ({
   useEmbeddedStateMock: jest.fn().mockReturnValue(null),
   getConfigMock: jest.fn(() => ({
     disableFileUploadControl: false,
@@ -15,6 +15,7 @@ const { useEmbeddedStateMock, getConfigMock, useSearchTracesMock } = vi.hoisted(
     },
   })),
   useSearchTracesMock: jest.fn(() => ({ data: undefined, isFetching: false, error: null })),
+  useTracesMock: jest.fn(() => new Map()),
 }));
 
 // Capture last props passed to SearchResults and FileLoader so tests can inspect/invoke them.
@@ -51,6 +52,14 @@ vi.mock('../../api/v3/client', () => ({
   },
 }));
 
+vi.mock('../../hooks/useTraceLoading', () => ({
+  useTraces: (...args) => useTracesMock(...args),
+  useTrace: jest.fn(),
+  getCachedTrace: jest.fn(),
+  populateTraceCache: jest.fn(),
+  reloadBackendTrace: jest.fn(),
+}));
+
 vi.mock('../../hooks/useTraceDiscovery', () => ({
   useServices: jest.fn(() => ({ data: [], isLoading: false })),
   useSpanNames: jest.fn(() => ({ data: [], isLoading: false })),
@@ -64,6 +73,7 @@ import '@testing-library/jest-dom';
 import { SearchTracePageImpl as SearchTracePage } from './index';
 import { useServices } from '../../hooks/useTraceDiscovery';
 import { ALL_SERVICES } from '../../constants/search-form';
+import { fetchedState } from '../../constants';
 import { useTraceDiffStore } from '../../stores/trace-diff-store';
 import { useClearUploadedTraces } from './useUploadedTraces';
 import { useSearchPanelStore, LS_WIDTH_KEY, LS_COLLAPSED_KEY } from './search-panel-store';
@@ -87,6 +97,8 @@ describe('<SearchTracePage>', () => {
     useEmbeddedStateMock.mockReturnValue(null);
     useSearchTracesMock.mockClear();
     useSearchTracesMock.mockReturnValue({ data: undefined, isFetching: false, error: null });
+    useTracesMock.mockClear();
+    useTracesMock.mockReturnValue(new Map());
     getConfigMock.mockReset();
     getConfigMock.mockReturnValue({
       disableFileUploadControl: false,
@@ -548,5 +560,298 @@ describe('<SearchTracePage> handleTracesLoaded and diffCohort', () => {
     expect(queryClient.getQueryData(['uploadedRawTraces'])).toEqual([]);
     expect(queryClient.getQueryData(['trace', 'uploaded-1'])).toBeUndefined();
     expect(queryClient.getQueryData(['trace', 'backend-1'])).toBeDefined();
+  });
+  describe('trace IDs named in the URL', () => {
+    const otelTrace = traceID => ({
+      traceID,
+      traceName: `svc / op-${traceID}`,
+      startTime: 1000,
+      duration: 500,
+      spans: [],
+      services: [],
+      rootSpans: [],
+      orphanSpanCount: 0,
+    });
+
+    const renderAt = entry =>
+      render(
+        <AllProvider initialEntries={[entry]}>
+          <SearchTracePage />
+        </AllProvider>
+      );
+
+    it('loads the listed traces and renders them as results', () => {
+      useTracesMock.mockReturnValue(
+        new Map([
+          ['aaa', { id: 'aaa', state: fetchedState.DONE, data: otelTrace('aaa') }],
+          ['bbb', { id: 'bbb', state: fetchedState.DONE, data: otelTrace('bbb') }],
+        ])
+      );
+
+      renderAt('/search?traceID=aaa&traceID=bbb');
+
+      expect(useTracesMock).toHaveBeenCalledWith(['aaa', 'bbb']);
+      expect(lastSearchResultsProps.traceSummaries.map(s => s.traceID)).toEqual(['aaa', 'bbb']);
+      expect(lastSearchResultsProps.traceLookupErrors).toEqual([]);
+      // The IDs are the query, so the page is not the homepage and the summaries endpoint is not called.
+      expect(lastSearchResultsProps.skipMessage).toBe(false);
+      expect(useSearchTracesMock.mock.calls[0][0]).toBeNull();
+    });
+
+    it('keeps an ID that could not be loaded visible instead of dropping it', () => {
+      useTracesMock.mockReturnValue(
+        new Map([
+          ['aaa', { id: 'aaa', state: fetchedState.DONE, data: otelTrace('aaa') }],
+          ['dead', { id: 'dead', state: fetchedState.ERROR, error: new Error('404 Not Found') }],
+        ])
+      );
+
+      renderAt('/search?traceID=aaa&traceID=dead');
+
+      expect(lastSearchResultsProps.traceSummaries.map(s => s.traceID)).toEqual(['aaa']);
+      expect(lastSearchResultsProps.traceLookupErrors).toEqual([
+        { traceID: 'dead', error: { message: '404 Not Found' } },
+      ]);
+    });
+
+    it('shows the loading state while the listed traces are in flight', () => {
+      useTracesMock.mockReturnValue(new Map([['aaa', { id: 'aaa', state: fetchedState.LOADING }]]));
+
+      renderAt('/search?traceID=aaa');
+
+      expect(lastSearchResultsProps.loading).toBe(true);
+    });
+
+    it('renders what has arrived instead of waiting for a slow ID', () => {
+      useTracesMock.mockReturnValue(
+        new Map([
+          ['aaa', { id: 'aaa', state: fetchedState.DONE, data: otelTrace('aaa') }],
+          ['slow', { id: 'slow', state: fetchedState.LOADING }],
+        ])
+      );
+
+      renderAt('/search?traceID=aaa&traceID=slow');
+
+      expect(lastSearchResultsProps.loading).toBe(false);
+      expect(lastSearchResultsProps.traceSummaries.map(s => s.traceID)).toEqual(['aaa']);
+    });
+
+    it('renders a failure row even while another ID is still loading', () => {
+      useTracesMock.mockReturnValue(
+        new Map([
+          ['dead', { id: 'dead', state: fetchedState.ERROR, error: new Error('404 Not Found') }],
+          ['slow', { id: 'slow', state: fetchedState.LOADING }],
+        ])
+      );
+
+      renderAt('/search?traceID=dead&traceID=slow');
+
+      expect(lastSearchResultsProps.loading).toBe(false);
+      expect(lastSearchResultsProps.traceLookupErrors).toEqual([
+        { traceID: 'dead', error: { message: '404 Not Found' } },
+      ]);
+    });
+
+    it('loads the trace of a span deep link and passes its span IDs through', () => {
+      const traceId = 'cccccccccccccccccccccccccccccccc';
+      useTracesMock.mockReturnValue(
+        new Map([[traceId, { id: traceId, state: fetchedState.DONE, data: otelTrace(traceId) }]])
+      );
+
+      renderAt(`/search?span=1a2b%203c4d@${traceId}`);
+
+      expect(useTracesMock).toHaveBeenCalledWith([traceId]);
+      expect(lastSearchResultsProps.spanLinks).toEqual({ [traceId]: '1a2b 3c4d' });
+      expect(lastSearchResultsProps.traceSummaries.map(s => s.traceID)).toEqual([traceId]);
+    });
+
+    it('does not look up any trace for a URL that names none', () => {
+      renderAt('/search?service=svc-a');
+      expect(useTracesMock).toHaveBeenCalledWith([]);
+    });
+
+    it('does not restore a cached search over an ID URL, or merge its results', async () => {
+      // A null query makes useSearchTraces subscribe to the most recent cached search, so an ID
+      // URL has to skip the hook instead of relying on the query being null.
+      const cachedQuery = { service: 'svc-a', start: '100', end: '200', limit: 20, lookback: '1h' };
+      const cachedSummary = { ...otelTrace('cached'), spanCount: 0, errorSpanCount: 0 };
+      // The real hook returns no data when skipped; with null it would hand back this cached
+      // search instead, which is the behaviour an ID URL must not get.
+      useSearchTracesMock.mockImplementation((_query, options) =>
+        options?.skip
+          ? { data: undefined, isFetching: false, error: null }
+          : { data: { results: [cachedSummary], query: cachedQuery }, isFetching: false, error: null }
+      );
+      useTracesMock.mockReturnValue(
+        new Map([['aaa', { id: 'aaa', state: fetchedState.DONE, data: otelTrace('aaa') }]])
+      );
+
+      let capturedSearch = null;
+      function LocationCapture() {
+        const { useLocation: useLoc } = require('react-router-dom');
+        capturedSearch = useLoc().search;
+        return null;
+      }
+
+      await act(async () => {
+        render(
+          <QueryClientProvider client={queryClient}>
+            <MemoryRouter initialEntries={['/search?traceID=aaa']}>
+              <SearchTracePage />
+              <LocationCapture />
+            </MemoryRouter>
+          </QueryClientProvider>
+        );
+      });
+
+      expect(useSearchTracesMock.mock.calls[0][1]).toEqual({ skip: true });
+      expect(capturedSearch).toBe('?traceID=aaa');
+      expect(lastSearchResultsProps.traceSummaries.map(s => s.traceID)).toEqual(['aaa']);
+    });
+
+    it('does not let the legacy lookback rewrite drop the IDs', async () => {
+      // searchQueryToUrlState() carries no trace IDs, so rewriting a mixed URL would lose them.
+      useTracesMock.mockReturnValue(
+        new Map([['aaa', { id: 'aaa', state: fetchedState.DONE, data: otelTrace('aaa') }]])
+      );
+
+      let capturedSearch = null;
+      function LocationCapture() {
+        const { useLocation: useLoc } = require('react-router-dom');
+        capturedSearch = useLoc().search;
+        return null;
+      }
+
+      await act(async () => {
+        render(
+          <QueryClientProvider client={queryClient}>
+            <MemoryRouter initialEntries={['/search?traceID=aaa&service=svc&lookback=1h']}>
+              <SearchTracePage />
+              <LocationCapture />
+            </MemoryRouter>
+          </QueryClientProvider>
+        );
+      });
+
+      expect(capturedSearch).toContain('traceID=aaa');
+      expect(lastSearchResultsProps.traceSummaries.map(s => s.traceID)).toEqual(['aaa']);
+    });
+
+    it('keeps the results area for an ID URL the all-services capability would block', () => {
+      getConfigMock.mockReturnValue({
+        disableFileUploadControl: false,
+        backendCapabilities: { searchWithoutServiceName: false },
+        tracking: { gaID: null, trackErrors: false, customWebAnalytics: null },
+      });
+      useTracesMock.mockReturnValue(
+        new Map([['aaa', { id: 'aaa', state: fetchedState.DONE, data: otelTrace('aaa') }]])
+      );
+
+      renderAt(`/search?traceID=aaa&service=${ALL_SERVICES}&start=1&end=2`);
+
+      expect(screen.queryByText(/does not support/)).not.toBeInTheDocument();
+      expect(lastSearchResultsProps.traceSummaries.map(s => s.traceID)).toEqual(['aaa']);
+    });
+
+    it('keeps the Uploaded badge when a URL names an uploaded trace', () => {
+      const uploaded = {
+        traceID: 'aaa',
+        traceName: 'uploaded trace',
+        rootServiceName: 'svc',
+        rootOperationName: 'op',
+        startTime: 1000,
+        duration: 500,
+        services: [],
+      };
+      queryClient.setQueryData(['uploadedSummaries'], [uploaded]);
+      useTracesMock.mockReturnValue(
+        new Map([['aaa', { id: 'aaa', state: fetchedState.DONE, data: otelTrace('aaa') }]])
+      );
+
+      renderAt('/search?traceID=aaa');
+
+      expect(lastSearchResultsProps.traceSummaries).toHaveLength(1);
+      expect(lastSearchResultsProps.traceSummaries[0].traceName).toBe('uploaded trace');
+      expect([...lastSearchResultsProps.uploadedTraceIDs]).toEqual(['aaa']);
+    });
+
+    it('does not fetch an ID that names an uploaded trace, by either spelling', () => {
+      const shortId = '0123456789abcdef';
+      const canonicalId = `0000000000000000${shortId}`;
+      queryClient.setQueryData(
+        ['uploadedSummaries'],
+        [
+          {
+            traceID: canonicalId,
+            traceName: 'uploaded trace',
+            rootServiceName: 'svc',
+            rootOperationName: 'op',
+            startTime: 1000,
+            duration: 500,
+            services: [],
+          },
+        ]
+      );
+
+      renderAt(`/search?traceID=${shortId}`);
+
+      // Fetching the alias would have written the backend copy over the uploaded trace in the
+      // ['trace', id] cache the two share.
+      expect(useTracesMock).toHaveBeenCalledWith([]);
+      expect(lastSearchResultsProps.traceSummaries.map(s => s.traceName)).toEqual(['uploaded trace']);
+      expect([...lastSearchResultsProps.uploadedTraceIDs]).toEqual([canonicalId]);
+    });
+
+    it('matches an uploaded trace whose ID the URL spells in upper case', () => {
+      const canonicalId = '00000000000000000123456789abcdef';
+      queryClient.setQueryData(
+        ['uploadedSummaries'],
+        [
+          {
+            traceID: canonicalId,
+            traceName: 'uploaded trace',
+            rootServiceName: 'svc',
+            rootOperationName: 'op',
+            startTime: 1000,
+            duration: 500,
+            services: [],
+          },
+        ]
+      );
+
+      renderAt('/search?traceID=0123456789ABCDEF');
+
+      expect(useTracesMock).toHaveBeenCalledWith([]);
+      expect(lastSearchResultsProps.traceSummaries.map(s => s.traceName)).toEqual(['uploaded trace']);
+    });
+
+    it('joins the span selections of two spellings of one trace', () => {
+      const shortId = '0123456789abcdef';
+      const canonicalId = `0000000000000000${shortId}`;
+      useTracesMock.mockReturnValue(
+        new Map([
+          [canonicalId, { id: canonicalId, state: fetchedState.DONE, data: otelTrace(canonicalId) }],
+          [shortId, { id: shortId, state: fetchedState.DONE, data: otelTrace(canonicalId) }],
+        ])
+      );
+
+      renderAt(`/search?span=1111@${canonicalId}&span=2222@${shortId}`);
+
+      expect(lastSearchResultsProps.spanLinks).toEqual({ [canonicalId]: '1111 2222' });
+    });
+
+    it('keys span links by the canonical trace ID the summary carries', () => {
+      const shortId = '0123456789abcdef';
+      const canonicalId = `0000000000000000${shortId}`;
+      useTracesMock.mockReturnValue(
+        new Map([[shortId, { id: shortId, state: fetchedState.DONE, data: otelTrace(canonicalId) }]])
+      );
+
+      renderAt(`/search?span=1a2b@${shortId}`);
+
+      expect(useTracesMock).toHaveBeenCalledWith([shortId]);
+      expect(lastSearchResultsProps.spanLinks).toEqual({ [canonicalId]: '1a2b' });
+      expect(lastSearchResultsProps.traceSummaries.map(s => s.traceID)).toEqual([canonicalId]);
+    });
   });
 });

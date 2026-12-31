@@ -25,14 +25,17 @@ import {
 import ErrorMessage from '../common/ErrorMessage';
 import { toApiError } from '../../types/api-error';
 import type { ApiError } from '../../types/api-error';
+import type { TraceSummary } from '../../types/trace-summary';
 import FileLoader from './FileLoader';
 import { useUploadedTraces } from './useUploadedTraces';
+import { traceIDsFromUrlState, useUrlTraces } from './useUrlTraces';
 import VerticalResizer from '../common/VerticalResizer';
 import { useSearchPanelStore, PANEL_WIDTH_MIN, PANEL_WIDTH_MAX } from './search-panel-store';
 
 import './index.css';
 import JaegerLogo from '../../img/jaeger-logo.svg';
 import withRouteProps from '../../utils/withRouteProps';
+import { toTraceIdHex } from '../../utils/trace-id';
 import { useTraceDiffStore } from '../../stores/trace-diff-store';
 import { useEmbeddedState } from '../../stores/embedded-store';
 import { useShallow } from 'zustand/react/shallow';
@@ -52,7 +55,35 @@ export function SearchTracePageImpl() {
   }, [location.search]);
 
   const searchQuery = useMemo(() => searchQueryFromUrl(location.search), [location.search]);
-  const isHomepage = searchQuery === null;
+
+  // Trace IDs in the URL are a query of their own: they name the results instead of describing
+  // a search for them. searchQueryFromUrl() returns null for such a URL, so the page is only the
+  // homepage when neither form is present.
+  const urlTraceIDs = useMemo(() => traceIDsFromUrlState(urlQueryParams), [urlQueryParams]);
+
+  const { uploadedSummaries, uploadedRawTraces, handleTracesLoaded } = useUploadedTraces();
+
+  // An ID that names an uploaded trace is not fetched. The upload already supplies the summary, and
+  // a fetch through another spelling of the ID would write the backend's copy over the uploaded one
+  // in the ['trace', id] cache the two share, while the trace page still treats it as an upload.
+  // Hex is case-insensitive and toTraceIdHex() keeps the case it was given, so both sides are
+  // lowered before they are compared.
+  const uploadedTraceIDSet = useMemo(
+    () => new Set(uploadedSummaries.map(summary => summary.traceID.toLowerCase())),
+    [uploadedSummaries]
+  );
+  const urlTraceIDsToLoad = useMemo(
+    () => urlTraceIDs.filter(traceID => !uploadedTraceIDSet.has(toTraceIdHex(traceID).toLowerCase())),
+    [urlTraceIDs, uploadedTraceIDSet]
+  );
+
+  const {
+    summaries: urlTraceSummaries,
+    errors: traceLookupErrors,
+    loading: loadingUrlTraces,
+  } = useUrlTraces(urlTraceIDsToLoad);
+
+  const isHomepage = searchQuery === null && urlTraceIDs.length === 0;
 
   const navigate = useNavigate();
 
@@ -61,15 +92,22 @@ export function SearchTracePageImpl() {
   // search would go out unscoped and come back empty with nothing to explain why. Skip it
   // and say so instead. The URL is left as it is — rewriting it would destroy the link the
   // user was given, and it works again against a deployment that supports the query.
+  // Only a filter search is restricted. An ID query does not go through the search endpoint, so
+  // the capability cannot stop it, and the error must not take the results area from it.
   const allServicesUnsupported = Boolean(
-    searchQuery?.service === ALL_SERVICES && !backendCapabilities?.searchWithoutServiceName
+    urlTraceIDs.length === 0 &&
+    searchQuery?.service === ALL_SERVICES &&
+    !backendCapabilities?.searchWithoutServiceName
   );
 
+  // A URL that names trace IDs is skipped rather than passed as null: null makes the hook
+  // subscribe to the most recent cached search, whose results would then be merged into the
+  // IDs' results and whose query would be restored over the URL by the effect below.
   const {
     data: searchData,
     isFetching: loadingTraces,
     error: searchError,
-  } = useSearchTraces(searchQuery, { skip: allServicesUnsupported });
+  } = useSearchTraces(searchQuery, { skip: allServicesUnsupported || urlTraceIDs.length > 0 });
 
   // When the user returns to /search via TopNav (URL loses query params), restore the URL
   // from the cached query so the address bar remains shareable and bookmarkable.
@@ -77,25 +115,50 @@ export function SearchTracePageImpl() {
   // isQueryEmpty guards against navigating to a URL that would still parse as null,
   // which would re-trigger this effect on the next render.
   useEffect(() => {
-    if (!searchQuery && searchData?.query && !isQueryEmpty(searchData.query)) {
+    if (isHomepage && searchData?.query && !isQueryEmpty(searchData.query)) {
       navigate(getUrl(searchQueryToUrlState(searchData.query)), { replace: true });
     }
-  }, [searchQuery, searchData?.query, navigate]);
+  }, [isHomepage, searchData?.query, navigate]);
 
   // Upgrade legacy URLs that carry only `lookback` without `start`/`end`
   // (e.g. links from HotROD). searchQueryFromUrl derives the timestamps in
   // memory so the API call succeeds, then we rewrite the URL to the canonical
   // form so the link becomes repeatable and shareable.
+  // An ID URL is left alone: searchQueryToUrlState() carries no trace IDs, so rewriting it would
+  // drop them and turn the link into a plain service search.
   const rawUrlState = useMemo(() => getUrlState(location.search), [location.search]);
   useEffect(() => {
-    if (searchQuery?.start && searchQuery?.end && !rawUrlState.start && !rawUrlState.end) {
+    if (
+      urlTraceIDs.length === 0 &&
+      searchQuery?.start &&
+      searchQuery?.end &&
+      !rawUrlState.start &&
+      !rawUrlState.end
+    ) {
       navigate(getUrl(searchQueryToUrlState(searchQuery)), { replace: true });
     }
-  }, [searchQuery, rawUrlState, navigate]);
+  }, [urlTraceIDs, searchQuery, rawUrlState, navigate]);
 
-  const { uploadedSummaries, uploadedRawTraces, handleTracesLoaded } = useUploadedTraces();
+  // spanLinks is keyed by the trace ID as the URL spelled it, which may be a short hex or a
+  // base64 form, while a summary carries the canonical ID the backend returned. SearchResults
+  // looks the links up by the summary's ID, so the keys are converted the same way the fetch
+  // converts them.
+  const spanLinks = useMemo(() => {
+    const links = urlQueryParams?.spanLinks;
+    if (!links) return undefined;
+    // Two spellings of one trace collapse to one key, so their selections are joined the way
+    // getUrlState() already joins repeated span params for a single trace.
+    const merged = new Map<string, string>();
+    Object.entries(links).forEach(([traceID, spanIDs]) => {
+      const key = toTraceIdHex(traceID);
+      const prior = merged.get(key);
+      merged.set(key, prior ? `${prior} ${spanIDs}` : spanIDs);
+    });
+    return Object.fromEntries(merged);
+  }, [urlQueryParams]);
 
-  // Merge API and uploaded summaries, deduplicating by traceID (API results take precedence).
+  // Merge API, uploaded and URL-requested summaries, deduplicating by traceID. Precedence runs
+  // API results, then uploads, then the traces the URL named by ID.
   // Duplicates arise when the same file is uploaded twice or an uploaded trace also appears
   // in API results; without dedup the list gets duplicate React keys and may render incorrectly.
   // `seen` is updated as each uploaded entry is accepted so duplicates within uploads are
@@ -107,16 +170,22 @@ export function SearchTracePageImpl() {
   const { traceSummaries, uploadedTraceIDs } = useMemo(() => {
     const apiTraceSummaries = searchData?.results ?? [];
     const seen = new Set(apiTraceSummaries.map(s => s.traceID));
-    const uniqueUploaded = uploadedSummaries.filter(s => {
-      if (seen.has(s.traceID)) return false;
-      seen.add(s.traceID);
-      return true;
-    });
+    const dedupe = (summaries: TraceSummary[]) =>
+      summaries.filter(s => {
+        if (seen.has(s.traceID)) return false;
+        seen.add(s.traceID);
+        return true;
+      });
+    // Uploads are deduplicated before the URL lookups: FileLoader and useTraces share the
+    // ['trace', id] cache, so an ID naming an uploaded trace is answered from that cache, and the
+    // upload has to win the tie or the same data would lose its Uploaded badge.
+    const uniqueUploaded = dedupe(uploadedSummaries);
+    const uniqueUrlTraces = dedupe(urlTraceSummaries);
     return {
-      traceSummaries: [...apiTraceSummaries, ...uniqueUploaded],
+      traceSummaries: [...apiTraceSummaries, ...uniqueUploaded, ...uniqueUrlTraces],
       uploadedTraceIDs: new Set(uniqueUploaded.map(s => s.traceID)),
     };
-  }, [searchData, uploadedSummaries]);
+  }, [searchData, urlTraceSummaries, uploadedSummaries]);
 
   const [activeTab, setActiveTab] = useState<'searchForm' | 'fileLoader'>('searchForm');
 
@@ -183,6 +252,11 @@ export function SearchTracePageImpl() {
     // Keep the HTTP details so ErrorMessage shows the Status, URL, Query, and body rows.
     errors.push(toApiError(searchError));
   }
+
+  // Only the first URL lookup blocks the results area. Once one trace or one failure is in hand it
+  // is rendered, so a slow ID cannot hide the lookups that finished, the uploads or a search.
+  const awaitingFirstUrlTrace =
+    loadingUrlTraces && traceSummaries.length === 0 && traceLookupErrors.length === 0;
 
   const hasTraceResults = traceSummaries.length > 0;
   const showErrors = errors.length > 0 && !loadingTraces;
@@ -294,13 +368,14 @@ export function SearchTracePageImpl() {
               diffCohort,
               disableComparisons: !!embedded,
               hideGraph: Boolean(embedded?.searchHideGraph),
-              loading: loadingTraces || isStale,
+              loading: loadingTraces || isStale || awaitingFirstUrlTrace,
               maxTraceDuration,
               showStandaloneLink: Boolean(embedded),
               skipMessage: isHomepage,
-              spanLinks: urlQueryParams?.spanLinks,
+              spanLinks,
               searchLatency: searchData?.searchLatency,
               traceSummaries,
+              traceLookupErrors,
               uploadedTraceIDs,
               rawTraces: uploadedRawTraces,
             } as any)}
