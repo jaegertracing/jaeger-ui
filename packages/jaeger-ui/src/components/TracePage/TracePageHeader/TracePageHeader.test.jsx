@@ -161,6 +161,20 @@ describe('<TracePageHeader>', () => {
     vi.restoreAllMocks();
   });
 
+  it('shows the number of filtered spans alongside the unchanged total and offers to clear the filter', () => {
+    expect(screen.queryByText('Filtered out')).not.toBeInTheDocument();
+    const clear = vi.fn();
+    wrapper.rerender(
+      <MemoryRouter>
+        <TracePageHeader {...defaultProps} hiddenSpans={{ count: 1, clear }} />
+      </MemoryRouter>
+    );
+    expect(screen.getByTestId('header-item-span-count')).toHaveTextContent('2');
+    expect(screen.getByTestId('header-item-filtered-out')).toHaveTextContent('1');
+    fireEvent.click(screen.getByRole('button', { name: 'Show all spans' }));
+    expect(clear).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ['12h', 'October 15 2026, 3:04:05.123 pm'],
     ['24h', 'October 15 2026, 15:04:05.123'],

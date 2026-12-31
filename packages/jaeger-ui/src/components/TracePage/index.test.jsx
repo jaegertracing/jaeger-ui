@@ -705,6 +705,29 @@ describe('<TracePage>', () => {
     }
   });
 
+  it('offers to clear hidden spans only in views that apply the filter and keeps the tree mode', () => {
+    const root = trace.spans[0];
+    mockTraceTimelineStore.spanFilter = {
+      clauses: [{ verb: 'hide', criterion: { shape: 'text', text: root.spanID } }],
+      treeMode: 'remove',
+    };
+    filterSpansSpy.mockReturnValue(new Set([root.spanID]));
+    try {
+      render(<TracePage {...defaultProps} />);
+      expect(capturedHeaderProps.hiddenSpans.count).toBe(trace.spans.length);
+      act(() => capturedHeaderProps.hiddenSpans.clear());
+      expect(mockTraceTimelineStore.setSpanFilter).toHaveBeenLastCalledWith({
+        clauses: [],
+        treeMode: 'remove',
+      });
+      act(() => capturedHeaderProps.onTraceViewChange(ETraceViewType.TraceStatistics));
+      expect(capturedHeaderProps.hiddenSpans).toBeNull();
+    } finally {
+      mockTraceTimelineStore.spanFilter = EMPTY_SPAN_FILTER;
+      filterSpansSpy.mockImplementation(() => new Set());
+    }
+  });
+
   it('counts every text match in the statistics view, which draws the whole trace', () => {
     mockHeaderHeight();
     const [root] = trace.spans;

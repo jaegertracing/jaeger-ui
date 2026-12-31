@@ -534,6 +534,10 @@ export function TracePageImpl(props: TProps) {
     hideDisabledReason,
     onConvertSearch: convertSearchToClause,
     spanFilterNode: viewTypeIsNavigable(viewType) ? spanFilterNode : null,
+    hiddenSpans:
+      viewTypeIsNavigable(viewType) && filteredOutSpanIDs.size > 0
+        ? { count: filteredOutSpanIDs.size, clear: () => applyFilter({ ...spanFilter, clauses: [] }) }
+        : null,
     disableJsonView,
     showArchiveButton: !isEmbedded && archiveEnabled && hasArchiveStorage,
     showStandaloneLink: isEmbedded,
