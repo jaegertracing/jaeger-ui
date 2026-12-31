@@ -214,7 +214,17 @@ describe('AltViewOptions', () => {
     renderComponent({ traceID: 'abc123' });
 
     expect(screen.queryByTestId('menu-item-trace-json-download')).not.toBeInTheDocument();
-    expect(screen.getByTestId('menu-item-trace-json')).toBeInTheDocument();
+    expect(screen.queryByTestId('menu-item-trace-json')).not.toBeInTheDocument();
+  });
+
+  it('hides the backend JSON links for an uploaded trace', () => {
+    const traceID = '0123456789abcdef0123456789abcdef';
+    setUploaded(traceID, { resourceSpans: [{ scopeSpans: [{ spans: [{ traceId: traceID }] }] }] });
+    renderComponent({ traceID });
+
+    expect(screen.queryByTestId('menu-item-trace-json')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('menu-item-trace-json-unadjusted')).not.toBeInTheDocument();
+    expect(screen.getByTestId('menu-item-trace-json-download')).toBeInTheDocument();
   });
 
   it('ignores clicks while a backend download is in flight', async () => {

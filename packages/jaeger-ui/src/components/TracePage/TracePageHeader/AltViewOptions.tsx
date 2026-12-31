@@ -91,34 +91,38 @@ export default function AltViewOptions(props: Props) {
         setDownloading(false);
       }
     };
-    dropdownItems.push(
-      {
-        key: 'trace-json',
-        label: (
-          <Link
-            to={`${traceUrl}?prettyPrint=true`}
-            rel="noopener noreferrer"
-            target={getTargetBlankOrTop()}
-            onClick={trackJsonView}
-          >
-            Trace JSON
-          </Link>
-        ),
-      },
-      {
-        key: 'trace-json-unadjusted',
-        label: (
-          <Link
-            to={`${traceUrl}?rawTraces=true&prettyPrint=true`}
-            rel="noopener noreferrer"
-            target={getTargetBlankOrTop()}
-            onClick={trackRawJsonView}
-          >
-            Trace JSON (unadjusted)
-          </Link>
-        ),
-      }
-    );
+    // These links read the trace from the backend, which may not have an uploaded trace or may
+    // hold a different one under its ID, so they are hidden for uploads.
+    if (!uploaded) {
+      dropdownItems.push(
+        {
+          key: 'trace-json',
+          label: (
+            <Link
+              to={`${traceUrl}?prettyPrint=true`}
+              rel="noopener noreferrer"
+              target={getTargetBlankOrTop()}
+              onClick={trackJsonView}
+            >
+              Trace JSON
+            </Link>
+          ),
+        },
+        {
+          key: 'trace-json-unadjusted',
+          label: (
+            <Link
+              to={`${traceUrl}?rawTraces=true&prettyPrint=true`}
+              rel="noopener noreferrer"
+              target={getTargetBlankOrTop()}
+              onClick={trackRawJsonView}
+            >
+              Trace JSON (unadjusted)
+            </Link>
+          ),
+        }
+      );
+    }
     // A legacy Jaeger JSON upload has no OTLP document to write, so the item is hidden for it.
     if (!uploaded || isOtlpDocument(uploadedRaw)) {
       dropdownItems.push({

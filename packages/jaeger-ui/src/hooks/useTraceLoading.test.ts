@@ -108,6 +108,59 @@ describe('populateTraceCache', () => {
     populateTraceCache(otelTrace2);
     expect(getCachedTrace(otelTrace.traceID)).toBe(otelTrace2);
   });
+
+  describe('over a backend copy of the same trace', () => {
+    const upload = specToTrace({ ...traceSpec, spans: [{ spanID: '0000000000000004', name: 'op-D' }] });
+    // Reads data while rendering, like TracePage does: useQuery only re-renders for fields that are read.
+    const openPage = () =>
+      renderHook(() => useTrace(otelTrace.traceID).data, { wrapper: makeWrapper(appQueryClient) });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('keeps the upload past the default gcTime of that copy', () => {
+      vi.useFakeTimers();
+      const queryKey = ['trace', otelTrace.traceID];
+      appQueryClient.setQueryData(queryKey, otelTrace);
+      expect(appQueryClient.getQueryCache().find({ queryKey })?.gcTime).toBe(5 * 60 * 1000);
+      populateTraceCache(upload);
+      vi.advanceTimersByTime(10 * 60 * 1000);
+      expect(getCachedTrace(otelTrace.traceID)).toBe(upload);
+    });
+
+    it('shows the upload everywhere the trace is open', async () => {
+      mockFetchTrace.mockResolvedValue(wireTrace);
+      const pages = [openPage(), openPage()];
+      await waitFor(() => pages.forEach(page => expect(page.result.current).toBeDefined()));
+      populateTraceCache(upload);
+      await waitFor(() => pages.forEach(page => expect(page.result.current).toBe(upload)));
+    });
+
+    it('keeps the upload when a page that shows the trace closes before it renders again', async () => {
+      mockFetchTrace.mockResolvedValue(wireTrace);
+      const { result, unmount } = openPage();
+      await waitFor(() => expect(result.current).toBeDefined());
+      vi.useFakeTimers();
+      act(() => {
+        populateTraceCache(upload);
+        unmount();
+      });
+      vi.advanceTimersByTime(10 * 60 * 1000);
+      expect(getCachedTrace(otelTrace.traceID)).toBe(upload);
+    });
+
+    it('keeps the upload when the backend answers a page that was still loading', async () => {
+      let answer = (_trace: TracesDataWire) => {};
+      mockFetchTrace.mockReturnValue(new Promise(resolve => (answer = resolve)));
+      const { result } = openPage();
+      populateTraceCache(upload);
+      await waitFor(() => expect(result.current).toBe(upload));
+      await act(async () => answer(wireTrace));
+      expect(result.current).toBe(upload);
+      expect(getCachedTrace(otelTrace.traceID)).toBe(upload);
+    });
+  });
 });
 
 describe('useTrace', () => {
