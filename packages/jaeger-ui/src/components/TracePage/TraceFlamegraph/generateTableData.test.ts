@@ -84,6 +84,7 @@ describe('generateTableData', () => {
     expect(rows[0].total).toBe(150); // 100 + 50
     expect(rows[0].self).toBe(150); // both are leaves, self = duration
     expect(rows[0].count).toBe(2);
+    expect(rows[0].spanIDs).toEqual(['s1', 's2']);
   });
 
   it('handles overlapping children correctly', () => {

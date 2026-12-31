@@ -233,7 +233,7 @@ export function TracePageImpl(props: TProps) {
   // TraceGraph (DAG + vertex-key matching) and the timeline views (span matches the filter leaves
   // visible) own their search and report it through onSearchResults. Every other view uses the span
   // matches computed below in this component, which keeps the header count working for views
-  // without search wiring (flamegraph, logs).
+  // without search wiring (logs).
   const [viewFind, setViewFind] = useState(NO_VIEW_FIND);
   // One reporter per view, so that each report says which view sent it and the page counts only the
   // current view's report. On a trace without GenAI spans, the timeline and GenAI views render the

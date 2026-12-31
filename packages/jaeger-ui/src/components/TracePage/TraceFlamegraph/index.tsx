@@ -63,7 +63,6 @@ const TraceFlamegraph = ({ trace, findMatchesIDs }: TraceFlamegraphProps) => {
   // Lower bound for the table fraction, derived from the (fixed) first column's width so the
   // resizer can't shrink the table narrower than the Service & Operation column.
   const [tableMinFraction, setTableMinFraction] = useState(0.2);
-  const [searchQuery, setSearchQuery] = useState('');
   const [selectedItem, setSelectedItem] = useState<string | null>(null);
   const [chartZoomed, setChartZoomed] = useState(false);
   const [collapsedSelection, setCollapsedSelection] = useState<{
@@ -79,21 +78,8 @@ const TraceFlamegraph = ({ trace, findMatchesIDs }: TraceFlamegraphProps) => {
   const tableData = useMemo(() => (trace ? generateTableData(trace) : []), [trace]);
   const maxSelf = useMemo(() => Math.max(...tableData.map(r => r.self), 1), [tableData]);
   const maxTotal = useMemo(() => Math.max(...tableData.map(r => r.total), 1), [tableData]);
-  // Find also matches attributes, events and span IDs, which the names here do not show, so the
-  // table lists the rows of its matched spans rather than rows whose name contains its text.
-  const findNames = useMemo(
-    () =>
-      trace && findMatchesIDs
-        ? new Set(
-            trace.spans
-              .filter(span => findMatchesIDs.has(span.spanID))
-              .map(span => `${span.resource.serviceName}: ${span.name}`)
-          )
-        : null,
-    [trace, findMatchesIDs]
-  );
 
-  const isDirty = searchQuery !== '' || selectedItem !== null || chartZoomed || collapsedRoot !== null;
+  const isDirty = selectedItem !== null || chartZoomed || collapsedRoot !== null;
   const showChart = viewMode === 'flamegraph' || viewMode === 'both';
   const showTable = viewMode === 'table' || viewMode === 'both';
 
@@ -220,7 +206,7 @@ const TraceFlamegraph = ({ trace, findMatchesIDs }: TraceFlamegraphProps) => {
   }, [findMatchesIDs]);
 
   useEffect(() => {
-    const query = selectedItem || searchQuery || findMatchesIDs;
+    const query = selectedItem || findMatchesIDs;
     searchActiveRef.current = Boolean(query);
     if (!chartRef.current) return;
     if (query) {
@@ -228,7 +214,7 @@ const TraceFlamegraph = ({ trace, findMatchesIDs }: TraceFlamegraphProps) => {
     } else {
       chartRef.current.clear();
     }
-  }, [searchQuery, selectedItem, findMatchesIDs, viewMode, flameData, tableWidth]);
+  }, [selectedItem, findMatchesIDs, viewMode, flameData, tableWidth]);
 
   // Keep the resizer's minimum tied to the fixed first column's width, recomputing on layout
   // changes (mode switch, data change, window resize). Without this the table could be dragged
@@ -256,7 +242,6 @@ const TraceFlamegraph = ({ trace, findMatchesIDs }: TraceFlamegraphProps) => {
   }, [tableMinFraction]);
 
   const handleReset = useCallback(() => {
-    setSearchQuery('');
     setSelectedItem(null);
     setChartZoomed(false);
     setCollapsedSelection(null);
@@ -278,15 +263,6 @@ const TraceFlamegraph = ({ trace, findMatchesIDs }: TraceFlamegraphProps) => {
     setSelectedItem(prev => (prev === name ? null : name));
   }, []);
 
-  const handleSearchChange = useCallback(
-    (query: string) => {
-      setSearchQuery(query);
-      // Without a query the table goes back to the Find rows, which may not include the selected one.
-      if (query || findMatchesIDs) setSelectedItem(null);
-    },
-    [findMatchesIDs]
-  );
-
   const handleContextMenuClose = useCallback(() => {
     setContextMenu(null);
   }, []);
@@ -303,7 +279,6 @@ const TraceFlamegraph = ({ trace, findMatchesIDs }: TraceFlamegraphProps) => {
     if (contextMenu) {
       const rawName = contextMenu.name.replace(/\s*\([^)]*%,\s*[^)]*\)\s*$/, '');
       setSelectedItem(rawName);
-      setSearchQuery('');
     }
     setContextMenu(null);
   }, [contextMenu]);
@@ -321,8 +296,6 @@ const TraceFlamegraph = ({ trace, findMatchesIDs }: TraceFlamegraphProps) => {
       <FlamegraphToolbar
         viewMode={viewMode}
         onViewModeChange={setViewMode}
-        searchQuery={searchQuery}
-        onSearchChange={handleSearchChange}
         onReset={handleReset}
         isDirty={isDirty}
         chartZoomed={chartZoomed}
@@ -341,8 +314,7 @@ const TraceFlamegraph = ({ trace, findMatchesIDs }: TraceFlamegraphProps) => {
           >
             <FlamegraphTable
               data={tableData}
-              searchQuery={searchQuery}
-              findNames={findNames}
+              findMatchesIDs={findMatchesIDs}
               selectedItem={selectedItem}
               onRowClick={handleRowClick}
               maxSelf={maxSelf}

@@ -7,10 +7,11 @@
 // Sortable table showing aggregated span durations by service:operation,
 // with color-coded service indicators and proportional duration bars.
 
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { Table, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import type { SorterResult } from 'antd/es/table/interface';
+import cx from 'classnames';
 
 import { useConfig } from '../../../hooks/useConfig';
 import colorGenerator from '../../../utils/color-generator';
@@ -21,35 +22,20 @@ import { IFlamegraphTableRow } from './generateTableData';
 
 type Props = {
   data: IFlamegraphTableRow[];
-  searchQuery: string;
-  // Rows to show when there is no search query: the spans the trace page's Find matched.
-  findNames?: ReadonlySet<string> | null;
+  // The spans the trace page's Find matched.
+  findMatchesIDs?: ReadonlySet<string> | null;
   selectedItem: string | null;
   onRowClick: (name: string) => void;
   maxSelf: number;
   maxTotal: number;
 };
 
-const FlamegraphTable = ({
-  data,
-  searchQuery,
-  findNames,
-  selectedItem,
-  onRowClick,
-  maxSelf,
-  maxTotal,
-}: Props) => {
+const FlamegraphTable = ({ data, findMatchesIDs, selectedItem, onRowClick, maxSelf, maxTotal }: Props) => {
   const { useOpenTelemetryTerms } = useConfig();
   const [sortState, setSortState] = useState<{ field: string; order: 'ascend' | 'descend' }>({
     field: 'self',
     order: 'descend',
   });
-
-  const filteredData = useMemo(() => {
-    if (!searchQuery) return findNames ? data.filter(row => findNames.has(row.name)) : data;
-    const q = searchQuery.toLowerCase();
-    return data.filter(row => row.name.toLowerCase().includes(q));
-  }, [data, searchQuery, findNames]);
 
   const handleTableChange = (
     _pagination: any,
@@ -136,13 +122,18 @@ const FlamegraphTable = ({
   return (
     <Table
       columns={columns}
-      dataSource={filteredData}
+      dataSource={data}
       rowKey="key"
       size="small"
       pagination={false}
       showSorterTooltip={false}
       onChange={handleTableChange}
-      rowClassName={record => (record.name === selectedItem ? 'Flamegraph-table--row-selected' : '')}
+      rowClassName={record =>
+        cx({
+          'Flamegraph-table--row-selected': record.name === selectedItem,
+          'is-search-match': findMatchesIDs && record.spanIDs.some(id => findMatchesIDs.has(id)),
+        })
+      }
       onRow={record => ({
         onClick: () => onRowClick(record.name),
       })}

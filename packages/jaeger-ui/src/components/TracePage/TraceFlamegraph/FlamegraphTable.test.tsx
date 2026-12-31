@@ -13,14 +13,37 @@ vi.mock('../../../hooks/useConfig', () => ({
 }));
 
 const sampleData: IFlamegraphTableRow[] = [
-  { key: 'svc-a: op-1', serviceName: 'svc-a', name: 'svc-a: op-1', count: 3, self: 500000, total: 1000000 },
-  { key: 'svc-b: op-2', serviceName: 'svc-b', name: 'svc-b: op-2', count: 1, self: 200000, total: 400000 },
-  { key: 'svc-a: op-3', serviceName: 'svc-a', name: 'svc-a: op-3', count: 2, self: 100000, total: 300000 },
+  {
+    key: 'svc-a: op-1',
+    serviceName: 'svc-a',
+    name: 'svc-a: op-1',
+    spanIDs: ['a1', 'a2', 'a3'],
+    count: 3,
+    self: 500000,
+    total: 1000000,
+  },
+  {
+    key: 'svc-b: op-2',
+    serviceName: 'svc-b',
+    name: 'svc-b: op-2',
+    spanIDs: ['b1'],
+    count: 1,
+    self: 200000,
+    total: 400000,
+  },
+  {
+    key: 'svc-a: op-3',
+    serviceName: 'svc-a',
+    name: 'svc-a: op-3',
+    spanIDs: ['a4', 'a5'],
+    count: 2,
+    self: 100000,
+    total: 300000,
+  },
 ];
 
 const defaultProps = {
   data: sampleData,
-  searchQuery: '',
   selectedItem: null,
   onRowClick: vi.fn(),
   maxSelf: 500000,
@@ -66,17 +89,18 @@ describe('<FlamegraphTable />', () => {
     expect(screen.getByText('2')).toBeInTheDocument();
   });
 
-  it('filters rows by searchQuery', () => {
-    render(<FlamegraphTable {...defaultProps} searchQuery="op-1" />);
-    expect(screen.getByText('op-1')).toBeInTheDocument();
-    expect(screen.queryByText('op-2')).not.toBeInTheDocument();
-    expect(screen.queryByText('op-3')).not.toBeInTheDocument();
+  it('highlights the rows with a span Find matched and keeps the others', () => {
+    render(<FlamegraphTable {...defaultProps} findMatchesIDs={new Set(['a2'])} />);
+    expect(screen.getByText('op-1').closest('tr')).toHaveClass('is-search-match');
+    expect(screen.getByText('op-2').closest('tr')).not.toHaveClass('is-search-match');
+    expect(screen.getByText('op-3').closest('tr')).not.toHaveClass('is-search-match');
   });
 
-  it('search is case-insensitive', () => {
-    render(<FlamegraphTable {...defaultProps} searchQuery="SVC-B" />);
-    expect(screen.getByText('op-2')).toBeInTheDocument();
-    expect(screen.queryByText('op-1')).not.toBeInTheDocument();
+  it('keeps every row when Find has no matches', () => {
+    const { container } = render(<FlamegraphTable {...defaultProps} findMatchesIDs={new Set()} />);
+    // header row + 3 data rows
+    expect(screen.getAllByRole('row')).toHaveLength(4);
+    expect(container.querySelector('.is-search-match')).not.toBeInTheDocument();
   });
 
   it('calls onRowClick with row name when row is clicked', () => {
