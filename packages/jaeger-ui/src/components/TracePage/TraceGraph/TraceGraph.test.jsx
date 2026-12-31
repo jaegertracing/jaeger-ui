@@ -173,11 +173,11 @@ describe('<TraceGraph>', () => {
     expect(screen.getByText('Service')).toBeInTheDocument();
 
     // Verify edge type explanations
-    expect(screen.getByText('ChildOf')).toBeInTheDocument();
-    expect(screen.getByText('Non-Blocking')).toBeInTheDocument();
+    const helpContent = screen.getByTestId('help-content');
+    const legendTexts = helpContent.querySelectorAll('.TraceGraph--legendText');
+    expect(Array.from(legendTexts, text => text.textContent)).toEqual(['ChildOf', 'Non-Blocking']);
 
     // Verify self time explanation
-    const helpContent = screen.getByTestId('help-content');
     const selfTimeExplanation = helpContent.querySelector('div:last-child');
     expect(selfTimeExplanation).toHaveTextContent(
       'Self time is the total time spent in a span when it was not waiting on children'
@@ -202,6 +202,17 @@ describe('<TraceGraph>', () => {
 
     const edge2 = { from: 0, to: 1, isNonBlocking: false };
     expect(setOnEdgePath({ edge: edge2 })).toEqual({});
+  });
+
+  it.each([
+    ['an edge with a failed hop', { isNonBlocking: false, hasError: true }, { className: 'is-error' }],
+    [
+      'an edge of messages with a failed hop',
+      { isNonBlocking: true, hasError: true },
+      { strokeDasharray: 4, className: 'is-error' },
+    ],
+  ])('returns the class and the dash of %s', (_description, edgeData, expected) => {
+    expect(setOnEdgePath({ edge: { from: 0, to: 1, ...edgeData } })).toEqual(expected);
   });
 
   it('asks the layout for curved edges', () => {
@@ -578,7 +589,9 @@ describe('<TraceGraph>', () => {
       expect(Array.from(help.querySelectorAll('.TraceGraph--legendText'), text => text.textContent)).toEqual([
         'Call',
         'Messages only',
+        'Failed',
       ]);
+      expect(help.querySelectorAll('.TraceGraph--legendLine.is-error')).toHaveLength(1);
       expect(help.lastElementChild).toHaveTextContent(
         'A node of the graph stands for one or more service nodes, and its self time is the sum of their self times. ' +
           'The self time of a service node is its duration minus the time during which it waits for the service ' +

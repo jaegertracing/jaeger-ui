@@ -75,13 +75,13 @@ describe('buildMergedServiceNodeGraph', () => {
 
     it('has an edge from the parent of each node, non-blocking when every hop on it is a message', () => {
       expect(graph.edges).toEqual([
-        { from: '0', to: '1', isNonBlocking: false },
-        { from: '0', to: '2', isNonBlocking: false },
+        { from: '0', to: '1', isNonBlocking: false, hasError: false },
+        { from: '0', to: '2', isNonBlocking: false, hasError: false },
         // The callee reported no spans, and the caller span is a PRODUCER span.
-        { from: '0', to: '3', isNonBlocking: true },
+        { from: '0', to: '3', isNonBlocking: true, hasError: false },
         // One hop to worker is a message and the other is a synchronous call.
-        { from: '0', to: '4', isNonBlocking: false },
-        { from: '0', to: '5', isNonBlocking: true },
+        { from: '0', to: '4', isNonBlocking: false, hasError: false },
+        { from: '0', to: '5', isNonBlocking: true, hasError: false },
       ]);
     });
 
@@ -102,8 +102,8 @@ describe('buildMergedServiceNodeGraph', () => {
       ]);
       // The database is called by cart, not by the root, so its edge starts at the node of cart.
       expect(graph.edges).toEqual([
-        { from: '0', to: '1', isNonBlocking: false },
-        { from: '1', to: '2', isNonBlocking: false },
+        { from: '0', to: '1', isNonBlocking: false, hasError: false },
+        { from: '1', to: '2', isNonBlocking: false, hasError: false },
       ]);
     });
 
@@ -149,8 +149,8 @@ describe('buildMergedServiceNodeGraph', () => {
     ]);
     // Each endpoint of worker has an edge of its own: the message, and then the synchronous call.
     expect(graph.edges.filter(edge => edge.to === '5' || edge.to === '6')).toEqual([
-      { from: '0', to: '5', isNonBlocking: true },
-      { from: '0', to: '6', isNonBlocking: false },
+      { from: '0', to: '5', isNonBlocking: true, hasError: false },
+      { from: '0', to: '6', isNonBlocking: false, hasError: false },
     ]);
   });
 
@@ -188,6 +188,64 @@ describe('buildMergedServiceNodeGraph', () => {
     const [vertex] = graphOf(nanosecondTrace, 'graph-by-service').vertices;
 
     expect(vertex.data).toMatchObject({ duration: 1.5, selfTime: 1.5 });
+  });
+
+  describe('failed calls', () => {
+    // The number of failed calls to each node, and whether the edge into the node has a failed hop.
+    function failuresOf(graph: TMergedServiceNodeGraph) {
+      return graph.vertices.map(({ key, data: { service, count, errors } }) => ({
+        service,
+        count,
+        errors,
+        hasErrorOnEdge: graph.edges.find(edge => edge.to === key)?.hasError,
+      }));
+    }
+
+    it('counts the failed calls to a node, and marks the edge on which one of two hops failed', () => {
+      const trace = traceOfSpans([
+        { id: 'f1', service: 'frontend', name: 'GET /', start: 0, end: 100 },
+        { id: 'c1', parent: 'f1', service: 'cart', name: 'GET /cart', start: 10, end: 20 },
+        {
+          id: 'c2',
+          parent: 'f1',
+          service: 'cart',
+          name: 'GET /cart',
+          start: 30,
+          end: 40,
+          hasError: true,
+        },
+        { id: 'b1', parent: 'f1', service: 'billing', name: 'charge', start: 50, end: 60 },
+      ]);
+
+      expect(failuresOf(graphOf(trace, 'graph-by-service'))).toEqual([
+        { service: 'frontend', count: 1, errors: 0, hasErrorOnEdge: undefined },
+        { service: 'cart', count: 2, errors: 1, hasErrorOnEdge: true },
+        { service: 'billing', count: 1, errors: 0, hasErrorOnEdge: false },
+      ]);
+    });
+
+    // The synced fixtures have a failed CLIENT span and no failed PRODUCER span.
+    it('counts a message whose PRODUCER span failed, although the consumer reports no error', () => {
+      const trace = traceOfSpans([
+        {
+          id: 'f1',
+          service: 'frontend',
+          name: 'publish',
+          kind: 'producer',
+          start: 0,
+          end: 5,
+          hasError: true,
+        },
+        { id: 'd1', parent: 'f1', service: 'mailer', name: 'mail', kind: 'consumer', start: 10, end: 20 },
+      ]);
+
+      expect(failuresOf(graphOf(trace, 'graph-by-service')).at(-1)).toEqual({
+        service: 'mailer',
+        count: 1,
+        errors: 1,
+        hasErrorOnEdge: true,
+      });
+    });
   });
 
   it('gives a zero share to a node of a trace without a duration', () => {

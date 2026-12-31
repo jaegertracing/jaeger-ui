@@ -28,9 +28,14 @@ const ZOOM_FIT_OPTIONS = {
 const ARROWHEAD_WIDTH_PX = 10;
 const ARROWHEAD_HEIGHT_PX = 7;
 
-// Plexus calls the function with the edge of the layout, which holds the edge of the graph in `edge`.
-export function setOnEdgePath(layoutEdge: TLayoutEdge<any>) {
-  return layoutEdge.edge.isNonBlocking ? { strokeDasharray: 4 } : {};
+// Plexus calls the function with the edge of the layout, which holds the edge of the graph in `edge`, and
+// it adds the class that the function returns to the classes of the path.
+export function setOnEdgePath(layoutEdge: TLayoutEdge<any>): TAnyProps {
+  const { isNonBlocking, hasError } = layoutEdge.edge;
+  return {
+    ...(isNonBlocking ? { strokeDasharray: 4 } : {}),
+    ...(hasError ? { className: 'is-error' } : {}),
+  };
 }
 
 // The marker divides its size by the zoom scale, so that the arrowhead keeps its size on screen
@@ -78,7 +83,8 @@ type TLevelGraphProps<T> = {
   // graph, which opens at its own opening zoom.
   graphKey: string;
   vertices: TVertex<T>[];
-  edges: TEdge<{ isNonBlocking: boolean }>[];
+  // The Span level sets no hasError, so none of its edges is red.
+  edges: TEdge<{ isNonBlocking: boolean; hasError?: boolean }>[];
   renderNode: (vertex: TVertex<T>) => React.ReactNode;
   renderBorder: (layoutVertex: TLayoutVertex<T>) => React.ReactNode;
   uiFindVertexKeys: Set<TVertexKey> | null;

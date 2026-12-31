@@ -18,7 +18,7 @@ export const getHelpContent = (detailLevel: EDetailLevel, useOtelTerms: boolean)
         <MergedServiceNodeLegend hasEndpoint={detailLevel === EDetailLevel.Endpoint} />
       )}
       <div>
-        <svg width="100%" height="40">
+        <svg width="100%" height={isSpanLevel ? 40 : 60}>
           <line x1="0" y1="10" x2="90" y2="10" className="TraceGraph--legendLine" />
           <text alignmentBaseline="middle" x="100" y="10" className="TraceGraph--legendText">
             {isSpanLevel ? 'ChildOf' : 'Call'}
@@ -27,6 +27,14 @@ export const getHelpContent = (detailLevel: EDetailLevel, useOtelTerms: boolean)
           <text alignmentBaseline="middle" x="100" y="30" className="TraceGraph--legendText">
             {isSpanLevel ? 'Non-Blocking' : 'Messages only'}
           </text>
+          {!isSpanLevel && (
+            <>
+              <line x1="0" y1="50" x2="90" y2="50" className="TraceGraph--legendLine is-error" />
+              <text alignmentBaseline="middle" x="100" y="50" className="TraceGraph--legendText">
+                Failed
+              </text>
+            </>
+          )}
         </svg>
       </div>
       {isSpanLevel ? (

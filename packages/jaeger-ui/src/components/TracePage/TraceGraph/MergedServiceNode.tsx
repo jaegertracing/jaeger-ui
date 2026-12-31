@@ -47,8 +47,19 @@ type TProps = TMergedServiceNodeData & { colorBy: EColorBy };
 
 // The node of the Service and Endpoint levels.
 const MergedServiceNode = React.memo<TProps>(
-  ({ service, instance, endpoint, count, errors, duration, percentOfTrace, percentSelfTime, colorBy }) => (
-    <div className="MergedServiceNode">
+  ({
+    service,
+    instance,
+    endpoint,
+    count,
+    errors,
+    isSynthetic,
+    duration,
+    percentOfTrace,
+    percentSelfTime,
+    colorBy,
+  }) => (
+    <div className={cx('MergedServiceNode', { 'is-synthetic': isSynthetic, 'is-error': errors > 0 })}>
       <div
         className="MergedServiceNode--body"
         style={{
@@ -77,20 +88,25 @@ export function getMergedServiceNodeRenderer(colorBy: EColorBy) {
 }
 
 // The border is dashed for a node whose service nodes are all synthetic: a callee that reported no spans.
+// A node with a failed call gets no border from this layer, because a grey line beside its red outline would
+// read as a double border.
 export function renderMergedServiceNodeBorder(layoutVertex: TLayoutVertex<TMergedServiceNodeVertex>) {
+  const { width, height, vertex } = layoutVertex;
+  const { isSynthetic, errors } = vertex.data;
+  if (errors > 0) return null;
   return (
     <rect
-      className={cx('MergedServiceNode--border', { 'is-synthetic': layoutVertex.vertex.data.isSynthetic })}
+      className={cx('MergedServiceNode--border', { 'is-synthetic': isSynthetic })}
       vectorEffect="non-scaling-stroke"
-      width={layoutVertex.width}
-      height={layoutVertex.height}
+      width={width}
+      height={height}
     />
   );
 }
 
 type TLegendProps = { hasEndpoint: boolean };
 
-// The legend of the help card shows what each line of a node holds and what the dashed border means.
+// The legend of the help card shows what each line of a node holds and what the dashed border and the red outline mean.
 export function MergedServiceNodeLegend({ hasEndpoint }: TLegendProps) {
   return (
     <div className="MergedServiceNode--legend">
@@ -108,6 +124,9 @@ export function MergedServiceNodeLegend({ hasEndpoint }: TLegendProps) {
       </div>
       <div className="MergedServiceNode MergedServiceNode--legendNode is-synthetic">
         <div className="MergedServiceNode--body">A callee that reported no spans</div>
+      </div>
+      <div className="MergedServiceNode MergedServiceNode--legendNode is-error">
+        <div className="MergedServiceNode--body">A node with errors</div>
       </div>
     </div>
   );
