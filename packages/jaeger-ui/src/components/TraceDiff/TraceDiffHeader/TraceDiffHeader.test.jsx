@@ -9,6 +9,18 @@ import userEvent from '@testing-library/user-event';
 import TraceDiffHeader from './TraceDiffHeader';
 import { fetchedState } from '../../../constants';
 
+vi.mock('./BrowseRecentTraces', () => {
+  return mockDefault(function MockBrowseRecentTraces({ isOpen, selectTrace }) {
+    return (
+      <div data-testid="browse-recent-traces" data-open={String(isOpen)}>
+        <button type="button" onClick={() => selectTrace('recent-trace-id')}>
+          Recent
+        </button>
+      </div>
+    );
+  });
+});
+
 vi.mock('./CohortTable', () => {
   return mockDefault(function MockCohortTable({ selectTrace }) {
     return (
@@ -149,12 +161,21 @@ describe('TraceDiffHeader', () => {
 
     await user.click(sectionA);
     await waitFor(() => expect(getVisibleTables()).toHaveLength(1));
+    expect(
+      getVisibleTables()[0].parentElement.querySelector('[data-testid="browse-recent-traces"]')
+    ).toHaveAttribute('data-open', 'true');
 
     await user.click(sectionB);
     await waitFor(() => expect(getVisibleTables()).toHaveLength(1));
+    expect(
+      getVisibleTables()[0].parentElement.querySelector('[data-testid="browse-recent-traces"]')
+    ).toHaveAttribute('data-open', 'true');
 
     await user.click(sectionB);
     await waitFor(() => expect(getVisibleTables()).toHaveLength(0));
+    screen.getAllByTestId('browse-recent-traces').forEach(el => {
+      expect(el).toHaveAttribute('data-open', 'false');
+    });
 
     await user.click(document.body);
     await waitFor(() => expect(getVisibleTables()).toHaveLength(0));
@@ -165,7 +186,7 @@ describe('TraceDiffHeader', () => {
     const shouldNotCall = { a: diffSetB, b: diffSetA };
 
     ['a', 'b'].forEach(aOrB => {
-      ['title', 'content'].forEach(popoverSection => {
+      ['title', 'content', 'recent'].forEach(popoverSection => {
         it(`sets trace ${aOrB} from popover ${popoverSection}`, async () => {
           const user = userEvent.setup();
           render(<TraceDiffHeader {...props} />);
@@ -180,13 +201,20 @@ describe('TraceDiffHeader', () => {
           if (popoverSection === 'title') {
             const btn = screen.getByTestId('trace-id-input').querySelector('button');
             await user.click(btn);
+            expect(shouldCall[aOrB]).toHaveBeenCalledWith('test-id');
+          } else if (popoverSection === 'recent') {
+            const recent = getVisibleTables()[0].parentElement.querySelector(
+              '[data-testid="browse-recent-traces"]'
+            );
+            await user.click(recent.querySelector('button'));
+            expect(shouldCall[aOrB]).toHaveBeenCalledWith('recent-trace-id');
           } else {
             const visibleTable = getVisibleTables()[0];
             const btn = visibleTable.querySelector('button');
             await user.click(btn);
+            expect(shouldCall[aOrB]).toHaveBeenCalledWith('test-id');
           }
 
-          expect(shouldCall[aOrB]).toHaveBeenCalledWith('test-id');
           expect(shouldNotCall[aOrB]).not.toHaveBeenCalled();
 
           await waitFor(() => expect(getVisibleTables()).toHaveLength(0));
