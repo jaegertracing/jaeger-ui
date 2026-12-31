@@ -60,6 +60,8 @@ const FilteredList = forwardRef<IFilteredListRef, TProps>(
       return filterText ? matchSorter(options, filterText) : options;
     }, [options, filterText]);
 
+    // useVirtualizer returns functions that React Compiler cannot memoize safely. Jaeger UI does not
+    // use React Compiler, so nothing is skipped or stale; revisit this if the project adopts it.
     const virtualizer = useVirtualizer({
       count: filteredOptions.length,
       getScrollElement: () => listRef.current,
