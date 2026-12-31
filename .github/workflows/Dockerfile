@@ -5,7 +5,8 @@ WORKDIR /workspace
 # Let corepack provision the pnpm version pinned in package.json without prompting
 # for a download in the non-interactive build.
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
-RUN corepack enable pnpm
+# Node 26 no longer bundles Corepack, so install a pinned release first.
+RUN npm install -g corepack@0.37.0 && corepack enable pnpm
 
 COPY package.json package.json
 COPY pnpm-lock.yaml pnpm-lock.yaml
