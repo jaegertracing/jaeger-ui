@@ -10,6 +10,7 @@ const PARAM_NAMES = {
   combineRepeatedNodes: 'graphCombineRepeatedNodes',
   colorBy: 'graphColor',
   showCallOrder: 'graphCallOrder',
+  direction: 'graphDirection',
   spacing: 'graphSpacing',
 } as const satisfies Record<keyof TTraceGraphOptions, string>;
 
@@ -21,6 +22,7 @@ export function parseTraceGraphOptionsFromUrl(search: string): Partial<TTraceGra
     combineRepeatedNodes: parseOnOff(firstParamValue(search, PARAM_NAMES.combineRepeatedNodes)),
     colorBy: firstParamValue(search, PARAM_NAMES.colorBy),
     showCallOrder: parseOnOff(firstParamValue(search, PARAM_NAMES.showCallOrder)),
+    direction: firstParamValue(search, PARAM_NAMES.direction),
     spacing: firstParamValue(search, PARAM_NAMES.spacing),
   });
 }

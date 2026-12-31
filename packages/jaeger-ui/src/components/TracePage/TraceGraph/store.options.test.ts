@@ -1,7 +1,7 @@
 // Copyright (c) 2026 The Jaeger Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-import { EColorBy, EDetailLevel, EGraphSpacing } from './options';
+import { EColorBy, EDetailLevel, EGraphDirection, EGraphSpacing } from './options';
 import { useSavedTraceGraphOptionsStore } from './store.options';
 
 async function loadFromStorage(state: unknown) {
@@ -35,6 +35,7 @@ describe('useSavedTraceGraphOptionsStore', () => {
       splitByInstance: true,
       colorBy: 'selftime',
       showCallOrder: true,
+      direction: 'top-down',
       spacing: 'comfortable',
     };
 
@@ -43,13 +44,14 @@ describe('useSavedTraceGraphOptionsStore', () => {
       splitByInstance: true,
       colorBy: EColorBy.SelfTime,
       showCallOrder: true,
+      direction: EGraphDirection.TopDown,
       spacing: EGraphSpacing.Comfortable,
     });
   });
 
   it.each([
     [{ detailLevel: 'operation', splitByInstance: 'on', colorBy: 'red', spacing: 'dense' }, {}],
-    [{ showCallOrder: 'on' }, {}],
+    [{ showCallOrder: 'on', direction: 'TB' }, {}],
     [{ colorBy: 'time', other: true }, { colorBy: EColorBy.Time }],
     ['service', {}],
     [null, {}],

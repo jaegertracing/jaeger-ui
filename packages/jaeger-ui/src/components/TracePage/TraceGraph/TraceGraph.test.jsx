@@ -3,14 +3,14 @@
 
 import '@testing-library/jest-dom';
 import React from 'react';
-import { fireEvent, render as renderWithoutRouter, screen } from '@testing-library/react';
+import { act, fireEvent, render as renderWithoutRouter, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { Digraph, LayoutManager, MINIMAP_MAX_LENGTH_PX } from '@jaegertracing/plexus';
 import TraceGraph from './TraceGraph';
 import { MINIMAP_BOTTOM_OFFSET_PX, setOnEdgePath } from './LevelGraph';
 import * as callOrder from './callOrder';
-import { EColorBy } from './options';
+import { EColorBy, EGraphDirection } from './options';
 import { useSavedTraceGraphOptionsStore } from './store.options';
 import { loadTestTrace } from '../testTrace';
 import { loadLevelsTestTrace } from './levelsTestTrace';
@@ -456,6 +456,65 @@ describe('<TraceGraph>', () => {
       expect(nodeDataOf('service')).toHaveLength(6);
       expect(mergeServiceNodes).toHaveBeenCalledTimes(1);
       mergeServiceNodes.mockRestore();
+    });
+
+    describe('the direction', () => {
+      // The managers that the view created since the last `LayoutManager.mockClear()`.
+      const createdManagers = () => LayoutManager.mock.results.map(result => result.value);
+      const rankdirOfCreatedManagers = () => LayoutManager.mock.calls.map(([options]) => options.rankdir);
+
+      beforeEach(() => {
+        LayoutManager.mockClear();
+      });
+
+      it('keeps the graph and the manager of the Span level when "Top down" becomes the saved direction', () => {
+        render(<TraceGraph {...props} trace={levelsTrace} />, '?graphDetail=span');
+        expect(digraph.mountCount).toBe(1);
+
+        act(() => useSavedTraceGraphOptionsStore.setState({ direction: EGraphDirection.TopDown }));
+
+        expect(digraph.mountCount).toBe(1);
+        expect(rankdirOfCreatedManagers()).toEqual(['LR']);
+        expect(createdManagers()[0].stopAndRelease).not.toHaveBeenCalled();
+      });
+
+      it('releases the manager of the old direction when the direction changes, and the last manager on unmount', async () => {
+        const { unmount } = render(<TraceGraph {...props} trace={levelsTrace} />, '');
+
+        await chooseOption('Top down');
+
+        const [leftToRightManager, topDownManager] = createdManagers();
+        expect(rankdirOfCreatedManagers()).toEqual(['LR', 'TB']);
+        expect(leftToRightManager.stopAndRelease).toHaveBeenCalledTimes(1);
+        expect(topDownManager.stopAndRelease).not.toHaveBeenCalled();
+        expect(digraph.props.layoutManager).toBe(topDownManager);
+        expect(digraph.mountCount).toBe(2);
+
+        unmount();
+
+        expect(leftToRightManager.stopAndRelease).toHaveBeenCalledTimes(1);
+        expect(topDownManager.stopAndRelease).toHaveBeenCalledTimes(1);
+      });
+
+      it('keeps the graph and the manager when the user changes "Auto" to the direction that the layout has', async () => {
+        render(<TraceGraph {...props} trace={levelsTrace} />, '');
+
+        await chooseOption('Left to right');
+
+        expect(screen.getByTestId('location-search')).toHaveTextContent('?graphDirection=left-to-right');
+        expect(digraph.mountCount).toBe(1);
+        expect(rankdirOfCreatedManagers()).toEqual(['LR']);
+        expect(createdManagers()[0].stopAndRelease).not.toHaveBeenCalled();
+      });
+
+      it('draws the combined graph top down in one new graph when the user combines the nodes under "Auto"', async () => {
+        render(<TraceGraph {...props} trace={levelsTrace} />, '');
+
+        await chooseOption('Combine repeated nodes');
+
+        expect(rankdirOfCreatedManagers()).toEqual(['LR', 'TB']);
+        expect(digraph.mountCount).toBe(2);
+      });
     });
 
     it('marks the border of a node whose service nodes are all synthetic', () => {

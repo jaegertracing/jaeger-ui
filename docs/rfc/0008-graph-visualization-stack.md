@@ -2,7 +2,7 @@
 
 * **Status**: Draft
 * **Created**: 2026-05-26
-* **Last Updated**: 2026-08-09
+* **Last Updated**: 2026-12-28
 
 ---
 
@@ -16,8 +16,8 @@ Jaeger UI has two graph views — the trace DAG (`TraceGraph`) and the service d
 
 Jaeger UI's graph stack was designed around two non-negotiable constraints: (1) layout quality matters more than interactivity, and (2) the graphs should render correctly with zero user configuration. Plexus + Graphviz have served those constraints well. But several recurring issues expose limits of the current approach:
 
-- **Layout inflexibility**: When Graphviz produces a cluttered or counter-intuitive layout — edge crossings, nodes packed too tightly, an unfortunate root node selection — there is no escape hatch. The user cannot drag a node, change the layout direction, or re-run with different spacing parameters.
-- **No layout-direction toggle**: `TraceGraph` passes no `rankdir`, so it gets the `toDot` default of left-right (`LR`); `DAG` sets top-down (`TB`). Neither exposes a toggle.
+- **Layout inflexibility**: When Graphviz produces a cluttered or counter-intuitive layout — edge crossings, nodes packed too tightly, an unfortunate root node selection — the user has few ways to correct it. The user cannot drag a node in either view. The user can change the layout direction and the spacing in `TraceGraph`, but not in `DAG`.
+- **No layout-direction toggle in the dependency graph**: `DAG` sets top-down (`TB`) and exposes no toggle. `TraceGraph` has a Direction option.
 - **Maintenance burden**: `packages/plexus/src` is about 3,000 lines the Jaeger team owns entirely — roughly 1,900 of custom React and SVG rendering (`Digraph`, `zoom`) on top of a ~1,000-line `LayoutManager`. It still receives regular work: through the first half of 2026 the team migrated `Digraph`, `Node`, `SvgEdges`, and `MeasurableNode` to functional components, moved its tests to Vitest, dropped `worker-loader`, and fixed dark-mode edge labels. That is the maintenance cost, and adopting `@xyflow/react` would move most of it to an outside team.
 - **Ecosystem age**: `@viz-js/viz` (the Graphviz WASM wrapper) is the third incarnation of viz.js and is healthy, but the underlying Graphviz binary has not had significant algorithmic development in many years. elkjs is more actively developed and has a broader algorithm portfolio.
 
@@ -89,7 +89,7 @@ This means adding node drag to the current Plexus stack is not just a coordinate
 ### Graphviz Weaknesses
 
 - **Limited algorithm variety from Jaeger's code path**: `TraceGraph` runs `dot` and gives the user no say in it. The dependency graph is the exception: `DAGOptions` exposes a Hierarchical (`dot`) / Force Directed (`sfdp`) switch, and `DependencyGraph` also flips to `sfdp` on its own once the service count passes `dagMaxNumServices`. `circo` and `twopi` ship in the WASM build and are wired to nothing.
-- **No layout-direction toggle**: `rankdir` is fixed per view — set explicitly by `DAG`, left at the `toDot` default by `TraceGraph`. Nothing structural stands in the way of a user-facing toggle, since `rankdir` is already a `TLayoutOptions` field; it is simply not wired to any control.
+- **No layout-direction toggle in the dependency graph**: `DAG` sets a fixed `rankdir`. Nothing structural stands in the way of a user-facing toggle, since `rankdir` is already a `TLayoutOptions` field; it is simply not wired to any control of that view.
 - **A large payload nobody has objected to**: `@viz-js/viz` is 1.19 MB, 468 KB gzipped, loaded in the worker rather than on the main thread. It is the biggest single dependency in either graph view, and it has not been raised as a problem, so it is listed here for completeness rather than as a live weakness.
 - **A coordinate conversion Jaeger owns**: Graphviz works in DOT points, and `conv-coord.ts` converts to pixels with `DEFAULT_DPI = 72` unless a view overrides `dpi` — which `DAG` does, scaling it up to 2000 for large `sfdp` graphs. The conversion, and the bugs that follow when its DPI or scale assumptions disagree with a view's, belong to Plexus rather than to Graphviz.
 
@@ -390,7 +390,7 @@ Three migration paths are worth naming explicitly:
 These are two independent pieces of work, and the first does not wait on the second, because two of the three motivations in Context are already met by the current stack or sit one small change away from it:
 
 - **Algorithm choice already ships.** `DAGOptions` gives the dependency graph a Hierarchical (`dot`) / Force Directed (`sfdp`) switch, and `DependencyGraph` also picks `sfdp` on its own above `dagMaxNumServices`. Graphviz serves that need today; a new engine is not what unlocks it.
-- **A layout-direction toggle is a small in-stack change.** `DAG` already builds its `TLayoutOptions` from the user's layout selection and constructs a new `LayoutManager` whenever that selection changes, so exposing `rankdir` there means adding one field driven by one piece of UI state. `TraceGraph` builds its manager once in a ref and needs the same rebuild-on-change treatment. Both changes stay inside the view.
+- **A layout-direction toggle is a small in-stack change.** `DAG` already builds its `TLayoutOptions` from the user's layout selection and constructs a new `LayoutManager` whenever that selection changes, so exposing `rankdir` there means adding one field driven by one piece of UI state. `TraceGraph` has such a toggle, its Direction option, and builds a new manager when the direction changes. The change to `DAG` stays inside the view.
 
 Neither of those is a reason to change libraries, so ship them where they are. What the current stack cannot answer is node dragging, keyboard accessibility, and who maintains the ~1,860 lines of rendering and viewport code in `Digraph` and `zoom` — and those are what `@xyflow/react` is actually for.
 

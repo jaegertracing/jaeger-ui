@@ -10,6 +10,7 @@ import {
   DEFAULT_TRACE_GRAPH_OPTIONS,
   EColorBy,
   EDetailLevel,
+  EGraphDirection,
   EGraphSpacing,
   type TTraceGraphOptions,
 } from './options';
@@ -67,13 +68,13 @@ describe('<TraceGraphDisplayOptions>', () => {
       ['Nodes', ['Services', 'Endpoints', 'Spans', 'Split by instance', 'Combine repeated nodes']],
       ['Color by', ['Service', 'Time', 'Self time']],
       ['Annotations', ['Call order']],
-      ['Layout', ['Compact', 'Comfortable']],
+      ['Layout', ['Auto', 'Left to right', 'Top down', 'Compact', 'Comfortable']],
     ]);
     expect(
       within(popover)
         .getAllByRole('radiogroup')
         .map(radioGroup => radioGroup.getAttribute('aria-label'))
-    ).toEqual(['Level of detail', 'Color by', 'Spacing']);
+    ).toEqual(['Level of detail', 'Color by', 'Direction', 'Spacing']);
   });
 
   it.each([
@@ -83,6 +84,7 @@ describe('<TraceGraphDisplayOptions>', () => {
       'Draws calls to the same service or endpoint as one node, even when several nodes make them. With "Split by instance", calls to different instances stay in separate nodes.',
     ],
     ['Call order', 'Numbers the nodes in the order in which they were first called.'],
+    ['Direction', 'Auto lays the graph out left to right, and top down while repeated nodes are combined.'],
     ['Spacing', 'Sets how much space the layout leaves between the nodes.'],
     [
       'Set as my default',
@@ -97,7 +99,7 @@ describe('<TraceGraphDisplayOptions>', () => {
   });
 
   it.each<[string, Partial<TTraceGraphOptions>, string[]]>([
-    ['the defaults', {}, ['Services', 'Service', 'Compact']],
+    ['the defaults', {}, ['Services', 'Service', 'Auto', 'Compact']],
     [
       'other options',
       {
@@ -106,9 +108,23 @@ describe('<TraceGraphDisplayOptions>', () => {
         combineRepeatedNodes: true,
         colorBy: EColorBy.SelfTime,
         showCallOrder: true,
+        direction: EGraphDirection.LeftToRight,
         spacing: EGraphSpacing.Comfortable,
       },
-      ['Endpoints', 'Split by instance', 'Combine repeated nodes', 'Self time', 'Call order', 'Comfortable'],
+      [
+        'Endpoints',
+        'Split by instance',
+        'Combine repeated nodes',
+        'Self time',
+        'Call order',
+        'Left to right',
+        'Comfortable',
+      ],
+    ],
+    [
+      'the Span level with a direction, which does not apply to it',
+      { detailLevel: EDetailLevel.Span, direction: EGraphDirection.TopDown },
+      ['Spans', 'Service', 'Top down', 'Compact'],
     ],
   ])('checks the controls of %s', async (_description, options, expected) => {
     const { popover } = await openPopover(options);
@@ -119,7 +135,7 @@ describe('<TraceGraphDisplayOptions>', () => {
   it.each([
     [EDetailLevel.Service, []],
     [EDetailLevel.Endpoint, []],
-    [EDetailLevel.Span, ['Split by instance', 'Combine repeated nodes']],
+    [EDetailLevel.Span, ['Split by instance', 'Combine repeated nodes', 'Auto', 'Left to right', 'Top down']],
   ])('disables at the level "%s" the controls %j', async (detailLevel, expected) => {
     const { popover } = await openPopover({ detailLevel });
 
@@ -135,6 +151,7 @@ describe('<TraceGraphDisplayOptions>', () => {
     ['Time', {}, 'colorBy', EColorBy.Time],
     ['Call order', {}, 'showCallOrder', true],
     ['Call order', { showCallOrder: true }, 'showCallOrder', false],
+    ['Top down', {}, 'direction', EGraphDirection.TopDown],
     ['Comfortable', {}, 'spacing', EGraphSpacing.Comfortable],
   ])('on a click on "%s" with the options %j, sets %s to %s', async (label, options, name, value) => {
     const { setOption, popover } = await openPopover(options);

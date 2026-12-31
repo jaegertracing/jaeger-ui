@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { parseTraceGraphOptionsFromUrl, stringifyTraceGraphOptions } from './graphOptions';
-import { EColorBy, EDetailLevel, EGraphSpacing } from '../TraceGraph/options';
+import { EColorBy, EDetailLevel, EGraphDirection, EGraphSpacing } from '../TraceGraph/options';
 
 describe('the options of the trace graph in the URL', () => {
   it.each([
@@ -19,6 +19,9 @@ describe('the options of the trace graph in the URL', () => {
     ['graphColor=selftime', { colorBy: EColorBy.SelfTime }],
     ['graphCallOrder=on', { showCallOrder: true }],
     ['graphCallOrder=off', { showCallOrder: false }],
+    ['graphDirection=auto', { direction: EGraphDirection.Auto }],
+    ['graphDirection=left-to-right', { direction: EGraphDirection.LeftToRight }],
+    ['graphDirection=top-down', { direction: EGraphDirection.TopDown }],
     ['graphSpacing=compact', { spacing: EGraphSpacing.Compact }],
     ['graphSpacing=comfortable', { spacing: EGraphSpacing.Comfortable }],
     ['graphDetail=span&graphColor=time', { detailLevel: EDetailLevel.Span, colorBy: EColorBy.Time }],
@@ -30,7 +33,7 @@ describe('the options of the trace graph in the URL', () => {
   it.each([
     ['a parameter of another feature', '?uiFind=cart&timeline=off', {}],
     ['a value that is not known', '?graphDetail=operation&graphSplitByInstance=true&graphColor=red', {}],
-    ['a spacing that is not known', '?graphSpacing=dense', {}],
+    ['a spacing or a direction that is not known', '?graphSpacing=dense&graphDirection=TB', {}],
     ['a value in another case', '?graphDetail=Service&graphColor=selfTime', {}],
     ['a value after the first one', '?graphDetail=span&graphDetail=service', { detailLevel: 'span' }],
   ])('are read without %s', (_description, search, expected) => {
