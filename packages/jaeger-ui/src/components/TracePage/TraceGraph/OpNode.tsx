@@ -13,7 +13,6 @@ import { TDenseSpanMembers } from '../../../model/trace-dag/types';
 import TDagPlexusVertex from '../../../model/trace-dag/types/TDagPlexusVertex';
 
 import './OpNode.css';
-import EmphasizedNode from '../../common/EmphasizedNode';
 
 type Props = {
   count: number;
@@ -24,16 +23,12 @@ type Props = {
   percentSelfTime: number;
   operation: string;
   service: string;
-  mode: EColorBy;
+  colorBy: EColorBy;
   useOtelTerms: boolean;
 };
 
 // A fixed red keeps the Time and Self time colorings of the Span level the same in every theme.
 const FIXED_RED = 'rgb(255, 0, 0)';
-
-export const MODE_SERVICE = EColorBy.Service;
-export const MODE_TIME = EColorBy.Time;
-export const MODE_SELFTIME = EColorBy.SelfTime;
 
 export const getHelpTable = (useOtelTerms: boolean) => (
   <table className="OpNode OpNode--legendNode">
@@ -59,11 +54,11 @@ function round2(percent: number) {
 }
 
 const OpNode = React.memo<Props>(
-  ({ count, errors, time, percent, selfTime, percentSelfTime, operation, service, mode }) => {
-    const background = nodeFill(mode, service, percent, percentSelfTime, FIXED_RED);
+  ({ count, errors, time, percent, selfTime, percentSelfTime, operation, service, colorBy }) => {
+    const background = nodeFill(colorBy, service, percent, percentSelfTime, FIXED_RED);
 
     const table = (
-      <table className={`OpNode OpNode--mode-${mode}`} cellSpacing="0">
+      <table className={`OpNode OpNode--mode-${colorBy}`} cellSpacing="0">
         <tbody className="OpNode--body" style={{ background }}>
           <tr>
             <td className="OpNode--metricCell OpNode--count">
@@ -104,18 +99,9 @@ const OpNode = React.memo<Props>(
 
 export default OpNode;
 
-export function getNodeRenderer(mode: EColorBy, useOtelTerms: boolean) {
+export function getNodeRenderer(colorBy: EColorBy, useOtelTerms: boolean) {
   return function drawNode(vertex: TDagPlexusVertex<TSumSpan & TDenseSpanMembers>) {
-    return <OpNode {...vertex.data} mode={mode} useOtelTerms={useOtelTerms} />;
-  };
-}
-
-export function getNodeFindEmphasisRenderer(uiFindVertexKeys: Set<string> | null | undefined) {
-  return function renderFindEmphasis(lv: TLayoutVertex<TDagPlexusVertex<TSumSpan & TDenseSpanMembers>>) {
-    if (!uiFindVertexKeys || !uiFindVertexKeys.has(lv.vertex.key)) {
-      return null;
-    }
-    return <EmphasizedNode height={lv.height} width={lv.width} />;
+    return <OpNode {...vertex.data} colorBy={colorBy} useOtelTerms={useOtelTerms} />;
   };
 }
 

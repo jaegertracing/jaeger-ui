@@ -7,25 +7,21 @@ import { TEdge } from '@jaegertracing/plexus/lib/types';
 import convPlexus from '../../../model/trace-dag/convPlexus';
 import TraceDag from '../../../model/trace-dag/TraceDag';
 import TDagNode from '../../../model/trace-dag/types/TDagNode';
-import { TDenseSpanMembers } from '../../../model/trace-dag/types';
+import { NodeID, TDenseSpanMembers } from '../../../model/trace-dag/types';
 import { IOtelSpan, IOtelTrace, SpanKind, StatusCode } from '../../../types/otel';
 import { TSumSpan, TEv } from './types';
 
 export function mapNonBlocking(
   edges: TEdge[],
-  nodes: TDagNode<TSumSpan & TDenseSpanMembers>[]
+  nodesMap: Map<NodeID, TDagNode<TSumSpan & TDenseSpanMembers>>
 ): TEdge<{ isNonBlocking: boolean }>[] {
   return edges.map(e => {
     // In OTEL model, the blocking nature of child spans is determined by span kind:
     // - CONSUMER child of PRODUCER parent is non-blocking (isNonBlocking: true)
     // - INTERNAL/CLIENT/SERVER/PRODUCER spans are blocking (isNonBlocking: false)
-    let isNonBlocking = false;
-    if (typeof e.to === 'number') {
-      const node = nodes[e.to];
-      // A node represents a non-blocking relationship if any of its members are CONSUMER spans
-      // (which implies a PRODUCER-CONSUMER pair in the parent-child relationship)
-      isNonBlocking = node.members.some(m => m.span.kind === SpanKind.CONSUMER);
-    }
+    // A node represents a non-blocking relationship if any of its members are CONSUMER spans
+    // (which implies a PRODUCER-CONSUMER pair in the parent-child relationship)
+    const isNonBlocking = nodesMap.get(e.to)!.members.some(m => m.span.kind === SpanKind.CONSUMER);
     return { ...e, isNonBlocking };
   });
 }
@@ -93,8 +89,7 @@ function calculateTraceDag(trace: IOtelTrace): TraceDag<TSumSpan & TDenseSpanMem
 
 export default function calculateTraceDagEV(trace: IOtelTrace): TEv {
   const traceDag = calculateTraceDag(trace);
-  const nodes = [...traceDag.nodesMap.values()];
   const ev = convPlexus(traceDag.nodesMap);
-  const edges = mapNonBlocking(ev.edges, nodes);
+  const edges = mapNonBlocking(ev.edges, traceDag.nodesMap);
   return { ...ev, edges };
 }
