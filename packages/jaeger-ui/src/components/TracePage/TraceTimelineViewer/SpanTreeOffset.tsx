@@ -7,6 +7,7 @@ import cx from 'classnames';
 import { RECORDED_TREE, VisibleTree } from './generateRowStates';
 import { IOtelSpan } from '../../../types/otel';
 import colorGenerator from '../../../utils/color-generator';
+import { TSpanColorGroupFn } from '../../../utils/span-color-group';
 
 import './SpanTreeOffset.css';
 
@@ -19,16 +20,20 @@ export type TAncestorGuide = {
 
 /**
  * Returns one indent guide per visible ancestor of the span in the drawn tree, ordered from the root
- * to the immediate parent.
+ * to the immediate parent. Each guide is colored by the key that `colorGroupOf` returns for its ancestor.
  */
-export function getAncestorGuides(span: IOtelSpan, tree: VisibleTree = RECORDED_TREE): TAncestorGuide[] {
+export function getAncestorGuides(
+  span: IOtelSpan,
+  colorGroupOf: TSpanColorGroupFn,
+  tree: VisibleTree = RECORDED_TREE
+): TAncestorGuide[] {
   const guides: TAncestorGuide[] = [];
   let child = span;
   let current = tree.parentOf(span);
   while (current) {
     guides.unshift({
       spanID: current.spanID,
-      color: colorGenerator.getColorByKey(current.resource.serviceName),
+      color: colorGenerator.getColorByKey(colorGroupOf(current)),
       isTerminated: tree.isLastChild(child),
     });
     child = current;

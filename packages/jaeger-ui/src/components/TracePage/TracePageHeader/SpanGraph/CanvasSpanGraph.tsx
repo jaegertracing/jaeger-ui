@@ -10,11 +10,11 @@ import { useThemeMode } from '../../../App/ThemeProvider';
 import './CanvasSpanGraph.css';
 
 type CanvasSpanGraphProps = {
-  items: { valueWidth: number; valueOffset: number; serviceName: string }[];
+  items: { valueWidth: number; valueOffset: number; colorKey: string }[];
   valueWidth: number;
 };
 
-export const getColor = (hex: string) => colorGenerator.getRgbColorByKey(hex);
+export const getColor = (colorKey: string) => colorGenerator.getRgbColorByKey(colorKey);
 
 const CanvasSpanGraph: React.FC<CanvasSpanGraphProps> = ({ items, valueWidth }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);

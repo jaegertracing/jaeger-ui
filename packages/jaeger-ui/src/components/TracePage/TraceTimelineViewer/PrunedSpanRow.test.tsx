@@ -4,11 +4,15 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import PrunedSpanRow from './PrunedSpanRow';
 import type { TAncestorGuide } from './SpanTreeOffset';
 import { IOtelSpan } from '../../../types/otel';
+import colorGenerator from '../../../utils/color-generator';
+
+const mockUseSpanColorGroup = vi.hoisted(() => vi.fn());
+vi.mock('../../../hooks/useSpanColorGroup', () => ({ useSpanColorGroup: mockUseSpanColorGroup }));
 
 vi.mock('./SpanTreeOffset', async importOriginal => ({
   ...(await importOriginal<typeof import('./SpanTreeOffset')>()),
@@ -17,6 +21,7 @@ vi.mock('./SpanTreeOffset', async importOriginal => ({
       data-testid="span-tree-offset"
       data-depth={ancestors.length}
       data-color={color}
+      data-guide-colors={ancestors.map(guide => guide.color).join()}
       data-parent-id={ancestors[ancestors.length - 1].spanID}
       data-parent-terminated={String(ancestors[ancestors.length - 1].isTerminated)}
     />
@@ -46,6 +51,27 @@ function makeSpan(depth: number): IOtelSpan {
 }
 
 describe('PrunedSpanRow', () => {
+  beforeEach(() => {
+    mockUseSpanColorGroup.mockReturnValue((span: IOtelSpan) => span.resource.serviceName);
+  });
+
+  it('colors the indent guides by the configured color group', () => {
+    mockUseSpanColorGroup.mockReturnValue((span: IOtelSpan) => `group-${span.spanID}`);
+    render(
+      <PrunedSpanRow
+        parentSpan={makeSpan(1)}
+        prunedChildrenCount={1}
+        prunedErrorCount={0}
+        nameColumnWidth={0.5}
+        timelineBarsVisible={true}
+      />
+    );
+    expect(screen.getByTestId('span-tree-offset')).toHaveAttribute(
+      'data-guide-colors',
+      ['group-ancestor-0', 'group-span-1'].map(key => colorGenerator.getColorByKey(key)).join()
+    );
+  });
+
   it('renders singular label for 1 pruned child', () => {
     render(
       <PrunedSpanRow

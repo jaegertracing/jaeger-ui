@@ -10,6 +10,7 @@ import SpanTreeOffset, { getAncestorGuides } from './SpanTreeOffset';
 import { RECORDED_TREE, VisibleTree } from './generateRowStates';
 import TimelineRow from './TimelineRow';
 
+import { useSpanColorGroup } from '../../../hooks/useSpanColorGroup';
 import { IOtelSpan, IAttributes, IEvent } from '../../../types/otel';
 import { Hyperlink } from '../../../types/hyperlink';
 
@@ -66,7 +67,11 @@ const SpanDetailRow = React.memo((props: SpanDetailRowProps) => {
     eventItemToggle,
     useOtelTerms,
   } = props;
-  const ancestorGuides = useMemo(() => getAncestorGuides(span, tree), [span, tree]);
+  const colorGroupOf = useSpanColorGroup();
+  const ancestorGuides = useMemo(
+    () => getAncestorGuides(span, colorGroupOf, tree),
+    [span, colorGroupOf, tree]
+  );
   return (
     <TimelineRow className="detail-row">
       {timelineBarsVisible && (

@@ -8,6 +8,7 @@ import SpanTreeOffset, { getAncestorGuides } from './SpanTreeOffset';
 import TimelineRow from './TimelineRow';
 import { IOtelSpan } from '../../../types/otel';
 import colorGenerator from '../../../utils/color-generator';
+import { useSpanColorGroup } from '../../../hooks/useSpanColorGroup';
 
 import './PrunedSpanRow.css';
 
@@ -34,17 +35,18 @@ export default function PrunedSpanRow({
     prunedErrorCount > 0 ? `, ${prunedErrorCount} ${prunedErrorCount === 1 ? 'error' : 'errors'}` : '';
   const label = `${prunedChildrenCount} ${spanWord} pruned${errorSuffix}`;
 
+  const colorGroupOf = useSpanColorGroup();
   // The placeholder sits one level below parentSpan and is drawn as its last child.
   const ancestorGuides = useMemo(
     () => [
-      ...getAncestorGuides(parentSpan),
+      ...getAncestorGuides(parentSpan, colorGroupOf),
       {
         spanID: parentSpan.spanID,
-        color: colorGenerator.getColorByKey(parentSpan.resource.serviceName),
+        color: colorGenerator.getColorByKey(colorGroupOf(parentSpan)),
         isTerminated: true,
       },
     ],
-    [parentSpan]
+    [parentSpan, colorGroupOf]
   );
 
   return (

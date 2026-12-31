@@ -15,6 +15,7 @@ import { SpanDecorationIcon } from './SpanDecorationIcon';
 import './CollapsedGapMarkers.css';
 import Ticks from './Ticks';
 
+import { useSpanColorGroup } from '../../../hooks/useSpanColorGroup';
 import { TNil } from '../../../types';
 import { CriticalPathSection } from '../../../types/critical_path';
 import { IOtelSpan } from '../../../types/otel';
@@ -211,7 +212,11 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
     },
     [onDetailToggled, onChildrenToggled, span.spanID, isParent, isCollapsed]
   );
-  const ancestorGuides = useMemo(() => getAncestorGuides(span, tree), [span, tree]);
+  const colorGroupOf = useSpanColorGroup();
+  const ancestorGuides = useMemo(
+    () => getAncestorGuides(span, colorGroupOf, tree),
+    [span, colorGroupOf, tree]
+  );
   const pills = spanPillsEnabled ? getSpanPillsForSpan(span) : [];
   const decoration = getSpanDecorationIcon(span);
   const label = formatDurationCompact(duration);

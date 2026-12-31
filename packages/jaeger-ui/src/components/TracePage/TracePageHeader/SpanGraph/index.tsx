@@ -8,6 +8,8 @@ import TickLabels from './TickLabels';
 import ViewingLayer from './ViewingLayer';
 import { TUpdateViewRangeTimeFunction, IViewRange, ViewRangeTimeUpdate } from '../../types';
 import { IOtelSpan, IOtelTrace } from '../../../../types/otel';
+import { useSpanColorGroup } from '../../../../hooks/useSpanColorGroup';
+import { TSpanColorGroupFn } from '../../../../utils/span-color-group';
 
 import './SpanGraph.css';
 
@@ -25,24 +27,25 @@ type SpanGraphProps = {
 type SpanItem = {
   valueOffset: number;
   valueWidth: number;
-  serviceName: string;
+  colorKey: string;
 };
 
-function getItem(span: IOtelSpan): SpanItem {
+function getItem(span: IOtelSpan, colorGroupOf: TSpanColorGroupFn): SpanItem {
   return {
     valueOffset: span.relativeStartTime,
     valueWidth: span.duration,
-    serviceName: span.resource.serviceName,
+    colorKey: colorGroupOf(span),
   };
 }
 
-function getItems(trace: IOtelTrace): SpanItem[] {
-  return trace.spans.map(getItem);
+function getItems(trace: IOtelTrace, colorGroupOf: TSpanColorGroupFn): SpanItem[] {
+  return trace.spans.map(span => getItem(span, colorGroupOf));
 }
 
 const SpanGraph: React.FC<SpanGraphProps> = React.memo(
   ({ height = DEFAULT_HEIGHT, trace, viewRange, updateNextViewRangeTime, updateViewRangeTime }) => {
-    const items = React.useMemo(() => (trace ? getItems(trace) : []), [trace]);
+    const colorGroupOf = useSpanColorGroup();
+    const items = React.useMemo(() => (trace ? getItems(trace, colorGroupOf) : []), [trace, colorGroupOf]);
 
     if (!trace) {
       return <div />;

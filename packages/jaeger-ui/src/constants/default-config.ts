@@ -132,6 +132,7 @@ const defaultConfig: Config = {
     enableSidePanel: true,
     defaultDetailPanelMode: 'sidepanel',
     spanPillsEnabled: true,
+    defaultSpanColorGroup: 'service-name',
     filterApplyThreshold: 10000,
   },
   useOpenTelemetryTerms: true,

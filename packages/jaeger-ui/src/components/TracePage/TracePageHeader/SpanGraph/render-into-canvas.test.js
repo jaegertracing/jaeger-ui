@@ -24,7 +24,7 @@ const getBgFillRect = (items, backgroundColor = DEFAULT_BG_COLOR) => ({
 });
 
 describe('renderIntoCanvas()', () => {
-  const basicItem = { valueWidth: 100, valueOffset: 50, serviceName: 'some-name' };
+  const basicItem = { valueWidth: 100, valueOffset: 50, colorKey: 'some-name' };
 
   class CanvasContext {
     constructor() {
@@ -105,14 +105,14 @@ describe('renderIntoCanvas()', () => {
     it('draws the map', () => {
       const totalValueWidth = 4000;
       const items = [
-        { valueWidth: 50, valueOffset: 50, serviceName: 'service-name-0' },
-        { valueWidth: 100, valueOffset: 100, serviceName: 'service-name-1' },
-        { valueWidth: 150, valueOffset: 150, serviceName: 'service-name-2' },
+        { valueWidth: 50, valueOffset: 50, colorKey: 'service-name-0' },
+        { valueWidth: 100, valueOffset: 100, colorKey: 'service-name-1' },
+        { valueWidth: 150, valueOffset: 150, colorKey: 'service-name-2' },
       ];
       const expectedColors = [
-        { input: items[0].serviceName, output: [0, 0, 0] },
-        { input: items[1].serviceName, output: [1, 1, 1] },
-        { input: items[2].serviceName, output: [2, 2, 2] },
+        { input: items[0].colorKey, output: [0, 0, 0] },
+        { input: items[1].colorKey, output: [1, 1, 1] },
+        { input: items[2].colorKey, output: [2, 2, 2] },
       ];
       const cHeight =
         items.length < MIN_TOTAL_HEIGHT ? MIN_TOTAL_HEIGHT : Math.min(items.length, MAX_TOTAL_HEIGHT);
@@ -152,8 +152,8 @@ describe('renderIntoCanvas()', () => {
 
     it('draws visible finite bars at x=0 with MIN_ITEM_WIDTH when totalValueWidth is 0', () => {
       const items = [
-        { valueWidth: 0, valueOffset: 0, serviceName: 'service-a' },
-        { valueWidth: 0, valueOffset: 0, serviceName: 'service-b' },
+        { valueWidth: 0, valueOffset: 0, colorKey: 'service-a' },
+        { valueWidth: 0, valueOffset: 0, colorKey: 'service-b' },
       ];
       const canvas = new Canvas();
       const getFillColor = getColorFactory();
@@ -189,7 +189,7 @@ describe('renderIntoCanvas()', () => {
     });
 
     it('handles non-positive totalValueWidth with non-zero item metrics without NaN or Infinity', () => {
-      const items = [{ valueWidth: 10, valueOffset: 5, serviceName: 'service-a' }];
+      const items = [{ valueWidth: 10, valueOffset: 5, colorKey: 'service-a' }];
       const canvas = new Canvas();
       renderIntoCanvas(canvas, items, -1, getColorFactory());
       const [, bar] = canvas.contexts[0].fillRectAccumulator;
@@ -217,10 +217,10 @@ describe('renderIntoCanvas()', () => {
       const items = _range(MIN_TOTAL_HEIGHT * 10).map(i => ({
         valueWidth: i,
         valueOffset: i,
-        serviceName: `service-name-${i}`,
+        colorKey: `service-name-${i}`,
       }));
       const expectedColors = items.map((item, i) => ({
-        input: item.serviceName,
+        input: item.colorKey,
         output: [i, i, i],
       }));
       const expectedDrawings = [

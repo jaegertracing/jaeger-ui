@@ -7,11 +7,15 @@ import '@testing-library/jest-dom';
 
 import SpanTreeOffset, { getAncestorGuides } from './SpanTreeOffset';
 import { RECORDED_TREE } from './generateRowStates';
+import colorGenerator from '../../../utils/color-generator';
+
+const byServiceName = span => span.resource.serviceName;
+const bySpanID = span => `group-${span.spanID}`;
 
 // Derives the tree props from a span the same way SpanBarRow and SpanDetailRow do.
 const treeProps = (span, tree = RECORDED_TREE) => ({
   childCount: tree.childCount(span),
-  ancestors: getAncestorGuides(span, tree),
+  ancestors: getAncestorGuides(span, byServiceName, tree),
 });
 
 describe('SpanTreeOffset', () => {
@@ -53,6 +57,20 @@ describe('SpanTreeOffset', () => {
       color: '#000000',
       ...treeProps(ownSpan),
     };
+  });
+
+  it('colors the indent guides and the horizontal line by the given color group', () => {
+    const { container } = render(
+      <SpanTreeOffset {...props} ancestors={getAncestorGuides(ownSpan, bySpanID)} />
+    );
+    const rootGuide = container.querySelector(`[data-testid="indent-guide-${rootSpanID}"]`);
+    const parentGuide = container.querySelector(`[data-testid="indent-guide-${parentSpanID}"]`);
+    const parentColor = colorGenerator.getColorByKey(bySpanID(parentSpan));
+    expect(rootGuide.style.color).toBe(colorGenerator.getColorByKey(bySpanID(rootSpan)));
+    expect(parentGuide.style.color).toBe(parentColor);
+    expect(
+      container.querySelector('.SpanTreeOffset--horizontalLine').style.getPropertyValue('--span-line-color')
+    ).toBe(parentColor);
   });
 
   describe('.SpanTreeOffset--indentGuide', () => {
@@ -567,11 +585,11 @@ describe('SpanTreeOffset', () => {
 
   describe('getAncestorGuides()', () => {
     it('returns an empty array for a root span', () => {
-      expect(getAncestorGuides(rootSpan)).toEqual([]);
+      expect(getAncestorGuides(rootSpan, byServiceName)).toEqual([]);
     });
 
     it('returns one guide per ancestor, ordered from the root to the immediate parent', () => {
-      const guides = getAncestorGuides(ownSpan);
+      const guides = getAncestorGuides(ownSpan, byServiceName);
       expect(guides.map(guide => guide.spanID)).toEqual([rootSpanID, parentSpanID]);
       expect(guides[0].color).toEqual(expect.any(String));
       expect(guides[0].color).not.toBe(guides[1].color);
@@ -580,7 +598,10 @@ describe('SpanTreeOffset', () => {
     it('marks each guide terminated when the next span down the chain is its last child', () => {
       const siblingSpan = { spanID: 'siblingSpanID', childSpans: [] };
       parentSpan.childSpans = [ownSpan, siblingSpan];
-      expect(getAncestorGuides(ownSpan).map(guide => guide.isTerminated)).toEqual([true, false]);
+      expect(getAncestorGuides(ownSpan, byServiceName).map(guide => guide.isTerminated)).toEqual([
+        true,
+        false,
+      ]);
     });
 
     it('follows the drawn tree instead of the recorded parents', () => {
@@ -590,7 +611,7 @@ describe('SpanTreeOffset', () => {
         parentOf: span => (span === ownSpan ? rootSpan : null),
         isLastChild: span => span === ownSpan,
       };
-      expect(getAncestorGuides(ownSpan, tree)).toEqual([
+      expect(getAncestorGuides(ownSpan, byServiceName, tree)).toEqual([
         { spanID: rootSpanID, color: expect.any(String), isTerminated: true },
       ]);
     });

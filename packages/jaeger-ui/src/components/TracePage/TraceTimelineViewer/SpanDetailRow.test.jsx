@@ -9,6 +9,10 @@ import userEvent from '@testing-library/user-event';
 import SpanDetailRow from './SpanDetailRow';
 import DetailState from './SpanDetail/DetailState';
 import { RECORDED_TREE } from './generateRowStates';
+import colorGenerator from '../../../utils/color-generator';
+
+const mockUseSpanColorGroup = vi.hoisted(() => vi.fn());
+vi.mock('../../../hooks/useSpanColorGroup', () => ({ useSpanColorGroup: mockUseSpanColorGroup }));
 
 const MockSpanDetail = jest.fn(() => <div data-testid="mocked-span-detail" />);
 vi.mock('./SpanDetail', () => ({
@@ -70,6 +74,7 @@ describe('<SpanDetailRow>', () => {
     props.focusSpan.mockReset();
     MockSpanDetail.mockClear();
     MockSpanTreeOffset.mockClear();
+    mockUseSpanColorGroup.mockReturnValue(s => s.resource.serviceName);
   });
 
   it('renders without exploding', () => {
@@ -96,6 +101,20 @@ describe('<SpanDetailRow>', () => {
         isDetailRow: true,
       })
     );
+  });
+
+  it('colors the indent guides by the configured color group', () => {
+    mockUseSpanColorGroup.mockReturnValue(s => `group-${s.spanID}`);
+    const parentSpan = {
+      spanID: 'detail-parent',
+      childSpans: [],
+      resource: { serviceName: 'other-service' },
+    };
+    render(<SpanDetailRow {...props} span={{ ...span, parentSpan }} />);
+    const [{ ancestors }] = MockSpanTreeOffset.mock.calls[0];
+    expect(ancestors.map(guide => guide.color)).toEqual([
+      colorGenerator.getColorByKey('group-detail-parent'),
+    ]);
   });
 
   it('draws the indent guides from the tree it is given', () => {

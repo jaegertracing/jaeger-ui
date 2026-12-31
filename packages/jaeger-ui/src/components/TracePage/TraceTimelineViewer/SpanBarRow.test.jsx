@@ -11,6 +11,10 @@ import SpanTreeOffset from './SpanTreeOffset';
 import SpanBar from './SpanBar';
 import { makeAttributes } from '../../../model/attributes';
 import { GEN_AI_REQUEST_MODEL } from '../../../utils/genai/attributes';
+import colorGenerator from '../../../utils/color-generator';
+
+const mockUseSpanColorGroup = vi.hoisted(() => vi.fn());
+vi.mock('../../../hooks/useSpanColorGroup', () => ({ useSpanColorGroup: mockUseSpanColorGroup }));
 
 vi.mock('./SpanTreeOffset', async importOriginal => ({
   ...(await importOriginal()),
@@ -110,6 +114,15 @@ describe('<SpanBarRow>', () => {
     jest.clearAllMocks();
     defaultProps.onDetailToggled.mockReset();
     defaultProps.onChildrenToggled.mockReset();
+    mockUseSpanColorGroup.mockReturnValue(s => s.resource.serviceName);
+  });
+
+  it('colors the indent guides by the configured color group', () => {
+    mockUseSpanColorGroup.mockReturnValue(s => `group-${s.spanID}`);
+    const parentSpan = { spanID: 'bar-parent', childSpans: [], resource: { serviceName: 'other-service' } };
+    render(<SpanBarRow {...defaultProps} span={{ ...defaultProps.span, parentSpan }} />);
+    const [{ ancestors }] = SpanTreeOffset.mock.calls[0];
+    expect(ancestors.map(guide => guide.color)).toEqual([colorGenerator.getColorByKey('group-bar-parent')]);
   });
 
   it('renders correctly with essential elements', () => {
