@@ -20,6 +20,7 @@ import getConfig from '../../utils/config/get-config';
 import * as markers from './SearchForm.markers';
 import { trackFormInput } from './SearchForm.track';
 import { formatDate, formatTime } from '../../utils/date';
+import { localeStringComparator } from '../../utils/sort';
 import {
   ALL_OPERATIONS,
   ALL_SERVICES,
@@ -362,13 +363,24 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
     currentService && currentService !== '-' && currentService !== ALL_SERVICES ? currentService : null
   );
 
-  // Extract unique operation names from span data
-  // API returns { name, spanKind }[] where the same name can appear with different spanKinds
-  // We deduplicate to show only unique names in the operations dropdown
-  const spanNames = useMemo(
-    () => Array.from(new Set((spanNamesData || []).map(op => op.name))).sort(),
-    [spanNamesData]
-  );
+  // One entry per operation name, because a search filters by name only. Names with a server span
+  // come first: they are the endpoints of the service.
+  const spanKindsByName = useMemo(() => {
+    const sorted = [...(spanNamesData ?? [])].sort(
+      (a, b) =>
+        Number(b.spanKind === 'server') - Number(a.spanKind === 'server') ||
+        localeStringComparator(a.name, b.name) ||
+        localeStringComparator(a.spanKind, b.spanKind)
+    );
+    const kindsByName = new Map<string, Set<string>>();
+    sorted.forEach(({ name, spanKind }) => {
+      const kinds = kindsByName.get(name) ?? new Set<string>();
+      // The API also reports spans without a kind as "internal", so that kind says nothing here.
+      if (spanKind && spanKind !== 'internal') kinds.add(spanKind);
+      kindsByName.set(name, kinds);
+    });
+    return kindsByName;
+  }, [spanNamesData]);
 
   const [adjustTimeEnabled, setAdjustTimeEnabled] = useState<boolean>(() => {
     return store.getBool(ADJUST_TIME_ENABLED_KEY, Boolean(searchAdjustEndTime));
@@ -416,14 +428,14 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
       return;
     }
     const operation = pendingServiceChange.operation;
-    handleOperationChange(spanNamesError || !spanNames.includes(operation) ? ALL_OPERATIONS : operation);
+    handleOperationChange(spanNamesError || !spanKindsByName.has(operation) ? ALL_OPERATIONS : operation);
   }, [
     currentService,
     handleOperationChange,
     isFetchingSpanNames,
     isSpanNamesSuccess,
     pendingServiceChange,
-    spanNames,
+    spanKindsByName,
     spanNamesError,
   ]);
 
@@ -506,7 +518,7 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
         label={
           <span>
             {useOtelTerms ? 'Span Name' : 'Operation'}{' '}
-            <span className="SearchForm--labelCount">({spanNames.length})</span>{' '}
+            <span className="SearchForm--labelCount">({spanKindsByName.size})</span>{' '}
             <Tooltip
               placement="topLeft"
               title={
@@ -536,9 +548,9 @@ export const SearchFormImpl: React.FC<ISearchFormImplProps> = ({
           <Option key={ALL_OPERATIONS} value={ALL_OPERATIONS}>
             {useOtelTerms ? 'All Span Names' : 'All Operations'}
           </Option>
-          {spanNames.map(op => (
-            <Option key={op} value={op}>
-              {op}
+          {[...spanKindsByName].map(([name, kinds]) => (
+            <Option key={name} value={name}>
+              {kinds.size > 0 ? `${name} (${[...kinds].join(', ')})` : name}
             </Option>
           ))}
         </SearchableSelect>
