@@ -186,6 +186,19 @@ describe('Start Time display toggle', () => {
     );
   });
 
+  it('gives the Start Time column enough width for the absolute format', () => {
+    const { container } = render(
+      <MemoryRouter>
+        <TraceTable {...defaultProps} />
+      </MemoryRouter>
+    );
+    const headers = Array.from(container.querySelectorAll('thead th'));
+    const startTimeIndex = headers.findIndex(th => th.textContent?.includes('Start Time'));
+    expect(startTimeIndex).toBeGreaterThanOrEqual(0);
+    const cols = container.querySelectorAll('colgroup col');
+    expect((cols[startTimeIndex] as HTMLElement).style.width).toBe('240px');
+  });
+
   it.each([
     [undefined, 'October 15 2026, 15:04:05.123'],
     ['24h', 'October 15 2026, 15:04:05.123'],

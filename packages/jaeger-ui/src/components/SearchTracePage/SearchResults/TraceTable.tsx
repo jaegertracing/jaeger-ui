@@ -211,6 +211,9 @@ export default function TraceTable({
           </span>
         ),
         key: 'startTime',
+        // The absolute format ("December 25 2026, 15:04:05.123") needs ~220px;
+        // without a width it shares the leftover space and truncates the time.
+        width: startTimeDisplay === 'absolute' ? 240 : 140,
         onCell: () => ({ style: { overflow: 'hidden' } }),
         render: (_: unknown, trace: TraceSummary) => {
           const formatted = formatDisplayTime(trace.startTime, STANDARD_DATETIME_FORMAT);
