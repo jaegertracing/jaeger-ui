@@ -44,7 +44,7 @@ function isOutOfView(layout: TDraggingLeftLayout | TOutOfViewLayout): layout is 
  * the middle half ([0.25, 0.75]), a value of 0.25 befomes 3/8.
  * @returns {number}
  */
-function mapFromViewSubRange(
+export function mapFromViewSubRange(
   viewStart: number,
   viewEnd: number,
   value: number,
@@ -159,7 +159,9 @@ function TimelineViewingLayer(props: TimelineViewingLayerProps) {
     propsRef.current.updateNextViewRangeTime({ cursor });
   }, []);
 
-  const handleReframeMouseLeave = React.useCallback(() => {
+  const handleReframeMouseLeave = React.useCallback(({ manager }: DraggingUpdate) => {
+    // The column can change while the mouse is elsewhere, so the next hover measures it again.
+    manager.resetBounds();
     propsRef.current.updateNextViewRangeTime({ cursor: undefined });
   }, []);
 

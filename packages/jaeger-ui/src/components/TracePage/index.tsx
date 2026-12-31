@@ -95,6 +95,7 @@ type TViewFind = {
 };
 const NO_VIEW_FIND: TViewFind = { view: null, searchMatches: null, filteredOutSearchMatchCount: 0 };
 const EMPTY_TRACE = { spans: [], rootSpans: [] };
+const NO_CRITICAL_PATH = { sections: [], failed: false, errors: [] };
 
 // export for tests
 export function computeAdjustedRange(
@@ -548,9 +549,7 @@ export function TracePageImpl(props: TProps) {
 
   const sm = scrollManagerRef.current;
   let view;
-  const cpResult = criticalPathEnabled
-    ? memoizedTraceCriticalPath(traceData)
-    : { sections: [], failed: false, errors: [] };
+  const cpResult = criticalPathEnabled ? memoizedTraceCriticalPath(traceData) : NO_CRITICAL_PATH;
   const criticalPath = cpResult.sections;
   if (ETraceViewType.TraceTimelineViewer === viewType && headerHeight) {
     view = (
