@@ -1,7 +1,7 @@
 // Copyright (c) 2025 The Jaeger Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-import { Microseconds } from './units';
+import { Microseconds, Nanoseconds } from './units';
 
 export enum SpanKind {
   UNSPECIFIED = 'UNSPECIFIED',
@@ -118,11 +118,12 @@ export interface IOtelSpan {
   startTime: Microseconds;
   endTime: Microseconds;
   duration: Microseconds;
-  // The start and end time in nanoseconds since the Unix epoch. An OTLP span gives the received
-  // values, and 0n for a time that the payload lacks; a legacy Jaeger JSON span gives its whole
-  // microseconds times 1000, and 0n for a start time that is not a positive finite number.
-  startTimeUnixNano: bigint;
-  endTimeUnixNano: bigint;
+  // The start and end time in nanoseconds since the Unix epoch. An OTLP span has the received values,
+  // so its end time can be before its start time, and it is 0n when no end time was received. When the
+  // received start time is missing, not positive, or in OTLP below 1 microsecond, both are the times
+  // that the loader computed. A legacy Jaeger JSON span has its whole microseconds times 1000.
+  startTimeUnixNano: Nanoseconds;
+  endTimeUnixNano: Nanoseconds;
 
   // W3C trace context
   traceState?: string;

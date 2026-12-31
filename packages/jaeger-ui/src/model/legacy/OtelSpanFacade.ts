@@ -17,6 +17,7 @@ import {
   IScope,
   UNKNOWN_SCOPE_NAME,
 } from '../../types/otel';
+import type { Nanoseconds } from '../../types/units';
 import { classifySpan } from '../../utils/genai/detect';
 import { makeAttributes } from '../attributes';
 import { getParentSpanID, getNonParentReferences } from './span';
@@ -72,8 +73,8 @@ const FIELD_HOLDS_TAG_VALUE: ReadonlyMap<string, (span: IOtelSpan, value: unknow
 
 // An uploaded legacy trace is not validated, and BigInt() throws on a number that is not an
 // integer, so a fractional value is truncated and a missing or non-finite one counts as zero.
-function microsToNanos(microseconds: number): bigint {
-  return Number.isFinite(microseconds) ? BigInt(Math.trunc(microseconds)) * 1000n : 0n;
+function microsToNanos(microseconds: number): Nanoseconds {
+  return (Number.isFinite(microseconds) ? BigInt(Math.trunc(microseconds)) * 1000n : 0n) as Nanoseconds;
 }
 
 export default class OtelSpanFacade implements IOtelSpan {
@@ -233,14 +234,13 @@ export default class OtelSpanFacade implements IOtelSpan {
     return this.legacySpan.duration as IOtelSpan['duration'];
   }
 
-  get startTimeUnixNano(): bigint {
-    return this.legacySpan.isStartTimeRepaired ? 0n : microsToNanos(this.legacySpan.startTime);
+  get startTimeUnixNano(): Nanoseconds {
+    return microsToNanos(this.legacySpan.startTime);
   }
 
-  // A legacy span has no end time of its own, so the received end time is the received start
-  // time plus the duration.
-  get endTimeUnixNano(): bigint {
-    return this.startTimeUnixNano + microsToNanos(this.legacySpan.duration);
+  // A legacy span has no end time of its own, so the end time is the start time plus the duration.
+  get endTimeUnixNano(): Nanoseconds {
+    return (this.startTimeUnixNano + microsToNanos(this.legacySpan.duration)) as Nanoseconds;
   }
 
   get attributes(): IAttributes {

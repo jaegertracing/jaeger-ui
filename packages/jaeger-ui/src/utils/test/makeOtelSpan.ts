@@ -3,6 +3,7 @@
 
 import { makeAttributes } from '../../model/attributes';
 import { IOtelSpan, IResource, StatusCode } from '../../types/otel';
+import type { Nanoseconds } from '../../types/units';
 
 export function makeOtelResource(serviceName = 'test', overrides: Partial<IResource> = {}): IResource {
   return { attributes: makeAttributes(), serviceName, isServiceNameRepaired: false, ...overrides };
@@ -16,7 +17,7 @@ export function makeOtelSpan(overrides: Partial<IOtelSpan> = {}): IOtelSpan {
     depth: 0,
     duration: zero,
     endTime: zero,
-    endTimeUnixNano: 0n,
+    endTimeUnixNano: 0n as Nanoseconds,
     events: [],
     hasChildren: false,
     inboundLinks: [],
@@ -29,7 +30,7 @@ export function makeOtelSpan(overrides: Partial<IOtelSpan> = {}): IOtelSpan {
     resource: makeOtelResource(),
     spanID: 'span',
     startTime: zero,
-    startTimeUnixNano: 0n,
+    startTimeUnixNano: 0n as Nanoseconds,
     status: { code: StatusCode.OK },
     traceID: 'trace',
     warnings: null,

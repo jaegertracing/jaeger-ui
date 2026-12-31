@@ -47,8 +47,8 @@ export function mergeServiceNodes(
         parentIndex,
         count: 0,
         isSynthetic: true,
-        duration: 0 as Nanoseconds,
-        selfTime: 0 as Nanoseconds,
+        duration: 0n as Nanoseconds,
+        selfTime: 0n as Nanoseconds,
         errors: 0,
       });
     }

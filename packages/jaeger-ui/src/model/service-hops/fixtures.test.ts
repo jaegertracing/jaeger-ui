@@ -46,8 +46,8 @@ function mergedNodesInFixtureForm(mergedNodes: ReturnType<typeof mergeServiceNod
     parent: mergedNode.parentIndex,
     count: mergedNode.count,
     synthetic: mergedNode.isSynthetic || undefined,
-    durationNanos: mergedNode.duration || undefined,
-    selfTimeNanos: mergedNode.selfTime || undefined,
+    durationNanos: Number(mergedNode.duration) || undefined,
+    selfTimeNanos: Number(mergedNode.selfTime) || undefined,
     errors: mergedNode.errors || undefined,
   }));
 }

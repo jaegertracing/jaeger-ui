@@ -6,7 +6,7 @@ import { makeAttributes } from './attributes';
 import { specToTrace } from './test/materializer-otlp';
 import { StatusCode, SpanKind } from '../types/otel';
 import type { IOtelTrace, IOtelSpan } from '../types/otel';
-import type { Microseconds } from '../types/units';
+import type { Microseconds, Nanoseconds } from '../types/units';
 import { makeOtelResource, makeOtelSpan } from '../utils/test/makeOtelSpan';
 
 const us = (n: number) => n as Microseconds;
@@ -41,8 +41,8 @@ function makeSpan(serviceName: string, spanID: string, statusCode: StatusCode = 
     startTime: us(1000),
     endTime: us(1500),
     duration: us(500),
-    startTimeUnixNano: 1_000_000n,
-    endTimeUnixNano: 1_500_000n,
+    startTimeUnixNano: 1_000_000n as Nanoseconds,
+    endTimeUnixNano: 1_500_000n as Nanoseconds,
     attributes: makeAttributes(),
     events: [],
     links: [],

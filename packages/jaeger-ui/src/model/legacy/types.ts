@@ -49,9 +49,6 @@ export type Span = SpanData & {
   references: NonNullable<SpanData['references']>;
   warnings: NonNullable<SpanData['warnings']>;
 
-  // True when the received start time was not a positive finite number and transformTraceData() set
-  // `startTime` to the start time of the parent span, or to 0 for a span without a parent.
-  isStartTimeRepaired: boolean;
   depth: number;
   relativeStartTime: number;
   process: Process;
