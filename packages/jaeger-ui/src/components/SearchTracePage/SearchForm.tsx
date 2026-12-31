@@ -4,7 +4,6 @@
 
 import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { Input, Button, Tooltip, Select, Row, Col, Form, Switch } from 'antd';
-import logfmtParser from 'logfmt/lib/logfmt_parser';
 import { stringify as logfmtStringify } from 'logfmt/lib/stringify';
 import dayjs from 'dayjs';
 import memoizeOne from 'memoize-one';
@@ -85,11 +84,63 @@ export function getUnixTimeStampInMSFromForm({
   };
 }
 
+function parseTagsLogfmt(tags: string): Record<string, string | boolean> {
+  const data: Record<string, string | boolean> = {};
+  let i = 0;
+  const skipSpaces = () => {
+    while (i < tags.length && /\s/.test(tags[i])) i += 1;
+  };
+  skipSpaces();
+  while (i < tags.length) {
+    const keyStart = i;
+    while (i < tags.length && tags[i] !== '=' && !/\s/.test(tags[i])) i += 1;
+    const key = tags.slice(keyStart, i);
+    skipSpaces();
+    if (i >= tags.length || tags[i] !== '=') {
+      if (key) data[key] = true;
+      continue;
+    }
+    i += 1;
+    skipSpaces();
+    let value: string;
+    if (tags[i] === '"') {
+      i += 1;
+      let unquoted = '';
+      while (i < tags.length && tags[i] !== '"') {
+        if (tags[i] === '\\' && i + 1 < tags.length) {
+          unquoted += tags[i + 1];
+          i += 2;
+        } else {
+          unquoted += tags[i];
+          i += 1;
+        }
+      }
+      i += 1;
+      value = unquoted;
+    } else {
+      let unescaped = '';
+      while (i < tags.length && !/\s/.test(tags[i])) {
+        if (tags[i] === '\\' && i + 1 < tags.length) {
+          unescaped += tags[i + 1];
+          i += 2;
+        } else {
+          unescaped += tags[i];
+          i += 1;
+        }
+      }
+      value = unescaped;
+    }
+    if (key) data[key] = value;
+    skipSpaces();
+  }
+  return data;
+}
+
 export function convTagsLogfmt(tags: string | null | undefined): string | null {
   if (!tags) {
     return null;
   }
-  const data = logfmtParser.parse(tags);
+  const data = parseTagsLogfmt(tags);
   Object.keys(data).forEach(key => {
     const value = data[key];
     // make sure all values are strings

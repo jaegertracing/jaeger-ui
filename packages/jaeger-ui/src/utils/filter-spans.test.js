@@ -177,6 +177,11 @@ describe('filterSpans', () => {
     expect(filterSpans('tagKey2=tagValue1', spans)).toEqual(new Set([spanID2]));
   });
 
+  it('should treat a quoted assignment as one filter', () => {
+    expect(filterSpans('tagKey3="tag Value3"', spans)).toEqual(new Set([spanID2]));
+    expect(filterSpans('tagKey1="tag Value3"', spans)).toEqual(new Set([]));
+  });
+
   it("should exclude span whose attributes' kv.value or kv.key match a filter if the key matches an excludeKey", () => {
     expect(filterSpans('tagValue1 -tagKey2', spans)).toEqual(new Set([spanID0]));
     expect(filterSpans('tagValue1 -tagKey1', spans)).toEqual(new Set([spanID2]));
@@ -331,6 +336,11 @@ describe('filterSpans', () => {
     it('supports key=value search for object attribute values', () => {
       const span = makeOtelSpan('obj-span', [{ key: 'payload', value: { status: 'ok' } }]);
       expect(filterSpans('payload={"status":"ok"}', [span])).toEqual(new Set(['obj-span']));
+    });
+
+    it('supports key=value search for object values containing spaces', () => {
+      const span = makeOtelSpan('obj-span', [{ key: 'payload', value: { message: 'hello world' } }]);
+      expect(filterSpans('payload={"message":"hello world"}', [span])).toEqual(new Set(['obj-span']));
     });
 
     it('does not throw on circular reference values, falls back to String()', () => {
