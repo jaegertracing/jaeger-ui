@@ -8,7 +8,7 @@ import { FALLBACK_DAG_MAX_NUM_SERVICES } from './index';
 import getVersion, { VersionInfo } from '../utils/version/get-version';
 import shortenCommit from '../utils/version/shorten-commit';
 
-import { Config } from '../types/config';
+import { Config, ConfigMenuItem } from '../types/config';
 
 // The commit is shown only when the build recorded one, so a release bundle's label is unchanged.
 function frontendBuild({ commit, modified }: VersionInfo['frontend']): string {
@@ -17,6 +17,14 @@ function frontendBuild({ commit, modified }: VersionInfo['frontend']): string {
   }
   return ` (${commit}${modified ? ', modified' : ''})`;
 }
+
+// Build information shown in the menu. Kept separate so a custom menu can still display it.
+export const versionMenuItems: ConfigMenuItem[] = [
+  { label: `Jaeger ${getVersion().backend.version}` },
+  { label: `Commit ${shortenCommit(getVersion().backend.commit)}` },
+  { label: `Build ${getVersion().backend.buildDate}` },
+  { label: `Jaeger UI v${getVersion().frontend.version}${frontendBuild(getVersion().frontend)}` },
+];
 
 const defaultConfig: Config = {
   archiveEnabled: true,
@@ -53,18 +61,7 @@ const defaultConfig: Config = {
           label: 'GitHub',
           url: 'https://github.com/jaegertracing/',
         },
-        {
-          label: `Jaeger ${getVersion().backend.version}`,
-        },
-        {
-          label: `Commit ${shortenCommit(getVersion().backend.commit)}`,
-        },
-        {
-          label: `Build ${getVersion().backend.buildDate}`,
-        },
-        {
-          label: `Jaeger UI v${getVersion().frontend.version}${frontendBuild(getVersion().frontend)}`,
-        },
+        ...versionMenuItems,
       ],
     },
   ],
