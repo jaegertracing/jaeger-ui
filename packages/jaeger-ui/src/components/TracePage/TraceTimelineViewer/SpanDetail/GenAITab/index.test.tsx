@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import React from 'react';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
@@ -437,6 +440,104 @@ describe('GenAITab', () => {
     const content = container.querySelector('.GenAITab--messageContent-plain');
     expect(content?.tagName).toBe('PRE');
     expect(content?.querySelector('strong')).toBeNull();
+  });
+
+  it('labels a reasoning part as reasoning beside its position, styled apart from the reply', () => {
+    const { container } = render(
+      <GenAITab
+        span={makeSpan([
+          {
+            key: 'gen_ai.output.messages',
+            value: [
+              {
+                role: 'assistant',
+                parts: [
+                  { type: 'reasoning', content: 'The user asks how many regions Ethiopia has.' },
+                  { type: 'tool_call', id: 'c9', name: 'list_regions', arguments: {} },
+                ],
+              },
+            ],
+          },
+        ])}
+      />
+    );
+    expect(screen.getByText('Part 1 of 2 · Reasoning')).toBeInTheDocument();
+    expect(screen.getByText('Part 2 of 2')).toBeInTheDocument();
+    const reasoningPart = container.querySelector('.GenAITab--messagePart-reasoning');
+    expect(reasoningPart).not.toBeNull();
+    expect(reasoningPart).toHaveTextContent('The user asks how many regions Ethiopia has.');
+    // The class is what the muted-italic styling in index.css keys off; the stylesheet
+    // itself is not loaded here, so the class is the render contract under test.
+    expect(container.querySelectorAll('.GenAITab--messagePart-reasoning')).toHaveLength(1);
+  });
+
+  it('labels a message whose only part is reasoning simply "Reasoning"', () => {
+    render(
+      <GenAITab
+        span={makeSpan([
+          {
+            key: 'gen_ai.output.messages',
+            value: [{ role: 'assistant', parts: [{ type: 'reasoning', content: 'Thinking it over.' }] }],
+          },
+        ])}
+      />
+    );
+    expect(screen.getByText('Reasoning')).toBeInTheDocument();
+    expect(screen.queryByText(/Part 1 of 1/)).not.toBeInTheDocument();
+  });
+
+  it('renders reasoning text muted and italic in the JSON view, unlike a plain text part', () => {
+    const { container } = render(
+      <GenAITab
+        span={makeSpan([
+          {
+            key: 'gen_ai.output.messages',
+            value: [
+              {
+                role: 'assistant',
+                parts: [
+                  { type: 'reasoning', content: '{"answer": "thinking"}' },
+                  { type: 'text', content: '{"answer": "reply"}' },
+                ],
+              },
+            ],
+          },
+        ])}
+      />
+    );
+    const controls = screen.getAllByLabelText(/Content format/);
+    expect(controls).toHaveLength(2);
+    chooseView(controls[0], 'JSON');
+    chooseView(controls[1], 'JSON');
+
+    const [reasoningPart, controlPart] = Array.from(container.querySelectorAll('.GenAITab--messagePart'));
+    expect(reasoningPart).toHaveClass('GenAITab--messagePart-reasoning');
+    expect(controlPart).not.toHaveClass('GenAITab--messagePart-reasoning');
+    // The JSON tree renders inside the reasoning part, which is what the muted-italic
+    // rules in index.css key off.
+    expect(reasoningPart.querySelector('.GenAITab--json .json-markup-string')).not.toBeNull();
+
+    // Vitest does not load stylesheets, so inject the real ones (theme tokens, the JSON
+    // token colours, then this tab's own rules) and assert on the computed styles. This
+    // fails if the token-colour overrides or the italic rule are removed.
+    const here = import.meta.dirname;
+    const style = document.createElement('style');
+    style.textContent = [
+      readFileSync(path.resolve(here, '../../../../common/vars.css'), 'utf8'),
+      readFileSync(path.resolve(here, '../../index.css'), 'utf8'),
+      readFileSync(path.resolve(here, 'index.css'), 'utf8'),
+    ].join('\n');
+    document.head.append(style);
+    try {
+      const reasoningToken = reasoningPart.querySelector('.json-markup-string')!;
+      const controlToken = controlPart.querySelector('.json-markup-string')!;
+      expect(getComputedStyle(reasoningToken).color).toBe('var(--text-muted)');
+      expect(getComputedStyle(controlToken).color).toBe('var(--syntax-string)');
+      expect(getComputedStyle(reasoningToken).fontStyle).toBe('italic');
+      expect(getComputedStyle(controlToken).fontStyle).toBe('normal');
+    } finally {
+      style.remove();
+    }
   });
 
   it('renders markdown formatting once the user switches the format dropdown to Markdown', () => {

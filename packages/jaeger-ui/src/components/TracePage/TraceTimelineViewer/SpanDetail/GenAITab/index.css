@@ -153,6 +153,35 @@ SPDX-License-Identifier: Apache-2.0
   font-size: 11px;
 }
 
+/* Reasoning is shown muted and italic so the reply - a plain text part - is what stands
+   out. Scoped to the part body so the part's own controls keep their usual styling. */
+.GenAITab--messagePart-reasoning .GenAITab--partBody {
+  font-style: italic;
+}
+
+.GenAITab--messagePart-reasoning .GenAITab--messageContent {
+  color: var(--text-muted);
+}
+
+/* The JSON view colours its tokens itself (.json-markup-* in TraceTimelineViewer/index.css),
+   so setting the container colour would not reach them. Mute the container (keys and
+   punctuation inherit it) plus each token class that carries a colour of its own; the
+   expand/collapse icons are controls and keep their colour, as do the part's own controls,
+   which sit outside .GenAITab--json. The scalar JSON fallback (.GenAITab--pre) is muted too. */
+.GenAITab--messagePart-reasoning .GenAITab--json,
+.GenAITab--messagePart-reasoning .GenAITab--pre {
+  color: var(--text-muted);
+}
+
+.GenAITab--messagePart-reasoning .json-markup-string,
+.GenAITab--messagePart-reasoning .json-markup-number,
+.GenAITab--messagePart-reasoning .json-markup-bool,
+.GenAITab--messagePart-reasoning .json-markup-null,
+.GenAITab--messagePart-reasoning .json-markup-undefined,
+.GenAITab--messagePart-reasoning .json-markup-other {
+  color: var(--text-muted);
+}
+
 .GenAITab--partBody {
   position: relative;
 }

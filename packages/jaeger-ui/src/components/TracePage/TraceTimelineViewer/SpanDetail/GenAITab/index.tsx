@@ -604,7 +604,18 @@ function MessageBlock({
           ? `Content format for message ${messageNumber} (${role})`
           : `Content format for part ${i + 1} of message ${messageNumber} (${role})`
       }
-      position={isSinglePart ? null : `Part ${i + 1} of ${message.parts.length}`}
+      // A reasoning part is labelled as one - on its own when it is the message's only
+      // part, appended to its position among several - so the model's thinking is never
+      // mistaken for its reply (which carries no such label).
+      position={
+        part.reasoning
+          ? isSinglePart
+            ? 'Reasoning'
+            : `Part ${i + 1} of ${message.parts.length} · Reasoning`
+          : isSinglePart
+            ? null
+            : `Part ${i + 1} of ${message.parts.length}`
+      }
     />
   );
 
@@ -644,7 +655,11 @@ function MessageBlock({
             const view = views[i];
             return (
               <div
-                className="GenAITab--messagePart"
+                className={
+                  part.reasoning
+                    ? 'GenAITab--messagePart GenAITab--messagePart-reasoning'
+                    : 'GenAITab--messagePart'
+                }
                 key={part.media ? `${i}-${part.media.src}` : `${i}-text`}
               >
                 {!isSinglePart && controlsFor(part, i)}
