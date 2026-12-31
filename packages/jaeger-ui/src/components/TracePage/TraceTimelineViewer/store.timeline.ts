@@ -174,21 +174,37 @@ export const useTraceTimelineStore = create<TraceTimelineInteractionStore>()((se
     const { collapsedSpanIDs: current } = get();
     if (shouldDisableCollapse(spans, current)) return;
     let nearestCollapsedAncestor: CollapseTarget | undefined;
+    let collapsedSubtreeDepth: number | null = null;
+    let changed = false;
     const collapsedSpanIDs = spans.reduce((res, curSpan) => {
+      // Skip descendants hidden under an already-collapsed span so Collapse +1 acts on the visible hierarchy.
+      if (collapsedSubtreeDepth != null) {
+        if (curSpan.depth >= collapsedSubtreeDepth) {
+          return res;
+        }
+        collapsedSubtreeDepth = null;
+      }
       if (nearestCollapsedAncestor && curSpan.depth <= nearestCollapsedAncestor.depth) {
         res.add(nearestCollapsedAncestor.spanID);
+        changed = true;
+        nearestCollapsedAncestor = undefined;
+      }
+      if (res.has(curSpan.spanID)) {
         if (curSpan.hasChildren) {
-          nearestCollapsedAncestor = curSpan;
+          collapsedSubtreeDepth = curSpan.depth + 1;
         }
-      } else if (curSpan.hasChildren && !res.has(curSpan.spanID)) {
+        return res;
+      }
+      if (curSpan.hasChildren) {
         nearestCollapsedAncestor = curSpan;
       }
       return res;
     }, new Set(current));
     if (nearestCollapsedAncestor) {
       collapsedSpanIDs.add(nearestCollapsedAncestor.spanID);
+      changed = true;
     }
-    set({ collapsedSpanIDs });
+    if (changed) set({ collapsedSpanIDs });
   },
 
   detailToggle: (spanID: string) => {
