@@ -109,6 +109,38 @@ describe('DisplayOptions', () => {
     expect(await openAndGetGroupHeadings()).toEqual(['Nodes', 'Layout']);
   });
 
+  describe('with a footer', () => {
+    async function openAndGetTextOfGroupsAndFooter(): Promise<(string | null)[]> {
+      fireEvent.mouseEnter(screen.getByText('Display'));
+      const firstGroup = await screen.findByRole('group', { name: 'Nodes' });
+      return Array.from(firstGroup.parentElement!.children, child => child.textContent);
+    }
+
+    it('shows the footer under the last group', async () => {
+      render(
+        <DisplayOptions
+          footer={<span>footer content</span>}
+          groups={{
+            [EDisplayGroup.Nodes]: <span>node options</span>,
+            [EDisplayGroup.Layout]: <span>layout options</span>,
+          }}
+        />
+      );
+
+      expect(await openAndGetTextOfGroupsAndFooter()).toEqual([
+        'Nodesnode options',
+        'Layoutlayout options',
+        'footer content',
+      ]);
+    });
+
+    it('shows nothing under the last group when the view passes no footer', async () => {
+      render(<DisplayOptions groups={{ [EDisplayGroup.Nodes]: <span>node options</span> }} />);
+
+      expect(await openAndGetTextOfGroupsAndFooter()).toEqual(['Nodesnode options']);
+    });
+  });
+
   describe('with the keyboard', () => {
     const groups = { [EDisplayGroup.Nodes]: <input aria-label="node option" type="checkbox" /> };
 

@@ -1,0 +1,170 @@
+// Copyright (c) 2026 The Jaeger Authors.
+// SPDX-License-Identifier: Apache-2.0
+
+import * as React from 'react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import '@testing-library/jest-dom';
+
+import { DEFAULT_TRACE_GRAPH_OPTIONS, EColorBy, EDetailLevel, type TTraceGraphOptions } from './options';
+import TraceGraphDisplayOptions from './TraceGraphDisplayOptions';
+
+async function openPopover(options: Partial<TTraceGraphOptions> = {}) {
+  const setOption = vi.fn();
+  const saveUrlOptions = vi.fn();
+  render(
+    <TraceGraphDisplayOptions
+      options={{ ...DEFAULT_TRACE_GRAPH_OPTIONS, ...options }}
+      setOption={setOption}
+      urlOverridesUserDefaults={false}
+      saveUrlOptions={saveUrlOptions}
+    />
+  );
+  fireEvent.mouseEnter(screen.getByText('Display'));
+  const popover = await screen.findByRole('tooltip');
+  return { setOption, saveUrlOptions, popover };
+}
+
+// Renders the popover and clears the URL override when the action saves, so a test can see the button turn
+// disabled after a save.
+function PopoverThatSavesOnce({ onSave }: { onSave: () => void }) {
+  const [urlOverridesUserDefaults, setUrlOverridesUserDefaults] = React.useState(true);
+  const saveUrlOptions = () => {
+    onSave();
+    setUrlOverridesUserDefaults(false);
+  };
+  return (
+    <TraceGraphDisplayOptions
+      options={DEFAULT_TRACE_GRAPH_OPTIONS}
+      setOption={() => {}}
+      urlOverridesUserDefaults={urlOverridesUserDefaults}
+      saveUrlOptions={saveUrlOptions}
+    />
+  );
+}
+
+// Returns the labels of the radio buttons and the checkboxes that match the pseudo-class.
+function labelsOf(element: HTMLElement, pseudoClass: '' | ':checked' | ':disabled' = ''): (string | null)[] {
+  const inputs = element.querySelectorAll(`input${pseudoClass}`);
+  return Array.from(inputs, input => input.closest('label')!.textContent);
+}
+
+describe('<TraceGraphDisplayOptions>', () => {
+  it('shows the controls in their groups', async () => {
+    const { popover } = await openPopover();
+
+    expect(
+      within(popover)
+        .getAllByRole('group')
+        .map(group => [group.firstElementChild!.textContent, labelsOf(group)])
+    ).toEqual([
+      ['Nodes', ['Services', 'Endpoints', 'Spans', 'Split by instance']],
+      ['Color by', ['Service', 'Time', 'Self time']],
+    ]);
+    expect(
+      within(popover)
+        .getAllByRole('radiogroup')
+        .map(radioGroup => radioGroup.getAttribute('aria-label'))
+    ).toEqual(['Level of detail', 'Color by']);
+  });
+
+  it.each([
+    ['Split by instance', 'Draws calls to different instances of a service as separate nodes.'],
+    [
+      'Set as my default',
+      'Saves the options in the URL of this page as your defaults for other traces in this browser.',
+    ],
+  ])('explains "%s" behind a help icon', async (name, description) => {
+    const { popover } = await openPopover();
+
+    await userEvent.hover(within(popover).getByRole('button', { name: `Help: ${name}` }));
+
+    expect(await screen.findByText(description)).toBeInTheDocument();
+  });
+
+  it.each<[string, Partial<TTraceGraphOptions>, string[]]>([
+    ['the defaults', {}, ['Services', 'Service']],
+    [
+      'other options',
+      { detailLevel: EDetailLevel.Endpoint, splitByInstance: true, colorBy: EColorBy.SelfTime },
+      ['Endpoints', 'Split by instance', 'Self time'],
+    ],
+  ])('checks the controls of %s', async (_description, options, expected) => {
+    const { popover } = await openPopover(options);
+
+    expect(labelsOf(popover, ':checked')).toEqual(expected);
+  });
+
+  it.each([
+    [EDetailLevel.Service, []],
+    [EDetailLevel.Endpoint, []],
+    [EDetailLevel.Span, ['Split by instance']],
+  ])('disables at the level "%s" the controls %j', async (detailLevel, expected) => {
+    const { popover } = await openPopover({ detailLevel });
+
+    expect(labelsOf(popover, ':disabled')).toEqual(expected);
+  });
+
+  it.each<[string, Partial<TTraceGraphOptions>, keyof TTraceGraphOptions, unknown]>([
+    ['Spans', {}, 'detailLevel', EDetailLevel.Span],
+    ['Split by instance', {}, 'splitByInstance', true],
+    ['Split by instance', { splitByInstance: true }, 'splitByInstance', false],
+    ['Time', {}, 'colorBy', EColorBy.Time],
+  ])('on a click on "%s" with the options %j, sets %s to %s', async (label, options, name, value) => {
+    const { setOption, popover } = await openPopover(options);
+
+    await userEvent.click(within(popover).getByLabelText(label, { selector: 'input' }));
+
+    expect(setOption.mock.calls).toEqual([[name, value]]);
+  });
+
+  describe('the "Set as my default" action', () => {
+    const saveButton = () => screen.getByRole('button', { name: 'Set as my default' });
+    const displayButton = () => screen.getByRole('button', { name: 'Display' });
+
+    it('takes the focus and saves nothing on a click while the URL overrides no saved option', async () => {
+      const { saveUrlOptions } = await openPopover();
+
+      expect(saveButton()).toHaveAttribute('aria-disabled', 'true');
+      await userEvent.click(saveButton());
+
+      expect(saveButton()).toHaveFocus();
+      expect(saveUrlOptions).not.toHaveBeenCalled();
+    });
+
+    it('saves once when Enter is pressed twice, keeps the focus and leaves the popover open', async () => {
+      const onSave = vi.fn();
+      const user = userEvent.setup();
+      render(<PopoverThatSavesOnce onSave={onSave} />);
+      await user.tab();
+      await user.keyboard('{Enter}');
+      const lastOption = (await screen.findAllByRole('radio')).at(-1)!;
+      lastOption.focus();
+      await user.tab();
+      expect(saveButton()).toHaveFocus();
+
+      await user.keyboard('{Enter}');
+      await user.keyboard('{Enter}');
+
+      expect(onSave).toHaveBeenCalledTimes(1);
+      expect(saveButton()).toHaveAttribute('aria-disabled', 'true');
+      expect(saveButton()).toHaveFocus();
+      expect(displayButton()).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('saves on a click of the pointer, and leaves the popover open', async () => {
+      const onSave = vi.fn();
+      const user = userEvent.setup();
+      render(<PopoverThatSavesOnce onSave={onSave} />);
+      await user.hover(displayButton());
+      await screen.findByRole('group', { name: 'Nodes' });
+      expect(saveButton()).toHaveAttribute('aria-disabled', 'false');
+
+      await user.click(saveButton());
+
+      expect(onSave).toHaveBeenCalledTimes(1);
+      expect(saveButton()).toHaveAttribute('aria-disabled', 'true');
+      expect(displayButton()).toHaveAttribute('aria-expanded', 'true');
+    });
+  });
+});
