@@ -176,6 +176,90 @@ describe('<EventList>', () => {
     expect(precedes(screen.getAllByTestId('event-item')[0])).toBe(true);
   });
 
+  describe('span-relative timestamps', () => {
+    const spanStartTime = (3600 + 44 * 60) * 1000 * 1000;
+
+    it('switches between trace and span time without opening an event', () => {
+      const lateEvents = [10000, 20000].map(offset => ({
+        timestamp: spanStartTime + offset,
+        name: 'event',
+        attributes: [],
+      }));
+      render(
+        <EventList
+          {...defaultProps}
+          events={lateEvents}
+          timestamp={0}
+          spanStartTime={spanStartTime}
+          traceDuration={spanStartTime + 100000}
+          currentViewRangeTime={[0, 1]}
+        />
+      );
+
+      const labels = () => mockAccordionAttributes.mock.calls.map(([props]) => props.label);
+      expect(labels()).toEqual(['1h 44m', '1h 44m']);
+
+      mockAccordionAttributes.mockClear();
+      fireEvent.click(screen.getByRole('button', { name: 'relative to span' }));
+      expect(labels()).toEqual(['10ms', '20ms']);
+      expect(screen.getByText(/relative to the start time of this span/i)).toBeInTheDocument();
+      expect(defaultProps.onItemToggle).not.toHaveBeenCalled();
+
+      mockAccordionAttributes.mockClear();
+      fireEvent.click(screen.getByRole('button', { name: 'relative to trace' }));
+      expect(labels()).toEqual(['1h 44m', '1h 44m']);
+      expect(screen.getByText(/relative to the start time of the full trace/i)).toBeInTheDocument();
+    });
+
+    it('still filters by the trace timeline in span-relative mode', () => {
+      render(<EventList {...defaultProps} spanStartTime={10} />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'relative to span' }));
+      expect(screen.getByText(inRangeCountText)).toBeInTheDocument();
+      expect(screen.getAllByTestId('event-item')).toHaveLength(defaultInRangeLogsCount);
+
+      fireEvent.click(screen.getByRole('button', { name: 'show all' }));
+      expect(screen.getAllByTestId('event-item')).toHaveLength(defaultTotalCount);
+      fireEvent.click(screen.getByRole('button', { name: 'show in range' }));
+      expect(screen.getAllByTestId('event-item')).toHaveLength(defaultInRangeLogsCount);
+    });
+
+    it('shows negative, zero and positive offsets from the span start', () => {
+      const eventsAroundStart = [-10000, 0, 20000].map(offset => ({
+        timestamp: spanStartTime + offset,
+        name: 'event',
+        attributes: [],
+      }));
+      render(
+        <EventList
+          {...defaultProps}
+          events={eventsAroundStart}
+          currentViewRangeTime={undefined}
+          spanStartTime={spanStartTime}
+        />
+      );
+
+      mockAccordionAttributes.mockClear();
+      fireEvent.click(screen.getByRole('button', { name: 'relative to span' }));
+      expect(mockAccordionAttributes.mock.calls.map(([props]) => props.label)).toEqual([
+        '-10ms',
+        '0μs',
+        '20ms',
+      ]);
+    });
+
+    it('offers the control only for interactive lists with a span start', () => {
+      const { rerender } = render(<EventList {...defaultProps} />);
+      expect(screen.queryByRole('button', { name: 'relative to span' })).toBeNull();
+
+      rerender(<EventList {...defaultProps} spanStartTime={0} onItemToggle={undefined} />);
+      expect(screen.queryByRole('button', { name: 'relative to span' })).toBeNull();
+
+      rerender(<EventList {...defaultProps} spanStartTime={0} />);
+      expect(screen.getByRole('button', { name: 'relative to span' })).toBeInTheDocument();
+    });
+  });
+
   it('is interactive when it has a handler for its items', () => {
     render(<EventList {...defaultProps} />);
 

@@ -21,6 +21,7 @@ type EventListProps = {
   onItemToggle?: (event: IEvent) => void;
   openedItems?: Set<IEvent>;
   timestamp: number;
+  spanStartTime?: number;
   currentViewRangeTime?: [number, number];
   traceDuration?: number;
   initialVisibleCount?: number;
@@ -37,6 +38,7 @@ export default function EventList({
   openedItems,
   onItemToggle,
   timestamp,
+  spanStartTime,
   currentViewRangeTime,
   traceDuration,
   initialVisibleCount = 3,
@@ -44,7 +46,11 @@ export default function EventList({
 }: EventListProps) {
   const [showOutOfRangeEvents, setShowOutOfRangeEvents] = React.useState(false);
   const [showAllEvents, setShowAllEvents] = React.useState(false);
+  const [relativeToSpan, setRelativeToSpan] = React.useState(false);
   const interactive = Boolean(onItemToggle);
+  const canUseSpanRelative = interactive && spanStartTime !== undefined;
+  const useSpanRelative = canUseSpanRelative && relativeToSpan;
+  const timestampOrigin = useSpanRelative ? spanStartTime : timestamp;
 
   const inRangeEvents = React.useMemo(() => {
     if (!interactive || !currentViewRangeTime || traceDuration === undefined) return events;
@@ -80,7 +86,20 @@ export default function EventList({
   return (
     <div>
       <small className="EventList--timestampNote">
-        {useOtelTerms ? 'Event' : 'Log'} timestamps are relative to the start time of the full trace.
+        {useOtelTerms ? 'Event' : 'Log'} timestamps are relative to the start time of{' '}
+        {useSpanRelative ? 'this span' : 'the full trace'}.
+        {canUseSpanRelative && (
+          <>
+            {' '}
+            <button
+              type="button"
+              className="EventList--toggle"
+              onClick={() => setRelativeToSpan(current => !current)}
+            >
+              {useSpanRelative ? 'relative to trace' : 'relative to span'}
+            </button>
+          </>
+        )}
       </small>
       {toggleLink && (
         <div className="ub-mb1">
@@ -94,7 +113,11 @@ export default function EventList({
             ? sortedEvents.slice(0, initialVisibleCount)
             : sortedEvents;
         return visibleLogs.map((event, i) => {
-          const durationLabel = formatDuration((event.timestamp - timestamp) as IEvent['timestamp']);
+          const offset = event.timestamp - timestampOrigin;
+          const durationLabel =
+            useSpanRelative && offset < 0
+              ? `-${formatDuration(Math.abs(offset) as IEvent['timestamp'])}`
+              : formatDuration(offset as IEvent['timestamp']);
           const labelContent = useOtelTerms ? `${event.name} (${durationLabel})` : durationLabel;
           return (
             <AccordionAttributes

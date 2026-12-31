@@ -334,6 +334,7 @@ describe('<SpanDetail>', () => {
       fireEvent.click(screen.getByRole('tab', { name: 'Events (1)' }));
       const eventsPanel = within(screen.getByRole('tabpanel'));
       const eventItem = eventsPanel.getByText(/request started/);
+      expect(eventsPanel.getByRole('button', { name: 'relative to span' })).toBeInTheDocument();
       expect(screen.queryByRole('group', { name: 'Span overview' })).toBeNull();
       expect(screen.getByRole('tabpanel').querySelector('.SpanDetail--debugInfo')).toBeNull();
 
