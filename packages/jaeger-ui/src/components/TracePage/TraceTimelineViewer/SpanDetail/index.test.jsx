@@ -8,6 +8,22 @@ vi.mock('../../../../utils/tracking', async importOriginal => ({
   trackEvent: vi.fn(),
 }));
 
+const { getSpanLinksMock } = vi.hoisted(() => ({
+  getSpanLinksMock: vi.fn(() => []),
+}));
+
+vi.mock('../../../../model/link-patterns', () => ({
+  getSpanLinks: getSpanLinksMock,
+}));
+
+const { getConfigMock } = vi.hoisted(() => ({
+  getConfigMock: vi.fn(() => ({ forbidNewPage: false })),
+}));
+
+vi.mock('../../../../utils/config/get-config', () => ({
+  default: getConfigMock,
+}));
+
 import React from 'react';
 import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
@@ -100,6 +116,10 @@ describe('<SpanDetail>', () => {
     formatDuration.mockImplementation(duration => `duration:${duration}`);
     formatDurationCompact.mockReset();
     formatDurationCompact.mockImplementation(duration => `compact:${duration}`);
+    getSpanLinksMock.mockReset();
+    getSpanLinksMock.mockReturnValue([]);
+    getConfigMock.mockReset();
+    getConfigMock.mockReturnValue({ forbidNewPage: false });
 
     const trace = specToTrace(traceSpec);
     [span] = trace.spans;
@@ -629,6 +649,52 @@ describe('<SpanDetail>', () => {
       rerender(<SpanDetail {...props} span={secondChild} />);
       expect(screen.getByText(parent.spanID)).toHaveAccessibleName('Copied to clipboard');
     });
+  });
+
+  it('renders configured span-scoped links in the IDs line after the span ID', () => {
+    getSpanLinksMock.mockReturnValue([
+      {
+        url: 'https://logs.example.com/?trace=trace1&span=span1',
+        text: 'Open span logs',
+      },
+      {
+        url: 'https://metrics.example.com/?op=GET',
+        text: 'Open span metrics',
+      },
+    ]);
+
+    render(<SpanDetail {...props} />);
+
+    const spanIdButton = screen.getByText(props.span.spanID);
+    const idsLine = spanIdButton.closest('.SpanDetail--debugInfo');
+    const logsLink = within(idsLine).getByRole('link', { name: 'Open span logs' });
+    expect(logsLink).toHaveAttribute('href', 'https://logs.example.com/?trace=trace1&span=span1');
+    expect(logsLink).toHaveAttribute('title', 'Open span logs');
+    expect(logsLink).toHaveAttribute('target', '_blank');
+    expect(logsLink).toHaveAttribute('rel', 'noopener noreferrer');
+
+    const metricsLink = within(idsLine).getByRole('link', { name: 'Open span metrics' });
+    expect(metricsLink).toHaveAttribute('href', 'https://metrics.example.com/?op=GET');
+    expect(metricsLink).toHaveAttribute('target', '_blank');
+    expect(metricsLink).toHaveAttribute('rel', 'noopener noreferrer');
+
+    expect(spanIdButton.compareDocumentPosition(logsLink)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('omits target="_blank" on span-scoped links when forbidNewPage is true', () => {
+    getConfigMock.mockReturnValue({ forbidNewPage: true });
+    getSpanLinksMock.mockReturnValue([
+      {
+        url: 'https://logs.example.com/?trace=trace1&span=span1',
+        text: 'Open span logs',
+      },
+    ]);
+
+    render(<SpanDetail {...props} />);
+
+    const logsLink = screen.getByRole('link', { name: 'Open span logs' });
+    expect(logsLink).not.toHaveAttribute('target');
+    expect(logsLink).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
   describe('GenAI tab', () => {
