@@ -44,7 +44,7 @@ Zustand holds the shared client UI state. Cross-feature stores live in `src/stor
 | :--- | :--- | :--- |
 | `useTraceTimelineStore` | `components/TracePage/TraceTimelineViewer/store.timeline.ts` | Per-trace timeline interaction (collapse, open details, pruned services) |
 | `useDisplayedLayoutStore` | `components/TracePage/TraceTimelineViewer/store.layout.ts` | Displayed timeline layout, in memory |
-| `useSavedLayoutPrefsStore` | `components/TracePage/TraceTimelineViewer/store.layout.ts` | Timeline layout preferences that the user chose, persisted to `localStorage` |
+| `useSavedLayoutPrefsStore` | `components/TracePage/TraceTimelineViewer/store.layout.ts` | Timeline layout preferences that the user chose, persisted to `localStorage` and kept in step with other tabs by `utils/sync-persisted-store.ts` |
 | `useTraceDiffStore` | `stores/trace-diff-store.ts` | Compare cohort |
 | `useArchiveStore` | `stores/archive-store.ts` | Archive mutation status |
 | `useEmbeddedStore` | `stores/embedded-store.ts` | Embedded-mode chrome flags |

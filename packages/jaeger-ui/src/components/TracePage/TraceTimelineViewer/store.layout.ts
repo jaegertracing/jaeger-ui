@@ -6,6 +6,7 @@ import { persist, type PersistStorage, type StorageValue } from 'zustand/middlew
 import type { SpanDetailPanelMode } from '../../../types/config';
 import getConfig from '../../../utils/config/get-config';
 import storage from '../../../utils/storage';
+import syncPersistedStore from '../../../utils/sync-persisted-store';
 import {
   MIN_TIMELINE_COLUMN_WIDTH,
   SIDE_PANEL_WIDTH_MAX,
@@ -38,11 +39,17 @@ type LayoutSettings = {
   collapseGapsEnabled: boolean;
 };
 
+type ColumnWidths = Pick<LayoutSettings, 'spanNameColumnWidth' | 'sidePanelWidth'>;
+
 export type LayoutUpdateOptions = {
   persist?: boolean;
 };
 
 type DisplayedLayoutStore = LayoutSettings & {
+  // What the open trace takes from its URL or a heuristic in place of the saved preferences.
+  overriddenLayout: Partial<Pick<LayoutSettings, 'detailPanelMode' | 'timelineBarsVisible'>>;
+  // The widths to show once a temporary side panel, which may have narrowed them, is left.
+  inlineWidths: ColumnWidths;
   setSpanNameColumnWidth: (width: number) => void;
   setSidePanelWidth: (width: number) => void;
   // Updates layout fields only; use `setDetailPanelMode` from `./store` to also sync detail panel state.
@@ -240,23 +247,66 @@ export const useSavedLayoutPrefsStore = create<Partial<LayoutSettings>>()(
   })
 );
 
+function getDisplayedLayout(prefs: Partial<LayoutSettings>) {
+  const layout = normalizeLayoutPrefs(prefs);
+  const { spanNameColumnWidth, sidePanelWidth } = layout;
+  return { ...layout, inlineWidths: { spanNameColumnWidth, sidePanelWidth } };
+}
+
+// Shows the preferences that another tab changed. What the trace takes from its URL stays, and so does a
+// setting that did not change, so that a refresh does not undo a temporary layout.
+function displayRefreshedPrefs(saved: Partial<LayoutSettings>, previous: Partial<LayoutSettings>) {
+  const displayed = useDisplayedLayoutStore.getState();
+  const { overriddenLayout } = displayed;
+  const isChanged = (name: keyof LayoutSettings) => saved[name] !== previous[name];
+  const { detailPanelMode, timelineBarsVisible, collapseGapsEnabled } = normalizeLayoutPrefs(saved);
+  const next: Partial<DisplayedLayoutStore> = {};
+  if (isChanged('collapseGapsEnabled')) next.collapseGapsEnabled = collapseGapsEnabled;
+  if (isChanged('timelineBarsVisible') && overriddenLayout.timelineBarsVisible === undefined) {
+    next.timelineBarsVisible = timelineBarsVisible;
+  }
+  if (isChanged('detailPanelMode') && overriddenLayout.detailPanelMode === undefined) {
+    next.detailPanelMode = detailPanelMode;
+  }
+  const widthsChanged = isChanged('spanNameColumnWidth') || isChanged('sidePanelWidth');
+  if (widthsChanged || isChanged('detailPanelMode')) {
+    next.inlineWidths = getDisplayedLayout({ ...saved, detailPanelMode: 'inline' }).inlineWidths;
+  }
+  if (widthsChanged || next.detailPanelMode) Object.assign(next, next.inlineWidths);
+  if (Object.keys(next).length === 0) return;
+  // A side panel, and the bars beside it, limit the width of the name column.
+  const layout = { ...displayed, ...next };
+  next.spanNameColumnWidth = Math.min(layout.spanNameColumnWidth, getMaxNameColumnWidth(layout));
+  useDisplayedLayoutStore.setState(next);
+}
+
+const refreshSavedPrefs = syncPersistedStore(useSavedLayoutPrefsStore, {
+  // The displayed layout starts as the saved preferences resolved against the configuration defaults.
+  onLoad: saved => useDisplayedLayoutStore.setState(getDisplayedLayout(saved)),
+  onRefresh: displayRefreshedPrefs,
+});
+
 // The displayed layout is kept apart from the saved preferences so that a layout taken from a URL
 // can be shown without being saved. Only `applyDetailPanelModeToLayout` and `setTimelineBarsVisible`
 // take `persist: false`, because only their settings can come from a URL. Each setter saves before
 // it changes the displayed layout, so that a subscriber of this store that calls a setter in response does not
 // have its newer choice overwritten by the older one.
 export const useDisplayedLayoutStore = create<DisplayedLayoutStore>()((set, get) => ({
-  ...normalizeLayoutPrefs({}),
+  ...getDisplayedLayout({}),
+  overriddenLayout: {},
 
   setSpanNameColumnWidth: (width: number) => {
+    // The limit depends on settings that another tab may have changed.
+    refreshSavedPrefs();
     const { detailPanelMode, sidePanelWidth, timelineBarsVisible } = get();
     const maxWidth = getMaxNameColumnWidth({ detailPanelMode, sidePanelWidth, timelineBarsVisible });
     const spanNameColumnWidth = Math.min(Math.max(width, SPAN_NAME_COLUMN_WIDTH_MIN), maxWidth);
     useSavedLayoutPrefsStore.setState({ spanNameColumnWidth });
-    set({ spanNameColumnWidth });
+    set({ spanNameColumnWidth, inlineWidths: { ...get().inlineWidths, spanNameColumnWidth } });
   },
 
   setSidePanelWidth: (width: number) => {
+    refreshSavedPrefs();
     const { timelineBarsVisible, spanNameColumnWidth } = get();
     const availableWidth = timelineBarsVisible
       ? 1 - spanNameColumnWidth - MIN_TIMELINE_COLUMN_WIDTH
@@ -264,10 +314,11 @@ export const useDisplayedLayoutStore = create<DisplayedLayoutStore>()((set, get)
     const maxWidth = Math.max(SIDE_PANEL_WIDTH_MIN, Math.min(SIDE_PANEL_WIDTH_MAX, availableWidth));
     const sidePanelWidth = Math.min(Math.max(width, SIDE_PANEL_WIDTH_MIN), maxWidth);
     useSavedLayoutPrefsStore.setState({ sidePanelWidth });
-    set({ sidePanelWidth });
+    set({ sidePanelWidth, inlineWidths: { ...get().inlineWidths, sidePanelWidth } });
   },
 
   applyDetailPanelModeToLayout: (mode: SpanDetailPanelMode, options: LayoutUpdateOptions = {}) => {
+    if (options.persist !== false) refreshSavedPrefs();
     let { spanNameColumnWidth, sidePanelWidth, timelineBarsVisible } = get();
     if (mode === 'sidepanel') {
       const maxWidth = getMaxNameColumnWidth({
@@ -280,7 +331,11 @@ export const useDisplayedLayoutStore = create<DisplayedLayoutStore>()((set, get)
     if (options.persist !== false) {
       useSavedLayoutPrefsStore.setState({ detailPanelMode: mode });
     }
-    set({ detailPanelMode: mode, spanNameColumnWidth });
+    set({
+      detailPanelMode: mode,
+      spanNameColumnWidth,
+      ...(mode === 'inline' && { inlineWidths: { spanNameColumnWidth, sidePanelWidth } }),
+    });
   },
 
   setTimelineBarsVisible: (visible: boolean, options: LayoutUpdateOptions = {}) => {
@@ -297,10 +352,6 @@ export const useDisplayedLayoutStore = create<DisplayedLayoutStore>()((set, get)
   },
 }));
 
-// The displayed layout starts as the saved preferences resolved against the configuration defaults.
-useSavedLayoutPrefsStore.persist.onFinishHydration(savedPrefs => {
-  useDisplayedLayoutStore.setState(normalizeLayoutPrefs(savedPrefs));
-});
 void useSavedLayoutPrefsStore.persist.rehydrate();
 
 export { normalizeLayoutPrefs };

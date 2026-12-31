@@ -10,6 +10,7 @@ import {
   setDetailPanelMode as applyDetailPanelMode,
   useDisplayedLayoutStore,
   useSavedLayoutPrefsStore,
+  useTraceTimelineStore,
 } from './TraceTimelineViewer/store';
 import { parseLayoutSettingsFromUrl, stringifyLayoutSettings, type LayoutOverrides } from './url';
 
@@ -60,19 +61,28 @@ export function useLayoutSettings(
     savedDefault.detailPanelMode
   );
 
+  const overriddenMode = detailPanelMode.source === 'localstorage' ? undefined : detailPanelMode.value;
+  const overriddenVisibility =
+    timelineBarsVisible.source === 'localstorage' ? undefined : timelineBarsVisible.value;
+  // Tells the store which settings to leave alone when another tab changes the saved preferences.
+  useLayoutEffect(() => {
+    if (overriddenMode === undefined && overriddenVisibility === undefined) return;
+    useDisplayedLayoutStore.setState({
+      overriddenLayout: { detailPanelMode: overriddenMode, timelineBarsVisible: overriddenVisibility },
+    });
+    return () => useDisplayedLayoutStore.setState({ overriddenLayout: {} });
+  }, [overriddenMode, overriddenVisibility]);
+
   const temporarySidePanel = detailPanelMode.value === 'sidepanel' && detailPanelMode.isOverridden;
-  // This effect is declared before the one that applies the mode, so that it reads the name width
-  // before the side panel narrows it.
   useLayoutEffect(() => {
     if (!temporarySidePanel) return;
-    const { spanNameColumnWidth } = useDisplayedLayoutStore.getState();
-    const savedWidth = useSavedLayoutPrefsStore.getState().spanNameColumnWidth;
     return () => {
       const saved = useSavedLayoutPrefsStore.getState();
       const savedMode = normalizeLayoutPrefs({ detailPanelMode: saved.detailPanelMode }).detailPanelMode;
-      // A side panel that became the saved mode stays, and so does a width that the user dragged.
-      if (savedMode === 'inline' && saved.spanNameColumnWidth === savedWidth) {
-        useDisplayedLayoutStore.setState({ detailPanelMode: 'inline', spanNameColumnWidth });
+      // A side panel that became the saved mode stays.
+      if (savedMode === 'inline') {
+        const { inlineWidths } = useDisplayedLayoutStore.getState();
+        useDisplayedLayoutStore.setState({ detailPanelMode: 'inline', ...inlineWidths });
       }
     };
   }, [temporarySidePanel]);
@@ -82,7 +92,12 @@ export function useLayoutSettings(
     if (layout.timelineBarsVisible !== timelineBarsVisible.value) {
       layout.setTimelineBarsVisible(timelineBarsVisible.value, { persist: false });
     }
-    if (layout.detailPanelMode !== detailPanelMode.value) {
+    // A refresh may already show the side panel, which has room for the details of one span only.
+    const { detailStates } = useTraceTimelineStore.getState();
+    if (
+      layout.detailPanelMode !== detailPanelMode.value ||
+      (detailPanelMode.value === 'sidepanel' && detailStates.size > 1)
+    ) {
       applyDetailPanelMode(detailPanelMode.value, { persist: false });
     }
   }, [timelineBarsVisible.value, detailPanelMode.value]);
@@ -110,10 +125,15 @@ export function useLayoutSettings(
 
   const setDetailPanelMode = useCallback(
     (mode: SpanDetailPanelMode) => {
+      if (!temporarySidePanel) {
+        // Leaving a side panel that the user chose keeps the widths that it narrowed.
+        const { spanNameColumnWidth, sidePanelWidth } = useDisplayedLayoutStore.getState();
+        useDisplayedLayoutStore.setState({ inlineWidths: { spanNameColumnWidth, sidePanelWidth } });
+      }
       useSavedLayoutPrefsStore.setState({ detailPanelMode: mode });
       updateUrl({ detailPanelMode: mode });
     },
-    [updateUrl]
+    [temporarySidePanel, updateUrl]
   );
 
   return { timelineBarsVisible, detailPanelMode, setTimelineBarsVisible, setDetailPanelMode };
