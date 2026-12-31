@@ -26,6 +26,8 @@ export type TTraceGraphOptions = {
   // Whether two instances of one service are two nodes. It applies to the Service and Endpoint levels.
   splitByInstance: boolean;
   colorBy: EColorBy;
+  // Whether each node shows its number in the order in which the nodes were first called.
+  showCallOrder: boolean;
   spacing: EGraphSpacing;
 };
 
@@ -33,6 +35,7 @@ export const DEFAULT_TRACE_GRAPH_OPTIONS: TTraceGraphOptions = {
   detailLevel: EDetailLevel.Service,
   splitByInstance: false,
   colorBy: EColorBy.Service,
+  showCallOrder: false,
   spacing: EGraphSpacing.Compact,
 };
 
@@ -51,6 +54,7 @@ export function pickValidOptions(
   if (detailLevel !== undefined) options.detailLevel = detailLevel;
   if (typeof rawOptions.splitByInstance === 'boolean') options.splitByInstance = rawOptions.splitByInstance;
   if (colorBy !== undefined) options.colorBy = colorBy;
+  if (typeof rawOptions.showCallOrder === 'boolean') options.showCallOrder = rawOptions.showCallOrder;
   if (spacing !== undefined) options.spacing = spacing;
   return options;
 }

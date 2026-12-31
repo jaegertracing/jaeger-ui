@@ -8,6 +8,7 @@ const PARAM_NAMES = {
   detailLevel: 'graphDetail',
   splitByInstance: 'graphSplitByInstance',
   colorBy: 'graphColor',
+  showCallOrder: 'graphCallOrder',
   spacing: 'graphSpacing',
 } as const satisfies Record<keyof TTraceGraphOptions, string>;
 
@@ -17,6 +18,7 @@ export function parseTraceGraphOptionsFromUrl(search: string): Partial<TTraceGra
     detailLevel: firstParamValue(search, PARAM_NAMES.detailLevel),
     splitByInstance: parseOnOff(firstParamValue(search, PARAM_NAMES.splitByInstance)),
     colorBy: firstParamValue(search, PARAM_NAMES.colorBy),
+    showCallOrder: parseOnOff(firstParamValue(search, PARAM_NAMES.showCallOrder)),
     spacing: firstParamValue(search, PARAM_NAMES.spacing),
   });
 }

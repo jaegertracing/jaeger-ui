@@ -66,6 +66,7 @@ describe('<TraceGraphDisplayOptions>', () => {
     ).toEqual([
       ['Nodes', ['Services', 'Endpoints', 'Spans', 'Split by instance']],
       ['Color by', ['Service', 'Time', 'Self time']],
+      ['Annotations', ['Call order']],
       ['Layout', ['Compact', 'Comfortable']],
     ]);
     expect(
@@ -77,6 +78,7 @@ describe('<TraceGraphDisplayOptions>', () => {
 
   it.each([
     ['Split by instance', 'Draws calls to different instances of a service as separate nodes.'],
+    ['Call order', 'Numbers the nodes in the order in which they were first called.'],
     ['Spacing', 'Sets how much space the layout leaves between the nodes.'],
     [
       'Set as my default',
@@ -98,9 +100,10 @@ describe('<TraceGraphDisplayOptions>', () => {
         detailLevel: EDetailLevel.Endpoint,
         splitByInstance: true,
         colorBy: EColorBy.SelfTime,
+        showCallOrder: true,
         spacing: EGraphSpacing.Comfortable,
       },
-      ['Endpoints', 'Split by instance', 'Self time', 'Comfortable'],
+      ['Endpoints', 'Split by instance', 'Self time', 'Call order', 'Comfortable'],
     ],
   ])('checks the controls of %s', async (_description, options, expected) => {
     const { popover } = await openPopover(options);
@@ -123,6 +126,8 @@ describe('<TraceGraphDisplayOptions>', () => {
     ['Split by instance', {}, 'splitByInstance', true],
     ['Split by instance', { splitByInstance: true }, 'splitByInstance', false],
     ['Time', {}, 'colorBy', EColorBy.Time],
+    ['Call order', {}, 'showCallOrder', true],
+    ['Call order', { showCallOrder: true }, 'showCallOrder', false],
     ['Comfortable', {}, 'spacing', EGraphSpacing.Comfortable],
   ])('on a click on "%s" with the options %j, sets %s to %s', async (label, options, name, value) => {
     const { setOption, popover } = await openPopover(options);

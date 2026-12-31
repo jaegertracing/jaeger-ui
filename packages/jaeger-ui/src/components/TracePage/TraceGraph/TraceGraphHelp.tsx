@@ -3,12 +3,13 @@
 
 import * as React from 'react';
 
+import { CallOrderBadge } from './CallOrderBadge';
 import { getHelpTable } from './OpNode';
 import { EDetailLevel } from './options';
 import { MergedServiceNodeLegend } from './MergedServiceNode';
 
 // The help of the trace graph shows the legend and explains the self time of the level that is shown.
-export const getHelpContent = (detailLevel: EDetailLevel, useOtelTerms: boolean) => {
+export const getHelpContent = (detailLevel: EDetailLevel, showCallOrder: boolean, useOtelTerms: boolean) => {
   const isSpanLevel = detailLevel === EDetailLevel.Span;
   return (
     <div className="TraceGraph--help-content" data-testid="help-content">
@@ -16,6 +17,12 @@ export const getHelpContent = (detailLevel: EDetailLevel, useOtelTerms: boolean)
         getHelpTable(useOtelTerms)
       ) : (
         <MergedServiceNodeLegend hasEndpoint={detailLevel === EDetailLevel.Endpoint} />
+      )}
+      {showCallOrder && (
+        <div className="TraceGraph--callOrderLegend">
+          <CallOrderBadge callOrderNumber={1} />
+          The number of the node in the order in which the nodes were first called
+        </div>
       )}
       <div>
         <svg width="100%" height={isSpanLevel ? 40 : 60}>

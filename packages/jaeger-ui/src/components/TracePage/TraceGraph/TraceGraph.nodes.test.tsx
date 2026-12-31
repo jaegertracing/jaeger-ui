@@ -208,6 +208,74 @@ describe('<TraceGraph> with the Digraph of Plexus', () => {
     });
   });
 
+  describe('the call order', () => {
+    // The graph lists tokens and users, the nodes under auth, before billing. billing is called before
+    // users, and at the same instant as tokens, which is deeper.
+    const callOrderTrace = traceOfSpans([
+      { id: 'e1', service: 'gateway', name: 'GET /', start: 0, end: 100 },
+      { id: 'a1', parent: 'e1', service: 'auth', name: 'check', start: 5, end: 40 },
+      { id: 'a2', parent: 'a1', service: 'tokens', name: 'read', start: 10, end: 15 },
+      { id: 'd1', parent: 'a1', service: 'users', name: 'find', start: 20, end: 25 },
+      { id: 'b1', parent: 'e1', service: 'billing', name: 'charge', start: 10, end: 40 },
+      { id: 'c1', parent: 'b1', service: 'ledger', name: 'post', start: 20, end: 25 },
+    ]);
+
+    // The name and the badge of each node that is drawn. Plexus draws a badge in an element of its own,
+    // which it moves to the place of the node.
+    async function findNamesAndBadges(container: HTMLElement, nameSelector: string) {
+      const nodes = await findDrawnNodes(container);
+      const badgeAt = new Map(
+        Array.from(container.querySelectorAll('.CallOrderBadge'), badge => [
+          badge.closest<HTMLElement>('.plexus-Digraph--Node')!.style.transform,
+          badge.textContent,
+        ])
+      );
+      return nodes.map(node => [
+        node.querySelector(nameSelector)!.textContent,
+        badgeAt.get(node.style.transform),
+      ]);
+    }
+
+    it('numbers the nodes of the Service level in the order of the calls', async () => {
+      const { container } = renderTraceGraph(callOrderTrace, '?graphDetail=service&graphCallOrder=on');
+
+      expect(await findNamesAndBadges(container, '.MergedServiceNode--service strong')).toEqual([
+        ['gateway', '1'],
+        ['auth', '2'],
+        ['tokens', '4'],
+        ['users', '6'],
+        ['billing', '3'],
+        ['ledger', '5'],
+      ]);
+    });
+
+    it('numbers the nodes of the Span level in the order of the calls', async () => {
+      const { container } = renderTraceGraph(callOrderTrace, '?graphDetail=span&graphCallOrder=on');
+
+      expect(await findNamesAndBadges(container, '.OpNode--op')).toEqual([
+        ['GET /', '1'],
+        ['check', '2'],
+        ['read', '4'],
+        ['find', '6'],
+        ['charge', '3'],
+        ['post', '5'],
+      ]);
+    });
+
+    it.each([
+      ['explains the badge in the help while the option is on', '?graphCallOrder=on', 1],
+      ['does not explain the badge in the help while the option is off', '', 0],
+    ])('%s', async (_description, search, legendCount) => {
+      renderTraceGraph(callOrderTrace, search);
+
+      await userEvent.click(screen.getByTestId('help-icon'));
+
+      expect(screen.getByTestId('help-content').querySelectorAll('.CallOrderBadge')).toHaveLength(
+        legendCount
+      );
+    });
+  });
+
   it('puts the Display button before the graph in the graph wrapper', () => {
     const { container } = renderTraceGraph(oneServiceTrace, '');
 

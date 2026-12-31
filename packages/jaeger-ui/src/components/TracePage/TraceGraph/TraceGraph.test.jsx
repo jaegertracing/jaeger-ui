@@ -9,6 +9,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { Digraph, LayoutManager, MINIMAP_MAX_LENGTH_PX } from '@jaegertracing/plexus';
 import TraceGraph from './TraceGraph';
 import { MINIMAP_BOTTOM_OFFSET_PX, setOnEdgePath } from './LevelGraph';
+import * as callOrder from './callOrder';
 import { EColorBy } from './options';
 import { useSavedTraceGraphOptionsStore } from './store.options';
 import { loadTestTrace } from '../testTrace';
@@ -519,6 +520,65 @@ describe('<TraceGraph>', () => {
 
       await chooseOption('Spans');
       expect(digraph.mountCount).toBe(4);
+    });
+
+    it.each([
+      ['the Service level', ''],
+      ['the Span level', '?graphDetail=span'],
+    ])(
+      'adds and removes the layer of call order badges in the graph that is drawn, at %s',
+      async (_, search) => {
+        render(<TraceGraph {...props} trace={levelsTrace} />, search);
+        expect(layerOf('call-order')).toBeUndefined();
+
+        await chooseOption('Call order');
+
+        expect(layerOf('call-order')).toMatchObject({ layerType: 'html' });
+        expect(digraph.props.layers.at(-1).key).toBe('call-order');
+        expect(digraph.mountCount).toBe(1);
+
+        await chooseOption('Call order');
+
+        expect(layerOf('call-order')).toBeUndefined();
+        expect(digraph.mountCount).toBe(1);
+      }
+    );
+
+    it('computes the call order only while the option is on, and once for each graph', async () => {
+      const callOrderNumbers = vi.spyOn(callOrder, 'callOrderNumbers');
+      render(<TraceGraph {...props} trace={levelsTrace} />, '');
+
+      await chooseOption('Time');
+      expect(callOrderNumbers).not.toHaveBeenCalled();
+
+      await chooseOption('Call order');
+      expect(callOrderNumbers).toHaveBeenCalledTimes(1);
+      const renderBadge = layerOf('call-order').renderNode;
+
+      // A change of the coloring renders the graph again and changes neither the graph nor the numbers.
+      await chooseOption('Self time');
+      expect(callOrderNumbers).toHaveBeenCalledTimes(1);
+      expect(layerOf('call-order').renderNode).toBe(renderBadge);
+
+      await chooseOption('Endpoints');
+      expect(callOrderNumbers).toHaveBeenCalledTimes(2);
+
+      await chooseOption('Call order');
+      await chooseOption('Spans');
+      expect(callOrderNumbers).toHaveBeenCalledTimes(2);
+      callOrderNumbers.mockRestore();
+    });
+
+    it('passes the same props of the badge nodes to Plexus when the graph is rendered again', async () => {
+      render(<TraceGraph {...props} trace={levelsTrace} />, '?graphCallOrder=on');
+      const { setOnNode } = layerOf('call-order');
+      expect(setOnNode).toEqual({ style: { pointerEvents: 'none' } });
+
+      // Plexus draws every badge again when it gets another object, and opening the help renders `TraceGraph` again.
+      await userEvent.click(screen.getByTestId('help-icon'));
+
+      expect(screen.getByTestId('help-content')).toBeInTheDocument();
+      expect(layerOf('call-order').setOnNode).toBe(setOnNode);
     });
 
     describe('the spacing', () => {
