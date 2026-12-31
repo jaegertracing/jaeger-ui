@@ -16,9 +16,10 @@ import './DownloadResults.css';
 type Props = {
   traceSummaries: TraceSummary[];
   rawTraces: unknown[];
+  label?: string;
 };
 
-export default function DownloadResults({ traceSummaries, rawTraces }: Props) {
+export default function DownloadResults({ traceSummaries, rawTraces, label = 'Download Results' }: Props) {
   // undefined = idle; 0–1 = fraction of traces fetched from backend
   const [progress, setProgress] = useState<number | undefined>(undefined);
 
@@ -82,7 +83,7 @@ export default function DownloadResults({ traceSummaries, rawTraces }: Props) {
       disabled={downloading}
       onClick={onClick}
     >
-      {downloading ? 'Retrieving traces…' : 'Download Results'}
+      {downloading ? 'Retrieving traces…' : label}
       {downloading && (
         <span
           className="DownloadResults--bar"

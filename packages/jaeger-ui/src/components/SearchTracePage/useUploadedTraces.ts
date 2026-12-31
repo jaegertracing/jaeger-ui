@@ -6,6 +6,7 @@ import { useQuery, useQueryClient, skipToken } from '@tanstack/react-query';
 import type { TraceSummary } from '../../types/trace-summary';
 import { queryClient as appQueryClient } from '../../query/app-query-client';
 import { uploadedTraceId } from '../../utils/otel-upload';
+import { useTraceDiffStore } from '../../stores/trace-diff-store';
 
 /**
  * Similar to useSearchTraces() from hooks/useTraceDiscovery.ts,
@@ -60,7 +61,9 @@ export function useClearUploadedTraces(): () => void {
     // Evict their cached copies alongside the registry so a later visit
     // refetches instead of showing a guard-less upload.
     const summaries = queryClient.getQueryData<TraceSummary[]>(UPLOADED_SUMMARIES_QUERY_KEY) ?? [];
+    const { removeTraceFromCohort } = useTraceDiffStore.getState();
     summaries.forEach(summary => {
+      removeTraceFromCohort(summary.traceID);
       queryClient.removeQueries({ queryKey: ['trace', summary.traceID], exact: true });
     });
     queryClient.setQueryData(UPLOADED_SUMMARIES_QUERY_KEY, []);

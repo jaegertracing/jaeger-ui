@@ -41,7 +41,14 @@ vi.mock('./AltViewOptions', () =>
 );
 
 vi.mock('./DiffSelection', () =>
-  mockDefault(jest.fn(({ traces }) => <div data-testid="diffselection">{traces.length}</div>))
+  mockDefault(
+    jest.fn(({ traces, downloadAction }) => (
+      <div data-testid="diffselection">
+        {traces.length}
+        {downloadAction}
+      </div>
+    ))
+  )
 );
 
 vi.mock('./ResultItem', () =>
@@ -51,7 +58,17 @@ vi.mock('./ResultItem', () =>
 vi.mock('./ScatterPlot', () => mockDefault(jest.fn(props => <div data-testid="scatterplot" {...props} />)));
 
 vi.mock('./DownloadResults', () =>
-  mockDefault(jest.fn(() => <button type="button" data-testid="download" />))
+  mockDefault(
+    jest.fn(({ label = 'Download Results', traceSummaries }) => (
+      <button
+        type="button"
+        data-testid="download"
+        data-traces={traceSummaries.map(trace => trace.traceID).join(',')}
+      >
+        {label}
+      </button>
+    ))
+  )
 );
 
 vi.mock('../../DeepDependencies/traces', () => mockDefault(jest.fn(() => <div data-testid="ddg" />)));
@@ -486,6 +503,24 @@ describe('<SearchResults>', () => {
       it('shows DownloadResults when view is not ddg', () => {
         renderWithRouter(<SearchResults {...baseProps} location={{ search: '?view=traces' }} />);
         expect(screen.getByTestId('download')).toBeInTheDocument();
+      });
+
+      it('offers a download scoped to the selected traces alongside all results', () => {
+        const selectedTrace = baseTraces[0];
+        renderWithRouter(
+          <SearchResults {...baseProps} diffCohort={[selectedTrace]} location={{ search: '?view=traces' }} />
+        );
+        expect(screen.getByRole('button', { name: 'Download Selected' })).toHaveAttribute(
+          'data-traces',
+          selectedTrace.traceID
+        );
+        expect(screen.getByRole('button', { name: 'Download Results' })).toHaveAttribute(
+          'data-traces',
+          baseTraces
+            .map(trace => trace.traceID)
+            .sort()
+            .join(',')
+        );
       });
 
       it('shows DownloadResults even when rawTraces is empty (API-only results)', () => {
