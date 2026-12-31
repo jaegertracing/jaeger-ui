@@ -284,6 +284,7 @@ export function UnconnectedSearchResults({
           getLink={getLink}
           disableComparisons={disableComparisons}
           cohortIds={cohortIds}
+          uploadedTraceIDs={uploadedTraceIDs}
           toggleComparison={toggleComparison}
         />
       )}
