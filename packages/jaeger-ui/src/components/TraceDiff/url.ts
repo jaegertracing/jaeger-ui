@@ -24,9 +24,9 @@ export function matches(path: string) {
   return match.params?.id?.includes('...') ?? false;
 }
 
-export function getUrl(state: TTraceDiffState) {
+export function getUrl(state: TTraceDiffState, view?: 'timeline') {
   const { a = undefined, b = undefined, cohort } = getValidState(state);
-  const search = queryString.stringify({ cohort });
+  const search = queryString.stringify({ cohort, view });
   const encodedA = a ? encodeURIComponent(a) : '';
   const encodedB = b ? encodeURIComponent(b) : '';
   return prefixUrl(`/trace/${encodedA}...${encodedB}${search ? '?' : ''}${search}`);

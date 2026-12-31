@@ -4,7 +4,7 @@
 import * as React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import DiffSelection from './DiffSelection';
@@ -106,6 +106,25 @@ describe('DiffSelection', () => {
     expect(screen.queryByRole('button', { name: /Deselect All/i })).not.toBeInTheDocument();
   });
 
+  it('opens the shared timeline with every selected trace', () => {
+    function CurrentLocation() {
+      const { pathname, search } = useLocation();
+      return <output>{pathname + search}</output>;
+    }
+
+    render(
+      <MemoryRouter>
+        <DiffSelection traces={traces} toggleComparison={mockToggleComparison} />
+        <CurrentLocation />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'View Timeline' }));
+    expect(screen.getByRole('status')).toHaveTextContent(
+      '/trace/trace-id-0...trace-id-1?cohort=trace-id-0&cohort=trace-id-1&cohort=trace-id-2&view=timeline'
+    );
+  });
+
   it('disables Compare Traces button when cohort length is less than 2', () => {
     render(
       <MemoryRouter>
@@ -115,6 +134,7 @@ describe('DiffSelection', () => {
 
     const button = screen.getByRole('button', { name: /Compare Traces/i });
     expect(button).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'View Timeline' })).toBeDisabled();
     expect(screen.queryByRole('link', { name: /Compare Traces/i })).not.toBeInTheDocument();
   });
 

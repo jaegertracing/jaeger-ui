@@ -17,6 +17,7 @@ import './TraceDiff.css';
 import parseQuery from '../../utils/parseQuery';
 import withRouteProps from '../../utils/withRouteProps';
 import { useTraceDiffStore } from '../../stores/trace-diff-store';
+import SharedTimeline from './SharedTimeline';
 
 type TUrlProps = {
   a: string | undefined;
@@ -52,15 +53,8 @@ function syncStates(
   }
 }
 
-export function TraceDiffImpl({ a, b, cohort }: TUrlProps & TOwnProps) {
+function TraceComparison({ a, b, cohort }: TUrlProps) {
   const tracesData = useTraces(cohort);
-  const traceDiffState = useTraceDiffStore(
-    useShallow(s => ({
-      a: s.a,
-      b: s.b,
-      cohort: s.cohort,
-    }))
-  );
   const navigate = useNavigate();
   const [headerHeight, setHeaderHeight] = React.useState(0);
   const headerWrapperElmRef = React.useRef<HTMLDivElement | null>(null);
@@ -78,10 +72,6 @@ export function TraceDiffImpl({ a, b, cohort }: TUrlProps & TOwnProps) {
       setHeaderHeight(0);
     }
   }, []);
-
-  const processProps = React.useCallback(() => {
-    syncStates({ a, b, cohort }, traceDiffState, useTraceDiffStore.getState().hydrateCohort);
-  }, [a, b, cohort, traceDiffState]);
 
   const diffSetUrl = React.useCallback(
     (change: { newA?: string | TNil; newB?: string | TNil }) => {
@@ -105,10 +95,6 @@ export function TraceDiffImpl({ a, b, cohort }: TUrlProps & TOwnProps) {
     },
     [diffSetUrl]
   );
-
-  React.useEffect(() => {
-    processProps();
-  }, [processProps]);
 
   React.useEffect(() => {
     setHeaderHeightCallback();
@@ -164,6 +150,24 @@ export function getTraceDiffProps(ownProps: TOwnProps): TUrlProps {
   const fullCohortSet: Set<string> = new Set(pluckTruthy([a, b].concat(origCohort)));
   const cohort: string[] = Array.from(fullCohortSet);
   return { a, b, cohort };
+}
+
+export function TraceDiffImpl({ a, b, cohort, search }: TUrlProps & TOwnProps) {
+  const traceDiffState = useTraceDiffStore(
+    useShallow(s => ({
+      a: s.a,
+      b: s.b,
+      cohort: s.cohort,
+    }))
+  );
+  React.useEffect(() => {
+    syncStates({ a, b, cohort }, traceDiffState, useTraceDiffStore.getState().hydrateCohort);
+  }, [a, b, cohort, traceDiffState]);
+
+  if (new URLSearchParams(search).get('view') === 'timeline') {
+    return <SharedTimeline cohort={cohort} />;
+  }
+  return <TraceComparison a={a} b={b} cohort={cohort} />;
 }
 
 function TraceDiffRoute(props: TOwnProps) {
