@@ -11,6 +11,7 @@ import { makeAttributes } from '../../model/attributes';
 import { deduplicateAttributes, orderAttributes } from '../../model/trace-attributes';
 import { getTraceEmoji } from '../../model/trace-display-helpers';
 import getConfig from '../../utils/config/get-config';
+import { formatDuration } from '../../utils/date';
 import {
   AttributeValue,
   IAttributes,
@@ -28,9 +29,10 @@ import { Microseconds } from '../../types/units';
 import { classifySpan } from '../../utils/genai/detect';
 import type { AnyValueWire, KeyValueWire, SpanWire, TracesDataWire } from './schemas';
 
-type MutableOtelSpan = Omit<IOtelSpan, 'childSpans' | 'parentSpan'> & {
+type MutableOtelSpan = Omit<IOtelSpan, 'childSpans' | 'parentSpan' | 'warnings'> & {
   parentSpan?: MutableOtelSpan;
   childSpans: MutableOtelSpan[];
+  warnings: string[];
 };
 
 type ConvertedSpanData = {
@@ -106,6 +108,30 @@ function droppedCountWarnings(span: SpanWire): string[] {
     ['links', span.droppedLinksCount],
   ];
   return counts.filter(([, count]) => count).map(([itemKind, count]) => `Dropped ${itemKind}: ${count}`);
+}
+
+function timingWarnings(
+  startNanoseconds: string | undefined,
+  endNanoseconds: string | undefined,
+  hasUsableStartTime: boolean,
+  hasUsableEndTime: boolean
+): string[] {
+  if (!hasUsableEndTime) {
+    return ['Missing end time; duration shown as 0'];
+  }
+  if (hasUsableStartTime && startNanoseconds && endNanoseconds) {
+    const startNs = BigInt(startNanoseconds);
+    const endNs = BigInt(endNanoseconds);
+    if (endNs < startNs) {
+      const diffNs = startNs - endNs;
+      const diffText =
+        diffNs < NANOS_PER_MICROSECOND
+          ? `${diffNs}ns`
+          : formatDuration(toSafeMicroseconds(diffNs / NANOS_PER_MICROSECOND, 'duration'));
+      return [`End time is ${diffText} before start time; duration shown as 0`];
+    }
+  }
+  return [];
 }
 
 function decodeBase64Bytes(value: string): Uint8Array {
@@ -218,6 +244,8 @@ function convertSpans(data: TracesDataWire): ConvertedSpanData {
         traceID ??= spanTraceID;
         const startTime = nanoToMicros(span.startTimeUnixNano);
         const hasUsableStartTime = startTime > 0;
+        const wireEndTime = nanoToMicros(span.endTimeUnixNano);
+        const hasUsableEndTime = wireEndTime > 0;
         if (hasUsableStartTime && (earliestStartTime === undefined || startTime < earliestStartTime)) {
           earliestStartTime = startTime;
         }
@@ -296,11 +324,17 @@ function convertSpans(data: TracesDataWire): ConvertedSpanData {
                 : []),
             ...attributesInfo.warnings,
             ...droppedCountWarnings(span),
+            ...timingWarnings(
+              span.startTimeUnixNano,
+              span.endTimeUnixNano,
+              hasUsableStartTime,
+              hasUsableEndTime
+            ),
           ],
         };
         spans.push(convertedSpan);
         if (!hasUsableStartTime) {
-          spansWithoutStartTime.set(convertedSpan, nanoToMicros(span.endTimeUnixNano));
+          spansWithoutStartTime.set(convertedSpan, wireEndTime);
         }
         if (eventTimesToRepair.length > 0) eventsWithoutTimestamp.set(convertedSpan, eventTimesToRepair);
       }
@@ -338,11 +372,22 @@ function repairMissingStartTime(
   // its root, so the earliest descendant start is an upper bound on the root's
   // actual start. If no descendant reports a usable start, use the earliest
   // start in the trace, and the epoch only when the trace has none.
-  const startTime =
-    parent?.startTime ??
-    earliestDescendantStartTime(span) ??
-    spanData.earliestStartTime ??
-    (0 as Microseconds);
+  const descendantStart = parent === undefined ? earliestDescendantStartTime(span) : undefined;
+  let startTime: Microseconds;
+  let startSource: string;
+  if (parent !== undefined) {
+    startTime = parent.startTime;
+    startSource = 'the parent span';
+  } else if (descendantStart !== undefined) {
+    startTime = descendantStart;
+    startSource = 'the earliest child span';
+  } else if (spanData.earliestStartTime !== undefined) {
+    startTime = spanData.earliestStartTime;
+    startSource = 'the trace start';
+  } else {
+    startTime = 0 as Microseconds;
+    startSource = 'the Unix epoch';
+  }
   const wireEndTime = spanData.spansWithoutStartTime.get(span)!;
   // OTLP ends are absolute. An end before the inherited or derived start cannot
   // provide a usable duration, so clamp it instead of retaining an epoch-based interval.
@@ -350,6 +395,12 @@ function repairMissingStartTime(
   span.startTime = startTime;
   span.duration = duration as Microseconds;
   span.endTime = toSafeMicroseconds(BigInt(startTime) + BigInt(duration), 'repaired end timestamp');
+  span.warnings.push(`Missing start time; start taken from ${startSource}`);
+  if (wireEndTime > 0 && wireEndTime < startTime) {
+    span.warnings.push(
+      `End time is ${formatDuration((startTime - wireEndTime) as Microseconds)} before start time; duration shown as 0`
+    );
+  }
 
   for (const event of spanData.eventsWithoutTimestamp.get(span) ?? []) event.timestamp = startTime;
   span.events.sort((left, right) => left.timestamp - right.timestamp);
