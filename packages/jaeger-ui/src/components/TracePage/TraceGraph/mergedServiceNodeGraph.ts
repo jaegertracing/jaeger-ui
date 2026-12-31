@@ -15,7 +15,7 @@ import type { Microseconds, Nanoseconds } from '../../../types/units';
 
 // The data that one node of the Service or Endpoint level shows. The node stands for one merged node of
 // `model/service-hops`, which groups the service nodes that the graph draws together.
-type TMergedServiceNodeData = {
+export type TMergedServiceNodeData = {
   service: string;
   // Present when the node key has the instance and the service nodes report one.
   instance?: string;
@@ -39,7 +39,7 @@ type TMergedServiceNodeData = {
   spans: ReadonlyArray<IOtelSpan>;
 };
 
-type TMergedServiceNodeVertex = {
+export type TMergedServiceNodeVertex = {
   key: TVertexKey;
   data: TMergedServiceNodeData;
 };

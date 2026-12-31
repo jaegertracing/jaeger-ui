@@ -5,12 +5,12 @@ import * as React from 'react';
 import { Popover } from 'antd';
 import { TLayoutVertex } from '@jaegertracing/plexus/lib/types';
 
+import { nodeFill } from './nodeFill';
 import { EColorBy } from './options';
 import { TSumSpan } from './types';
 import CopyIcon from '../../common/CopyIcon';
 import { TDenseSpanMembers } from '../../../model/trace-dag/types';
 import TDagPlexusVertex from '../../../model/trace-dag/types/TDagPlexusVertex';
-import colorGenerator from '../../../utils/color-generator';
 
 import './OpNode.css';
 import EmphasizedNode from '../../common/EmphasizedNode';
@@ -24,9 +24,12 @@ type Props = {
   percentSelfTime: number;
   operation: string;
   service: string;
-  mode: string;
+  mode: EColorBy;
   useOtelTerms: boolean;
 };
+
+// A fixed red keeps the Time and Self time colorings of the Span level the same in every theme.
+const FIXED_RED = 'rgb(255, 0, 0)';
 
 export const MODE_SERVICE = EColorBy.Service;
 export const MODE_TIME = EColorBy.Time;
@@ -57,20 +60,7 @@ function round2(percent: number) {
 
 const OpNode = React.memo<Props>(
   ({ count, errors, time, percent, selfTime, percentSelfTime, operation, service, mode }) => {
-    // Spans over 20 % time are full red - we have probably to reconsider better approach
-    let background;
-    if (mode === MODE_TIME) {
-      const percentBoosted = Math.min(percent / 20, 1);
-      background = `rgba(255, 0, 0, ${percentBoosted})`;
-    } else if (mode === MODE_SELFTIME) {
-      background = `rgba(255, 0, 0, ${percentSelfTime / 100})`;
-    } else {
-      // Keep the service color as a token reference rather than resolving it to
-      // numbers here: this component is memoized on props that do not include the
-      // theme, so a resolved value would survive a theme switch as the previous
-      // theme's color. `color-mix` leaves the substitution to the browser.
-      background = `color-mix(in srgb, ${colorGenerator.getColorByKey(service)} 80%, transparent)`;
-    }
+    const background = nodeFill(mode, service, percent, percentSelfTime, FIXED_RED);
 
     const table = (
       <table className={`OpNode OpNode--mode-${mode}`} cellSpacing="0">
@@ -114,7 +104,7 @@ const OpNode = React.memo<Props>(
 
 export default OpNode;
 
-export function getNodeRenderer(mode: string, useOtelTerms: boolean) {
+export function getNodeRenderer(mode: EColorBy, useOtelTerms: boolean) {
   return function drawNode(vertex: TDagPlexusVertex<TSumSpan & TDenseSpanMembers>) {
     return <OpNode {...vertex.data} mode={mode} useOtelTerms={useOtelTerms} />;
   };

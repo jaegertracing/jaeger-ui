@@ -54,10 +54,10 @@ describe('<OpNode>', () => {
 
   it('keeps the theme-independent red for MODE_TIME and MODE_SELFTIME', () => {
     const time = render(<OpNode {...baseProps} mode={MODE_TIME} />);
-    expect(time.container.querySelector('.OpNode--body').getAttribute('style')).toContain('rgba(255, 0, 0,');
+    expect(time.container.querySelector('.OpNode--body').getAttribute('style')).toContain('rgb(255, 0, 0)');
     cleanup();
     const self = render(<OpNode {...baseProps} mode={MODE_SELFTIME} />);
-    expect(self.container.querySelector('.OpNode--body').getAttribute('style')).toContain('rgba(255, 0, 0,');
+    expect(self.container.querySelector('.OpNode--body').getAttribute('style')).toContain('rgb(255, 0, 0)');
   });
 
   it('renders correctly in MODE_TIME', () => {
