@@ -1,0 +1,46 @@
+// Copyright (c) 2026 The Jaeger Authors.
+// SPDX-License-Identifier: Apache-2.0
+
+// The level of detail: what one node of the graph stands for.
+export enum EDetailLevel {
+  Service = 'service',
+  Endpoint = 'endpoint',
+  Span = 'span',
+}
+
+// What the fill of a node shows.
+export enum EColorBy {
+  Service = 'service',
+  Time = 'time',
+  SelfTime = 'selftime',
+}
+
+export type TTraceGraphOptions = {
+  detailLevel: EDetailLevel;
+  // Whether two instances of one service are two nodes. It applies to the Service and Endpoint levels.
+  splitByInstance: boolean;
+  colorBy: EColorBy;
+};
+
+export const DEFAULT_TRACE_GRAPH_OPTIONS: TTraceGraphOptions = {
+  detailLevel: EDetailLevel.Service,
+  splitByInstance: false,
+  colorBy: EColorBy.Service,
+};
+
+function enumValueOf<T extends string>(members: Record<string, T>, value: unknown): T | undefined {
+  return Object.values(members).find(member => member === value);
+}
+
+// Keeps the options whose values are valid, because a URL or storage supplies them as untrusted input.
+export function pickValidOptions(
+  rawOptions: Record<keyof TTraceGraphOptions, unknown>
+): Partial<TTraceGraphOptions> {
+  const options: Partial<TTraceGraphOptions> = {};
+  const detailLevel = enumValueOf(EDetailLevel, rawOptions.detailLevel);
+  const colorBy = enumValueOf(EColorBy, rawOptions.colorBy);
+  if (detailLevel !== undefined) options.detailLevel = detailLevel;
+  if (typeof rawOptions.splitByInstance === 'boolean') options.splitByInstance = rawOptions.splitByInstance;
+  if (colorBy !== undefined) options.colorBy = colorBy;
+  return options;
+}
