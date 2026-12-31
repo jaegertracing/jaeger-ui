@@ -176,19 +176,19 @@ The persistence and timeline-control deliveries are tracked in [#4730](https://g
 
 This delivery will add reusable merge-on-write and refresh behavior to the existing preference persistence mechanism and integrate it with the timeline preference adapter and all its writers. A later column-width change in another tab must not overwrite an earlier setting save. It will refresh saved choices on storage events and focus changes, so the disk states introduced in PR 5b can reflect another tab's saves. Width drags will keep their existing persistence behavior. Existing toggles will continue saving until PR 5b introduces their disk actions.
 
-For a setting with an explicit choice in the current trace, refreshing preferences must leave that choice both in the URL and on screen. Without an explicit choice, the refreshed saved preference will apply, including a layout toggle changed in another tab. Column widths held in this store will refresh from the latest saved widths as well. Collapse Empty Gaps is stored separately today; its refresh integration belongs to PR 5b.
+For a setting with an explicit choice in the current trace, refreshing preferences must leave that choice both in the URL and on screen. Without an explicit choice, the refreshed saved preference will apply, including a layout toggle changed in another tab. Column widths held in this store will refresh from the latest saved widths as well. Collapse Empty Gaps is stored as `collapseGapsEnabled` in `useSavedLayoutPrefsStore`; rehydrating that store also updates its displayed value. PR 5a will include this field in its merge-on-write and refresh behavior.
 
-Tests must cover sequential writes from stale tabs, preservation of unrelated preferences, refreshing the in-memory saved choices, and preserving displayed explicit choices. For example, after opening `?timeline=off` with a saved value of On, another tab's column-width write and the resulting refresh must leave the bars hidden. The simultaneous-write limitation still applies.
+Tests must cover sequential writes from stale tabs, preservation of unrelated preferences, refreshing the in-memory saved choices, and preserving displayed explicit choices. For example, after opening `?timeline=off` with a saved value of On, another tab's column-width write and the resulting refresh must leave the bars hidden. Tests must also cover a Collapse Empty Gaps change in another tab: without an explicit choice for the current trace, the refreshed saved and displayed values must agree. The simultaneous-write limitation still applies.
 
 #### PR 5b — Timeline controls
 
-After PR 5a, this delivery will move `TraceViewSettings` into the shared popover with per-setting disk and undo actions. Collapse Empty Gaps will gain a URL choice, the same actions, and saved-state refresh using the shared persistence behavior. The same delivery must stop saving ordinary control changes: no release may remove a control's existing save behavior before it gives the user the explicit disk action.
+After PR 5a, this delivery will move `TraceViewSettings` into the shared popover with per-setting disk and undo actions. Collapse Empty Gaps will gain a URL choice and the same actions, reusing the saved-state refresh from PR 5a while preserving an explicit choice for the current trace. The same delivery must stop saving ordinary control changes: no release may remove a control's existing save behavior before it gives the user the explicit disk action.
 
 The first of PR 5b and PR 5c to land will add generic action positions to `common/DisplayOptions/DisplayOption`. The other delivery must reuse that row component. Each view will supply its own save and undo callbacks; the shared row will not contain timeline- or graph-specific behavior.
 
 The timeline will keep fixed choices and use its existing resolver and URL helpers. With no heuristic inputs, its effective order is this trace's explicit choice, then the saved choice, then the configured or built-in default. This delivery will not add Automatic options, `auto` values, or a second resolver for the timeline.
 
-Tests must cover per-setting saves, preserving a current choice in a copied link after saving, undo, navigation, configured defaults, invalid and missing preferences, unavailable controls, and the cross-tab saved states supplied by PR 5a.
+Tests must cover per-setting saves, preserving a current choice in a copied link after saving, undo, navigation, configured defaults, invalid and missing preferences, unavailable controls, and the cross-tab saved states supplied by PR 5a. They must also cover preserving an explicit Collapse Empty Gaps choice when saved preferences refresh.
 
 #### PR 5c — Automatic with the trace graph
 
