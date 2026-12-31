@@ -217,7 +217,7 @@ describe('<TraceStatistics>', () => {
   });
 });
 
-describe('<TraceStatistics> on same-ID reload', () => {
+describe('<TraceStatistics> with real grouping', () => {
   function makeTrace(refreshed) {
     const root = {
       spanID: '0000000000000001',
@@ -252,8 +252,40 @@ describe('<TraceStatistics> on same-ID reload', () => {
   });
 
   afterEach(() => {
-    vi.resetAllMocks();
+    vi.clearAllMocks();
     cleanup();
+  });
+
+  it.each([
+    ['sql.query', 'Service Name'],
+    ['Service Name', 'sql.query'],
+  ])('opens only SQL values when grouping by %s then %s', async (group, subgroup) => {
+    const trace = specToTrace({
+      traceID: '00000000000000000000000000004575',
+      serviceName: 'shop',
+      spans: [
+        {
+          spanID: '0000000000000001',
+          name: 'checkout',
+          startTime: 1700000000000000,
+          duration: 10000,
+          attributes: [{ key: 'sql.query', value: 'SELECT 1' }],
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    render(<TraceStatistics trace={trace} useOtelTerms />);
+    const [groupBy, subGroup] = screen.getAllByRole('combobox');
+    if (group !== 'Service Name') {
+      await user.click(groupBy);
+      await user.click(await screen.findByText(group));
+    }
+    await user.click(subGroup);
+    await user.click((await screen.findAllByText(subgroup)).at(-1));
+    await user.click(await screen.findByText('shop'));
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    await user.click(screen.getByText('SELECT 1'));
+    expect(screen.getByRole('textbox')).toHaveValue('"SELECT 1"');
   });
 
   it('refreshes statistics while preserving grouping and coloring', async () => {
@@ -277,8 +309,7 @@ describe('<TraceStatistics> on same-ID reload', () => {
     await selectOption(2, 'Total');
     await user.click(screen.getByRole('checkbox'));
 
-    const cells = () =>
-      within(screen.getByRole('button', { name: 'OrderVehicle' }).closest('tr')).getAllByRole('cell');
+    const cells = () => within(screen.getByText('OrderVehicle').closest('tr')).getAllByRole('cell');
     expect(cells()[1]).toHaveTextContent(/^1$/);
     expect(cells()[2]).toHaveTextContent(/^10ms$/);
 
