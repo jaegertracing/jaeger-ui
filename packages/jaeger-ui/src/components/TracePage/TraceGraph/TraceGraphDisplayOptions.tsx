@@ -4,7 +4,7 @@
 import * as React from 'react';
 import { Button, Checkbox, Radio } from 'antd';
 
-import { EColorBy, EDetailLevel, type TTraceGraphOptions } from './options';
+import { EColorBy, EDetailLevel, EGraphSpacing, type TTraceGraphOptions } from './options';
 import type { TSetTraceGraphOption } from './useTraceGraphOptions';
 import DisplayOptions, { EDisplayGroup } from '../../common/DisplayOptions';
 import DisplayOption from '../../common/DisplayOptions/DisplayOption';
@@ -21,6 +21,13 @@ const COLOR_BY_LABELS: Record<EColorBy, string> = {
   [EColorBy.Service]: 'Service',
   [EColorBy.Time]: 'Time',
   [EColorBy.SelfTime]: 'Self time',
+};
+
+const GRAPH_SPACING_NAME = 'Spacing';
+
+const GRAPH_SPACING_LABELS: Record<EGraphSpacing, string> = {
+  [EGraphSpacing.Compact]: 'Compact',
+  [EGraphSpacing.Comfortable]: 'Comfortable',
 };
 
 function toRadioOptions<T extends string>(labels: Record<T, string>) {
@@ -70,6 +77,20 @@ export default function TraceGraphDisplayOptions({
       onChange={event => setOption('colorBy', event.target.value)}
     />
   );
+  const layoutOptions = (
+    <DisplayOption
+      name={GRAPH_SPACING_NAME}
+      description="Sets how much space the layout leaves between the nodes."
+    >
+      <Radio.Group
+        aria-label={GRAPH_SPACING_NAME}
+        name="trace-graph-spacing"
+        options={toRadioOptions(GRAPH_SPACING_LABELS)}
+        value={options.spacing}
+        onChange={event => setOption('spacing', event.target.value)}
+      />
+    </DisplayOption>
+  );
   // The action is always in the popover, because a popover that gets shorter under the pointer closes. While
   // it has nothing to save it is disabled through `aria-disabled`, which keeps the focus on it after a save.
   const saveAction = (
@@ -89,7 +110,11 @@ export default function TraceGraphDisplayOptions({
     <DisplayOptions
       className="TraceGraphDisplayOptions"
       footer={saveAction}
-      groups={{ [EDisplayGroup.Nodes]: nodeOptions, [EDisplayGroup.ColorBy]: colorByOptions }}
+      groups={{
+        [EDisplayGroup.Nodes]: nodeOptions,
+        [EDisplayGroup.ColorBy]: colorByOptions,
+        [EDisplayGroup.Layout]: layoutOptions,
+      }}
     />
   );
 }

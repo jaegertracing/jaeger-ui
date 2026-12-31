@@ -15,17 +15,25 @@ export enum EColorBy {
   SelfTime = 'selftime',
 }
 
+// How much space the layout leaves between the nodes.
+export enum EGraphSpacing {
+  Compact = 'compact',
+  Comfortable = 'comfortable',
+}
+
 export type TTraceGraphOptions = {
   detailLevel: EDetailLevel;
   // Whether two instances of one service are two nodes. It applies to the Service and Endpoint levels.
   splitByInstance: boolean;
   colorBy: EColorBy;
+  spacing: EGraphSpacing;
 };
 
 export const DEFAULT_TRACE_GRAPH_OPTIONS: TTraceGraphOptions = {
   detailLevel: EDetailLevel.Service,
   splitByInstance: false,
   colorBy: EColorBy.Service,
+  spacing: EGraphSpacing.Compact,
 };
 
 function enumValueOf<T extends string>(members: Record<string, T>, value: unknown): T | undefined {
@@ -39,8 +47,10 @@ export function pickValidOptions(
   const options: Partial<TTraceGraphOptions> = {};
   const detailLevel = enumValueOf(EDetailLevel, rawOptions.detailLevel);
   const colorBy = enumValueOf(EColorBy, rawOptions.colorBy);
+  const spacing = enumValueOf(EGraphSpacing, rawOptions.spacing);
   if (detailLevel !== undefined) options.detailLevel = detailLevel;
   if (typeof rawOptions.splitByInstance === 'boolean') options.splitByInstance = rawOptions.splitByInstance;
   if (colorBy !== undefined) options.colorBy = colorBy;
+  if (spacing !== undefined) options.spacing = spacing;
   return options;
 }

@@ -6,13 +6,14 @@ import { Card } from 'antd';
 import { IoClose, IoHelpCircleOutline } from 'react-icons/io5';
 import cx from 'classnames';
 import { LayoutManager, cacheAs } from '@jaegertracing/plexus';
+import type { TLayoutOptions } from '@jaegertracing/plexus/lib/LayoutManager/types';
 
 import { getMergedServiceNodeRenderer, renderMergedServiceNodeBorder } from './MergedServiceNode';
 import { buildMergedServiceNodeGraph, type TMergedServiceNodeVertex } from './mergedServiceNodeGraph';
 import { getNodeRenderer, renderNodeVectorBorder } from './OpNode';
 import { LevelGraph } from './LevelGraph';
 import { getHelpContent } from './TraceGraphHelp';
-import { EDetailLevel } from './options';
+import { EDetailLevel, EGraphSpacing } from './options';
 import TraceGraphDisplayOptions from './TraceGraphDisplayOptions';
 import { TSumSpan } from './types';
 import { useTraceGraphOptions } from './useTraceGraphOptions';
@@ -38,6 +39,13 @@ type Props = {
   onSearchResults: TOnSearchResults;
   traceGraphConfig?: TraceGraphConfig;
   useOtelTerms: boolean;
+};
+
+// Comfortable sets no value, so that its spacing stays the default spacing of Plexus. The values of
+// Compact are about 9 px between neighbouring nodes of a rank and 36 px between ranks.
+const LAYOUT_OPTIONS_OF_SPACING: Record<EGraphSpacing, Pick<TLayoutOptions, 'nodesep' | 'ranksep'>> = {
+  [EGraphSpacing.Compact]: { nodesep: 0.12, ranksep: 0.5 },
+  [EGraphSpacing.Comfortable]: {},
 };
 
 function mergedServiceNodeSpans(vertex: TMergedServiceNodeVertex) {
@@ -75,23 +83,21 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
     [serviceLevelNodes]
   );
   const { options, setOption, urlOverridesUserDefaults, saveUrlOptions } = useTraceGraphOptions(heuristics);
-  const { detailLevel, splitByInstance, colorBy } = options;
+  const { detailLevel, splitByInstance, colorBy, spacing } = options;
 
-  const layoutManagerRef = React.useRef<LayoutManager | null>(null);
-  if (layoutManagerRef.current === null) {
-    layoutManagerRef.current = new LayoutManager({
-      totalMemory: traceGraphConfig?.layoutManagerMemory,
-      useDotEdges: true,
-      splines: 'true',
-    });
-  }
-
-  React.useEffect(() => {
-    const manager = layoutManagerRef.current;
-    return () => {
-      manager?.stopAndRelease();
-    };
-  }, []);
+  // A manager lays out with the spacing that it was created with, so a change of the spacing creates
+  // another manager.
+  const layoutManager = React.useMemo(
+    () =>
+      new LayoutManager({
+        totalMemory: traceGraphConfig?.layoutManagerMemory,
+        useDotEdges: true,
+        splines: 'true',
+        ...LAYOUT_OPTIONS_OF_SPACING[spacing],
+      }),
+    [spacing, traceGraphConfig?.layoutManagerMemory]
+  );
+  React.useEffect(() => () => layoutManager.stopAndRelease(), [layoutManager]);
 
   const spanGraph = React.useMemo(
     () => (detailLevel === EDetailLevel.Span ? calculateTraceDagEV(trace) : null),
@@ -129,17 +135,17 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
       />
       {spanGraph ? (
         <LevelGraph<TDagPlexusVertex<TSumSpan & TDenseSpanMembers>>
-          graphKey={`${trace.traceID}/${detailLevel}`}
+          graphKey={`${trace.traceID}/${detailLevel}/${spacing}`}
           vertices={spanGraph.vertices}
           edges={spanGraph.edges}
           renderNode={cacheAs(`trace-graph/nodes/render/${colorBy}`, getNodeRenderer(colorBy, useOtelTerms))}
           renderBorder={renderNodeVectorBorder}
           uiFindVertexKeys={uiFindVertexKeys}
-          layoutManager={layoutManagerRef.current}
+          layoutManager={layoutManager}
         />
       ) : (
         <LevelGraph<TMergedServiceNodeVertex>
-          graphKey={`${trace.traceID}/${detailLevel}/${splitByInstance}`}
+          graphKey={`${trace.traceID}/${detailLevel}/${splitByInstance}/${spacing}`}
           vertices={mergedServiceNodeGraph!.vertices}
           edges={mergedServiceNodeGraph!.edges}
           renderNode={cacheAs(
@@ -148,7 +154,7 @@ function TraceGraph({ headerHeight, trace, uiFind, onSearchResults, traceGraphCo
           )}
           renderBorder={renderMergedServiceNodeBorder}
           uiFindVertexKeys={uiFindVertexKeys}
-          layoutManager={layoutManagerRef.current}
+          layoutManager={layoutManager}
         />
       )}
       <a

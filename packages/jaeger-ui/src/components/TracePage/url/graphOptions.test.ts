@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { parseTraceGraphOptionsFromUrl, stringifyTraceGraphOptions } from './graphOptions';
-import { EColorBy, EDetailLevel } from '../TraceGraph/options';
+import { EColorBy, EDetailLevel, EGraphSpacing } from '../TraceGraph/options';
 
 describe('the options of the trace graph in the URL', () => {
   it.each([
@@ -15,6 +15,8 @@ describe('the options of the trace graph in the URL', () => {
     ['graphColor=service', { colorBy: EColorBy.Service }],
     ['graphColor=time', { colorBy: EColorBy.Time }],
     ['graphColor=selftime', { colorBy: EColorBy.SelfTime }],
+    ['graphSpacing=compact', { spacing: EGraphSpacing.Compact }],
+    ['graphSpacing=comfortable', { spacing: EGraphSpacing.Comfortable }],
     ['graphDetail=span&graphColor=time', { detailLevel: EDetailLevel.Span, colorBy: EColorBy.Time }],
   ])('are read from and written to the query "%s"', (query, options) => {
     expect(parseTraceGraphOptionsFromUrl(query)).toEqual(options);
@@ -24,6 +26,7 @@ describe('the options of the trace graph in the URL', () => {
   it.each([
     ['a parameter of another feature', '?uiFind=cart&timeline=off', {}],
     ['a value that is not known', '?graphDetail=operation&graphSplitByInstance=true&graphColor=red', {}],
+    ['a spacing that is not known', '?graphSpacing=dense', {}],
     ['a value in another case', '?graphDetail=Service&graphColor=selfTime', {}],
     ['a value after the first one', '?graphDetail=span&graphDetail=service', { detailLevel: 'span' }],
   ])('are read without %s', (_description, search, expected) => {
