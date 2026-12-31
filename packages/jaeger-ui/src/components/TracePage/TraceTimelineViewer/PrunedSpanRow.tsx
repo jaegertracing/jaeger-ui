@@ -6,6 +6,7 @@ import { IoAlert } from 'react-icons/io5';
 
 import SpanTreeOffset, { getAncestorGuides } from './SpanTreeOffset';
 import TimelineRow from './TimelineRow';
+import type { VisibleTree } from './generateRowStates';
 import { IOtelSpan } from '../../../types/otel';
 import colorGenerator from '../../../utils/color-generator';
 
@@ -17,6 +18,7 @@ type PrunedSpanRowProps = {
   prunedErrorCount: number;
   nameColumnWidth: number;
   timelineBarsVisible: boolean;
+  tree: VisibleTree;
 };
 
 // Gray color for the pruned placeholder dot (not tied to any service).
@@ -28,6 +30,7 @@ export default function PrunedSpanRow({
   prunedErrorCount,
   nameColumnWidth,
   timelineBarsVisible,
+  tree,
 }: PrunedSpanRowProps) {
   const spanWord = prunedChildrenCount === 1 ? 'span' : 'spans';
   const errorSuffix =
@@ -37,14 +40,14 @@ export default function PrunedSpanRow({
   // The placeholder sits one level below parentSpan and is drawn as its last child.
   const ancestorGuides = useMemo(
     () => [
-      ...getAncestorGuides(parentSpan),
+      ...getAncestorGuides(parentSpan, tree),
       {
         spanID: parentSpan.spanID,
         color: colorGenerator.getColorByKey(parentSpan.resource.serviceName),
         isTerminated: true,
       },
     ],
-    [parentSpan]
+    [parentSpan, tree]
   );
 
   return (

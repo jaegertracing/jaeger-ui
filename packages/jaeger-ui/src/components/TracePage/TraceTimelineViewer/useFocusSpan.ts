@@ -5,6 +5,7 @@ import { useCallback, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useTraceTimelineStore } from './store';
+import { getSubtree } from './timeline-utils';
 import { IOtelTrace } from '../../../types/otel';
 import updateUiFind from '../../../utils/update-ui-find';
 
@@ -28,6 +29,11 @@ export default function useFocusSpan(trace: IOtelTrace): (spanID: string) => voi
 
   return useCallback((spanID: string) => {
     const focusInputs = focusInputsRef.current;
+    const { focusedSubtreeSpanID, setFocusedSubtreeSpanID } = useTraceTimelineStore.getState();
+    const root = focusedSubtreeSpanID ? focusInputs.trace.spanMap.get(focusedSubtreeSpanID) : undefined;
+    if (root && !getSubtree(root).spanIDs.has(spanID)) {
+      setFocusedSubtreeSpanID(null);
+    }
     updateUiFind({ location: focusInputs.location, navigate: focusInputs.navigate, uiFind: spanID });
     focusInputs.focusUiFindMatches(focusInputs.trace, spanID, false);
   }, []);

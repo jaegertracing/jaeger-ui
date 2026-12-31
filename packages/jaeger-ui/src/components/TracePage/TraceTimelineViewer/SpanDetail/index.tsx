@@ -153,12 +153,13 @@ export default function SpanDetail(props: SpanDetailProps) {
 
   // Each ID control is keyed by its ID, because a side panel that shows another span keeps the
   // control mounted, and its "Copied" feedback would then stand beside an ID that was not copied.
+  const displaySpanID = span.originalSpanID ?? span.spanID;
   const idsLine = (
     <small className="SpanDetail--debugInfo">
       <span className="SpanDetail--debugItem">
         <span className="SpanDetail--debugLabel" data-label="SpanID:" />{' '}
-        <ClickToCopy key={span.spanID} text={span.spanID}>
-          {span.spanID}
+        <ClickToCopy key={span.spanID} text={displaySpanID}>
+          {displaySpanID}
         </ClickToCopy>
       </span>
       {span.parentSpanID && (

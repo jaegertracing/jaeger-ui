@@ -317,17 +317,17 @@ describe('<TraceTimelineViewer>', () => {
       { ...EMPTY_SPAN_FILTER, treeMode: 'lift' },
       new Set([hiddenService])
     );
+    const filteredOutSpanIDs = new Set(
+      props.trace.spans.filter(s => s.resource.serviceName === hiddenService).map(s => s.spanID)
+    );
     try {
-      render(<TraceTimelineViewerImpl {...props} />);
+      render(<TraceTimelineViewerImpl {...props} filteredOutSpanIDs={filteredOutSpanIDs} />);
       fireEvent.click(screen.getByTestId('collapse-all-button'));
       fireEvent.click(screen.getByTestId('collapse-one-button'));
       fireEvent.click(screen.getByTestId('expand-one-button'));
       const targets = mockTraceTimelineStore.collapseAll.mock.calls[0][0];
       expect(mockTraceTimelineStore.collapseOne.mock.calls[0][0]).toBe(targets);
       expect(mockTraceTimelineStore.expandOne.mock.calls[0][0]).toBe(targets);
-      const filteredOutSpanIDs = new Set(
-        props.trace.spans.filter(s => s.resource.serviceName === hiddenService).map(s => s.spanID)
-      );
       expect(targets.length).toBe(props.trace.spans.length - filteredOutSpanIDs.size);
       expect(targets.every(t => !filteredOutSpanIDs.has(t.spanID))).toBe(true);
       // The root is filtered out, so every remaining span is lifted at least one level.

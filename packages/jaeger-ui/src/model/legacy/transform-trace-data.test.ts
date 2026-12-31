@@ -188,13 +188,21 @@ describe('transformTraceData()', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const first = { spanID: rootSpanID, name: 'first', startTime, duration };
     const second = { spanID: rootSpanID, name: 'second', startTime, duration };
+    const suffix = { spanID: `${rootSpanID}_2`, name: 'suffix', startTime, duration };
 
-    const result = transformTraceData(specToWireLegacy({ traceID, serviceName, spans: [first, second] }))!;
+    const result = transformTraceData(
+      specToWireLegacy({ traceID, serviceName, spans: [first, second, suffix] })
+    )!;
 
     expect(result.spans.map(s => [s.operationName, s.spanID])).toEqual([
       ['first', rootSpanID],
       ['second', `${rootSpanID}_1`],
+      ['suffix', suffix.spanID],
     ]);
+    const { spanMap } = result.asOtelTrace();
+    expect(spanMap.get(rootSpanID)?.originalSpanID).toBeUndefined();
+    expect(spanMap.get(`${rootSpanID}_1`)?.originalSpanID).toBe(rootSpanID);
+    expect(spanMap.get(suffix.spanID)?.originalSpanID).toBeUndefined();
     expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
   });

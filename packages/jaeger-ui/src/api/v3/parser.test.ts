@@ -670,7 +670,9 @@ describe('transformOtelTrace', () => {
     expect(trace.spans.map(span => span.spanID)).toEqual([ROOT_ID, CHILD_ID, duplicateID]);
     expect(trace.spanMap.size).toBe(3);
     expect(first.name).toBe('first');
+    expect(first.originalSpanID).toBeUndefined();
     expect(duplicate.name).toBe('duplicate');
+    expect(duplicate.originalSpanID).toBe(ROOT_ID);
     expect(trace.rootSpans.map(span => span.spanID)).toEqual([ROOT_ID, duplicateID]);
     expect(child.parentSpan).toBe(first);
     expect(child.links[0].span).toBe(first);

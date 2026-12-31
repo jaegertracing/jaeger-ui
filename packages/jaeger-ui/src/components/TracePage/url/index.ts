@@ -66,6 +66,12 @@ function buildTraceQuery(uiFind?: string, settings?: Partial<LayoutOverrides>): 
   });
 }
 
+export function getSpanDeepLink(spanID: string): string {
+  const url = new URL(window.location.href);
+  url.searchParams.set('uiFind', spanID);
+  return url.href;
+}
+
 export function getUrl(id: string, uiFind?: string, settings?: Partial<LayoutOverrides>): string {
   const traceUrl = prefixUrl(`/trace/${encodeURIComponent(id)}`);
   const search = buildTraceQuery(uiFind, settings);

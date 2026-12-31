@@ -91,6 +91,7 @@ const NO_SPAN_IDS: ReadonlySet<string> = new Set();
 type TViewFind = {
   view: ETraceViewType | null;
   searchMatches: Set<string> | TNil;
+  filterOnlyMatches?: Set<string> | TNil;
   filteredOutSearchMatchCount: number;
 };
 const NO_VIEW_FIND: TViewFind = { view: null, searchMatches: null, filteredOutSearchMatchCount: 0 };
@@ -242,8 +243,8 @@ export function TracePageImpl(props: TProps) {
   const searchReporters = useMemo(() => {
     const reportFor =
       (view: ETraceViewType): TOnSearchResults =>
-      (searchMatches, filteredOutSearchMatchCount = 0) =>
-        setViewFind({ view, searchMatches, filteredOutSearchMatchCount });
+      (searchMatches, filteredOutSearchMatchCount = 0, filterOnlyMatches) =>
+        setViewFind({ view, searchMatches, filteredOutSearchMatchCount, filterOnlyMatches });
     return {
       timeline: reportFor(ETraceViewType.TraceTimelineViewer),
       genAI: reportFor(ETraceViewType.GenAITimelineViewer),
@@ -278,6 +279,7 @@ export function TracePageImpl(props: TProps) {
   const viewSearchMatches = currentViewFind.searchMatches;
   // The span matches the header acts on. The graph view has none: its matches are vertex keys.
   const spanSearchMatchIDs = viewTypeIsNavigable(viewType) ? viewSearchMatches : pageSearchMatchIDs;
+  const clauseMatchIDs = currentViewFind.filterOnlyMatches ?? spanSearchMatchIDs;
   // The text matches the filter hides, reported beside the match count so that a match the filter
   // hides is not mistaken for no match.
   const filteredOutSearchMatchCount = viewTypeIsNavigable(viewType)
@@ -286,21 +288,15 @@ export function TracePageImpl(props: TProps) {
 
   const keepDisabledReason = clauseDisabledReason(
     'keep',
-    spanSearchMatchIDs ?? NO_SPAN_IDS,
+    clauseMatchIDs ?? NO_SPAN_IDS,
     traceData ?? EMPTY_TRACE,
     filteredOutSpanIDs,
     spanFilter.treeMode
   );
   const hideDisabledReason = useMemo(() => {
-    if (!traceData || !spanSearchMatchIDs) return null;
-    return clauseDisabledReason(
-      'hide',
-      spanSearchMatchIDs,
-      traceData,
-      filteredOutSpanIDs,
-      spanFilter.treeMode
-    );
-  }, [traceData, spanSearchMatchIDs, filteredOutSpanIDs, spanFilter.treeMode]);
+    if (!traceData || !clauseMatchIDs) return null;
+    return clauseDisabledReason('hide', clauseMatchIDs, traceData, filteredOutSpanIDs, spanFilter.treeMode);
+  }, [traceData, clauseMatchIDs, filteredOutSpanIDs, spanFilter.treeMode]);
 
   const scrollManagerRef = useRef<ScrollManager>(new ScrollManager(traceData, { scrollBy, scrollTo }));
 

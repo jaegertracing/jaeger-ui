@@ -5,6 +5,7 @@ import * as React from 'react';
 import { IoLinkOutline } from 'react-icons/io5';
 
 import AncestorsMenu from './AncestorsMenu';
+import { getSpanDeepLink } from '../url';
 import CopyIcon from '../../common/CopyIcon';
 import { IOtelSpan } from '../../../types/otel';
 
@@ -26,7 +27,6 @@ const DEEP_LINK_LABEL = 'Copy deep link to this span';
  */
 export default function SpanTitle({ span, focusSpan, filteredOutSpanIDs }: SpanTitleProps) {
   const { serviceName } = span.resource;
-  const deepLinkCopyText = `${window.location.origin}${window.location.pathname}?uiFind=${span.spanID}`;
   return (
     <div className="SpanTitle">
       <div className="SpanTitle--name" title={`${serviceName}::${span.name}`}>
@@ -42,7 +42,7 @@ export default function SpanTitle({ span, focusSpan, filteredOutSpanIDs }: SpanT
       {/* The button has no text, so the icon carries its accessible name. */}
       <CopyIcon
         className="SpanTitle--deepLink"
-        copyText={deepLinkCopyText}
+        copyText={getSpanDeepLink(span.spanID)}
         icon={<IoLinkOutline role="img" aria-label={DEEP_LINK_LABEL} />}
         placement="topRight"
         tooltipTitle={DEEP_LINK_LABEL}

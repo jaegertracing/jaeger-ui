@@ -92,8 +92,11 @@ export default class OtelSpanFacade implements IOtelSpan {
   private _childSpans: ReadonlyArray<IOtelSpan> = [];
   private _parentSpan?: IOtelSpan;
 
-  constructor(legacySpan: Span) {
+  readonly originalSpanID?: string;
+
+  constructor(legacySpan: Span, originalSpanID?: string) {
     this.legacySpan = legacySpan;
+    this.originalSpanID = originalSpanID;
 
     const tags = this.legacySpan.tags ?? [];
     const logs = this.legacySpan.logs ?? [];

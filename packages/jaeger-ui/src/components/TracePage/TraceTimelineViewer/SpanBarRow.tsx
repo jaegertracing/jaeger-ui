@@ -10,6 +10,7 @@ import ReferencesButton from './ReferencesButton';
 import TimelineRow from './TimelineRow';
 import { formatDurationCompact, ViewedBoundsFunctionType } from './utils';
 import SpanTreeOffset, { getAncestorGuides } from './SpanTreeOffset';
+import SpanRowControls from './SpanRowControls';
 import SpanBar from './SpanBar';
 import { SpanDecorationIcon } from './SpanDecorationIcon';
 import './CollapsedGapMarkers.css';
@@ -342,6 +343,7 @@ const SpanBarRow: React.FC<SpanBarRowProps> = ({
               </Tooltip>
             )}
           </a>
+          <SpanRowControls span={span} hasVisibleChildren={isParent} />
           {hasLinks && (
             <ReferencesButton
               links={span.links}

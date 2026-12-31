@@ -11,6 +11,21 @@ import spanAncestorIds from '../../../utils/span-ancestor-ids';
 /** A span as the bulk collapse actions see it: its depth and its child test in the drawn tree. */
 export type CollapseTarget = { spanID: string; depth: number; hasChildren: boolean };
 
+export function getSubtree(root: IOtelSpan) {
+  const spans: IOtelSpan[] = [];
+  const spanIDs = new Set<string>();
+  const stack = [root];
+  while (stack.length) {
+    const span = stack.pop()!;
+    spans.push(span);
+    spanIDs.add(span.spanID);
+    for (let i = span.childSpans.length - 1; i >= 0; i--) {
+      stack.push(span.childSpans[i]);
+    }
+  }
+  return { root, spans, spanIDs };
+}
+
 export function shouldDisableCollapse(
   allSpans: ReadonlyArray<CollapseTarget>,
   collapsedSpanIDs: ReadonlySet<string>
@@ -84,8 +99,7 @@ export function getSelectedSpanID(detailStates: Map<string, DetailState | TNil>)
   return detailStates.size > 0 ? (detailStates.keys().next().value as string) : null;
 }
 
-// Returns a copy of the map in which the detail state of the span is updated. A span without a
-// detail state starts from the defaults of the panel mode.
+// Updating a span selects it in side-panel mode. Inline mode can keep several span details open.
 export function updateDetailState(
   detailStates: Map<string, DetailState>,
   detailPanelMode: SpanDetailPanelMode,
@@ -93,7 +107,8 @@ export function updateDetailState(
   update: (detailState: DetailState) => DetailState
 ): Map<string, DetailState> {
   const detailState = detailStates.get(spanID) ?? DetailState.forDetailPanelMode(detailPanelMode);
-  return new Map(detailStates).set(spanID, update(detailState));
+  const next = detailPanelMode === 'sidepanel' ? new Map<string, DetailState>() : new Map(detailStates);
+  return next.set(spanID, update(detailState));
 }
 
 type SubSection = 'tags' | 'process' | 'spanFields' | 'scope' | 'warnings';
