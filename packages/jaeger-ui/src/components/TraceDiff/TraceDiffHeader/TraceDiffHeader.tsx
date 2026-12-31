@@ -62,13 +62,13 @@ const TraceDiffHeader: React.FC<Props> = ({ a, b, cohort, diffSetA, diffSetB }) 
   const cohortTableA = (
     <React.Fragment>
       <CohortTable cohort={cohort} current={aId} selectTrace={boundDiffSetA} selection={selection} />
-      <BrowseRecentTraces selectTrace={boundDiffSetA} />
+      <BrowseRecentTraces isOpen={tableVisible === 'a'} selectTrace={boundDiffSetA} />
     </React.Fragment>
   );
   const cohortTableB = (
     <React.Fragment>
       <CohortTable cohort={cohort} current={bId} selectTrace={boundDiffSetB} selection={selection} />
-      <BrowseRecentTraces selectTrace={boundDiffSetB} />
+      <BrowseRecentTraces isOpen={tableVisible === 'b'} selectTrace={boundDiffSetB} />
     </React.Fragment>
   );
 
@@ -85,6 +85,8 @@ const TraceDiffHeader: React.FC<Props> = ({ a, b, cohort, diffSetA, diffSetB }) 
         content={cohortTableA}
         open={tableVisible === 'a'}
         onOpenChange={toggleTableA}
+        // Keep popup content receiving isOpen={false} while closed (otherwise Ant Design caches it).
+        fresh
       >
         <div className="TraceDiffHeader--traceSection">
           <TraceHeader
@@ -114,6 +116,7 @@ const TraceDiffHeader: React.FC<Props> = ({ a, b, cohort, diffSetA, diffSetB }) 
         content={cohortTableB}
         open={tableVisible === 'b'}
         onOpenChange={toggleTableB}
+        fresh
       >
         <div className="TraceDiffHeader--traceSection">
           <TraceHeader

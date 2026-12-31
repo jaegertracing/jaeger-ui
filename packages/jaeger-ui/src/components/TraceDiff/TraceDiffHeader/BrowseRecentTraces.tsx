@@ -19,6 +19,7 @@ import SearchableSelect from '../../common/SearchableSelect';
 import './BrowseRecentTraces.css';
 
 interface IBrowseRecentTracesProps {
+  isOpen: boolean;
   selectTrace: (traceID: string) => void;
 }
 
@@ -35,7 +36,7 @@ function getErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-const BrowseRecentTraces: React.FC<IBrowseRecentTracesProps> = ({ selectTrace }) => {
+const BrowseRecentTraces: React.FC<IBrowseRecentTracesProps> = ({ isOpen, selectTrace }) => {
   const serviceSelectId = React.useId();
   const operationSelectId = React.useId();
 
@@ -60,7 +61,10 @@ const BrowseRecentTraces: React.FC<IBrowseRecentTracesProps> = ({ selectTrace })
   const {
     data: traces = [],
     isLoading: isLoadingTraces,
+    isFetching: isFetchingTraces,
+    isStale: isTracesStale,
     error: tracesError,
+    refetch: refetchTraces,
   } = useQuery({
     queryKey: ['traceDiffRecentTraces', selectedService, selectedOperation] as const,
     queryFn: selectedService
@@ -80,6 +84,17 @@ const BrowseRecentTraces: React.FC<IBrowseRecentTracesProps> = ({ selectTrace })
     staleTime: 60 * 1000,
     select: (data: TraceSummary[]) => [...data].sort((a, b) => b.startTime - a.startTime),
   });
+
+  const prevIsOpenRef = React.useRef(isOpen);
+
+  React.useEffect(() => {
+    const wasOpen = prevIsOpenRef.current;
+    prevIsOpenRef.current = isOpen;
+
+    if (!wasOpen && isOpen && selectedService && isTracesStale && !isFetchingTraces) {
+      void refetchTraces();
+    }
+  }, [isOpen, selectedService, isTracesStale, isFetchingTraces, refetchTraces]);
 
   const handleServiceChange = React.useCallback((value: string | undefined) => {
     setSelectedService(value);
@@ -210,7 +225,7 @@ const BrowseRecentTraces: React.FC<IBrowseRecentTracesProps> = ({ selectTrace })
                       {formatDurationCompact(trace.duration)}
                     </span>
                     <span className="BrowseRecentTraces--timestamp">
-                      {formatRelativeTime(trace.startTime)}
+                      {trace.startTime > 0 ? formatRelativeTime(trace.startTime) : 'Unknown'}
                     </span>
                     <span className="BrowseRecentTraces--errorSlot">
                       {errorCount > 0 && (

@@ -10,9 +10,9 @@ import TraceDiffHeader from './TraceDiffHeader';
 import { fetchedState } from '../../../constants';
 
 vi.mock('./BrowseRecentTraces', () => {
-  return mockDefault(function MockBrowseRecentTraces({ selectTrace }) {
+  return mockDefault(function MockBrowseRecentTraces({ isOpen, selectTrace }) {
     return (
-      <div data-testid="browse-recent-traces">
+      <div data-testid="browse-recent-traces" data-open={String(isOpen)}>
         <button type="button" onClick={() => selectTrace('recent-trace-id')}>
           Recent
         </button>
@@ -161,12 +161,21 @@ describe('TraceDiffHeader', () => {
 
     await user.click(sectionA);
     await waitFor(() => expect(getVisibleTables()).toHaveLength(1));
+    expect(
+      getVisibleTables()[0].parentElement.querySelector('[data-testid="browse-recent-traces"]')
+    ).toHaveAttribute('data-open', 'true');
 
     await user.click(sectionB);
     await waitFor(() => expect(getVisibleTables()).toHaveLength(1));
+    expect(
+      getVisibleTables()[0].parentElement.querySelector('[data-testid="browse-recent-traces"]')
+    ).toHaveAttribute('data-open', 'true');
 
     await user.click(sectionB);
     await waitFor(() => expect(getVisibleTables()).toHaveLength(0));
+    screen.getAllByTestId('browse-recent-traces').forEach(el => {
+      expect(el).toHaveAttribute('data-open', 'false');
+    });
 
     await user.click(document.body);
     await waitFor(() => expect(getVisibleTables()).toHaveLength(0));

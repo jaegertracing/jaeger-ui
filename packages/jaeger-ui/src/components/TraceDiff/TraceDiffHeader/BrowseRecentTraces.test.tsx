@@ -80,7 +80,7 @@ describe('BrowseRecentTraces', () => {
   });
 
   it('prompts to select a service and does not fetch operations or traces eagerly', async () => {
-    renderWithQueryClient(<BrowseRecentTraces selectTrace={selectTrace} />);
+    renderWithQueryClient(<BrowseRecentTraces isOpen selectTrace={selectTrace} />);
 
     expect(screen.getByText('Select a service to browse recent traces.')).toBeInTheDocument();
     expect(screen.getByLabelText('Operation')).toBeDisabled();
@@ -108,7 +108,7 @@ describe('BrowseRecentTraces', () => {
     });
     mockedClient.fetchTraceSummaries.mockResolvedValue([olderTrace, newerTrace]);
 
-    renderWithQueryClient(<BrowseRecentTraces selectTrace={selectTrace} />);
+    renderWithQueryClient(<BrowseRecentTraces isOpen selectTrace={selectTrace} />);
     await waitFor(() => expect(mockedClient.fetchServices).toHaveBeenCalledTimes(1));
 
     await selectDropdownOption(user, 'Service', 'frontend');
@@ -151,7 +151,7 @@ describe('BrowseRecentTraces', () => {
 
   it('filters trace summaries when an operation is selected', async () => {
     const user = userEvent.setup();
-    renderWithQueryClient(<BrowseRecentTraces selectTrace={selectTrace} />);
+    renderWithQueryClient(<BrowseRecentTraces isOpen selectTrace={selectTrace} />);
     await waitFor(() => expect(mockedClient.fetchServices).toHaveBeenCalledTimes(1));
 
     await selectDropdownOption(user, 'Service', 'frontend');
@@ -171,7 +171,7 @@ describe('BrowseRecentTraces', () => {
 
   it('resets operation to All Operations when switching services', async () => {
     const user = userEvent.setup();
-    renderWithQueryClient(<BrowseRecentTraces selectTrace={selectTrace} />);
+    renderWithQueryClient(<BrowseRecentTraces isOpen selectTrace={selectTrace} />);
     await waitFor(() => expect(mockedClient.fetchServices).toHaveBeenCalledTimes(1));
 
     await selectDropdownOption(user, 'Service', 'frontend');
@@ -198,7 +198,7 @@ describe('BrowseRecentTraces', () => {
       makeTraceSummary({ traceID: fullTraceId, traceName: 'frontend: GET /checkout' }),
     ]);
 
-    renderWithQueryClient(<BrowseRecentTraces selectTrace={selectTrace} />);
+    renderWithQueryClient(<BrowseRecentTraces isOpen selectTrace={selectTrace} />);
     await waitFor(() => expect(mockedClient.fetchServices).toHaveBeenCalledTimes(1));
 
     await selectDropdownOption(user, 'Service', 'frontend');
@@ -219,7 +219,7 @@ describe('BrowseRecentTraces', () => {
       })
     );
 
-    renderWithQueryClient(<BrowseRecentTraces selectTrace={selectTrace} />);
+    renderWithQueryClient(<BrowseRecentTraces isOpen selectTrace={selectTrace} />);
     await waitFor(() => expect(mockedClient.fetchServices).toHaveBeenCalledTimes(1));
 
     await selectDropdownOption(user, 'Service', 'frontend');
@@ -234,7 +234,7 @@ describe('BrowseRecentTraces', () => {
     const user = userEvent.setup();
     mockedClient.fetchTraceSummaries.mockResolvedValue([]);
 
-    renderWithQueryClient(<BrowseRecentTraces selectTrace={selectTrace} />);
+    renderWithQueryClient(<BrowseRecentTraces isOpen selectTrace={selectTrace} />);
     await waitFor(() => expect(mockedClient.fetchServices).toHaveBeenCalledTimes(1));
 
     await selectDropdownOption(user, 'Service', 'frontend');
@@ -246,7 +246,7 @@ describe('BrowseRecentTraces', () => {
     const user = userEvent.setup();
     mockedClient.fetchTraceSummaries.mockRejectedValue(new Error('Trace summaries unavailable'));
 
-    renderWithQueryClient(<BrowseRecentTraces selectTrace={selectTrace} />);
+    renderWithQueryClient(<BrowseRecentTraces isOpen selectTrace={selectTrace} />);
     await waitFor(() => expect(mockedClient.fetchServices).toHaveBeenCalledTimes(1));
 
     await selectDropdownOption(user, 'Service', 'frontend');
@@ -257,7 +257,7 @@ describe('BrowseRecentTraces', () => {
   it('shows an error alert when services fail to load', async () => {
     mockedClient.fetchServices.mockRejectedValue(new Error('Services API failed'));
 
-    renderWithQueryClient(<BrowseRecentTraces selectTrace={selectTrace} />);
+    renderWithQueryClient(<BrowseRecentTraces isOpen selectTrace={selectTrace} />);
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Services API failed');
   });
@@ -266,11 +266,104 @@ describe('BrowseRecentTraces', () => {
     const user = userEvent.setup();
     mockedClient.fetchSpanNames.mockRejectedValue(new Error('Operations API failed'));
 
-    renderWithQueryClient(<BrowseRecentTraces selectTrace={selectTrace} />);
+    renderWithQueryClient(<BrowseRecentTraces isOpen selectTrace={selectTrace} />);
     await waitFor(() => expect(mockedClient.fetchServices).toHaveBeenCalledTimes(1));
 
     await selectDropdownOption(user, 'Service', 'frontend');
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Operations API failed');
+  });
+
+  it('refetches stale trace summaries when reopened without losing selection', async () => {
+    const user = userEvent.setup();
+    const initialTrace = makeTraceSummary({
+      traceID: '11111111111111111111111111111111',
+      traceName: 'frontend: GET /initial',
+    });
+    const refreshedTrace = makeTraceSummary({
+      traceID: '22222222222222222222222222222222',
+      traceName: 'frontend: POST /orders',
+    });
+    mockedClient.fetchTraceSummaries
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([initialTrace])
+      .mockResolvedValueOnce([refreshedTrace]);
+
+    const { queryClient, rerender } = renderWithQueryClient(
+      <BrowseRecentTraces isOpen selectTrace={selectTrace} />
+    );
+    await waitFor(() => expect(mockedClient.fetchServices).toHaveBeenCalledTimes(1));
+
+    await selectDropdownOption(user, 'Service', 'frontend');
+    await waitFor(() => expect(mockedClient.fetchSpanNames).toHaveBeenCalledWith('frontend'));
+    await waitFor(() => expect(mockedClient.fetchTraceSummaries).toHaveBeenCalledTimes(1));
+
+    await selectDropdownOption(user, 'Operation', 'POST /orders');
+
+    expect(await screen.findByRole('button', { name: /frontend: GET \/initial/ })).toBeInTheDocument();
+    expect(mockedClient.fetchTraceSummaries).toHaveBeenCalledTimes(2);
+
+    // Close the popover while data is still fresh
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <BrowseRecentTraces isOpen={false} selectTrace={selectTrace} />
+      </QueryClientProvider>
+    );
+
+    // Reopening while fresh should not trigger a refetch
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <BrowseRecentTraces isOpen selectTrace={selectTrace} />
+      </QueryClientProvider>
+    );
+    expect(mockedClient.fetchTraceSummaries).toHaveBeenCalledTimes(2);
+
+    // Close again and mark the cached query stale without immediately refetching
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <BrowseRecentTraces isOpen={false} selectTrace={selectTrace} />
+      </QueryClientProvider>
+    );
+    await queryClient.invalidateQueries({ queryKey: ['traceDiffRecentTraces'], refetchType: 'none' });
+    expect(mockedClient.fetchTraceSummaries).toHaveBeenCalledTimes(2);
+
+    // Reopen popover: should refetch with the preserved service and operation
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <BrowseRecentTraces isOpen selectTrace={selectTrace} />
+      </QueryClientProvider>
+    );
+
+    await waitFor(() => expect(mockedClient.fetchTraceSummaries).toHaveBeenCalledTimes(3));
+    expect(mockedClient.fetchTraceSummaries).toHaveBeenLastCalledWith(
+      expect.objectContaining({ service: 'frontend', operation: 'POST /orders' })
+    );
+    expect(await screen.findByRole('button', { name: /frontend: POST \/orders/ })).toBeInTheDocument();
+  });
+
+  it('shows "Unknown" when a trace summary has no start time', async () => {
+    const user = userEvent.setup();
+    const recentTrace = makeTraceSummary({
+      traceID: 'aaaaaaaaaaaaaaaa1111111111111111',
+      traceName: 'frontend: GET /recent',
+      startTime: ((Date.now() - 2 * 60 * 1000) * 1000) as Microseconds,
+    });
+    const noStartTimeTrace = makeTraceSummary({
+      traceID: 'bbbbbbbbbbbbbbbb2222222222222222',
+      traceName: 'frontend: GET /missing-start',
+      startTime: 0 as Microseconds,
+    });
+    mockedClient.fetchTraceSummaries.mockResolvedValue([noStartTimeTrace, recentTrace]);
+
+    renderWithQueryClient(<BrowseRecentTraces isOpen selectTrace={selectTrace} />);
+    await waitFor(() => expect(mockedClient.fetchServices).toHaveBeenCalledTimes(1));
+
+    await selectDropdownOption(user, 'Service', 'frontend');
+
+    const rows = await screen.findAllByRole('button', { name: /frontend:/ });
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent('frontend: GET /recent');
+    expect(rows[1]).toHaveTextContent('frontend: GET /missing-start');
+    expect(rows[1]).toHaveTextContent('Unknown');
   });
 });
