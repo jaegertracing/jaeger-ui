@@ -154,13 +154,12 @@ export function UnconnectedSearchResults({
 
   const goToTrace = useCallback(
     (traceID: string) => {
-      const searchUrl = location.pathname + location.search;
-      const locationObj = getTracePageLink(traceID, { fromSearch: searchUrl });
+      const locationObj = getLink(traceID);
       navigate(locationObj.pathname + (locationObj.search ? `?${locationObj.search}` : ''), {
         state: locationObj.state,
       });
     },
-    [location, navigate]
+    [getLink, navigate]
   );
 
   const onDdgViewClicked = useCallback(() => {

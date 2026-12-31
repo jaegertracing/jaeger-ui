@@ -303,6 +303,58 @@ describe('<SearchResults>', () => {
     expect(navigateState?.fromSearch).toBe('/search');
   });
 
+  it('preserves a single-span deep link as uiFind when clicking a ScatterPlot point', () => {
+    const traceID = baseTraces[0].traceID;
+    const search = `?span=span-1@${traceID}`;
+    renderWithRouter(
+      <SearchResults
+        {...baseProps}
+        location={{ pathname: '/search', search }}
+        spanLinks={{ [traceID]: 'span-1' }}
+      />
+    );
+    const scatterProps = ScatterPlot.mock.calls[0][0];
+    scatterProps.onValueClick({ traceID });
+    expect(mockNavigate).toHaveBeenCalledWith(`/trace/${traceID}?uiFind=span-1`, {
+      state: { fromSearch: `/search${search}` },
+    });
+  });
+
+  it('preserves a multi-span deep link as uiFind when clicking a ScatterPlot point', () => {
+    const traceID = baseTraces[0].traceID;
+    const search = `?span=span-1%20span-2@${traceID}`;
+    renderWithRouter(
+      <SearchResults
+        {...baseProps}
+        location={{ pathname: '/search', search }}
+        spanLinks={{ [traceID]: 'span-1 span-2' }}
+      />
+    );
+    const scatterProps = ScatterPlot.mock.calls[0][0];
+    scatterProps.onValueClick({ traceID });
+    expect(mockNavigate).toHaveBeenCalledWith(`/trace/${traceID}?uiFind=span-1%20span-2`, {
+      state: { fromSearch: `/search${search}` },
+    });
+  });
+
+  it('omits uiFind when clicking a ScatterPlot point for a trace absent from spanLinks', () => {
+    const linkedTraceID = baseTraces[0].traceID;
+    const unlinkedTraceID = baseTraces[1].traceID;
+    const search = `?span=span-1@${linkedTraceID}`;
+    renderWithRouter(
+      <SearchResults
+        {...baseProps}
+        location={{ pathname: '/search', search }}
+        spanLinks={{ [linkedTraceID]: 'span-1' }}
+      />
+    );
+    const scatterProps = ScatterPlot.mock.calls[0][0];
+    scatterProps.onValueClick({ traceID: unlinkedTraceID });
+    expect(mockNavigate).toHaveBeenCalledWith(`/trace/${unlinkedTraceID}`, {
+      state: { fromSearch: `/search${search}` },
+    });
+  });
+
   it('handles trace with zero spans', () => {
     renderWithRouter(
       <SearchResults
