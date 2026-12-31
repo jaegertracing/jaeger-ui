@@ -6,7 +6,7 @@
 
 > Originally filed as ADR-0010. This RFC carries the implementation plan; [ADR-0010](../adr/0010-layout-settings-priority-stack.md) is a pointer at this document.
 
-**Where this stands.** [#4759](https://github.com/jaegertracing/jaeger-ui/pull/4759) implements PR 1's layout URL utilities, adapting closed, unmerged [#3852](https://github.com/jaegertracing/jaeger-ui/pull/3852). The helpers parse and serialize layout settings, remove all overrides or only one, and include settings in trace links. [#4112](https://github.com/jaegertracing/jaeger-ui/pull/4112) has migrated the layout preferences to Zustand's `persist` middleware with the `jaeger.layout` storage key. PR 2's `persist` flag is implemented by keeping the saved preferences in their own persisted store, `useSavedLayoutPrefsStore`, apart from the displayed layout in `useDisplayedLayoutStore`. The flag adapts closed, unmerged [#3853](https://github.com/jaegertracing/jaeger-ui/pull/3853). [#4805](https://github.com/jaegertracing/jaeger-ui/pull/4805) adds `useLayoutSettings`, which resolves each setting from the URL, optional heuristic inputs, and saved preferences, and applies the result through `persist: false`. No trace heuristics are supplied yet. A toggle writes its URL parameter and, until the per-setting disk action lands in PR 5, also saves its setting. `TraceViewSettings` remains an antd `Dropdown`.
+**Where this stands.** [#4759](https://github.com/jaegertracing/jaeger-ui/pull/4759) implements PR 1's layout URL utilities, adapting closed, unmerged [#3852](https://github.com/jaegertracing/jaeger-ui/pull/3852). The helpers parse and serialize layout settings, remove all overrides or only one, and include settings in trace links. [#4112](https://github.com/jaegertracing/jaeger-ui/pull/4112) has migrated the layout preferences to Zustand's `persist` middleware with the `jaeger.layout` storage key. PR 2's `persist` flag is implemented by keeping the saved preferences in their own persisted store, `useSavedLayoutPrefsStore`, apart from the displayed layout in `useDisplayedLayoutStore`. The flag adapts closed, unmerged [#3853](https://github.com/jaegertracing/jaeger-ui/pull/3853). [#4805](https://github.com/jaegertracing/jaeger-ui/pull/4805) adds `useLayoutSettings`, which resolves each setting from the URL, optional heuristic inputs, and saved preferences, and applies the result through `persist: false`. No trace heuristics are supplied yet. A toggle writes its URL parameter and, until the per-setting disk action lands in PR 5b, also saves its setting. `TraceViewSettings` remains an antd `Dropdown`.
 
 PR 2 overlaps with [#3981](https://github.com/jaegertracing/jaeger-ui/issues/3981) / [#4112](https://github.com/jaegertracing/jaeger-ui/pull/4112), which move `store.layout.ts` onto Zustand's `persist` middleware. Sequence the middleware migration first: the `persist` flag PR 2 needs is a property of whatever persistence mechanism the store ends up with, and adding it to the manual `localStorage.setItem` calls only to move them again is wasted work — so the flag belonged on top of #4112 rather than the reverse. That order held: #4112 merged first, and #3853's flag was adapted onto it.
 
@@ -49,7 +49,7 @@ explicit choice in this trace's URL > saved choice > built-in choice
 
 It will then evaluate Automatic, if selected. On a trace with no explicit choice, a saved fixed choice must therefore win over a heuristic suggestion. A user who saves Inline will get Inline on another trace where that control is available, unless that trace's link explicitly selects another choice. A user who saves Automatic will let the next trace compute its own effective value.
 
-This changes the delivered resolver's order of URL, heuristics, and saved preferences. The implementation of Automatic must change that resolver before the new controls are considered complete.
+This changes the delivered resolver's order of URL, heuristics, and saved preferences. PR 5c must change that order before the graph's Automatic controls are complete. The timeline supplies no heuristics, so its fixed-choice controls do not depend on that change.
 
 ### Per-setting controls
 
@@ -116,7 +116,7 @@ A setting will retain its deployment's configured choice where one exists. Other
 
 ## Implementation
 
-The implementation is delivered in five independent PRs. PRs 1, 2, and 3 have no dependencies on each other and can be reviewed in parallel.
+PRs 1, 2, and 4 delivered the URL helpers, persistence controls, and initial resolver. The remaining work will ship as persistence fixes, timeline controls, and Automatic support with the trace graph, in the deliveries under PR 5 below. The timeline controls will depend on the persistence fixes; they will not depend on Automatic support.
 
 ### PR 1 — URL utilities (`url/index.ts`)
 
@@ -136,9 +136,9 @@ Existing callers omit the options and still save their changes. `useLayoutSettin
 
 A manual switch to the side panel narrows the span name column to fit. Switching back to inline keeps that narrower width until the next load. Leaving a temporary side panel restores the name-column width that was shown before it, without writing to storage.
 
-### PR 3 — Shared settings popover
+### PR 3 — Shared settings popover, included in PR 5b
 
-The timeline settings will use the shared options popover introduced by [RFC 0010](./0010-trace-graph-readability.md#display-options), with a control and reserved disk/undo action positions for each setting. Fixed boolean settings can keep switches; adaptive settings will offer Automatic and their fixed values.
+The timeline settings will use the shared options popover introduced by [RFC 0010](./0010-trace-graph-readability.md#display-options), with a control and reserved disk/undo action positions for each setting. The timeline has no heuristic inputs today, so that delivery will keep its fixed choices. Automatic will be added to a view only when it has automatic behavior to expose.
 
 ### PR 4 ✅ — `useLayoutSettings` hook + wiring
 
@@ -166,17 +166,37 @@ When a trace page opens, the hook sets the store from that page's URL: a setting
 
 `TracePage` calls `useLayoutSettings(location, enableSidePanel)` and uses `resolvedSetting.value` for rendering instead of raw Zustand store values. The hook ignores URL and heuristic requests for the side panel when `enableSidePanel` is off.
 
-A toggle replaces only its own URL parameter and keeps the other parameters, the hash, and the router state. Until PR 5, the toggle also saves its setting to `useSavedLayoutPrefsStore`, as toggles did before the URL took part, and leaves the displayed layout to the effect. A user can then still make a mode or visibility permanent. The toggle does not save the other setting, so a value displayed from a shared link stays unsaved.
+A toggle replaces only its own URL parameter and keeps the other parameters, the hash, and the router state. Until PR 5b, the toggle also saves its setting to `useSavedLayoutPrefsStore`, as toggles did before the URL took part, and leaves the displayed layout to the effect. A user can then still make a mode or visibility permanent. The toggle does not save the other setting, so a value displayed from a shared link stays unsaved.
 
-### PR 5 — Automatic choices and per-setting save/undo
+### PR 5 — Remaining deliveries
 
-The remaining work is tracked in [#4730](https://github.com/jaegertracing/jaeger-ui/issues/4730). It will extend the existing resolver and URL helpers to distinguish Automatic from fixed choices, migrate stored choices, and wire the per-setting disk and undo actions. Automatic will be offered only where a view supplies automatic behavior. The trace graph has such behavior in RFC 0010; the delivered timeline resolver has no heuristic inputs yet.
+The persistence and timeline-control deliveries are tracked in [#4730](https://github.com/jaegertracing/jaeger-ui/issues/4730). Automatic support will ship with the trace graph, the first view to use it, under [RFC 0010](./0010-trace-graph-readability.md#implementation-plan). Each delivery below lists the part of the binding decisions that it implements.
 
-The same delivery must remove saving from ordinary controls in the settings popover. This includes Collapse Empty Gaps: it will gain a URL choice and the same per-setting actions instead of saving on every toggle. No release may remove a control's existing save behavior before it gives the user the explicit disk action. PR 5 must cover the state transitions above, a fixed value equal to Automatic's result, current-link preservation after saving, undo, invalid stored values, unavailable controls, and missing or migrated preferences.
+#### PR 5a — Persistence
 
-PR 5 must also update the existing persistence adapter and its writers so a later column-width change in another tab cannot overwrite an earlier disk save. Tests must exercise that sequence and the saved check refreshing after another tab changes a default. Width drags themselves will keep their existing persistence behavior.
+This delivery will add reusable merge-on-write and refresh behavior to the existing preference persistence mechanism and integrate it with the timeline preference adapter and all its writers. A later column-width change in another tab must not overwrite an earlier setting save. It will refresh saved choices on storage events and focus changes, so the disk states introduced in PR 5b can reflect another tab's saves. Width drags will keep their existing persistence behavior. Existing toggles will continue saving until PR 5b introduces their disk actions.
 
-The open trace-graph implementation must adopt the same choices and actions before it satisfies RFC 0010's settings milestone. This RFC does not mark that work delivered.
+For a setting with an explicit choice in the current trace, refreshing preferences must leave that choice both in the URL and on screen. Without an explicit choice, the refreshed saved preference will apply, including a layout toggle changed in another tab. Column widths held in this store will refresh from the latest saved widths as well. Collapse Empty Gaps is stored separately today; its refresh integration belongs to PR 5b.
+
+Tests must cover sequential writes from stale tabs, preservation of unrelated preferences, refreshing the in-memory saved choices, and preserving displayed explicit choices. For example, after opening `?timeline=off` with a saved value of On, another tab's column-width write and the resulting refresh must leave the bars hidden. The simultaneous-write limitation still applies.
+
+#### PR 5b — Timeline controls
+
+After PR 5a, this delivery will move `TraceViewSettings` into the shared popover with per-setting disk and undo actions. Collapse Empty Gaps will gain a URL choice, the same actions, and saved-state refresh using the shared persistence behavior. The same delivery must stop saving ordinary control changes: no release may remove a control's existing save behavior before it gives the user the explicit disk action.
+
+The first of PR 5b and PR 5c to land will add generic action positions to `common/DisplayOptions/DisplayOption`. The other delivery must reuse that row component. Each view will supply its own save and undo callbacks; the shared row will not contain timeline- or graph-specific behavior.
+
+The timeline will keep fixed choices and use its existing resolver and URL helpers. With no heuristic inputs, its effective order is this trace's explicit choice, then the saved choice, then the configured or built-in default. This delivery will not add Automatic options, `auto` values, or a second resolver for the timeline.
+
+Tests must cover per-setting saves, preserving a current choice in a copied link after saving, undo, navigation, configured defaults, invalid and missing preferences, unavailable controls, and the cross-tab saved states supplied by PR 5a.
+
+#### PR 5c — Automatic with the trace graph
+
+After PR 5a, this delivery will extend `resolveSetting`, the selection function extracted from `useLayoutSettings` for use by both views in the open graph options work ([#5190](https://github.com/jaegertracing/jaeger-ui/pull/5190)). That work also introduces the graph's URL helpers and preference store. PR 5c will extend those formats and the shared function to distinguish Automatic from fixed choices, with the graph as the first Automatic consumer. The timeline will keep using `useLayoutSettings`, and its fixed-choice behavior must remain unchanged.
+
+The graph controls will expose Automatic with labels such as `Auto (Services)` and will save the choice rather than its computed result. Tests must cover Automatic adapting on another trace, an explicit Automatic choice winning over a saved fixed choice, a fixed value equal to Automatic's result remaining saveable, and migration that preserves fixed, Automatic, and missing preferences. The graph's adapter will reuse PR 5a's merge-and-refresh mechanism, and its controls will use the shared row described in PR 5b.
+
+PR 5c will ship with RFC 0010's settings milestone and will not depend on the timeline-control delivery. The mocks in the PR description illustrate that graph interaction.
 
 ## Alternatives considered
 
