@@ -15,6 +15,11 @@
   font-size: 13px;
 }
 
+.trace-logs-table .ant-table-tbody > tr.is-search-match > td,
+.trace-logs-table .ant-table-tbody > tr.is-search-match.ant-table-row-level-0:hover > td {
+  background: var(--trace-emphasis-highlight);
+}
+
 .TraceLogsView--mono {
   font-family: monospace;
   font-size: 12px;

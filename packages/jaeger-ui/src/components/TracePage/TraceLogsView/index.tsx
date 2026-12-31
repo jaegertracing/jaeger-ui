@@ -8,6 +8,7 @@ import _sortBy from 'lodash/sortBy';
 import './index.css';
 
 import AccordionAttributes from '../TraceTimelineViewer/SpanDetail/AccordionAttributes';
+import { TNil } from '../../../types';
 import { IOtelTrace, IOtelSpan, IEvent, IAttributes } from '../../../types/otel';
 import { Microseconds } from '../../../types/units';
 import { formatDuration } from '../../../utils/date';
@@ -28,6 +29,7 @@ type TraceLogEntry = {
 
 type Props = {
   trace: IOtelTrace;
+  findMatchesIDs?: Set<string> | TNil;
   useOtelTerms: boolean;
 };
 
@@ -53,7 +55,7 @@ function collectLogEntries(trace: IOtelTrace): TraceLogEntry[] {
   return _sortBy(entries, 'timestamp');
 }
 
-export default function TraceLogsView({ trace, useOtelTerms }: Props) {
+export default function TraceLogsView({ trace, findMatchesIDs, useOtelTerms }: Props) {
   const logEntries = useMemo(() => collectLogEntries(trace), [trace]);
   const [openAttributes, setOpenAttributes] = useState<Set<string>>(new Set());
 
@@ -154,6 +156,7 @@ export default function TraceLogsView({ trace, useOtelTerms }: Props) {
         columns={columns}
         dataSource={logEntries}
         rowKey="key"
+        rowClassName={entry => (findMatchesIDs?.has(entry.spanID) ? 'is-search-match' : '')}
         pagination={{
           total: logEntries.length,
           pageSizeOptions: ['10', '20', '50', '100'],
