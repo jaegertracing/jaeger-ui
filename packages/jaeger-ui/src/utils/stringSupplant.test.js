@@ -25,6 +25,17 @@ describe('stringSupplant', () => {
     expect(stringSupplant('t: #{startTime | add 1000}', { startTime: 5 })).toBe('t: 1005');
   });
 
+  it('applies formatters when the value is 0', () => {
+    expect(stringSupplant('#{startTime | add 1000}', { startTime: 0 })).toBe('1000');
+    expect(stringSupplant('#{startTime | epoch_micros_to_date_iso}', { startTime: 0 })).toBe(
+      '1970-01-01T00:00:00.000Z'
+    );
+  });
+
+  it('applies formatters when the value is an empty string', () => {
+    expect(stringSupplant('#{id | pad_start 4 0}', { id: '' })).toBe('0000');
+  });
+
   it('chains multiple formatters from the template', () => {
     const startTime = new Date('2020-01-01').getTime() * 1000;
     expect(stringSupplant('t: #{startTime | add 60000000 | epoch_micros_to_date_iso}', { startTime })).toBe(
