@@ -205,19 +205,18 @@ The opening zoom fits the whole graph in the view, with a margin at the bottom f
 One "Display" button at the top left of the graph replaces the letter buttons and opens a popover. The popover is the "Layout" popover of the Deep Dependency Graph (`DeepDependencies/Header/LayoutSettings`), made into a shared component that takes a list of option groups. The groups have one order, Nodes, Graph density, Color by, Annotations, Layout, and each view shows only the groups that it has options for. The popover shows the name of a group on a line above the options of the group, and a line separates two groups. A column of names beside the options would take about a fifth of the width of the popover, and it would be empty beside every row of a group but the first.
 
 ```
-Display                                                    Save  Undo
+Display                                                                     Save  Undo
   Nodes
-    ◉ Auto (Services)  ○ Services  ○ Endpoints  ○ Spans       💾    ↶
-    ☐ Split by instance (?)                                 💾    ↶
-    ☐ Combine repeated nodes (?)                            💾    ↶
+    ◉ Auto (Services)  ○ Services  ○ Endpoints  ○ Spans                     💾    ↶
+    ☐ Split by instance (?)                                                 💾    ↶
+    ☐ Combine repeated nodes (?)                                            💾    ↶
   Color by
-    ◉ Service  ○ Time  ○ Self time                          💾    ↶
+    ◉ Service  ○ Time  ○ Self time                                          💾    ↶
   Annotations
-    ☐ Call order (?)                                        💾    ↶
+    ☐ Call order (?)                                                        💾    ↶
   Layout
-    Direction (?) ◉ Auto (Left to right) ○ Left to right
-                                        ○ Top down           💾    ↶
-    Spacing (?)   ◉ Compact  ○ Comfortable                  💾    ↶
+    Direction (?)  ◉ Auto (Left to right)  ○ Left to right  ○ Top down      💾    ↶
+    Spacing (?)    ◉ Compact  ○ Comfortable                                 💾    ↶
 ```
 
 An option in the popover is a short name. An option whose name does not explain it has a "?" icon beside the name, and the explanation is the tooltip of that icon, shown when the pointer is over the icon or the icon has the keyboard focus. A radio option that needs an explanation shows its name and its "?" icon before its values, as "Direction" and "Spacing" do. A radio option whose values explain themselves, such as the level of detail or the coloring, shows only its values. The popover holds no paragraph of explanation, so that it stays short as views add options. The diagram labels the action columns for clarity; the controls will use icon buttons with tooltips and accessible names, not repeated column text.
