@@ -99,8 +99,8 @@ const columnsArray: {
   },
 ];
 
-const YELLOW_SEARCH_COLOR = 'rgb(255,243,215)';
-const DEFAULT_GRAY_COLOR = 'rgb(248,248,248)';
+const YELLOW_SEARCH_COLOR = 'var(--trace-emphasis-highlight)';
+const DEFAULT_GRAY_COLOR = 'var(--surface-tertiary)';
 
 const EMPTY_MATCHED_GROUPS: IMatchedStatisticsGroups = {
   matchedGroups: new Set(),

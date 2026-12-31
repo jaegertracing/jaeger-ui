@@ -10,8 +10,7 @@ import { specToTrace } from '../../../model/test/materializer-otlp';
 import filterSpans from '../../../utils/filter-spans';
 import type { IOtelTrace } from '../../../types/otel';
 
-const HIGHLIGHT_RGB = 'rgb(255, 243, 215)';
-const HIGHLIGHT_INLINE = 'rgb(255,243,215)';
+const HIGHLIGHT_INLINE = 'var(--trace-emphasis-highlight)';
 
 function getRenderedRows(container: HTMLElement) {
   const rows = Array.from(container.querySelectorAll('.span-view-table tbody tr.ant-table-row'));
@@ -21,7 +20,7 @@ function getRenderedRows(container: HTMLElement) {
     return {
       name: firstTd?.textContent?.trim() ?? '',
       isChild: tr.classList.contains('ant-table-row-level-1'),
-      highlighted: style.includes(HIGHLIGHT_RGB) || style.includes(HIGHLIGHT_INLINE),
+      highlighted: style.includes(HIGHLIGHT_INLINE),
     };
   });
 }
