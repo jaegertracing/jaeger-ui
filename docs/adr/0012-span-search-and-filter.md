@@ -34,7 +34,7 @@ The text stays in `uiFind`. Every clause, the service hide set included, is one 
 - The service filter of ADR-0009 survives as the hide clause on service, with the same root protection in remove mode and the same saved default; its `svcFilter` encoding is read as legacy and rewritten as `f`.
 - Lift mode has no placeholder row, so a reader sees that rows were lifted from the connector glyph and its hover text, the hidden-errors badge and the shown count in the popover.
 - Counts and histograms ignore the other chips: the bar next to a service is the trace total, not the count after the other clauses apply.
-- The Graph, Statistics, Spans Table and Flamegraph views receive the search text only, the Logs view receives neither, and none of them hides spans.
+- The Graph, Statistics and Spans Table views receive the search text only, the Flamegraph view receives the matched span IDs only, the Logs view receives neither, and none of them hides spans.
 
 ## References
 
