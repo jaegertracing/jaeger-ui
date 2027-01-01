@@ -476,6 +476,53 @@ describe('<TraceFlamegraph />', () => {
     });
   });
 
+  describe('container resize', () => {
+    const observers = new Map();
+
+    beforeEach(() => {
+      observers.clear();
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(callback) {
+            this.callback = callback;
+          }
+
+          observe(element) {
+            observers.set(element, this.callback);
+          }
+
+          unobserve() {}
+
+          disconnect() {}
+        }
+      );
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('re-fits the chart to the new container width and keeps the search highlight', () => {
+      render(<TraceFlamegraph trace={otelTrace} />);
+      fireEvent.change(screen.getByTestId('flamegraph-search'), { target: { value: 'order' } });
+      const chart = screen.getByTestId('flamegraph-chart');
+      Object.defineProperty(chart, 'clientWidth', { configurable: true, value: 500 });
+      mockChart.width.mockClear();
+      mockChart.search.mockClear();
+      mockCall.mockClear();
+
+      act(() => observers.get(chart)());
+
+      expect(mockChart.width).toHaveBeenLastCalledWith(500);
+      expect(mockCall).toHaveBeenCalled();
+      expect(mockChart.search).toHaveBeenLastCalledWith('order');
+      expect(mockChart.search.mock.invocationCallOrder.at(-1)).toBeGreaterThan(
+        mockCall.mock.invocationCallOrder.at(-1)
+      );
+    });
+  });
+
   describe('SVG event handlers', () => {
     it('contextmenu on a g.frame shows the context menu', async () => {
       const { container } = render(<TraceFlamegraph trace={otelTrace} />);
