@@ -535,6 +535,20 @@ describe('useLayoutSettings', () => {
       expect(useDisplayedLayoutStore.getState().spanNameColumnWidth).toBeCloseTo(0.68);
     });
 
+    it('keeps the name width that the side panel narrowed when another tab switches the panel on and off', () => {
+      useDisplayedLayoutStore.getState().setSidePanelWidth(0.3);
+      useDisplayedLayoutStore.getState().setSpanNameColumnWidth(0.7);
+      renderLayout();
+
+      saveInAnotherTab({ detailPanelMode: 'sidepanel' });
+      saveInAnotherTab({ detailPanelMode: 'inline' });
+
+      const { detailPanelMode, spanNameColumnWidth, inlineWidths } = useDisplayedLayoutStore.getState();
+      expect(detailPanelMode).toBe('inline');
+      expect(spanNameColumnWidth).toBeCloseTo(0.65);
+      expect(inlineWidths.spanNameColumnWidth).toBe(spanNameColumnWidth);
+    });
+
     it('keeps the inline name width when another tab resizes the panel during a shared side panel', () => {
       useDisplayedLayoutStore.getState().setSpanNameColumnWidth(0.8);
       const { result } = renderLayout(['/trace/one?sidebar=sidepanel']);

@@ -267,7 +267,11 @@ function displayRefreshedPrefs(saved: Partial<LayoutSettings>, previous: Partial
   if (isChanged('detailPanelMode') && overriddenLayout.detailPanelMode === undefined) {
     next.detailPanelMode = detailPanelMode;
   }
-  if (next.detailPanelMode === 'inline') Object.assign(next, displayed.inlineWidths);
+  if (next.detailPanelMode === 'inline') {
+    // As in this tab, leaving a saved side panel keeps the widths that it narrowed.
+    const { spanNameColumnWidth, sidePanelWidth } = displayed;
+    next.inlineWidths = { spanNameColumnWidth, sidePanelWidth };
+  }
   for (const name of ['spanNameColumnWidth', 'sidePanelWidth'] as const) {
     if (!isChanged(name)) continue;
     // Each width is read on its own, so that it does not change the other one.
