@@ -7,7 +7,7 @@ import { assertType, vi } from 'vitest';
 import Digraph from './index';
 import { TLayer } from './types';
 import LayoutManager from '../LayoutManager';
-import { TEdge, TLayoutDone, TVertex } from '../types';
+import { TCancelled, TEdge, TLayoutDone, TVertex } from '../types';
 import ZoomManager, { zoomIdentity } from '../zoom/ZoomManager';
 
 const vertices: TVertex<{ name: string }>[] = [
@@ -74,8 +74,8 @@ const completedLayout: TTestLayoutDone = {
 };
 
 const createPendingLayoutManager = () => {
-  let resolveLayout: (result: TTestLayoutDone) => void = () => {};
-  const layout = new Promise<TTestLayoutDone>(resolve => {
+  let resolveLayout: (result: TTestLayoutDone | TCancelled) => void = () => {};
+  const layout = new Promise<TTestLayoutDone | TCancelled>(resolve => {
     resolveLayout = resolve;
   });
   return {
@@ -293,6 +293,107 @@ describe('Digraph', () => {
       expect(setContentSize).toHaveBeenCalledWith(completedLayout.graph);
     } finally {
       setContentSize.mockRestore();
+    }
+  });
+
+  it('keeps nodes hidden and draws no edges when the layout is cancelled', async () => {
+    const { layoutManager, resolveLayout } = createPendingLayoutManager();
+    const setContentSize = vi.spyOn(ZoomManager.prototype, 'setContentSize');
+
+    try {
+      const { container } = render(
+        <Digraph
+          edges={edges}
+          layers={[renderEdgeLayer, createMeasurableLayer()]}
+          layoutManager={layoutManager as unknown as LayoutManager}
+          measurableNodesKey="nodes"
+          vertices={vertices}
+          zoom
+        />
+      );
+      await waitFor(() => expect(layoutManager.getLayout).toHaveBeenCalledTimes(1));
+
+      await act(async () => resolveLayout({ isCancelled: true }));
+
+      const nodes = Array.from(
+        container.querySelectorAll<HTMLElement>('.plexus-Digraph--MeasurableHtmlNode')
+      );
+      expect(nodes.map(node => node.style.visibility)).toEqual(['hidden', 'hidden']);
+      expect(container.querySelector('.plexus-Digraph--SvgEdgesLayer')).toBeNull();
+      expect(setContentSize).not.toHaveBeenCalled();
+    } finally {
+      setContentSize.mockRestore();
+    }
+  });
+
+  it('measures, lays out and draws the layers of HTML and SVG layer groups', async () => {
+    const { layoutManager, resolveLayout } = createPendingLayoutManager();
+    const layers: [TLayer, TLayer] = [
+      {
+        key: 'svg-group',
+        layerType: 'svg',
+        defs: [{ localId: 'arrow' }],
+        layers: [{ edges: true, key: 'edges', markerEndId: 'arrow' }],
+        setOnContainer: { 'data-testid': 'svg-group' },
+      },
+      {
+        key: 'html-group',
+        layerType: 'html',
+        layers: [{ key: 'nodes', measurable: true, renderNode: vertex => vertex.key }],
+        setOnContainer: { 'data-testid': 'html-group' },
+      },
+    ];
+    const { getByTestId } = render(
+      <Digraph
+        edges={edges}
+        layers={layers}
+        layoutManager={layoutManager as unknown as LayoutManager}
+        measurableNodesKey="nodes"
+        vertices={vertices}
+      />
+    );
+    await waitFor(() => {
+      expect(layoutManager.getLayout).toHaveBeenCalledWith(
+        edges,
+        vertices.map(vertex => ({ height: 0, vertex, width: 0 }))
+      );
+    });
+    expect(getByTestId('svg-group').querySelector('.plexus-Digraph--SvgEdge')).toBeNull();
+
+    await act(async () => resolveLayout(completedLayout));
+
+    const nodes = Array.from(
+      getByTestId('html-group').querySelectorAll<HTMLElement>('.plexus-Digraph--MeasurableHtmlNode')
+    );
+    expect(nodes.map(node => [node.textContent, node.style.transform])).toEqual([
+      ['a', 'translate(0px,0px)'],
+      ['b', 'translate(20px,0px)'],
+    ]);
+    const svgGroup = getByTestId('svg-group');
+    const marker = svgGroup.querySelector('defs > marker');
+    expect(marker).not.toBeNull();
+    expect(svgGroup.querySelector('.plexus-Digraph--SvgEdge')?.getAttribute('marker-end')).toBe(
+      `url(#${marker?.id})`
+    );
+  });
+
+  it('throws for a layer that has no nodes, edges or nested layers', () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    try {
+      expect(() =>
+        render(
+          <Digraph
+            edges={edges}
+            layers={[{ key: 'empty', layerType: 'html' } as unknown as TLayer]}
+            layoutManager={createLayoutManager() as unknown as LayoutManager}
+            measurableNodesKey="nodes"
+            vertices={vertices}
+          />
+        )
+      ).toThrow('Unrecognized layer');
+    } finally {
+      consoleError.mockRestore();
     }
   });
 
