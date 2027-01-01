@@ -647,6 +647,45 @@ describe('JaegerAssistantRuntimeProvider', () => {
     }
   });
 
+  it('marks a run as cancelled when stopped after streaming starts', async () => {
+    agUiMock.configured = true;
+    render(
+      <JaegerAssistantProvider>
+        <JaegerAssistantDock />
+      </JaegerAssistantProvider>
+    );
+
+    const runStarted = Promise.withResolvers();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, { body, signal }) => {
+      const { threadId, runId } = JSON.parse(body);
+      const stream = new ReadableStream({
+        start(controller) {
+          const event = { type: 'RUN_STARTED', threadId, runId };
+          controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
+          signal.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+        },
+      });
+      return new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } });
+    });
+    try {
+      const agent = capturedAgent.instance;
+      const run = agent.runAgent({ runId: 'run-1' }, { onRunStartedEvent: () => runStarted.resolve() });
+      await runStarted.promise;
+      const [span] = otelMock.spans;
+      expect(span.end).not.toHaveBeenCalled();
+
+      agent.abortRun();
+      await run;
+
+      expect(span.setAttribute).toHaveBeenCalledExactlyOnceWith('assistant.turn.cancelled', true);
+      expect(span.setStatus).not.toHaveBeenCalled();
+      expect(span.recordException).not.toHaveBeenCalled();
+      expect(span.end).toHaveBeenCalledTimes(1);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it('records cancellation using the request signal after overlapping initialization', async () => {
     agUiMock.configured = true;
     render(
