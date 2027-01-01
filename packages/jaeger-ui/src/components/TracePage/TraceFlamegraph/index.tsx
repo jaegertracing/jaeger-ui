@@ -61,6 +61,7 @@ const TraceFlamegraph = ({ trace }: TraceFlamegraphProps) => {
   // Lower bound for the table fraction, derived from the (fixed) first column's width so the
   // resizer can't shrink the table narrower than the Service & Operation column.
   const [tableMinFraction, setTableMinFraction] = useState(0.2);
+  const [chartWidth, setChartWidth] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedItem, setSelectedItem] = useState<string | null>(null);
   const [chartZoomed, setChartZoomed] = useState(false);
@@ -191,12 +192,24 @@ const TraceFlamegraph = ({ trace }: TraceFlamegraphProps) => {
     };
   }, [flameData, showChart, viewMode]);
 
-  // Re-fit the chart to its new width after the split is dragged (onChange fires once, on drag end).
+  // Track the chart container's width, which changes with the window and the surrounding layout.
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!showChart || !container || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(() => {
+      if (container.clientWidth) setChartWidth(container.clientWidth);
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [showChart, trace]);
+
+  // Re-fit the chart to its new width after the split is dragged (onChange fires once, on drag end)
+  // or the container is resized.
   useEffect(() => {
     if (!showChart || !chartRef.current || !containerRef.current || !flameData) return;
     chartRef.current.width(containerRef.current.clientWidth || 800);
     select(containerRef.current).datum(flameData).call(chartRef.current);
-  }, [tableWidth, showChart, flameData]);
+  }, [tableWidth, chartWidth, showChart, flameData]);
 
   useEffect(() => {
     const query = selectedItem || searchQuery;
@@ -207,7 +220,7 @@ const TraceFlamegraph = ({ trace }: TraceFlamegraphProps) => {
     } else {
       chartRef.current.clear();
     }
-  }, [searchQuery, selectedItem, viewMode, flameData, tableWidth]);
+  }, [searchQuery, selectedItem, viewMode, flameData, tableWidth, chartWidth]);
 
   // Keep the resizer's minimum tied to the fixed first column's width, recomputing on layout
   // changes (mode switch, data change, window resize). Without this the table could be dragged
