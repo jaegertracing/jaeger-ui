@@ -607,6 +607,7 @@ describe('computeLinks() with scoped parameters', () => {
       expect(resolve('process.pid')).toBe('literal');
       expect(resolve('span.process.pid')).toBe('literal');
       expect(resolve('process.pid', span.resource.attributes)).toBe('literal');
+      expect(resolve('span.process.pid', span.resource.attributes)).toBe('literal');
     });
 
     it('still finds the process.pid attribute of an ancestor, as before scopes existed', () => {

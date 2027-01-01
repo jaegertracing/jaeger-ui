@@ -144,13 +144,18 @@ function stripScope(parameter: string, scope: string): string | undefined {
   return parameter.startsWith(scope) ? parameter.slice(scope.length) : undefined;
 }
 
-// Resolves `process.foo`, and `span.process.foo`, in the attributes of a resource.
+// Resolves `process.foo`, and `span.process.foo`, in the attributes of a resource. An attribute whose full key
+// is `process.foo` takes precedence over `foo`.
 function getParameterInProcessScope(
   parameter: string,
   resourceAttributes: IAttributes | undefined
 ): IAttribute | undefined {
-  const name = stripScope(stripScope(parameter, 'span.') ?? parameter, 'process.');
-  return name === undefined ? undefined : getParameterInAttributes(name, resourceAttributes);
+  const fullKey = stripScope(parameter, 'span.') ?? parameter;
+  const name = stripScope(fullKey, 'process.');
+  return name === undefined
+    ? undefined
+    : getParameterInAttributes(fullKey, resourceAttributes) ||
+        getParameterInAttributes(name, resourceAttributes);
 }
 
 // Reads one span named by a scope. Unlike an unqualified name, a scoped one can also be `serviceName`.
