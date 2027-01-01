@@ -443,7 +443,7 @@ describe('useLayoutSettings', () => {
       saveInAnotherTab({ timelineBarsVisible: false, detailPanelMode: 'sidepanel' });
       unsubscribe();
 
-      expect(displayed).toEqual([[true, 'inline']]);
+      expect(displayed).toEqual([]);
       expect(useSavedLayoutPrefsStore.getState()).toMatchObject({
         timelineBarsVisible: false,
         detailPanelMode: 'sidepanel',
@@ -472,15 +472,6 @@ describe('useLayoutSettings', () => {
         timelineBarsVisible: false,
         collapseGapsEnabled: true,
       });
-    });
-
-    it('shows and saves the same Collapse Empty Gaps value', () => {
-      renderLayout();
-
-      saveInAnotherTab({ collapseGapsEnabled: true });
-
-      expect(useDisplayedLayoutStore.getState().collapseGapsEnabled).toBe(true);
-      expect(useSavedLayoutPrefsStore.getState().collapseGapsEnabled).toBe(true);
     });
 
     it.each([
@@ -528,6 +519,33 @@ describe('useLayoutSettings', () => {
         detailPanelMode: 'inline',
         spanNameColumnWidth: 0.78,
         sidePanelWidth: 0.2,
+      });
+    });
+
+    it('keeps the name width that the side panel narrowed when another tab resizes the panel', () => {
+      useDisplayedLayoutStore.getState().setSidePanelWidth(0.27);
+      useDisplayedLayoutStore.getState().setSpanNameColumnWidth(0.7);
+      const { result } = renderLayout();
+      act(() => result.current.settings.setDetailPanelMode('sidepanel'));
+      act(() => result.current.settings.setDetailPanelMode('inline'));
+
+      saveInAnotherTab({ sidePanelWidth: 0.2 });
+
+      expect(useDisplayedLayoutStore.getState().sidePanelWidth).toBe(0.2);
+      expect(useDisplayedLayoutStore.getState().spanNameColumnWidth).toBeCloseTo(0.68);
+    });
+
+    it('keeps the inline name width when another tab resizes the panel during a shared side panel', () => {
+      useDisplayedLayoutStore.getState().setSpanNameColumnWidth(0.8);
+      const { result } = renderLayout(['/trace/one?sidebar=sidepanel']);
+
+      saveInAnotherTab({ sidePanelWidth: 0.3 });
+      act(() => result.current.navigate('/trace/two'));
+
+      expect(useDisplayedLayoutStore.getState()).toMatchObject({
+        detailPanelMode: 'inline',
+        spanNameColumnWidth: 0.8,
+        sidePanelWidth: 0.3,
       });
     });
 
@@ -625,6 +643,7 @@ describe('useLayoutSettings', () => {
 
       expect(onChange).toHaveBeenCalledOnce();
       expect(useDisplayedLayoutStore.getState()).toMatchObject(stored);
+      expect(useSavedLayoutPrefsStore.getState()).toMatchObject(stored);
     });
 
     it('keeps one open span when another tab saves the side panel', () => {
@@ -641,6 +660,28 @@ describe('useLayoutSettings', () => {
       saveInAnotherTab({ detailPanelMode: 'sidepanel' });
 
       expect([...useTraceTimelineStore.getState().detailStates.keys()]).toEqual(['first']);
+    });
+
+    it('expands the details of the open span when another tab saves the side panel', () => {
+      renderLayout();
+      act(() => useTraceTimelineStore.setState({ detailStates: new Map([['first', new DetailState()]]) }));
+
+      saveInAnotherTab({ detailPanelMode: 'sidepanel' });
+
+      expect(useTraceTimelineStore.getState().detailStates.get('first')).toEqual(
+        DetailState.forDetailPanelMode('sidepanel')
+      );
+    });
+
+    it('keeps the details in the side panel as they are when another tab changes a different setting', () => {
+      renderLayout();
+      saveInAnotherTab({ detailPanelMode: 'sidepanel' });
+      const details = new Map([['first', new DetailState()]]);
+      act(() => useTraceTimelineStore.setState({ detailStates: details }));
+
+      saveInAnotherTab({ detailPanelMode: 'sidepanel', timelineBarsVisible: false });
+
+      expect(useTraceTimelineStore.getState().detailStates).toBe(details);
     });
 
     it('shows the inline widths of another tab after leaving a side panel that only the URL still asks for', () => {

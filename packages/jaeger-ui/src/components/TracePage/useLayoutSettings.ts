@@ -10,7 +10,6 @@ import {
   setDetailPanelMode as applyDetailPanelMode,
   useDisplayedLayoutStore,
   useSavedLayoutPrefsStore,
-  useTraceTimelineStore,
 } from './TraceTimelineViewer/store';
 import { parseLayoutSettingsFromUrl, stringifyLayoutSettings, type LayoutOverrides } from './url';
 
@@ -92,12 +91,7 @@ export function useLayoutSettings(
     if (layout.timelineBarsVisible !== timelineBarsVisible.value) {
       layout.setTimelineBarsVisible(timelineBarsVisible.value, { persist: false });
     }
-    // A refresh may already show the side panel, which has room for the details of one span only.
-    const { detailStates } = useTraceTimelineStore.getState();
-    if (
-      layout.detailPanelMode !== detailPanelMode.value ||
-      (detailPanelMode.value === 'sidepanel' && detailStates.size > 1)
-    ) {
+    if (layout.detailPanelMode !== detailPanelMode.value) {
       applyDetailPanelMode(detailPanelMode.value, { persist: false });
     }
   }, [timelineBarsVisible.value, detailPanelMode.value]);

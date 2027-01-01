@@ -52,7 +52,6 @@ type DisplayedLayoutStore = LayoutSettings & {
   inlineWidths: ColumnWidths;
   setSpanNameColumnWidth: (width: number) => void;
   setSidePanelWidth: (width: number) => void;
-  // Updates layout fields only; use `setDetailPanelMode` from `./store` to also sync detail panel state.
   // With `persist: false` the view changes without writing to localStorage.
   applyDetailPanelModeToLayout: (mode: SpanDetailPanelMode, options?: LayoutUpdateOptions) => void;
   setTimelineBarsVisible: (visible: boolean, options?: LayoutUpdateOptions) => void;
@@ -268,11 +267,13 @@ function displayRefreshedPrefs(saved: Partial<LayoutSettings>, previous: Partial
   if (isChanged('detailPanelMode') && overriddenLayout.detailPanelMode === undefined) {
     next.detailPanelMode = detailPanelMode;
   }
-  const widthsChanged = isChanged('spanNameColumnWidth') || isChanged('sidePanelWidth');
-  if (widthsChanged || isChanged('detailPanelMode')) {
-    next.inlineWidths = getDisplayedLayout({ ...saved, detailPanelMode: 'inline' }).inlineWidths;
+  if (next.detailPanelMode === 'inline') Object.assign(next, displayed.inlineWidths);
+  for (const name of ['spanNameColumnWidth', 'sidePanelWidth'] as const) {
+    if (!isChanged(name)) continue;
+    // Each width is read on its own, so that it does not change the other one.
+    next[name] = normalizeLayoutPrefs({ [name]: saved[name], detailPanelMode: 'inline' })[name];
+    next.inlineWidths = { ...displayed.inlineWidths, ...next.inlineWidths, [name]: next[name] };
   }
-  if (widthsChanged || next.detailPanelMode) Object.assign(next, next.inlineWidths);
   if (Object.keys(next).length === 0) return;
   // A side panel, and the bars beside it, limit the width of the name column.
   const layout = { ...displayed, ...next };
