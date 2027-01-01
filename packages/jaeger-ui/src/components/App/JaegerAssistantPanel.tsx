@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import * as React from 'react';
+import { context, SpanStatusCode, trace, type Context } from '@opentelemetry/api';
 import { HttpAgent } from '@ag-ui/client';
 import { useAgUiRuntime } from '@assistant-ui/react-ag-ui';
 import {
@@ -25,17 +26,83 @@ import { sharedMarkdownOptions } from '../../utils/markdownOptions';
 
 import './JaegerAssistantPanel.css';
 
+type AgentRunInput = Parameters<HttpAgent['run']>[0];
+const turnContexts = new WeakMap<AgentRunInput, Context>();
+const turnRequests = new WeakMap<Context, { signal: AbortSignal }>();
+
+class TracedHttpAgent extends HttpAgent {
+  override async runAgent(...args: Parameters<HttpAgent['runAgent']>) {
+    const parent = context.active();
+    const span = trace.getTracer('jaeger-ui').startSpan('assistant.turn');
+    const turn = trace.setSpan(parent, span);
+    const [params, subscriber] = args;
+    const abortController = params?.abortController ?? new AbortController();
+    const request = { signal: abortController.signal };
+    turnRequests.set(turn, request);
+    let outcome: 'finished' | 'cancelled' | 'failed' | undefined;
+
+    try {
+      return await context.with(turn, () =>
+        super.runAgent(
+          { ...params, abortController },
+          {
+            ...subscriber,
+            onRunErrorEvent: event => {
+              outcome = event.event.code === 'abort' && request.signal.aborted ? 'cancelled' : 'failed';
+              return subscriber?.onRunErrorEvent?.(event);
+            },
+            onRunFinishedEvent: event => {
+              outcome = event.outcome === 'cancelled' ? 'cancelled' : 'finished';
+              return subscriber?.onRunFinishedEvent?.(event);
+            },
+          }
+        )
+      );
+    } catch (error) {
+      outcome = 'failed';
+      throw error;
+    } finally {
+      if (outcome === 'failed') {
+        // Export a fixed type because client and server errors can include private details.
+        span.recordException({ name: 'AssistantRunError' });
+        span.setStatus({ code: SpanStatusCode.ERROR });
+      } else if (outcome === 'cancelled' || (outcome === undefined && request.signal.aborted)) {
+        span.setAttribute('assistant.turn.cancelled', true);
+      }
+      span.end();
+    }
+  }
+
+  protected override prepareRunAgentInput(parameters?: Parameters<HttpAgent['runAgent']>[0]) {
+    // The client prepares a distinct input synchronously, before its initialization await.
+    const input = super.prepareRunAgentInput(parameters);
+    turnContexts.set(input, context.active());
+    return input;
+  }
+
+  protected override requestInit(input: AgentRunInput): RequestInit {
+    const init = super.requestInit(input);
+    // Another run can replace the client's controller during initialization.
+    const request = turnRequests.get(context.active());
+    if (request && init.signal) request.signal = init.signal;
+    return init;
+  }
+
+  override run(input: AgentRunInput): ReturnType<HttpAgent['run']> {
+    const turn = turnContexts.get(input);
+    // HttpAgent.run subscribes to its HTTP source synchronously, starting fetch here.
+    return turn ? context.with(turn, () => super.run(input)) : super.run(input);
+  }
+}
+
 /**
  * Creates the long-lived AG-UI runtime for the dock. Page loads this module lazily,
  * so the runtime and its libraries are fetched only when the assistant capability is on.
  */
 function JaegerAssistantRuntimeProvider({ children }: { children: React.ReactNode }) {
   const url = getJaegerAGUIUrl();
-  // HttpAgent stores the supplied fetch as `this.fetch` and later invokes it as a method,
-  // so the bare global `fetch` would be called with `this === HttpAgent` and throw
-  // "Illegal invocation". Wrap it to detach the receiver.
   const agent = React.useMemo(
-    () => new HttpAgent({ url, fetch: (input, init) => fetch(input, init) }),
+    () => new TracedHttpAgent({ url, fetch: (input, init) => fetch(input, init) }),
     [url]
   );
   const runtime = useAgUiRuntime({

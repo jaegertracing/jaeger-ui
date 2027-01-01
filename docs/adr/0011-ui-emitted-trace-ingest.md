@@ -125,7 +125,7 @@ parents under the most specific currently-active root.
 | **Cons** | Default span name is `"Event: click"` — useless without app-side `data-otel-name` or accessible-name plumbing. Every click becomes a trace, including tooltip-opens and other interaction noise. `setTimeout`/`MessageChannel` continuations lose context. |
 | **Status** | Deferred. Will require a `data-otel-trace="true"` opt-in convention and a `spanNameProvider` before it produces signal worth shipping. |
 
-#### 4. Named application operations (AI Assistant turn, etc.) — **deferred**
+#### 4. Named application operations — AI Assistant turn implemented
 
 | | |
 |---|---|
@@ -133,7 +133,7 @@ parents under the most specific currently-active root.
 | **How** | Manual `tracer.startActiveSpan(name, attrs, fn)` at the operation's entry point. All work inside the callback parents under the named span. |
 | **Pros** | Cleanest data shape: honest name and accurate boundaries because the app code knows what it's doing. Extends to any other named operation worth timing (search, DAG layout, etc.). |
 | **Cons** | Requires app-code edits at each named entry point. |
-| **Status** | The OTel tracer API is available globally to any caller, but no named operation is wrapped yet. The AI Assistant runtime (`@ag-ui/client` `HttpAgent` via `@assistant-ui/react-ag-ui`) does not expose a per-turn lifecycle hook, so wrapping the conversational round requires subscribing to the assistant-ui runtime's thread state — a small follow-up. In the meantime the fetch instrumentation captures each AG-UI request as a single-span trace, page-attributed via the processor. |
+| **Status** | ✅ The AI Assistant wraps each `@ag-ui/client` `HttpAgent.runAgent()` call in an `assistant.turn` span. The client subscribes to each AG-UI request in its own turn context after asynchronous initialization, so the fetch span is a child of the turn span. The turn span ends when the run settles. Rejected runs and streamed `RUN_ERROR` events record a fixed exception category. Cancelled runs set `assistant.turn.cancelled` without recording an error. |
 
 ### Fetch/XHR fallback — ✅ implemented
 
