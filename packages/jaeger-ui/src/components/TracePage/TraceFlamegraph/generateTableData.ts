@@ -14,6 +14,8 @@ export interface IFlamegraphTableRow {
   key: string;
   serviceName: string;
   name: string;
+  // The spans merged into this row.
+  spanIDs: string[];
   count: number;
   self: number;
   total: number;
@@ -28,6 +30,7 @@ export function generateTableData(trace: IOtelTrace): IFlamegraphTableRow[] {
 
     const existing = groups.get(name);
     if (existing) {
+      existing.spanIDs.push(span.spanID);
       existing.count += 1;
       existing.self += self;
       existing.total += span.duration;
@@ -36,6 +39,7 @@ export function generateTableData(trace: IOtelTrace): IFlamegraphTableRow[] {
         key: name,
         serviceName: span.resource.serviceName,
         name,
+        spanIDs: [span.spanID],
         count: 1,
         self,
         total: span.duration,

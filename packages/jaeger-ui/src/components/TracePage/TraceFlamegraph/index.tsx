@@ -44,9 +44,11 @@ const TABLE_MIN_GUTTER_PX = 16;
 
 interface TraceFlamegraphProps {
   trace: IOtelTrace | null;
+  // The spans the trace page's Find matched.
+  findMatchesIDs?: Set<string> | null;
 }
 
-const TraceFlamegraph = ({ trace }: TraceFlamegraphProps) => {
+const TraceFlamegraph = ({ trace, findMatchesIDs }: TraceFlamegraphProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<ReturnType<typeof flamegraph> | null>(null);
@@ -61,7 +63,6 @@ const TraceFlamegraph = ({ trace }: TraceFlamegraphProps) => {
   // Lower bound for the table fraction, derived from the (fixed) first column's width so the
   // resizer can't shrink the table narrower than the Service & Operation column.
   const [tableMinFraction, setTableMinFraction] = useState(0.2);
-  const [searchQuery, setSearchQuery] = useState('');
   const [selectedItem, setSelectedItem] = useState<string | null>(null);
   const [chartZoomed, setChartZoomed] = useState(false);
   const [collapsedSelection, setCollapsedSelection] = useState<{
@@ -78,7 +79,7 @@ const TraceFlamegraph = ({ trace }: TraceFlamegraphProps) => {
   const maxSelf = useMemo(() => Math.max(...tableData.map(r => r.self), 1), [tableData]);
   const maxTotal = useMemo(() => Math.max(...tableData.map(r => r.total), 1), [tableData]);
 
-  const isDirty = searchQuery !== '' || selectedItem !== null || chartZoomed || collapsedRoot !== null;
+  const isDirty = selectedItem !== null || chartZoomed || collapsedRoot !== null;
   const showChart = viewMode === 'flamegraph' || viewMode === 'both';
   const showTable = viewMode === 'table' || viewMode === 'both';
 
@@ -139,8 +140,9 @@ const TraceFlamegraph = ({ trace }: TraceFlamegraphProps) => {
         const dur = formatDuration(duration as Microseconds);
         return `${d.data.name} (${pct}%, ${dur})`;
       })
-      .setSearchMatch((d: any, term: string) => {
+      .setSearchMatch((d: any, term: string | ReadonlySet<string>) => {
         if (!term || !d?.data?.name) return false;
+        if (typeof term !== 'string') return d.data.spanIDs.some((id: string) => term.has(id));
         return d.data.name.toLowerCase().includes(term.toLowerCase());
       });
 
@@ -198,8 +200,13 @@ const TraceFlamegraph = ({ trace }: TraceFlamegraphProps) => {
     select(containerRef.current).datum(flameData).call(chartRef.current);
   }, [tableWidth, showChart, flameData]);
 
+  // A row selected before Find changed would hide the new matches in the chart.
   useEffect(() => {
-    const query = selectedItem || searchQuery;
+    setSelectedItem(null);
+  }, [findMatchesIDs]);
+
+  useEffect(() => {
+    const query = selectedItem || findMatchesIDs;
     searchActiveRef.current = Boolean(query);
     if (!chartRef.current) return;
     if (query) {
@@ -207,7 +214,7 @@ const TraceFlamegraph = ({ trace }: TraceFlamegraphProps) => {
     } else {
       chartRef.current.clear();
     }
-  }, [searchQuery, selectedItem, viewMode, flameData, tableWidth]);
+  }, [selectedItem, findMatchesIDs, viewMode, flameData, tableWidth]);
 
   // Keep the resizer's minimum tied to the fixed first column's width, recomputing on layout
   // changes (mode switch, data change, window resize). Without this the table could be dragged
@@ -235,14 +242,12 @@ const TraceFlamegraph = ({ trace }: TraceFlamegraphProps) => {
   }, [tableMinFraction]);
 
   const handleReset = useCallback(() => {
-    setSearchQuery('');
     setSelectedItem(null);
     setChartZoomed(false);
     setCollapsedSelection(null);
     zoomedNodeRef.current = null;
     if (chartRef.current) {
       chartRef.current.resetZoom();
-      chartRef.current.clear();
     }
   }, []);
 
@@ -256,11 +261,6 @@ const TraceFlamegraph = ({ trace }: TraceFlamegraphProps) => {
 
   const handleRowClick = useCallback((name: string) => {
     setSelectedItem(prev => (prev === name ? null : name));
-  }, []);
-
-  const handleSearchChange = useCallback((query: string) => {
-    setSearchQuery(query);
-    if (query) setSelectedItem(null);
   }, []);
 
   const handleContextMenuClose = useCallback(() => {
@@ -279,7 +279,6 @@ const TraceFlamegraph = ({ trace }: TraceFlamegraphProps) => {
     if (contextMenu) {
       const rawName = contextMenu.name.replace(/\s*\([^)]*%,\s*[^)]*\)\s*$/, '');
       setSelectedItem(rawName);
-      setSearchQuery('');
     }
     setContextMenu(null);
   }, [contextMenu]);
@@ -297,8 +296,6 @@ const TraceFlamegraph = ({ trace }: TraceFlamegraphProps) => {
       <FlamegraphToolbar
         viewMode={viewMode}
         onViewModeChange={setViewMode}
-        searchQuery={searchQuery}
-        onSearchChange={handleSearchChange}
         onReset={handleReset}
         isDirty={isDirty}
         chartZoomed={chartZoomed}
@@ -317,7 +314,7 @@ const TraceFlamegraph = ({ trace }: TraceFlamegraphProps) => {
           >
             <FlamegraphTable
               data={tableData}
-              searchQuery={searchQuery}
+              findMatchesIDs={findMatchesIDs}
               selectedItem={selectedItem}
               onRowClick={handleRowClick}
               maxSelf={maxSelf}

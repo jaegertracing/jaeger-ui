@@ -132,6 +132,12 @@ SPDX-License-Identifier: Apache-2.0
   font-size: 12px;
 }
 
+/* Table: rows with a span that matches the Find search, like in the Spans Table */
+.Flamegraph-wrapper .ant-table-tbody > tr.is-search-match > td,
+.Flamegraph-wrapper .ant-table-tbody > tr.is-search-match.ant-table-row-level-0:hover > td {
+  background: var(--trace-emphasis-highlight);
+}
+
 /* Table: selected row */
 .Flamegraph-table--row-selected td {
   background-color: var(--interactive-primary-light) !important;

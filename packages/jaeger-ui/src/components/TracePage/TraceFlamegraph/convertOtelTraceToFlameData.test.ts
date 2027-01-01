@@ -85,6 +85,7 @@ describe('convertOtelTraceToFlameData', () => {
     const grouped = parent.children.find(c => c.name === 'svc-b: child-op');
     expect(grouped).toBeDefined();
     expect(grouped!.value).toBe(70); // 30 + 40
+    expect(grouped!.spanIDs).toEqual(['c1', 'c2']);
 
     const other = parent.children.find(c => c.name === 'svc-b: other-op');
     expect(other).toBeDefined();

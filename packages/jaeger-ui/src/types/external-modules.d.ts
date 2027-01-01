@@ -41,9 +41,12 @@ declare module 'd3-flame-graph' {
     onHover(callback: (d: any) => void): FlameGraph;
     setLabelHandler(handler: (d: any) => string): FlameGraph;
     getName(handler: (d: any) => string): FlameGraph;
-    setSearchMatch(handler: (d: any, term: string, ignoreCase?: boolean) => boolean): FlameGraph;
+    // The term is passed to the search match handler as given, so it need not be a string.
+    setSearchMatch(
+      handler: (d: any, term: string | ReadonlySet<string>, ignoreCase?: boolean) => boolean
+    ): FlameGraph;
     tooltip(tip: any): FlameGraph;
-    search(term: string): void;
+    search(term: string | ReadonlySet<string>): void;
     clear(): void;
     update(data: FlameGraphNode): void;
     resetZoom(): void;

@@ -81,6 +81,7 @@ vi.mock('d3-selection', () => ({
 }));
 
 const otelTrace = wireOTLPToTrace(testTrace);
+const spanIDsNamed = name => new Set(otelTrace.spans.filter(s => s.name === name).map(s => s.spanID));
 
 describe('<TraceFlamegraph />', () => {
   beforeEach(() => {
@@ -126,12 +127,59 @@ describe('<TraceFlamegraph />', () => {
     expect(screen.getByText('FindNearestVehicle')).toBeInTheDocument();
   });
 
-  it('search input filters table rows', () => {
-    render(<TraceFlamegraph trace={otelTrace} />);
-    const searchInput = screen.getByTestId('flamegraph-search');
-    fireEvent.change(searchInput, { target: { value: 'OrderVehicle' } });
-    expect(screen.getByText('OrderVehicle')).toBeInTheDocument();
-    expect(screen.queryByText('FindNearestVehicle')).not.toBeInTheDocument();
+  it('highlights the spans the trace page Find matched in the table and the chart', () => {
+    const findMatchesIDs = spanIDsNamed('OrderVehicle');
+    const { rerender } = render(<TraceFlamegraph trace={otelTrace} findMatchesIDs={findMatchesIDs} />);
+    const row = name => screen.getByText(name).closest('tr');
+    expect(row('OrderVehicle')).toHaveClass('is-search-match');
+    expect(row('FindNearestVehicle')).not.toHaveClass('is-search-match');
+    expect(mockChart.search).toHaveBeenLastCalledWith(findMatchesIDs);
+
+    rerender(<TraceFlamegraph trace={otelTrace} findMatchesIDs={null} />);
+    expect(row('OrderVehicle')).not.toHaveClass('is-search-match');
+    expect(mockChart.clear).toHaveBeenCalled();
+  });
+
+  it('highlights only the node that holds a matched span, not others with the same name', () => {
+    const data = structuredClone(testTrace);
+    const { scopeSpans } = data.resourceSpans[0];
+    const [orderVehicle, httpGet] = scopeSpans.flatMap(scope => scope.spans);
+    scopeSpans[0].spans.push(
+      { ...httpGet, spanId: '00000000000000a1', parentSpanId: orderVehicle.spanId, name: 'Charge' },
+      { ...httpGet, spanId: '00000000000000a2', parentSpanId: httpGet.spanId, name: 'Charge' }
+    );
+    render(<TraceFlamegraph trace={wireOTLPToTrace(data)} findMatchesIDs={new Set(['00000000000000a2'])} />);
+
+    const child = (node, name) => node.children.find(({ name: n }) => n === `load-generator: ${name}`);
+    const isHighlighted = node => callbacks.searchMatch({ data: node }, mockChart.search.mock.lastCall[0]);
+    const root = child(mockDatum.mock.lastCall[0], 'OrderVehicle');
+    expect(isHighlighted(child(child(root, 'HTTP GET'), 'Charge'))).toBe(true);
+    expect(isHighlighted(child(root, 'Charge'))).toBe(false);
+  });
+
+  it('drops the selected row when Find changes or is cleared', () => {
+    const { rerender } = render(
+      <TraceFlamegraph trace={otelTrace} findMatchesIDs={spanIDsNamed('OrderVehicle')} />
+    );
+    fireEvent.click(screen.getByText('OrderVehicle').closest('tr'));
+    expect(mockChart.search).toHaveBeenLastCalledWith('load-generator: OrderVehicle');
+
+    const findMatchesIDs = spanIDsNamed('BikeHandler');
+    rerender(<TraceFlamegraph trace={otelTrace} findMatchesIDs={findMatchesIDs} />);
+    expect(mockChart.search).toHaveBeenLastCalledWith(findMatchesIDs);
+
+    fireEvent.click(screen.getByText('BikeHandler').closest('tr'));
+    expect(mockChart.clear).not.toHaveBeenCalled();
+    rerender(<TraceFlamegraph trace={otelTrace} findMatchesIDs={null} />);
+    expect(mockChart.clear).toHaveBeenCalled();
+  });
+
+  it('reset keeps the spans Find matched highlighted', () => {
+    render(<TraceFlamegraph trace={otelTrace} findMatchesIDs={spanIDsNamed('OrderVehicle')} />);
+    act(() => callbacks.onClick({ parent: {}, data: { name: 'load-generator: OrderVehicle' } }));
+    fireEvent.click(screen.getByTestId('flamegraph-reset'));
+    expect(mockChart.resetZoom).toHaveBeenCalled();
+    expect(mockChart.clear).not.toHaveBeenCalled();
   });
 
   it('reset button is disabled when state is clean', () => {
@@ -139,35 +187,10 @@ describe('<TraceFlamegraph />', () => {
     expect(screen.getByTestId('flamegraph-reset')).toBeDisabled();
   });
 
-  it('reset button becomes enabled after searching', () => {
+  it('reset button becomes enabled after selecting a row', () => {
     render(<TraceFlamegraph trace={otelTrace} />);
-    const searchInput = screen.getByTestId('flamegraph-search');
-    fireEvent.change(searchInput, { target: { value: 'test' } });
+    fireEvent.click(screen.getByText('OrderVehicle').closest('tr'));
     expect(screen.getByTestId('flamegraph-reset')).not.toBeDisabled();
-  });
-
-  it('clicking reset clears search query', () => {
-    render(<TraceFlamegraph trace={otelTrace} />);
-    const searchInput = screen.getByTestId('flamegraph-search');
-    fireEvent.change(searchInput, { target: { value: 'test' } });
-    fireEvent.click(screen.getByTestId('flamegraph-reset'));
-    expect(searchInput).toHaveValue('');
-  });
-
-  it('calls chart.search when search query changes', () => {
-    render(<TraceFlamegraph trace={otelTrace} />);
-    const searchInput = screen.getByTestId('flamegraph-search');
-    fireEvent.change(searchInput, { target: { value: 'load' } });
-    expect(mockChart.search).toHaveBeenCalledWith('load');
-  });
-
-  it('calls chart.clear when search is emptied', () => {
-    render(<TraceFlamegraph trace={otelTrace} />);
-    const searchInput = screen.getByTestId('flamegraph-search');
-    fireEvent.change(searchInput, { target: { value: 'test' } });
-    mockChart.clear.mockClear();
-    fireEvent.change(searchInput, { target: { value: '' } });
-    expect(mockChart.clear).toHaveBeenCalled();
   });
 
   it('clicking a table row triggers chart.search with row name', () => {
@@ -221,8 +244,7 @@ describe('<TraceFlamegraph />', () => {
 
   it('reset calls chart.resetZoom and chart.clear', () => {
     render(<TraceFlamegraph trace={otelTrace} />);
-    const searchInput = screen.getByTestId('flamegraph-search');
-    fireEvent.change(searchInput, { target: { value: 'test' } });
+    fireEvent.click(screen.getByText('OrderVehicle').closest('tr'));
     mockChart.resetZoom.mockClear();
     mockChart.clear.mockClear();
     fireEvent.click(screen.getByTestId('flamegraph-reset'));
@@ -239,19 +261,6 @@ describe('<TraceFlamegraph />', () => {
   it('collapse button is disabled when not zoomed', () => {
     render(<TraceFlamegraph trace={otelTrace} />);
     expect(screen.getByTestId('flamegraph-collapse')).toBeDisabled();
-  });
-
-  it('search clears selected item', () => {
-    render(<TraceFlamegraph trace={otelTrace} />);
-    // Select a row first
-    const row = screen.getByText('OrderVehicle').closest('tr');
-    fireEvent.click(row);
-    // Now search — should clear selected item
-    const searchInput = screen.getByTestId('flamegraph-search');
-    mockChart.search.mockClear();
-    fireEvent.change(searchInput, { target: { value: 'Bike' } });
-    // The search call should use the search query, not the selected item
-    expect(mockChart.search).toHaveBeenCalledWith('Bike');
   });
 
   it('destroys chart on unmount', () => {
@@ -344,11 +353,11 @@ describe('<TraceFlamegraph />', () => {
   });
 
   describe('handleCollapseAbove', () => {
-    it('replaces a stale collapsed subtree on same-ID reload while retaining search and view mode', () => {
+    it('replaces a stale collapsed subtree on same-ID reload while retaining selection and view mode', () => {
       const { rerender } = render(<TraceFlamegraph trace={otelTrace} />);
       const fullGraph = mockDatum.mock.lastCall[0];
       const collapsedNode = fullGraph.children[0];
-      fireEvent.change(screen.getByTestId('flamegraph-search'), { target: { value: 'Vehicle' } });
+      fireEvent.click(screen.getByText('OrderVehicle').closest('tr'));
       act(() => callbacks.onClick({ parent: {}, data: collapsedNode }));
       fireEvent.click(screen.getByTestId('flamegraph-collapse'));
       expect(mockDatum.mock.lastCall[0]).toBe(collapsedNode);
@@ -375,8 +384,8 @@ describe('<TraceFlamegraph />', () => {
       expect(refreshedGraph.duration).toBeGreaterThan(fullGraph.duration);
       expect(JSON.stringify(refreshedGraph)).toContain('VehicleLateChild');
       expect(screen.getByText('VehicleLateChild')).toBeInTheDocument();
-      expect(screen.getByTestId('flamegraph-search')).toHaveValue('Vehicle');
-      expect(mockChart.search).toHaveBeenLastCalledWith('Vehicle');
+      expect(screen.getByText('OrderVehicle').closest('tr')).toHaveClass('Flamegraph-table--row-selected');
+      expect(mockChart.search).toHaveBeenLastCalledWith('load-generator: OrderVehicle');
       expect(screen.getByRole('table')).toBeInTheDocument();
       expect(screen.getByTestId('flamegraph-chart')).toBeInTheDocument();
     });
@@ -396,11 +405,10 @@ describe('<TraceFlamegraph />', () => {
       expect(screen.getByTestId('flamegraph-collapse')).toBeDisabled();
     });
 
-    it('re-applies active search query when collapsing nodes above after chart redraw', () => {
-      render(<TraceFlamegraph trace={otelTrace} />);
-      const searchInput = screen.getByTestId('flamegraph-search');
-      fireEvent.change(searchInput, { target: { value: 'order' } });
-      expect(mockChart.search).toHaveBeenCalledWith('order');
+    it('re-applies the Find matches when collapsing nodes above after chart redraw', () => {
+      const findMatchesIDs = spanIDsNamed('OrderVehicle');
+      render(<TraceFlamegraph trace={otelTrace} findMatchesIDs={findMatchesIDs} />);
+      expect(mockChart.search).toHaveBeenCalledWith(findMatchesIDs);
 
       // Zoom into a node
       act(() => {
@@ -416,9 +424,9 @@ describe('<TraceFlamegraph />', () => {
       // Click collapse
       fireEvent.click(screen.getByTestId('flamegraph-collapse'));
 
-      // Active search query should be re-applied to the new chart after the redraw
+      // The Find matches should be re-applied to the new chart after the redraw
       expect(mockCall).toHaveBeenCalled();
-      expect(mockChart.search).toHaveBeenCalledWith('order');
+      expect(mockChart.search).toHaveBeenCalledWith(findMatchesIDs);
       const lastSearchOrder = Math.max(...mockChart.search.mock.invocationCallOrder);
       const lastCallOrder = Math.max(...mockCall.mock.invocationCallOrder);
       expect(lastSearchOrder).toBeGreaterThan(lastCallOrder);
@@ -452,11 +460,10 @@ describe('<TraceFlamegraph />', () => {
       expect(lastSearchOrder).toBeGreaterThan(lastCallOrder);
     });
 
-    it('re-applies active search query when resizing table width after chart redraw', () => {
-      render(<TraceFlamegraph trace={otelTrace} />);
-      const searchInput = screen.getByTestId('flamegraph-search');
-      fireEvent.change(searchInput, { target: { value: 'order' } });
-      expect(mockChart.search).toHaveBeenCalledWith('order');
+    it('re-applies the Find matches when resizing table width after chart redraw', () => {
+      const findMatchesIDs = spanIDsNamed('OrderVehicle');
+      render(<TraceFlamegraph trace={otelTrace} findMatchesIDs={findMatchesIDs} />);
+      expect(mockChart.search).toHaveBeenCalledWith(findMatchesIDs);
 
       mockCall.mockClear();
       mockChart.search.mockClear();
@@ -469,7 +476,7 @@ describe('<TraceFlamegraph />', () => {
       fireEvent.mouseUp(window, { clientX: 600 });
 
       expect(mockCall).toHaveBeenCalled();
-      expect(mockChart.search).toHaveBeenCalledWith('order');
+      expect(mockChart.search).toHaveBeenCalledWith(findMatchesIDs);
       const lastSearchOrder = Math.max(...mockChart.search.mock.invocationCallOrder);
       const lastCallOrder = Math.max(...mockCall.mock.invocationCallOrder);
       expect(lastSearchOrder).toBeGreaterThan(lastCallOrder);
@@ -679,10 +686,8 @@ describe('<TraceFlamegraph />', () => {
     // the chart only redraws on its own data or search changes, so resolved values
     // would keep the previous theme's colors after a theme switch.
     it('dims via color-mix over the palette token when search is active', () => {
-      render(<TraceFlamegraph trace={otelTrace} />);
-      // Trigger a search to set searchActiveRef = true
-      const searchInput = screen.getByTestId('flamegraph-search');
-      fireEvent.change(searchInput, { target: { value: 'test' } });
+      // Find matches set searchActiveRef = true
+      render(<TraceFlamegraph trace={otelTrace} findMatchesIDs={spanIDsNamed('OrderVehicle')} />);
       // Now the colorMapper should return faded colors for non-highlighted nodes
       const color = callbacks.colorMapper(
         { data: { name: 'load-generator: op', serviceName: 'load-generator' } },
@@ -692,9 +697,7 @@ describe('<TraceFlamegraph />', () => {
     });
 
     it('returns highlight color even when search is active', () => {
-      render(<TraceFlamegraph trace={otelTrace} />);
-      const searchInput = screen.getByTestId('flamegraph-search');
-      fireEvent.change(searchInput, { target: { value: 'test' } });
+      render(<TraceFlamegraph trace={otelTrace} findMatchesIDs={spanIDsNamed('OrderVehicle')} />);
       const color = callbacks.colorMapper(
         { highlight: true, data: { name: 'svc: op', serviceName: 'svc' } },
         '#000'

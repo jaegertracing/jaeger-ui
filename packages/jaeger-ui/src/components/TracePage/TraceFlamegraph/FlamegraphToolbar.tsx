@@ -4,10 +4,10 @@
 // Adapted from @pyroscope/flamegraph v0.35.6 (Apache-2.0)
 // Copyright (c) 2020 Pyroscope, Inc.
 
-// Toolbar with search input, reset/collapse buttons, and view mode toggle.
+// Toolbar with reset/collapse buttons and view mode toggle.
 
 import React from 'react';
-import { Button, Input, Radio, Space } from 'antd';
+import { Button, Radio, Space } from 'antd';
 import { IoRefreshOutline } from 'react-icons/io5';
 import { BsTable, BsFire } from 'react-icons/bs';
 import { TbArrowMerge, TbColumns2 } from 'react-icons/tb';
@@ -17,8 +17,6 @@ export type ViewMode = 'table' | 'both' | 'flamegraph';
 type Props = {
   viewMode: ViewMode;
   onViewModeChange: (mode: ViewMode) => void;
-  searchQuery: string;
-  onSearchChange: (query: string) => void;
   onReset: () => void;
   isDirty: boolean;
   chartZoomed: boolean;
@@ -29,8 +27,6 @@ type Props = {
 const FlamegraphToolbar = ({
   viewMode,
   onViewModeChange,
-  searchQuery,
-  onSearchChange,
   onReset,
   isDirty,
   chartZoomed,
@@ -38,15 +34,6 @@ const FlamegraphToolbar = ({
   showChart,
 }: Props) => (
   <div className="Flamegraph-toolbar" role="toolbar">
-    <Input
-      placeholder="Search..."
-      allowClear
-      value={searchQuery}
-      onChange={e => onSearchChange(e.target.value)}
-      style={{ width: 200 }}
-      size="small"
-      data-testid="flamegraph-search"
-    />
     <div className="Flamegraph-toolbar--right">
       <Space size="middle">
         <Button
