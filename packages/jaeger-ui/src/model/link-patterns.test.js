@@ -475,6 +475,191 @@ describe('computeLinks()', () => {
   });
 });
 
+describe('computeLinks() with scoped parameters', () => {
+  const trace = { traceID: 'trc1', traceName: 'theTrace', startTime: 1000, endTime: 3000, duration: 2000 };
+  let grandparent;
+  let parent;
+  let span;
+
+  beforeEach(() => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    grandparent = wrapSpanAttrs({
+      spanID: 'grandparent-id',
+      name: 'grandparent-op',
+      startTime: 1000,
+      duration: 2000,
+      resource: {
+        serviceName: 'grandparent-svc',
+        attributes: [{ key: 'region', value: 'grandparent-region' }],
+      },
+      attributes: [
+        { key: 'shared', value: 'grandparent-shared' },
+        { key: 'onlyGrandparent', value: 'grandparent-value' },
+      ],
+    });
+    parent = wrapSpanAttrs({
+      spanID: 'parent-id',
+      name: 'parent-op',
+      startTime: 1100,
+      duration: 900,
+      parentSpan: grandparent,
+      resource: { serviceName: 'parent-svc', attributes: [{ key: 'host', value: 'parent-host' }] },
+      attributes: [
+        { key: 'shared', value: 'parent-shared' },
+        { key: 'onlyParent', value: 'parent-value' },
+      ],
+    });
+    span = wrapSpanAttrs({
+      spanID: 'span-id',
+      name: 'span-op',
+      startTime: 1200,
+      duration: 300,
+      parentSpan: parent,
+      resource: {
+        serviceName: 'span-svc',
+        attributes: [
+          { key: 'zone', value: 'span-zone' },
+          { key: 'shared', value: 'process-shared' },
+        ],
+      },
+      attributes: [
+        { key: 'shared', value: 'span-shared' },
+        { key: 'zero', value: 0 },
+      ],
+      events: [{ attributes: [{ key: 'shared', value: 'event-shared' }] }],
+    });
+  });
+
+  afterEach(() => {
+    console.warn.mockRestore();
+  });
+
+  // Returns the value that `#{parameter}` resolves to in a pattern applied to the first of `items`, or
+  // undefined when the parameter is missing and the link is therefore skipped.
+  function resolve(parameter, items = span.events[0].attributes, ofSpan = span) {
+    const pattern = processLinkPattern({ url: 'http://example.com', text: `#{${parameter}}` });
+    return computeLinks([pattern], ofSpan, items, 0, trace)[0]?.text;
+  }
+
+  it.each([
+    // span. reads the current span only, and skips the event that the pattern is applied to
+    ['span.shared', 'span-shared'],
+    ['span.zone', 'span-zone'],
+    ['span.zero', '0'],
+    ['span.spanID', 'span-id'],
+    ['span.operationName', 'span-op'],
+    ['span.serviceName', 'span-svc'],
+    ['span.startTime', '1200'],
+    ['span.duration', '300'],
+    ['span.onlyParent', undefined],
+    // process. reads the resource of the current span only
+    ['process.shared', 'process-shared'],
+    ['process.zone', 'span-zone'],
+    ['process.zero', undefined],
+    ['process.host', undefined],
+    // parent. reads the parent span only
+    ['parent.shared', 'parent-shared'],
+    ['parent.host', 'parent-host'],
+    ['parent.spanID', 'parent-id'],
+    ['parent.serviceName', 'parent-svc'],
+    ['parent.zone', undefined],
+    ['parent.onlyGrandparent', undefined],
+    // ancestor. walks up from the parent
+    ['ancestor.shared', 'parent-shared'],
+    ['ancestor.onlyGrandparent', 'grandparent-value'],
+    ['ancestor.region', 'grandparent-region'],
+    ['ancestor.serviceName', 'parent-svc'],
+    ['ancestor.zone', undefined],
+    // span. is optional in front of the other scopes
+    ['span.process.shared', 'process-shared'],
+    ['span.parent.shared', 'parent-shared'],
+    ['span.ancestor.onlyGrandparent', 'grandparent-value'],
+    // trace. does not change
+    ['trace.traceID', 'trc1'],
+  ])('resolves #{%s} to %s', (parameter, expected) => {
+    expect(resolve(parameter)).toBe(expected);
+  });
+
+  it.each([
+    ['shared', 'event-shared'],
+    ['zone', 'span-zone'],
+    ['onlyParent', 'parent-value'],
+    ['onlyGrandparent', 'grandparent-value'],
+    ['operationName', 'span-op'],
+    ['serviceName', undefined],
+  ])('keeps the lookup of the unqualified #{%s}', (parameter, expected) => {
+    expect(resolve(parameter)).toBe(expected);
+  });
+
+  it.each(['parent.shared', 'parent.serviceName', 'ancestor.shared', 'ancestor.serviceName'])(
+    'skips the link when #{%s} is used on a root span',
+    parameter => {
+      expect(resolve(parameter, grandparent.attributes, grandparent)).toBeUndefined();
+    }
+  );
+
+  describe('when the parameter is also the full key of an attribute', () => {
+    it('prefers the process.pid attribute to the pid of the process', () => {
+      span.resource.attributes = makeAttributes([
+        { key: 'pid', value: 'scoped' },
+        { key: 'process.pid', value: 'literal' },
+      ]);
+      expect(resolve('process.pid')).toBe('literal');
+      expect(resolve('span.process.pid')).toBe('literal');
+      expect(resolve('process.pid', span.resource.attributes)).toBe('literal');
+      expect(resolve('span.process.pid', span.resource.attributes)).toBe('literal');
+    });
+
+    it('still finds the process.pid attribute of an ancestor, as before scopes existed', () => {
+      parent.resource.attributes = makeAttributes([{ key: 'process.pid', value: 'parent-pid' }]);
+      expect(resolve('process.pid')).toBe('parent-pid');
+    });
+
+    it('prefers the span.kind attribute of the current span to its kind attribute', () => {
+      span.attributes = makeAttributes([
+        { key: 'kind', value: 'scoped' },
+        { key: 'span.kind', value: 'literal' },
+      ]);
+      expect(resolve('span.kind')).toBe('literal');
+    });
+
+    it('does not take the span.kind attribute of an ancestor', () => {
+      parent.attributes = makeAttributes([{ key: 'span.kind', value: 'server' }]);
+      expect(resolve('span.kind')).toBeUndefined();
+    });
+
+    it.each(['parent.id', 'ancestor.id'])('prefers the %s attribute to the scope', key => {
+      span.attributes = makeAttributes([{ key, value: 'literal' }]);
+      parent.attributes = makeAttributes([{ key: 'id', value: 'scoped' }]);
+      expect(resolve(key)).toBe('literal');
+    });
+  });
+
+  // Spans can share a resource, and createGetLinks() caches the links of an attribute by its object, so the
+  // links of a resource attribute must not depend on the span.
+  describe('in patterns for resource attributes', () => {
+    it.each([
+      ['process.zone', 'span-zone'],
+      ['span.process.zone', 'span-zone'],
+      ['trace.traceID', 'trc1'],
+      ['span.spanID', undefined],
+      ['span.zone', undefined],
+      ['parent.shared', undefined],
+      ['ancestor.shared', undefined],
+    ])('resolves #{%s} to %s', (parameter, expected) => {
+      expect(resolve(parameter, span.resource.attributes)).toBe(expected);
+    });
+  });
+
+  it('encodes a scoped value in the url', () => {
+    parent.attributes = makeAttributes([{ key: 'path', value: 'a/b c' }]);
+    const pattern = processLinkPattern({ url: 'http://example.com/#{parent.path}', text: '#{parent.path}' });
+    expect(computeLinks([pattern], span, span.attributes, 0, trace)).toEqual([
+      { url: 'http://example.com/a%2Fb%20c', text: 'a/b c' },
+    ]);
+  });
+});
+
 describe('getLinks()', () => {
   const linkPatterns = [
     {

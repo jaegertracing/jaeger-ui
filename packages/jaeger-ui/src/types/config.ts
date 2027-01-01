@@ -35,6 +35,17 @@ type LinkPatternsConfig = {
   //     "url": "https://github.com/jaegertracing/jaeger-client-java/releases/tag/#{jaeger.version}",
   //     "text": "Information about Jaeger SDK release #{jaeger.version}"
   //   }]
+  // A variable of these other patterns can start with a scope that says where to look it up:
+  //   #{span.foo}      the span itself, without its ancestors
+  //   #{process.foo}   the process (resource) of the span
+  //   #{parent.foo}    the parent span
+  //   #{ancestor.foo}  the closest ancestor that has it, starting from the parent
+  //   #{trace.foo}     the trace: traceID, traceName, duration, startTime, endTime
+  // "span.", "parent." and "ancestor." read the tags and the process tags of a span, and also its spanID,
+  // operationName, serviceName, duration and startTime. 'process' patterns support only "process." and
+  // "trace.". Without a scope, a variable is looked up in the tags next to the matching one, then in the
+  // span, then in its ancestors; for 'process' patterns, only in the process tags. A tag whose whole key is
+  // the variable, e.g. "process.pid", takes precedence over a scope other than "trace.".
   type: 'process' | 'tags' | 'logs' | 'traces';
   // key of the tag for tag-level patterns.
   key?: string;
