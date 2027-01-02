@@ -216,19 +216,23 @@ export function formatRelativeDate(value: ConfigType, fullMonthName = false): st
   const m = dayjs.isDayjs(value) ? value : dayjs(value);
 
   const monthFormat = fullMonthName ? 'MMMM' : 'MMM';
-  const dt = new Date();
-  if (dt.getFullYear() !== m.year()) {
-    return m.format(`${monthFormat} D, YYYY`);
-  }
-  const mMonth = m.month();
-  const mDate = m.date();
-  const date = dt.getDate();
-  if (mMonth === dt.getMonth() && mDate === date) {
+  const today = new Date();
+  const isSameDay = (date: Date) =>
+    m.year() === date.getFullYear() && m.month() === date.getMonth() && m.date() === date.getDate();
+
+  if (isSameDay(today)) {
     return TODAY;
   }
-  dt.setDate(date - 1);
-  if (mMonth === dt.getMonth() && mDate === dt.getDate()) {
+
+  // The day before today can be in the previous year, and is still yesterday: on January 1
+  // a trace from December 31 belongs here and not in the year-differing branch below.
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  if (isSameDay(yesterday)) {
     return YESTERDAY;
+  }
+
+  if (today.getFullYear() !== m.year()) {
+    return m.format(`${monthFormat} D, YYYY`);
   }
   return m.format(`${monthFormat} D`);
 }
