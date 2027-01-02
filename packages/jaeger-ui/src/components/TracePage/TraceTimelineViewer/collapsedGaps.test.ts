@@ -351,6 +351,34 @@ describe('getVisibleCollapsedGaps', () => {
     });
   });
 
+  it('agrees with laying out each gap when the gaps are drawn right at the marker cutoff', () => {
+    // 400 spans of up to 20µs, 10ms to 10s apart. Each view is as wide as makes a gap 0.002 of
+    // it, give or take a little, so rounding decides whether each gap is just wide enough for a
+    // marker.
+    let seed = 5;
+    const random = () => (seed = (seed * 16_807) % 2_147_483_647) / 2_147_483_647;
+    const spans: { startTime: number; endTime: number }[] = [];
+    let time = 0;
+    for (let i = 0; i < 400; i++) {
+      const duration = 1 + Math.floor(random() * 20);
+      spans.push(span(time, time + duration));
+      time += duration + Math.floor(1e4 + random() * 1e7);
+    }
+    const end = spans[spans.length - 1].endTime;
+    const scale = createTimelineScaleForTrace({ spans, startTime: 0, endTime: end })!;
+    const cutoffWindow = scale.gapDisplayWidth / 0.002;
+    for (let i = 0; i < 300; i++) {
+      const displayStart = random() * 0.5;
+      const displayEnd = displayStart + cutoffWindow * (1 + (random() - 0.5) * 1e-13);
+      const viewStart = scale.fromDisplay(displayStart);
+      const viewEnd = scale.fromDisplay(displayEnd);
+      const { layout, hidden } = getVisibleCollapsedGaps(scale, viewStart, viewEnd);
+      const expected = layOutEachGap(scale, viewStart, viewEnd);
+      expect(layout).toHaveLength(expected.layout.length);
+      expect(hidden.count).toBe(expected.hidden.count);
+    }
+  });
+
   it('counts the gaps of a large trace without reading each of them', () => {
     // 80,000 one-microsecond spans a second apart: 79,999 gaps, all too narrow in the full view.
     const spans = Array.from({ length: 80_000 }, (_, i) => span(i * 1e6, i * 1e6 + 1));
