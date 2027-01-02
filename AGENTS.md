@@ -43,13 +43,14 @@ jaeger-ui/
 
 ### Prerequisites
 
-- Node.js >= 24 (managed via nvm, see `.nvmrc`)
-- pnpm package manager (pinned via the `packageManager` field; enable with `corepack enable pnpm`)
+- Node.js >= 26 (managed via nvm, see `.nvmrc`)
+- pnpm package manager (pinned via the `packageManager` field; enable with `corepack enable pnpm`). Node 26 no longer bundles Corepack, so install it first with `npm install -g corepack@0.37.0`
 
 ### Installation
 
 ```bash
 nvm use                            # Use the correct Node version
+npm install -g corepack@0.37.0    # Node 26 does not bundle Corepack
 corepack enable pnpm               # Activate the pinned pnpm version
 pnpm install --frozen-lockfile     # Install dependencies (mirrors CI)
 ```
