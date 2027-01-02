@@ -255,34 +255,38 @@ function getDisplayedLayout(prefs: Partial<LayoutSettings>) {
 // Shows the preferences that another tab changed. What the trace takes from its URL stays, and so does a
 // setting that did not change, so that a refresh does not undo a temporary layout.
 function displayRefreshedPrefs(saved: Partial<LayoutSettings>, previous: Partial<LayoutSettings>) {
-  const displayed = useDisplayedLayoutStore.getState();
-  const { overriddenLayout } = displayed;
+  const displayedLayout = useDisplayedLayoutStore.getState();
+  const { overriddenLayout } = displayedLayout;
   const isChanged = (name: keyof LayoutSettings) => saved[name] !== previous[name];
   const { detailPanelMode, timelineBarsVisible, collapseGapsEnabled } = normalizeLayoutPrefs(saved);
-  const next: Partial<DisplayedLayoutStore> = {};
-  if (isChanged('collapseGapsEnabled')) next.collapseGapsEnabled = collapseGapsEnabled;
+  const layoutUpdate: Partial<DisplayedLayoutStore> = {};
+  if (isChanged('collapseGapsEnabled')) layoutUpdate.collapseGapsEnabled = collapseGapsEnabled;
   if (isChanged('timelineBarsVisible') && overriddenLayout.timelineBarsVisible === undefined) {
-    next.timelineBarsVisible = timelineBarsVisible;
+    layoutUpdate.timelineBarsVisible = timelineBarsVisible;
   }
   if (isChanged('detailPanelMode') && overriddenLayout.detailPanelMode === undefined) {
-    next.detailPanelMode = detailPanelMode;
+    layoutUpdate.detailPanelMode = detailPanelMode;
   }
-  if (next.detailPanelMode === 'inline') {
+  if (layoutUpdate.detailPanelMode === 'inline') {
     // As in this tab, leaving a saved side panel keeps the widths that it narrowed.
-    const { spanNameColumnWidth, sidePanelWidth } = displayed;
-    next.inlineWidths = { spanNameColumnWidth, sidePanelWidth };
+    const { spanNameColumnWidth, sidePanelWidth } = displayedLayout;
+    layoutUpdate.inlineWidths = { spanNameColumnWidth, sidePanelWidth };
   }
-  for (const name of ['spanNameColumnWidth', 'sidePanelWidth'] as const) {
+  for (const name of Object.keys(displayedLayout.inlineWidths) as (keyof ColumnWidths)[]) {
     if (!isChanged(name)) continue;
     // Each width is read on its own, so that it does not change the other one.
-    next[name] = normalizeLayoutPrefs({ [name]: saved[name], detailPanelMode: 'inline' })[name];
-    next.inlineWidths = { ...displayed.inlineWidths, ...next.inlineWidths, [name]: next[name] };
+    layoutUpdate[name] = normalizeLayoutPrefs({ [name]: saved[name], detailPanelMode: 'inline' })[name];
+    layoutUpdate.inlineWidths = {
+      ...displayedLayout.inlineWidths,
+      ...layoutUpdate.inlineWidths,
+      [name]: layoutUpdate[name],
+    };
   }
-  if (Object.keys(next).length === 0) return;
+  if (Object.keys(layoutUpdate).length === 0) return;
   // A side panel, and the bars beside it, limit the width of the name column.
-  const layout = { ...displayed, ...next };
-  next.spanNameColumnWidth = Math.min(layout.spanNameColumnWidth, getMaxNameColumnWidth(layout));
-  useDisplayedLayoutStore.setState(next);
+  const layout = { ...displayedLayout, ...layoutUpdate };
+  layoutUpdate.spanNameColumnWidth = Math.min(layout.spanNameColumnWidth, getMaxNameColumnWidth(layout));
+  useDisplayedLayoutStore.setState(layoutUpdate);
 }
 
 const refreshSavedPrefs = syncPersistedStore(useSavedLayoutPrefsStore, {

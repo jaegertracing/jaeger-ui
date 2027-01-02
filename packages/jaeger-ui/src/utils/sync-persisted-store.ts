@@ -17,9 +17,10 @@ type SyncCallbacks<T> = {
 // Keeps a persisted preference store in step with the other tabs that save to the same key.
 //
 // The persist middleware writes the whole state of the store, so a tab that loaded its preferences
-// earlier would overwrite what another tab has saved since. Here each `setState` first reads the
-// latest stored preferences and then changes only the fields that it was given. The store also reads
-// them again when another tab changes them and when the window gets the focus.
+// earlier would overwrite what another tab has saved since. Here each `setState` that merges first reads
+// the latest stored preferences and then changes only the fields that it was given. A `setState` with
+// `replace: true` skips that read and replaces the whole state. The store also reads the preferences
+// again when another tab changes them and when the window gets the focus.
 //
 // Call it before the store hydrates. The store must keep its preferences in localStorage as JSON, migrate them
 // synchronously, and be written through `store.setState`, because the `set` that a store creator
@@ -38,13 +39,13 @@ export default function syncPersistedStore<T, TSaved>(
   let refreshingFrom: { state: T } | null = null;
   // The stored text that this tab last read or successfully wrote. A write that fails leaves it as it
   // was, so the choice that could not be saved stays in memory until another tab changes the text.
-  let seen: string | null = null;
+  let lastStoredText: string | null = null;
 
   store.persist.setOptions({
     storage: {
       ...persistStorage,
       getItem: key => {
-        seen = storage.getItem(key);
+        lastStoredText = storage.getItem(key);
         return persistStorage.getItem(key);
       },
       // Preferences that a newer release stored are never replaced. Migrating them back would lose fields,
@@ -53,8 +54,8 @@ export default function syncPersistedStore<T, TSaved>(
         const stored = storage.getJSON<{ version?: number } | null>(key);
         if ((stored?.version ?? 0) > (value.version ?? 0)) return;
         persistStorage.setItem(key, value);
-        const written = JSON.stringify(value);
-        if (storage.getItem(key) === written) seen = written;
+        const serializedValue = JSON.stringify(value);
+        if (storage.getItem(key) === serializedValue) lastStoredText = serializedValue;
       },
     },
   });
@@ -69,7 +70,7 @@ export default function syncPersistedStore<T, TSaved>(
 
   const refresh = () => {
     // A subscriber that saves during a refresh works on the state that was just read.
-    if (refreshingFrom || storage.getItem(name) === seen) return;
+    if (refreshingFrom || storage.getItem(name) === lastStoredText) return;
     refreshingFrom = { state: store.getState() };
     try {
       void store.persist.rehydrate();
