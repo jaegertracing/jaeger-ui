@@ -38,6 +38,7 @@ import GenAIExecutionSummary from './GenAIExecutionSummary';
 import { isErrorSpan } from '../TraceTimelineViewer/utils';
 
 type TracePageHeaderEmbedProps = {
+  attributeColumns?: readonly string[];
   canCollapse: boolean;
   clearSearch: () => void;
   detailPanelMode: 'inline' | 'sidepanel';
@@ -48,6 +49,7 @@ type TracePageHeaderEmbedProps = {
   linkToStandalone: string;
   nextResult: () => void;
   onArchiveClicked: () => void;
+  onAttributeColumnsChange?: (columns: readonly string[]) => void;
   onReloadTrace?: () => void;
   reloadingTrace?: boolean;
   onDetailPanelModeToggle: () => void;
@@ -135,6 +137,7 @@ export const HEADER_ITEMS = [
 
 export function TracePageHeaderFn(props: TracePageHeaderEmbedProps & { forwardedRef: React.Ref<InputRef> }) {
   const {
+    attributeColumns,
     canCollapse,
     clearSearch,
     detailPanelMode,
@@ -146,6 +149,7 @@ export function TracePageHeaderFn(props: TracePageHeaderEmbedProps & { forwarded
     linkToStandalone,
     nextResult,
     onArchiveClicked,
+    onAttributeColumnsChange,
     onReloadTrace,
     reloadingTrace,
     onDetailPanelModeToggle,
@@ -270,12 +274,16 @@ export function TracePageHeaderFn(props: TracePageHeaderEmbedProps & { forwarded
           useOtelTerms={useOtelTerms}
         />
         <TraceViewSettings
+          attributeColumns={attributeColumns}
           className="ub-m2"
           detailPanelMode={detailPanelMode}
           enableSidePanel={enableSidePanel}
+          onAttributeColumnsChange={onAttributeColumnsChange}
           onDetailPanelModeToggle={onDetailPanelModeToggle}
           onTimelineToggle={onTimelineToggle}
+          spans={trace.spans}
           timelineBarsVisible={timelineBarsVisible}
+          useOtelTerms={useOtelTerms}
         />
         {showViewOptions && (
           <AltViewOptions

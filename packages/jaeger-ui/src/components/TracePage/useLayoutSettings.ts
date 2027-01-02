@@ -5,13 +5,23 @@ import { useCallback, useLayoutEffect, useMemo } from 'react';
 import { useNavigate, type Location } from 'react-router-dom';
 
 import type { SpanDetailPanelMode } from '../../types/config';
+import getConfig from '../../utils/config/get-config';
 import {
+  clampWidthsForAttributeColumns,
+  getEffectiveAttributeColumnWidths,
   normalizeLayoutPrefs,
+  sanitizeAttributeColumns,
   setDetailPanelMode as applyDetailPanelMode,
   useDisplayedLayoutStore,
   useSavedLayoutPrefsStore,
 } from './TraceTimelineViewer/store';
 import { parseLayoutSettingsFromUrl, stringifyLayoutSettings, type LayoutOverrides } from './url';
+
+const EMPTY_ATTRIBUTE_COLUMNS: string[] = [];
+
+function areStringArraysEqual(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((val, index) => val === b[index]);
+}
 
 type ResolvedSetting<T> = {
   value: T;
@@ -22,13 +32,14 @@ type ResolvedSetting<T> = {
 function resolveSetting<T>(
   url: T | null,
   heuristic: T | null | undefined,
-  savedDefault: T
+  savedDefault: T,
+  isEqual: (a: T, b: T) => boolean = (a, b) => a === b
 ): ResolvedSetting<T> {
   const value = url ?? heuristic ?? savedDefault;
   return {
     value,
     source: url != null ? 'url' : heuristic != null ? 'heuristic' : 'localstorage',
-    isOverridden: value !== savedDefault,
+    isOverridden: !isEqual(value, savedDefault),
   };
 }
 
@@ -38,17 +49,21 @@ export function useLayoutSettings(
   heuristics: Partial<LayoutOverrides> = {}
 ) {
   const navigate = useNavigate();
+  const attributeColumnsEnabled = getConfig().traceTimeline?.attributeColumnsEnabled !== false;
   const savedTimelineBarsVisible = useSavedLayoutPrefsStore(state => state.timelineBarsVisible);
   const savedDetailPanelMode = useSavedLayoutPrefsStore(state => state.detailPanelMode);
+  const savedAttributeColumns = useSavedLayoutPrefsStore(state => state.attributeColumns);
   const savedDefault = useMemo(
     () =>
       normalizeLayoutPrefs({
         timelineBarsVisible: savedTimelineBarsVisible,
         detailPanelMode: savedDetailPanelMode,
+        attributeColumns: savedAttributeColumns,
       }),
-    [savedTimelineBarsVisible, savedDetailPanelMode]
+    [savedTimelineBarsVisible, savedDetailPanelMode, savedAttributeColumns]
   );
-  const urlSettings = parseLayoutSettingsFromUrl(location.search ?? '');
+  const search = location.search ?? '';
+  const urlSettings = useMemo(() => parseLayoutSettingsFromUrl(search), [search]);
   const timelineBarsVisible = resolveSetting(
     urlSettings.timelineBarsVisible,
     heuristics.timelineBarsVisible,
@@ -58,6 +73,12 @@ export function useLayoutSettings(
     urlSettings.detailPanelMode === 'sidepanel' && !enableSidePanel ? null : urlSettings.detailPanelMode,
     heuristics.detailPanelMode === 'sidepanel' && !enableSidePanel ? null : heuristics.detailPanelMode,
     savedDefault.detailPanelMode
+  );
+  const attributeColumns = resolveSetting(
+    attributeColumnsEnabled ? urlSettings.attributeColumns : null,
+    attributeColumnsEnabled ? heuristics.attributeColumns : null,
+    savedDefault.attributeColumns ?? EMPTY_ATTRIBUTE_COLUMNS,
+    areStringArraysEqual
   );
 
   const temporarySidePanel = detailPanelMode.value === 'sidepanel' && detailPanelMode.isOverridden;
@@ -77,6 +98,49 @@ export function useLayoutSettings(
     };
   }, [temporarySidePanel]);
 
+  const temporaryAttributeColumns = attributeColumns.value.length > 0 && attributeColumns.isOverridden;
+  // Restores name and side-panel widths narrowed by temporary URL/heuristic attribute columns.
+  useLayoutEffect(() => {
+    if (!temporaryAttributeColumns) return;
+    const { spanNameColumnWidth, sidePanelWidth } = useDisplayedLayoutStore.getState();
+    const initialSaved = useSavedLayoutPrefsStore.getState();
+    const savedNameWidth = initialSaved.spanNameColumnWidth;
+    const savedSideWidth = initialSaved.sidePanelWidth;
+    return () => {
+      const saved = useSavedLayoutPrefsStore.getState();
+      const displayed = useDisplayedLayoutStore.getState();
+      const savedCols =
+        normalizeLayoutPrefs({ attributeColumns: saved.attributeColumns }).attributeColumns ??
+        EMPTY_ATTRIBUTE_COLUMNS;
+      const restoreName = saved.spanNameColumnWidth === savedNameWidth;
+      const restoreSide = saved.sidePanelWidth === savedSideWidth;
+      if (!restoreName && !restoreSide) return;
+
+      const { totalWidth: savedAttrWidth } = getEffectiveAttributeColumnWidths({
+        attributeColumns: savedCols,
+        attributeColumnWidths: displayed.attributeColumnWidths,
+        detailPanelMode: displayed.detailPanelMode,
+        timelineBarsVisible: displayed.timelineBarsVisible,
+      });
+      const clamped = clampWidthsForAttributeColumns({
+        spanNameColumnWidth: restoreName ? spanNameColumnWidth : displayed.spanNameColumnWidth,
+        sidePanelWidth: restoreSide ? sidePanelWidth : displayed.sidePanelWidth,
+        detailPanelMode: displayed.detailPanelMode,
+        timelineBarsVisible: displayed.timelineBarsVisible,
+        totalAttrWidth: savedAttrWidth,
+      });
+
+      const updates: { spanNameColumnWidth?: number; sidePanelWidth?: number } = {};
+      if (restoreName) {
+        updates.spanNameColumnWidth = clamped.spanNameColumnWidth;
+      }
+      if (restoreSide) {
+        updates.sidePanelWidth = clamped.sidePanelWidth;
+      }
+      useDisplayedLayoutStore.setState(updates);
+    };
+  }, [temporaryAttributeColumns]);
+
   useLayoutEffect(() => {
     const layout = useDisplayedLayoutStore.getState();
     if (layout.timelineBarsVisible !== timelineBarsVisible.value) {
@@ -85,7 +149,11 @@ export function useLayoutSettings(
     if (layout.detailPanelMode !== detailPanelMode.value) {
       applyDetailPanelMode(detailPanelMode.value, { persist: false });
     }
-  }, [timelineBarsVisible.value, detailPanelMode.value]);
+    const currentColumns = layout.attributeColumns ?? EMPTY_ATTRIBUTE_COLUMNS;
+    if (!areStringArraysEqual(currentColumns, attributeColumns.value)) {
+      layout.setAttributeColumns?.(attributeColumns.value, { persist: false });
+    }
+  }, [timelineBarsVisible.value, detailPanelMode.value, attributeColumns.value]);
 
   const updateUrl = useCallback(
     (settings: Partial<LayoutOverrides>) => {
@@ -116,5 +184,21 @@ export function useLayoutSettings(
     [updateUrl]
   );
 
-  return { timelineBarsVisible, detailPanelMode, setTimelineBarsVisible, setDetailPanelMode };
+  const setAttributeColumns = useCallback(
+    (columns: readonly string[]) => {
+      const normalized = sanitizeAttributeColumns(columns) ?? [];
+      useSavedLayoutPrefsStore.setState({ attributeColumns: normalized });
+      updateUrl({ attributeColumns: normalized });
+    },
+    [updateUrl]
+  );
+
+  return {
+    timelineBarsVisible,
+    detailPanelMode,
+    attributeColumns,
+    setTimelineBarsVisible,
+    setDetailPanelMode,
+    setAttributeColumns,
+  };
 }

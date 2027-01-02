@@ -186,10 +186,12 @@ export function TracePageImpl(props: TProps) {
 
   // Layout settings resolve from the URL, heuristics and saved preferences.
   const {
+    attributeColumns: { value: attributeColumns },
     detailPanelMode: { value: detailPanelMode },
     timelineBarsVisible: { value: timelineBarsVisible },
     setDetailPanelMode,
     setTimelineBarsVisible,
+    setAttributeColumns,
   } = useLayoutSettings(location, enableSidePanel);
   const zustandFocusUiFindMatches = useTraceTimelineStore(s => s.focusUiFindMatches);
   const zustandClearTrace = useTraceTimelineStore(s => s.clearTrace);
@@ -503,6 +505,7 @@ export function TracePageImpl(props: TProps) {
   const isEmbedded = Boolean(embedded);
   const hasArchiveStorage = Boolean(backendCapabilities?.archiveStorage);
   const headerProps = {
+    attributeColumns,
     focusUiFindMatches,
     slimView,
     textFilter: uiFind,
@@ -518,6 +521,7 @@ export function TracePageImpl(props: TProps) {
     linkToStandalone: getUrl(id),
     nextResult,
     onArchiveClicked: archiveTrace,
+    onAttributeColumnsChange: setAttributeColumns,
     onReloadTrace,
     reloadingTrace: traceFetching,
     onDetailPanelModeToggle,
@@ -566,6 +570,7 @@ export function TracePageImpl(props: TProps) {
         filterTrace={filterTrace}
         criticalPath={criticalPath}
         spanFilterNode={spanFilterNode}
+        onAttributeColumnsChange={setAttributeColumns}
         updateNextViewRangeTime={updateNextViewRangeTime}
         updateViewRangeTime={updateViewRangeTime}
         viewRange={viewRange}
@@ -586,6 +591,7 @@ export function TracePageImpl(props: TProps) {
         filterTrace={filterTrace}
         criticalPath={criticalPath}
         spanFilterNode={spanFilterNode}
+        onAttributeColumnsChange={setAttributeColumns}
         updateNextViewRangeTime={updateNextViewRangeTime}
         updateViewRangeTime={updateViewRangeTime}
         viewRange={viewRange}

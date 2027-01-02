@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import * as React from 'react';
+import { IoClose } from 'react-icons/io5';
 
 import VerticalResizer from '../../../common/VerticalResizer';
 import TimelineCollapser from './TimelineCollapser';
@@ -10,9 +11,12 @@ import Ticks from '../Ticks';
 import CollapsedGapMarkers from '../CollapsedGapMarkers';
 import { getCollapsedTickLabels, getVisibleCollapsedGaps, type ITimelineScale } from '../collapsedGaps';
 import TimelineRow from '../TimelineRow';
+import type { IAttributeColumn } from '../attributeColumns';
 import { TUpdateViewRangeTimeFunction, IViewRangeTime, ViewRangeTimeUpdate } from '../../types';
 import { IOtelSpan } from '../../../../types/otel';
 import {
+  ATTRIBUTE_COLUMN_WIDTH_MAX,
+  ATTRIBUTE_COLUMN_WIDTH_MIN,
   MIN_TIMELINE_COLUMN_WIDTH,
   SIDE_PANEL_WIDTH_MAX,
   SIDE_PANEL_WIDTH_MIN,
@@ -21,17 +25,22 @@ import {
 
 import './TimelineHeaderRow.css';
 
+const EMPTY_ATTRIBUTE_COLUMNS: ReadonlyArray<IAttributeColumn> = [];
+
 type TimelineHeaderRowProps = {
+  attributeColumns?: ReadonlyArray<IAttributeColumn>;
   duration: number;
   // nameColumnWidth is the page fraction of the name column (pre-computed by the parent).
   // When timeline bars are hidden the side panel absorbs the timeline column; the name column
   // keeps its stored pixel width, so nameColumnWidth equals spanNameColumnWidth in all cases
-  // except when there is no side panel and bars are hidden (then it is 1).
+  // except when there is no side panel and bars are hidden (then it is 1 - totalAttrWidth).
   nameColumnWidth: number;
   numTicks: number;
+  onAttributeColumnWidthChange?: (key: string, width: number) => void;
   onCollapseAll: () => void;
   onCollapseOne: () => void;
   onColummWidthChange: (width: number) => void;
+  onRemoveAttributeColumn?: (key: string) => void;
   onSidePanelWidthChange: (width: number) => void;
   onExpandAll: () => void;
   onExpandOne: () => void;
@@ -52,12 +61,15 @@ type TimelineHeaderRowProps = {
 
 export default function TimelineHeaderRow(props: TimelineHeaderRowProps) {
   const {
+    attributeColumns = EMPTY_ATTRIBUTE_COLUMNS,
     duration,
     nameColumnWidth,
     numTicks,
+    onAttributeColumnWidthChange,
     onCollapseAll,
     onCollapseOne,
     onColummWidthChange,
+    onRemoveAttributeColumn,
     onSidePanelWidthChange,
     onExpandAll,
     onExpandOne,
@@ -79,6 +91,7 @@ export default function TimelineHeaderRow(props: TimelineHeaderRowProps) {
   const [viewStart, viewEnd] = viewRangeTime.current;
   const startTime = (viewStart * duration) as IOtelSpan['startTime'];
   const endTime = (viewEnd * duration) as IOtelSpan['endTime'];
+  const totalAttrWidth = attributeColumns.reduce((sum, col) => sum + col.width, 0);
   const tickLabels = React.useMemo(
     () => getCollapsedTickLabels(timelineScale, viewStart, viewEnd, duration, numTicks),
     [timelineScale, viewStart, viewEnd, duration, numTicks]
@@ -89,7 +102,17 @@ export default function TimelineHeaderRow(props: TimelineHeaderRowProps) {
     () => getVisibleCollapsedGaps(timelineScale, viewStart, viewEnd),
     [timelineScale, viewStart, viewEnd]
   );
-  const timelineColumnWidth = 1 - nameColumnWidth - (sidePanelVisible ? sidePanelWidth : 0);
+  const timelineColumnWidth = 1 - nameColumnWidth - totalAttrWidth - (sidePanelVisible ? sidePanelWidth : 0);
+  const hasRightColumns = timelineBarsVisible || sidePanelVisible;
+
+  const attributeColumnBounds: Array<{ col: IAttributeColumn; start: number; end: number }> = [];
+  let runningOffset = nameColumnWidth;
+  for (const col of attributeColumns) {
+    const start = runningOffset;
+    const end = start + col.width;
+    attributeColumnBounds.push({ col, start, end });
+    runningOffset = end;
+  }
   return (
     <TimelineRow className="TimelineHeaderRow">
       <TimelineRow.Cell className="ub-flex ub-px2" width={nameColumnWidth}>
@@ -104,13 +127,35 @@ export default function TimelineHeaderRow(props: TimelineHeaderRowProps) {
           onExpandOne={onExpandOne}
         />
       </TimelineRow.Cell>
+      {attributeColumns.map(col => (
+        <TimelineRow.Cell
+          key={col.key}
+          className="ub-flex ub-px2 TimelineHeaderRow--attributeCell"
+          width={col.width}
+        >
+          <span className="TimelineHeaderRow--attributeTitle" title={col.key}>
+            {col.key}
+          </span>
+          {onRemoveAttributeColumn && (
+            <button
+              type="button"
+              className="TimelineHeaderRow--removeColumnBtn"
+              aria-label={`Remove ${col.key} column`}
+              title={`Remove ${col.key} column`}
+              onClick={() => onRemoveAttributeColumn(col.key)}
+            >
+              <IoClose />
+            </button>
+          )}
+        </TimelineRow.Cell>
+      ))}
       {timelineBarsVisible && (
-        <TimelineRow.Cell width={timelineColumnWidth}>
+        <TimelineRow.Cell className="TimelineHeaderRow--timelineCell" width={timelineColumnWidth}>
           {/* The page tears are drawn first, so that the cursor guide and the drag selection, and
               a tick label that runs into a tear, stay on top of them. */}
           <CollapsedGapMarkers gaps={collapsedGaps} hiddenGaps={hiddenGaps} showLabels />
           <TimelineViewingLayer
-            boundsInvalidator={nameColumnWidth}
+            boundsInvalidator={nameColumnWidth + totalAttrWidth}
             updateNextViewRangeTime={updateNextViewRangeTime}
             updateViewRangeTime={updateViewRangeTime}
             viewRangeTime={viewRangeTime}
@@ -130,7 +175,7 @@ export default function TimelineHeaderRow(props: TimelineHeaderRowProps) {
           {sidePanelTitle}
         </TimelineRow.Cell>
       )}
-      {(timelineBarsVisible || sidePanelVisible) && (
+      {hasRightColumns && (
         <VerticalResizer
           position={nameColumnWidth}
           onChange={onColummWidthChange}
@@ -138,11 +183,49 @@ export default function TimelineHeaderRow(props: TimelineHeaderRowProps) {
           max={resizerMax}
         />
       )}
+      {onAttributeColumnWidthChange &&
+        attributeColumnBounds.map(({ col, start, end }) => {
+          const otherColsWidth = totalAttrWidth - col.width;
+          if (hasRightColumns) {
+            const rightReserved = timelineBarsVisible
+              ? MIN_TIMELINE_COLUMN_WIDTH + (sidePanelVisible ? sidePanelWidth : 0)
+              : SIDE_PANEL_WIDTH_MIN;
+            const maxColWidth = Math.max(
+              ATTRIBUTE_COLUMN_WIDTH_MIN,
+              Math.min(ATTRIBUTE_COLUMN_WIDTH_MAX, 1 - nameColumnWidth - otherColsWidth - rightReserved)
+            );
+            return (
+              <VerticalResizer
+                key={`attr-resizer-${col.key}`}
+                position={end}
+                min={start + ATTRIBUTE_COLUMN_WIDTH_MIN}
+                max={start + maxColWidth}
+                onChange={newPosition => onAttributeColumnWidthChange(col.key, newPosition - start)}
+              />
+            );
+          }
+          const maxColWidth = Math.max(
+            ATTRIBUTE_COLUMN_WIDTH_MIN,
+            Math.min(ATTRIBUTE_COLUMN_WIDTH_MAX, 1 - SPAN_NAME_COLUMN_WIDTH_MIN - otherColsWidth)
+          );
+          return (
+            <VerticalResizer
+              key={`attr-resizer-${col.key}`}
+              position={start}
+              min={end - maxColWidth}
+              max={end - ATTRIBUTE_COLUMN_WIDTH_MIN}
+              onChange={newPosition => onAttributeColumnWidthChange(col.key, end - newPosition)}
+            />
+          );
+        })}
       {sidePanelVisible && timelineBarsVisible && (
         <VerticalResizer
           position={1 - sidePanelWidth}
           onChange={onSidePanelPositionChange}
-          min={1 - Math.min(SIDE_PANEL_WIDTH_MAX, 1 - nameColumnWidth - MIN_TIMELINE_COLUMN_WIDTH)}
+          min={
+            1 -
+            Math.min(SIDE_PANEL_WIDTH_MAX, 1 - nameColumnWidth - totalAttrWidth - MIN_TIMELINE_COLUMN_WIDTH)
+          }
           max={1 - SIDE_PANEL_WIDTH_MIN}
         />
       )}
