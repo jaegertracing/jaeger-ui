@@ -2,16 +2,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // This file is the template of the capture file that a pull request with a visual change writes
-// for its own screenshots (AGENTS.md, "Screenshots of a visual change"). It imports nothing, so
-// a copy of it outside the repository runs as it is:
+// for its own screenshots (AGENTS.md, "Screenshots of a visual change"). Its only import is a
+// type, which is erased when it runs, so a copy of it outside the repository runs as it is:
 //
 //   scripts/pr-screenshots.sh scripts/pr-screenshots/example.ts
+
+import type { ICaptureTools } from './run-capture-file.ts';
 
 // Both themes are the default. A capture file that needs one theme exports it:
 // export const themes = ['light'];
 
-/** The argument is an ICaptureTools of run-capture-file.ts, and `page` is a Playwright Page. */
-export default async function captureTracePage({ openPage, takeScreenshot, traceID }) {
+export default async function captureTracePage({ openPage, takeScreenshot, traceID }: ICaptureTools) {
   const page = await openPage(`/trace/${traceID}`);
   await page.locator('.span-row').first().waitFor();
   await takeScreenshot(page, 'trace-timeline');
