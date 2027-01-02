@@ -9,7 +9,7 @@
     "url": "https://github.com/jaegertracing/jaeger-ui.git"
   },
   "engines": {
-    "node": ">=24.16.0"
+    "node": ">=26.15.1"
   },
   "packageManager": "pnpm@12.15.0",
   "devDependencies": {
