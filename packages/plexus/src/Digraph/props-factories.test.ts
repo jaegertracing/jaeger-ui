@@ -1,4 +1,4 @@
-// Copyright (c) 2026 The Jaeger Authors.
+// Copyright (c) 2027 The Jaeger Authors.
 // SPDX-License-Identifier: Apache-2.0
 
 import { zoomIdentity, ZoomTransform } from 'd3-zoom';
