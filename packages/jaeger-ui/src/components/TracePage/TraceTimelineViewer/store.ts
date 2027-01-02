@@ -20,15 +20,18 @@ export { useTraceTimelineStore } from './store.timeline';
 
 export { calculateFocusedFindRowStates, getSelectedSpanID } from './timeline-utils';
 
-export function setDetailPanelMode(mode: SpanDetailPanelMode, options?: LayoutUpdateOptions): void {
-  if (mode === 'sidepanel') {
-    const { detailStates } = useTraceTimelineStore.getState();
-    if (detailStates.size > 0) {
-      const firstKey = detailStates.keys().next().value as string;
-      useTraceTimelineStore.setState({
-        detailStates: new Map([[firstKey, DetailState.forDetailPanelMode('sidepanel')]]),
-      });
-    }
+// The side panel shows the details of one span only, whether this tab or another one switched to it.
+useDisplayedLayoutStore.subscribe((layout, previous) => {
+  if (layout.detailPanelMode !== 'sidepanel' || previous.detailPanelMode === 'sidepanel') return;
+  const { detailStates } = useTraceTimelineStore.getState();
+  if (detailStates.size > 0) {
+    const firstKey = detailStates.keys().next().value as string;
+    useTraceTimelineStore.setState({
+      detailStates: new Map([[firstKey, DetailState.forDetailPanelMode('sidepanel')]]),
+    });
   }
+});
+
+export function setDetailPanelMode(mode: SpanDetailPanelMode, options?: LayoutUpdateOptions): void {
   useDisplayedLayoutStore.getState().applyDetailPanelModeToLayout(mode, options);
 }

@@ -1,8 +1,8 @@
 # RFC 0007: Layout Settings Priority Stack
 
-* **Status**: Partially Implemented; URL utilities, persistence controls, and the initial resolver delivered. The settings popover, per-setting actions, and Automatic choices remain proposed.
+* **Status**: Partially Implemented; URL utilities, persistence controls, the initial resolver, and cross-tab persistence (PR 5a) delivered. The settings popover, per-setting actions, and Automatic choices remain proposed.
 * **Created**: 2026-05-10
-* **Last Updated**: 2026-12-31
+* **Last Updated**: 2027-01-03
 
 > Originally filed as ADR-0010. This RFC carries the implementation plan; [ADR-0010](../adr/0010-layout-settings-priority-stack.md) is a pointer at this document.
 
@@ -172,7 +172,9 @@ A toggle replaces only its own URL parameter and keeps the other parameters, the
 
 The persistence and timeline-control deliveries are tracked in [#4730](https://github.com/jaegertracing/jaeger-ui/issues/4730). Automatic support will ship with the trace graph, the first view to use it, under [RFC 0010](./0010-trace-graph-readability.md#implementation-plan). Each delivery below lists the part of the binding decisions that it implements.
 
-#### PR 5a — Persistence
+#### PR 5a ✅ — Persistence
+
+Implemented in [#5220](https://github.com/jaegertracing/jaeger-ui/pull/5220).
 
 This delivery will add reusable merge-on-write and refresh behavior to the existing preference persistence mechanism and integrate it with the timeline preference adapter and all its writers. A later column-width change in another tab must not overwrite an earlier setting save. It will refresh saved choices on storage events and focus changes, so the disk states introduced in PR 5b can reflect another tab's saves. Width drags will keep their existing persistence behavior. Existing toggles will continue saving until PR 5b introduces their disk actions.
 
